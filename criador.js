@@ -1893,10 +1893,15 @@
   // drawInventory a troca, logo depois, pela grade que se mexe.
   function inventoryBox(doc) {
     const grade = gradeUi && doc.mesa ? gradeUi.gradeDaMesa(doc.mesa) : null;
+    // Antes da importação (o C113, parte 2): a grade da criação, que o drawInventory pede ao servidor.
+    if (!grade && !doc.mesa && doc.resultado) {
+      return box('Inventário', `<p class="note-status" data-cc-grade-status>Carregando a grade…</p><p class="note-status cc-grade-selo" data-cc-grade-selo></p><div class="cc-grade-abas"></div><div class="cc-inventario" data-cc-grade data-grupo="${gradeGroup}"></div><ul class="cc-grade-recusas" data-cc-grade-recusas></ul>`, ' data-toc="Inventário"');
+    }
     if (!grade) {
       const why = doc.mesa && Array.isArray(doc.mesa.lugares) && doc.mesa.lugares.length
         ? 'Não consegui carregar a grade nesta página. Recarregue para tentar de novo.'
-        : 'A grade aparece aqui quando o personagem estiver na mesa do Foundry 14 (depois de o mestre importar). Até lá, o equipamento fica na aba Equipamento.';
+        : doc.mesa ? 'A grade aparece aqui quando o personagem estiver na mesa do Foundry 14 (depois de o mestre importar). Até lá, o equipamento fica na aba Equipamento.'
+        : 'A grade aparece aqui quando a ficha estiver pronta: termine o criador.';
       return box('Inventário', `<p class="note-status">${why}</p>`, ' data-toc="Inventário"');
     }
     const status = `Como está na mesa do Foundry${doc.mesa.recebido ? `, atualizada em ${when(doc.mesa.recebido)}` : ''}.${grade.emCombate ? ' <b class="cc-bad">Em combate na mesa.</b>' : ''}${grade.organizar ? ` <b class="cc-bad">${grade.organizar} para organizar.</b>` : ''}`;
@@ -1914,16 +1919,18 @@
   const samePlace = (a, b) => Boolean(a && b) && a.lugar === b.lugar && a.x === b.x && a.y === b.y && Boolean(a.girado) === Boolean(b.girado);
   async function drawInventory(root, doc, id) {
     const holder = root.querySelector('[data-cc-grade]');
-    if (!holder || !gradeUi || !regrasGrade || !doc.mesa) return;
+    if (!holder || !gradeUi || !regrasGrade) return;
     const [answer, estado] = await Promise.all([api(`api/personagens/${id}/inventario/ops`), api('api/estado')]);
     if (!holder.isConnected || answer.status !== 200 || !answer.data.projetado) return;
-    const { ops = [], projetado } = answer.data;
-    const lugares = doc.mesa.lugares;
-    const body = Number((doc.mesa.stats || {}).BODY) || 0;
+    const { ops = [], projetado, criacao = false } = answer.data;
+    if (!criacao && !doc.mesa) return;
+    // Antes da importação, os lugares e o BODY vêm com a grade da criação; na mesa, da ficha da mesa.
+    const lugares = criacao ? answer.data.lugares : doc.mesa.lugares;
+    const body = criacao ? Number(answer.data.body) || 0 : Number((doc.mesa.stats || {}).BODY) || 0;
     const pendentes = ops.filter(op => op.estado === 'pendente');
     const pedir = async corpo => {
       const resposta = await api(`api/personagens/${id}/inventario/ops`, { method: 'POST', body: corpo });
-      if (resposta.status !== 201) window.wikiPopup.toast(resposta.data.erro || 'Não consegui pedir a mudança.', { tone: 'bad' });
+      if (resposta.status !== 201 && resposta.status !== 200) window.wikiPopup.toast(resposta.data.erro || 'Não consegui pedir a mudança.', { tone: 'bad' });
       return drawInventory(root, doc, id);
     };
     if (holder.ccDesligar) holder.ccDesligar();
@@ -1933,7 +1940,7 @@
       pendentes: pendentes.flatMap(op => [op.item, op.alvo, op.tipo === 'dividir' ? op.id : ''].filter(Boolean)),
       conferir: (item, destino) => (samePlace(item.grade, destino) ? null : regrasGrade.conferirOperacao(projetado, lugares, { tipo: 'mover', item: item.id, para: destino }, { body })),
       aoMover: (item, destino) => (samePlace(item.grade, destino) ? null : pedir({ tipo: 'mover', item: item.id, para: destino })),
-      aoDividir: item => splitStack(item, projetado, lugares, body, pedir),
+      aoDividir: item => (criacao ? window.wikiPopup.toast('Antes da importação, a grade só muda de lugar: dividir e juntar são na mesa.', { tone: 'bad' }) : splitStack(item, projetado, lugares, body, pedir)),
       podeJuntar: (item, alvo) => regrasGrade.podeJuntar(item, alvo),
       aoJuntar: (item, alvo) => pedir({ tipo: 'juntar', item: item.id, alvo: alvo.id })
     });
@@ -1941,12 +1948,13 @@
     // As abas dos lugares acompanham os lugares (o veículo novo, a mochila).
     const tabs = root.querySelector('.cc-grade-abas');
     if (tabs) tabs.outerHTML = groupTabs(lugares);
-    const grade = gradeUi.gradeDaMesa(doc.mesa) || {};
+    const grade = (doc.mesa && gradeUi.gradeDaMesa(doc.mesa)) || {};
     const status = root.querySelector('[data-cc-grade-status]');
-    if (status) status.innerHTML = `Arraste para mudar de lugar (ou toque no item e depois no lugar; no teclado, Enter pega, as setas andam e Enter solta); R gira; Shift + clique divide a pilha; soltar uma pilha na outra junta. Apagar, dar, usar e recarregar são na mesa.${grade.emCombate ? ' <b class="cc-bad">Em combate na mesa.</b>' : ''}`;
+    if (status && criacao) status.innerHTML = 'Antes da importação: arrume como o personagem chega na mesa (arraste, ou toque no item e depois no lugar; o teclado também). O lugar muda o uso (o corpo equipa, o esconderijo e o porta-malas guardam), e o mestre leva este arranjo ao importar.';
+    else if (status) status.innerHTML = `Arraste para mudar de lugar (ou toque no item e depois no lugar; no teclado, Enter pega, as setas andam e Enter solta); R gira; Shift + clique divide a pilha; soltar uma pilha na outra junta. Apagar, dar, usar e recarregar são na mesa.${grade.emCombate ? ' <b class="cc-bad">Em combate na mesa.</b>' : ''}`;
     // O selo: a mesa aberta ou fechada (quando a wiki sabe) e o que espera a mesa.
     const mesa = estado.status === 200 ? estado.data.mesa : null;
-    const selo = [mesa && mesa.aberta ? '<b class="cc-ok">Na mesa agora</b>: o mestre aplica em instantes.' : mesa ? '<b>A mesa está fechada</b>: o que você mexer entra quando o mundo abrir.' : '', pendentes.length ? `<b class="cc-bad" data-cc-grade-pendentes>Pendente (${pendentes.length})</b>` : ''].filter(Boolean).join(' · ');
+    const selo = criacao ? '' : [mesa && mesa.aberta ? '<b class="cc-ok">Na mesa agora</b>: o mestre aplica em instantes.' : mesa ? '<b>A mesa está fechada</b>: o que você mexer entra quando o mundo abrir.' : '', pendentes.length ? `<b class="cc-bad" data-cc-grade-pendentes>Pendente (${pendentes.length})</b>` : ''].filter(Boolean).join(' · ');
     const seloEl = root.querySelector('[data-cc-grade-selo]');
     if (seloEl) seloEl.innerHTML = selo;
     // As recusas das últimas 24 h, da mais nova; a que chegou com a página aberta, também num aviso.

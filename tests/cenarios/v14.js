@@ -24012,7 +24012,8 @@ module.exports = async ({ edge, servidores, r }) => {
         await edge.evaluate(`game.settings.set('${S}', 'wikiMesa', true).then(() => game.system.api.inventario.aplicarDaWiki()).then(() => true)`);
         await esperar(async () => !(await pendentesNaFila()).length);
         const respondeu = Date.now();
-        const recusaNaPagina = await naPagina(`document.querySelector('[data-cc-grade-recusas] li') ? Date.now() : 0`);
+        // Cada recusa pela operação dela: as do passo do C111 (o mesmo Nomad) ficam na lista por 24 h.
+        const recusaNaPagina = await naPagina(`document.querySelector('[data-cc-grade-recusa="${toque?.id}"]') ? Date.now() : 0`);
         const tempoDaRecusa = recusaNaPagina ? recusaNaPagina - respondeu : null;
         const respostas = Object.fromEntries((await fila()).ops.map(op => [op.id, op.estado]));
         const motivo = (await fila()).ops.find(op => op.id === toque?.id)?.motivo;
@@ -24024,7 +24025,7 @@ module.exports = async ({ edge, servidores, r }) => {
         })()`);
         // A página: sem pendentes, a recusa com o motivo (e o aviso), e o item no lugar da mesa.
         const depois = await naPagina(`(() => {
-          const recusa = document.querySelector('[data-cc-grade-recusas] li');
+          const recusa = document.querySelector('[data-cc-grade-recusa="${toque?.id}"]');
           const sel = (document.querySelector('[data-cc-grade-selo]') || {}).textContent || '';
           return recusa && !/Pendente/.test(sel) && !document.querySelector('[data-cc-grade] .pendente') ? { recusa: recusa.textContent, avisos: [...window.__c112.avisos] } : null;
         })()`);
@@ -24046,7 +24047,7 @@ module.exports = async ({ edge, servidores, r }) => {
         await edge.evaluate(`game.settings.set('${S}', 'wikiMesa', true).then(() => game.system.api.inventario.aplicarDaWiki()).then(() => true)`);
         await esperar(async () => !(await pendentesNaFila()).length);
         const respondeu2 = Date.now();
-        const recusa2 = await naPagina(`document.querySelectorAll('[data-cc-grade-recusas] li').length >= 2 ? Date.now() : 0`, 6000);
+        const recusa2 = await naPagina(`document.querySelector('[data-cc-grade-recusa="${segundo?.id}"]') ? Date.now() : 0`, 6000);
         const segunda = { pedido: segundo?.item === tocado.id, ocupou: ocupou2, estado: (await fila()).ops.find(op => op.id === segundo?.id)?.estado, rapida: Boolean(recusa2) && recusa2 - respondeu2 < 2000, avisos: await cliente.evaluate('window.__c112.avisos.length') };
         // 8. Um lugar novo na mesa (o Carryall nas costas dá a mochila): a aba dele aparece na página, sem recarregar.
         const semMochila = await cliente.evaluate(`!document.querySelector('[data-cc-grade-grupo="mochila"]')`);
@@ -24168,6 +24169,102 @@ module.exports = async ({ edge, servidores, r }) => {
         return [JSON.stringify(resultado) === JSON.stringify(esperado), JSON.stringify({ resultado, importado })];
       } finally {
         await edge.evaluate(`(async () => { await game.actors.get(${JSON.stringify(atorId)})?.delete(); return true; })()`);
+      }
+    });
+
+    await r.passo('C113 (parte 2): a grade antes da importação: um Nomad novo no criador da wiki tem a grade (o porta-malas do carro da família); arrastar na wiki salva o lugar (um item no esconderijo, uma arma no porta-malas, guardada); a importação põe cada item no Foundry onde a wiki o mostrava, com o porta-malas do carro de verdade', async () => {
+      const regra = await import(pathToFileURL(path.join(servidores.raiz, 'foundry-sistema', 'scripts', 'compartilhado', 'regras-grade.mjs')).href);
+      const { personagem } = await api('/api/personagens', 'POST', {
+        metodo: 'ratoderua', sorteio: { linha: 1 }, lingua: 'Portuguese', casa: 'Heywood', nome: 'Teste Nomad Grade', apelido: 'Mapa', role: 'nomad', lifepath,
+        oficina: ['v:Compact Groundcar', 'v:Roadbike']
+      });
+      let cliente, atorId = null;
+      try {
+        cliente = await abrirEdge({ porta: 9474, saida: path.join(servidores.raiz, 'tests', '.saida'), prefixo: 'v14-c113-' });
+        // O criador calcula o resultado (como no começo do G4).
+        await cliente.ir(`${wiki}/#criador/${personagem.id}`, 1200);
+        await cliente.evaluate(`document.querySelector('.cc-steps [data-step="7"]').click(), true`);
+        for (let i = 0; i < 30 && !/Salvo/.test(await cliente.evaluate(`(document.querySelector('#cc-save') || {}).textContent || ''`)); i++) await cliente.sleep(200);
+        const ops = `/api/personagens/${personagem.id}/inventario/ops`;
+        const antes = await api(ops);
+        const carro = (await api(`/api/personagens/${personagem.id}`)).personagem.resultado.veiculos.find(v => /Groundcar/.test(v.foundry?.nome || v.nome));
+        const porta = `veiculo:${carro?.uid}`;
+        const livre = (item, lugar) => {
+          const l = antes.lugares.find(outro => outro.id === lugar);
+          for (let y = 0; l && y < l.a; y++) for (let x = 0; x < l.l; x++) if (!regra.conferirOperacao(antes.projetado, antes.lugares, { tipo: 'mover', item: item.id, para: { lugar, x, y, girado: false } }, { body: antes.body })) return { lugar, x, y };
+          return null;
+        };
+        const pequeno = antes.projetado.find(i => ['bolsos', 'cinto', 'organizar'].includes(i.grade.lugar) && regra.tamanhoDoItem(i)?.l === 1 && regra.tamanhoDoItem(i)?.a === 1);
+        const arma = antes.projetado.find(i => i.type === 'arma' && i.grade.lugar.startsWith('corpo:'));
+        const noEsconderijo = pequeno && livre(pequeno, 'esconderijo');
+        const noPortaMalas = arma && livre(arma, porta);
+        // A ficha na wiki, a aba Inventário (a grade da criação), e os arrastes.
+        await cliente.ir(`${wiki}/#ficha/${personagem.id}`, 1500);
+        const naPagina = async (expressao, ms = 10000) => { const fim = Date.now() + ms; let valor; while (Date.now() < fim && !(valor = await cliente.evaluate(expressao))) await cliente.sleep(50); return valor; };
+        await naPagina(`!!document.querySelector('[data-cc-tab="inventario"]')`);
+        await cliente.evaluate(`document.querySelector('[data-cc-tab="inventario"]').click(), true`);
+        const editavel = await naPagina(`!!document.querySelector('[data-cc-grade] .grade-inventario.editavel') && /Antes da importação/.test(document.querySelector('[data-cc-grade-status]').textContent)`);
+        const arrastar = (id, lugar) => cliente.evaluate(`(() => {
+          const fire = (el, tipo, x, y) => el.dispatchEvent(new PointerEvent(tipo, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, pointerId: 1, isPrimary: true }));
+          const destino = document.querySelector('[data-cc-grade] .grade-lugar[data-lugar=' + JSON.stringify(${JSON.stringify(lugar.lugar)}) + ']');
+          destino.scrollIntoView({ block: 'center' });
+          const caixa = destino.getBoundingClientRect();
+          const alvo = { x: caixa.left + (${lugar.x} + 0.5) * caixa.width / Number(destino.style.getPropertyValue('--l')), y: caixa.top + (${lugar.y} + 0.5) * caixa.height / Number(destino.style.getPropertyValue('--a')) };
+          const el = document.querySelector('[data-cc-grade] [data-item-id=' + JSON.stringify(${JSON.stringify(id)}) + ']');
+          const r = el.getBoundingClientRect();
+          fire(el, 'pointerdown', r.left + r.width / 2, r.top + r.height / 2);
+          fire(window, 'pointermove', r.left + r.width / 2 + 8, r.top + r.height / 2 + 8);
+          fire(window, 'pointermove', alvo.x, alvo.y);
+          fire(window, 'pointerup', alvo.x, alvo.y);
+          return true;
+        })()`);
+        const salvoEm = async (id, lugar) => { for (let i = 0; i < 40; i++) { const g = (await api(ops)).projetado.find(item => item.id === id)?.grade; if (g && g.lugar === lugar.lugar && g.x === lugar.x && g.y === lugar.y) return true; await edge.sleep(150); } return false; };
+        await arrastar(pequeno.id, noEsconderijo);
+        const salvo1 = await salvoEm(pequeno.id, noEsconderijo);
+        await naPagina(`!!document.querySelector('[data-cc-grade] .grade-lugar[data-lugar="esconderijo"] [data-item-id=' + JSON.stringify(${JSON.stringify(pequeno.id)}) + ']')`);
+        await arrastar(arma.id, noPortaMalas);
+        const salvo2 = await salvoEm(arma.id, noPortaMalas);
+        const projetado = (await api(ops)).projetado;
+        // Dividir antes da importação (Shift + clique numa pilha): só o aviso, e nada vai para o servidor.
+        const pilha = projetado.find(item => item.qtd > 1);
+        const avisos = pilha ? await cliente.evaluate(`(() => {
+          const avisos = [];
+          const toast = window.wikiPopup.toast;
+          window.wikiPopup.toast = texto => { avisos.push(String(texto)); };
+          const el = document.querySelector('[data-cc-grade] [data-item-id=' + JSON.stringify(${JSON.stringify(pilha?.id ?? '')}) + ']');
+          el.scrollIntoView({ block: 'center' });
+          const r = el.getBoundingClientRect();
+          for (const [alvo, tipo] of [[el, 'pointerdown'], [window, 'pointerup']]) alvo.dispatchEvent(new PointerEvent(tipo, { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, pointerId: 1, isPrimary: true, shiftKey: true }));
+          window.wikiPopup.toast = toast;
+          return avisos;
+        })()`) : null;
+        await edge.sleep(300);
+        const salvos = Object.keys((await api(`/api/personagens/${personagem.id}`)).personagem.inventarioCriacao || {}).length;
+        // A importação: cada item no lugar da wiki; o porta-malas com o id do carro no Foundry; a arma guardada.
+        const importado = await edge.evaluate(`(async () => {
+          const { ator } = await game.system.api.wiki.importarPersonagem(${JSON.stringify(personagem.id)}, '');
+          const S = game.system.id;
+          const lugares = game.system.api.inventario.lugaresDe(ator).map(l => l.id);
+          const veiculos = Object.fromEntries(ator.items.filter(i => i.type === 'veiculo').map(i => [i.getFlag(S, 'wikiUid'), i.id]));
+          const primeiros = {};
+          for (const item of ator.items) { const uid = item.getFlag(S, 'wikiUid'); if (uid && !primeiros[uid]) primeiros[uid] = item; }
+          return { ator: ator.id, lugares, veiculos,
+            grades: Object.fromEntries(Object.entries(primeiros).map(([uid, item]) => [uid, item.getFlag(S, 'grade') ?? null])),
+            armaEquipada: primeiros[${JSON.stringify(arma.id)}]?.system.equipada };
+        })()`);
+        atorId = importado.ator;
+        const naWiki = lugar => (lugar.startsWith('veiculo:') ? `veiculo:${importado.veiculos[lugar.slice('veiculo:'.length)]}` : lugar);
+        const diferentes = projetado.filter(item => { const g = importado.grades[item.id]; return !g || g.lugar !== naWiki(item.grade.lugar) || g.x !== item.grade.x || g.y !== item.grade.y; }).map(item => item.name);
+        const resultado = {
+          criacao: antes.criacao === true, portaMalas: antes.lugares.some(l => l.id === porta), editavel: Boolean(editavel), salvo: [salvo1, salvo2],
+          dividir: { avisos, salvos }, diferentes, portaMalasNoFoundry: importado.lugares.includes(naWiki(porta)), armaEquipada: importado.armaEquipada,
+          depois: (await api(ops)).criacao ?? null
+        };
+        const esperado = { criacao: true, portaMalas: true, editavel: true, salvo: [true, true], dividir: { avisos: ['Antes da importação, a grade só muda de lugar: dividir e juntar são na mesa.'], salvos: 2 }, diferentes: [], portaMalasNoFoundry: true, armaEquipada: false, depois: null };
+        return [Boolean(pequeno && arma) && JSON.stringify(resultado) === JSON.stringify(esperado), JSON.stringify({ resultado, pequeno: pequeno?.name, arma: arma?.name, noEsconderijo, noPortaMalas })];
+      } finally {
+        await cliente?.fechar();
+        if (atorId) await edge.evaluate(`(async () => { await game.actors.get(${JSON.stringify(atorId)})?.delete(); return true; })()`);
       }
     });
 
