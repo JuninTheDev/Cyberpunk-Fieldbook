@@ -1032,7 +1032,7 @@ pede, por uma fila no servidor; no conflito, a mesa ganha; nada some ("Para orga
 - [x] **C113. O Foundry fechado e a importação:** feito nos ciclos 238 (a pilha acima do teto, a fila com a mesa fechada, o
   pedido da loja) e 239 (a grade antes da importação) (sessão KouArt, 2026-11-28; "Pode prosseguir", "Part 2"). a fila que esvazia ao abrir o mundo, a grade da montagem que vai na
   importação, o pedido da loja que chega em "Para organizar".
-- [ ] **C114. Sem o mestre e em combate:** o jogador dono aplica sem o mestre; a trava das mudanças de uso em combate e a do
+- [~] **C114. Sem o mestre e em combate:** em andamento (sessão KouArt, 2026-11-28; o usuário disse "Pode continuar"). o jogador dono aplica sem o mestre; a trava das mudanças de uso em combate e a do
   esconderijo durante a sessão.
 
 ## Fora do plano: o que só existe no CORE 0.93
