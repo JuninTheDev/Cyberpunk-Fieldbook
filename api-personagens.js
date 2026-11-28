@@ -723,6 +723,13 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         if (text === null) return json(response, 404, { erro: 'Roteiro não encontrado.' });
         return send(response, 200, text, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'private, no-store' });
       }
+      // Uma imagem dos roteiros (os retratos da aba NPCs), também só para o mestre.
+      if (part === 'imagens' && name) {
+        if (method !== 'GET') return json(response, 405, { erro: 'Use GET.' });
+        const image = campaigns.readScriptImage(id, name);
+        if (!image) return json(response, 404, { erro: 'Imagem não encontrada.' });
+        return send(response, 200, image.buffer, { 'Content-Type': image.type, 'Cache-Control': 'private, max-age=3600' });
+      }
       // O Publicar da campanha: o mestre lê tudo (com o que está escondido) e grava. O que vai para os jogadores o
       // servidor calcula: só os itens revelados, sem as notas do mestre.
       // A mesa do mestre: relógios, bloco de notas e quais relógios os jogadores veem.

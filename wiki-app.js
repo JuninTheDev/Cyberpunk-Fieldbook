@@ -1178,11 +1178,16 @@
     // do mestre, o registro da base da campanha); sem ele, só o texto.
     const fromHtml = html => html.replace(/&(amp|lt|gt|quot|#39);/g, (match, entity) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[entity]);
     const wikiLink = (target, label) => { const text = (label || target).trim(); return (config.wikiLink && config.wikiLink(fromHtml(target.trim()), text)) || text; };
+    // ![nome](caminho): uma imagem do próprio site (os retratos da aba NPCs: api/campanhas/<id>/imagens/<nome>). Outro
+    // endereço (https:, data:, //, ..) fica só como o nome. Sozinha num parágrafo, vira um retrato ao lado do texto.
+    const imageSrc = target => (/^[a-z0-9][\w./-]*$/i.test(target) && !target.includes('..') ? target : '');
+    const IMAGE_ALONE = /^!\[[^\]]*\]\([^)\s]+\)$/;
     function renderInlineMarkdown(text) {
       return escapeHtml(text)
         .replace(/`([^`]+)`/g, (match, code) => { const doc = /\.md$/i.test(code) ? docPageFor(code) : ''; return doc ? `<a href="#${doc}"><code>${code}</code></a>` : `<code>${code}</code>`; })
         // O que está entre crases fica como está.
         .replace(/(<code>[\s\S]*?<\/code>)|\[\[([^[\]|]+)(?:\|([^[\]]+))?\]\]/g, (match, code, target, label) => code || wikiLink(target, label))
+        .replace(/(<code>[\s\S]*?<\/code>)|!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, code, alt, target) => code || (imageSrc(target) ? `<img class="md-img" src="${imageSrc(target)}" alt="${alt}" title="${alt}" loading="lazy">` : alt))
         .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, label, target) => {
           const href = linkHref(target);
           if (!href) return label;
@@ -1229,7 +1234,8 @@
         } else {
           const paragraph = [];
           while (index < lines.length && lines[index].trim() && !isBlockStart(lines[index])) paragraph.push(lines[index++].trim());
-          html += `<p>${renderInlineMarkdown(paragraph.join(' '))}</p>`;
+          const joined = paragraph.join(' ');
+          html += IMAGE_ALONE.test(joined) ? `<figure class="md-retrato">${renderInlineMarkdown(joined)}</figure>` : `<p>${renderInlineMarkdown(joined)}</p>`;
         }
       }
       return html;

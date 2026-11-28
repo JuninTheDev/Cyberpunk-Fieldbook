@@ -105,8 +105,13 @@ module.exports = async ({ edge, r }) => {
     await api(`/api/campanhas/${campanha.id}/roteiros/01-sessao`, { method: 'PUT', body: { texto: ROTEIRO } });
     // Um roteiro sem marcação: sem a aba Narrar.
     await api(`/api/campanhas/${campanha.id}/roteiros/02-sem-marcas`, { method: 'PUT', body: { texto: '# Sessão 02: Simples\n\nSó texto.\n\n### H-02 · Um papel\n\n> Oi.\n' } });
-    // A página dos NPCs da sessão 01 (a aba NPCs).
-    await api(`/api/campanhas/${campanha.id}/roteiros/01-sessao--npcs`, { method: 'PUT', body: { texto: '# Sessão 01: os NPCs\n\n## Velho Jonas\n\nO caseiro da casa velha.\n' } });
+    // A página dos NPCs da sessão 01 (a aba NPCs), com o retrato do Jonas (na pasta de dados, fora do git) no quadro e ao
+    // lado da ficha, e imagens de fora do site (que ficam só como o nome).
+    const imagens = path.join(dados, 'campanhas', campanha.id, 'roteiros', 'imagens');
+    fs.mkdirSync(imagens, { recursive: true });
+    fs.writeFileSync(path.join(imagens, 'jonas.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+    const retrato = `api/campanhas/${campanha.id}/imagens/jonas`;
+    await api(`/api/campanhas/${campanha.id}/roteiros/01-sessao--npcs`, { method: 'PUT', body: { texto: `# Sessão 01: os NPCs\n\n| Retrato | Nome |\n|---|---|\n| ![Jonas](${retrato}) | Velho Jonas |\n\n## Velho Jonas\n\n![Velho Jonas](${retrato})\n\nO caseiro da casa velha.\n\n## De fora\n\n![Rastreador](https://exemplo.invalid/x.png) ![Fora](api/../segredo) ![Dado](data:image/png;base64,AAAA) \`![Código](${retrato})\`\n` } });
     const roteiro = `roteiro-${campanha.id}-01-sessao`;
     const narrarId = `${roteiro}--narrar`;
     const tela = () => edge.evaluate(`(() => {
@@ -141,6 +146,24 @@ module.exports = async ({ edge, r }) => {
       await edge.sleep(600);
       const simples = await edge.evaluate(`[...document.querySelectorAll('.page-tabs .page-tab')].map(b => b.textContent).join()`);
       return [abas === 'Roteiro,Narrar,NPCs,Handouts' && noMenu === 0 && /Velho Jonas\s*O caseiro da casa velha/.test(npcs) && simples === 'Roteiro,Handouts', `${abas} · no menu ${noMenu} · NPCs: ${npcs.slice(0, 80)} · ${simples}`];
+    });
+
+    await r.passo('a aba NPCs mostra os retratos: ao lado da ficha e no quadro, carregados do servidor; imagem de fora do site fica só o nome', async () => {
+      await edge.evaluate(`wikiApp.openPage(${JSON.stringify(`${roteiro}--npcs`)})`);
+      const ler = () => edge.evaluate(`(() => {
+        const doc = document.getElementById('md-doc');
+        const imgs = [...(doc?.querySelectorAll('img') || [])];
+        const figura = doc?.querySelector('figure.md-retrato img');
+        return { n: imgs.length, carregadas: imgs.filter(i => i.complete && i.naturalWidth > 0).length, fontes: imgs.map(i => i.getAttribute('src')),
+          figura: Boolean(figura), lado: figura ? getComputedStyle(figura.parentElement).float : '', alt: figura?.alt || '',
+          naTabela: Boolean(doc?.querySelector('td img.md-img')), texto: (doc?.textContent || '').replace(/\\s+/g, ' ') };
+      })()`);
+      let t = await ler();
+      for (let i = 0; i < 25 && !(t.n && t.carregadas === t.n); i++) { await edge.sleep(200); t = await ler(); }
+      await edge.shot('narrar-npcs-retratos');
+      const ok = t.n === 2 && t.carregadas === 2 && t.fontes.every(f => f === `api/campanhas/${campanha.id}/imagens/jonas`) && t.figura && t.lado === 'right' && t.alt === 'Velho Jonas' && t.naTabela
+        && /Rastreador Fora Dado/.test(t.texto) && /Código/.test(t.texto);
+      return [ok, JSON.stringify({ ...t, texto: t.texto.slice(-160) })];
     });
 
     await r.passo('a aba Narrar abre no primeiro momento: o texto para ler com o rótulo, o botão para a entrada e o aviso do link quebrado', async () => {
