@@ -24,6 +24,7 @@ import { umaEntregaPorVez } from './wiki-pedidos.mjs';
 import { upgradesDaPilha } from './pilhas.mjs';
 import { bodyDoAtor, gradeParaAWiki, itemNaRegra, lugaresDoAtor } from './regras-grade-ator.mjs';
 import { pilhasDoItem } from './compartilhado/regras-grade.mjs';
+import { gradeDaCriacao } from './grade-da-criacao.mjs';
 
 // O Foundry deste sistema, para o vínculo na wiki (o do 12 é o do módulo cpr-2077).
 const GERACAO = 14;
@@ -254,6 +255,34 @@ function veiculosDaWiki(catalogo, veiculos, notas) {
   return { itens, lugares };
 }
 
+// A grade da criação (o C113, parte 2): cada item entra no lugar em que a wiki o mostrava antes da importação (a mesma
+// conta do servidor, com os mesmos dados: o resultado, o catálogo e o que o jogador mexeu), com o uso que o lugar dá. As
+// cópias do mesmo uid vão na ordem (o uid, o uid#1…). Os veículos ganham o id agora: o porta-malas da wiki (veiculo:<uid>)
+// vira o do item.
+function comAGradeDaCriacao(itens, resultado, catalogo, salvos) {
+  const { dados } = gradeDaCriacao(resultado, catalogo, salvos ?? {});
+  const daCriacao = new Map(dados.items.map(item => [item._id, item]));
+  const idDoVeiculo = new Map();
+  for (const data of itens.filter(item => item.type === 'veiculo')) {
+    data._id = foundry.utils.randomID();
+    idDoVeiculo.set(data.flags?.[SISTEMA]?.wikiUid, data._id);
+  }
+  const vistos = new Map();
+  for (const data of itens) {
+    const uid = data.flags?.[SISTEMA]?.wikiUid;
+    if (!uid) continue;
+    const copia = vistos.get(uid) ?? 0;
+    vistos.set(uid, copia + 1);
+    const igual = daCriacao.get(copia ? `${uid}#${copia}` : uid);
+    const grade = igual?.flags?.[SISTEMA]?.grade;
+    if (!grade || igual.type !== data.type) continue;
+    const lugar = grade.lugar.startsWith('veiculo:') ? `veiculo:${idDoVeiculo.get(grade.lugar.slice('veiculo:'.length)) ?? ''}` : grade.lugar;
+    foundry.utils.setProperty(data, `flags.${SISTEMA}.grade`, { ...grade, lugar });
+    for (const campo of ['equipada', 'uso']) if (campo in igual.system && campo in data.system) data.system[campo] = igual.system[campo];
+  }
+  return itens;
+}
+
 // Os itens do ator que vieram de uma entrada da wiki (pelo uid gravado na importação).
 const porUid = (ator, uid) => ator.items.filter(item => item.getFlag(SISTEMA, 'wikiUid') === uid);
 
@@ -348,7 +377,7 @@ export async function importarPersonagem(id, donoId = '') {
       ...moradiaDaWiki(r.moradia),
       notas: notasHtml
     },
-    items: [...itensDaWiki(catalogo, r.itens || [], notas, { identidades: identidadesDaMesa(doc) }), ...veiculos.itens],
+    items: comAGradeDaCriacao([...itensDaWiki(catalogo, r.itens || [], notas, { identidades: identidadesDaMesa(doc) }), ...veiculos.itens], r, catalogo, doc.inventarioCriacao),
     flags: { [SISTEMA]: { wiki: { id: doc.id, versao: doc.versao, importado: new Date().toISOString(), roles: [principal, segunda].filter(Boolean).map(role => role.nome) } } }
   });
   // Primeiro os acessórios (um carregador muda o tamanho do pente), depois a munição.

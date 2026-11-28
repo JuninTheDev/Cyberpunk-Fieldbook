@@ -298,7 +298,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
   // a API calcula na resposta e não vão para o arquivo.
   // A campanha (e o histórico de mudanças de campanha) só o mestre muda, pela rota /campanha.
   // jogo: o estado de jogo que a mesa da wiki grava (personagem-jogo.js); só ela muda, pela fila (updateCharacter).
-  const SERVER_FIELDS = ['id', 'dono', 'versao', 'criado', 'atualizado', 'foundry', 'foundry12', 'foundry14', 'envio', 'retrato', 'retratoOriginal', 'retratoRecorte', 'ip', 'mesa', 'jogo', 'pedidos', 'campanha', 'transferencias', 'anotacoes', 'estadoFoundry', 'donoNome', 'publico', 'roles'];
+  const SERVER_FIELDS = ['id', 'dono', 'versao', 'criado', 'atualizado', 'foundry', 'foundry12', 'foundry14', 'envio', 'retrato', 'retratoOriginal', 'retratoRecorte', 'ip', 'mesa', 'jogo', 'pedidos', 'campanha', 'transferencias', 'anotacoes', 'estadoFoundry', 'donoNome', 'publico', 'roles', 'inventarioCriacao'];
   // O que o jogador não muda mais pela wiki depois que o personagem foi importado no Foundry.
   const LOCKED_AFTER_IMPORT = ['role', 'rankRole', 'roleSecundaria', 'especializacao', 'metodo', 'stats', 'sorteio', 'pericias', 'tipos', 'extras', 'lingua', 'casa', 'kitNet', 'quickhacks', 'escolhas', 'itens',
     'habilidades', 'oficina', 'montagem', 'moradia', 'estiloVida', 'traumaTeam', 'estiloModa'];
@@ -1108,9 +1108,25 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         if (sub === 'ops') {
           if (!opId) {
             if (!canEdit(identity, stored)) return reply(403, { erro: 'Este personagem é de outro jogador.' });
-            if (method === 'GET') return reply(200, await inventory.view(id, readCharacter(id) || stored));
+            const atual = readCharacter(id) || stored;
+            // Antes da importação (o C113, parte 2): a grade da criação, sem fila; o lugar fica salvo no personagem.
+            // Só quem tem a ficha pronta (o resultado) e nunca foi para mesa nenhuma (a ficha da mesa só chega depois do vínculo).
+            const emCriacao = !inPlay(atual) && Boolean(atual.resultado);
+            if (method === 'GET') return reply(200, await inventory.view(id, atual, { emCriacao }));
             if (method !== 'POST') return reply(405, { erro: 'Use GET ou POST.' });
             const input = cleanValue(await readJson(request, 16 * 1024));
+            if (emCriacao) {
+              const loaded = await inventory.loadCreation();
+              const done = await update(doc => {
+                if (inPlay(doc)) return { status: 409, data: { erro: `${doc.nome || 'Este personagem'} já foi para a mesa: mexa pela grade da mesa.` } };
+                const checked = inventory.checkCreationMove(loaded, doc, input);
+                if (checked.motivo) return { status: 409, data: { erro: checked.motivo } };
+                doc.inventarioCriacao = { ...(doc.inventarioCriacao || {}), [checked.item]: checked.para };
+                return null;
+              });
+              if (!done.status) notifySheet(id, new Date().toISOString());
+              return answer(done, doc => reply(200, { criacao: true, item: input.item, grade: doc.inventarioCriacao[String(input.item)] }));
+            }
             const done = await inventory.add(id, readCharacter(id) || stored, input, identity.papel === 'mestre' ? 'mestre' : identity.conta.nome);
             if (done.status === 201) { inventory.notify(campaignOf(stored), id); notifySheet(id, done.data.op.quando); }
             return reply(done.status, done.data);
@@ -1265,7 +1281,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         const old = readHistory(id, vid);
         if (!old) return reply(404, { erro: 'Versão não encontrada.' });
         const done = await update(doc => {
-          const kept = Object.fromEntries(['foundry', 'foundry14', 'envio', 'retrato', 'retratoOriginal', 'retratoRecorte', 'ip', 'mesa', 'jogo', 'pedidos', 'transferencias', 'anotacoes'].map(field => [field, doc[field] ?? null]));
+          const kept = Object.fromEntries(['foundry', 'foundry14', 'envio', 'retrato', 'retratoOriginal', 'retratoRecorte', 'ip', 'mesa', 'jogo', 'pedidos', 'transferencias', 'anotacoes', 'inventarioCriacao'].map(field => [field, doc[field] ?? null]));
           const restored = { ...cleanCharacter(old), ...kept, id, dono: doc.dono, campanha: campaignOf(doc), versao: doc.versao + 1, criado: doc.criado, atualizado: new Date().toISOString() };
           if (ipSpent(restored) > ipGranted(restored)) return { status: 400, data: { erro: 'Essa versão gasta mais Pontos de Melhoria do que o personagem tem agora.' } };
           snapshot(doc, true);
@@ -1296,7 +1312,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         const done = await update(current => {
           // Alguém salvou antes (outra aba, outro aparelho): devolve a versão atual em vez de apagar o trabalho.
           if (Number(input.versao) !== current.versao) return { status: 409, data: { erro: 'O personagem mudou em outro lugar. Recarregue para ver a versão mais nova.', personagem: forViewer(identity, withLinks(current)) } };
-          const kept = Object.fromEntries(['foundry', 'foundry14', 'envio', 'retrato', 'retratoOriginal', 'retratoRecorte', 'ip', 'mesa', 'jogo', 'pedidos', 'transferencias', 'anotacoes'].map(field => [field, current[field] ?? null]));
+          const kept = Object.fromEntries(['foundry', 'foundry14', 'envio', 'retrato', 'retratoOriginal', 'retratoRecorte', 'ip', 'mesa', 'jogo', 'pedidos', 'transferencias', 'anotacoes', 'inventarioCriacao'].map(field => [field, current[field] ?? null]));
           const doc = { ...cleanCharacter(input), ...kept, id, dono: identity.papel === 'mestre' && input.dono !== undefined ? String(input.dono) : current.dono, campanha: campaignOf(current), versao: current.versao + 1, criado: current.criado, atualizado: new Date().toISOString() };
           // Em jogo (no Foundry ou na mesa da wiki), a mesa manda: o jogador só muda nome, apelido, aparência, notas,
           // retrato e Lifepath. O resto (e o resultado, menos o Lifepath) fica como estava.

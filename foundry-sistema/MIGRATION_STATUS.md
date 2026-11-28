@@ -11233,6 +11233,52 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Portões:** G1 0; G2 limpo; G3 931/931; G4 361/361 (672 s). Antes, uma rodada com 359/361, por dois testes que esperavam o de antes (o Black Chrome e o C111; acima). As regressões da wiki (`node tests/validar.js`) passaram.
 - **Mutações:** 7 de 8 morreram, e a oitava saiu do código (`scratchpad/mutacoes-c113.mjs g3|g4 [filtro]`). No G3, 2: dividir a pilha de teto 1, não dividir. No G4 focado (a importação do Solo e o C113), 5: a importação e a entrega que não dividem, dividir antes de carregar a arma (o rifle do Solo com 20 no pente), sem a pergunta de 15 s. A "pergunta de 15 s" viveu duas vezes: no G4 só com estes passos, a primeira pergunta do mundo aberto (5 s depois do ready) caía logo depois de o passo ligar a configuração e esvaziava a fila no lugar dela; o passo agora espera a página ter 30 s. Viveu também "as cópias levam o lugar da primeira": o aoCriar já dá o primeiro livre a quem chega num lugar ocupado, e a linha que tirava o lugar das cópias era redundante: saiu. Os arquivos voltaram iguais (md5).
 
+### Ciclo 239 (2026-11-28): C113, parte 2, a grade antes da importação (sessão KouArt)
+
+- **Pedido do usuário (2026-11-28):** "Part 2", perguntado se seguia com a parte 2 do C113 ou com o C114. O C113 fica
+  `[x]`.
+- **Entrega (a decisão 10 do plano):**
+  - **a regra (`scripts/grade-da-criacao.mjs`, novo, puro):** os itens do personagem como a importação os cria (o resultado
+    da criação e o catálogo do sistema: a quantidade, o uso, o cyberware instalado, o que a montagem põe dentro de outro e o
+    veículo da família), com o lugar que o jogador escolheu (por item: o uid, ou o uid#1 da segunda cópia), que vale
+    enquanto couber (a criação mudou, a mochila saiu: volta a ser arrumado), e o resto arrumado pelo
+    `arrumarDadosDoAtor` do Foundry. O lugar muda o uso, como no Foundry (`porNoLugar`). O porta-malas leva o uid do
+    veículo;
+  - **o servidor da wiki (`api-inventario.js`, `api-personagens.js`):** para quem tem a ficha pronta e nunca foi para mesa
+    nenhuma, o `GET .../inventario/ops` devolve a grade da criação (`criacao: true`, com os lugares e o BODY), e o `POST`
+    só move (dividir e juntar, só na mesa), conferido com a regra, e guarda o lugar em `doc.inventarioCriacao`, um campo do
+    servidor: o criador que salva o personagem inteiro não o apaga, e quem cria não o escolhe por fora. O catálogo (770 KB)
+    e a regra carregam no primeiro pedido. O `servidor/atualizar.sh` reinicia a wiki quando muda um script do sistema ou o
+    catálogo (ela os guarda na memória; antes, só o `regras-grade.mjs`);
+  - **a página (`criador.js`):** a aba Inventário do personagem ainda não importado mostra essa grade (o dono e o mestre
+    mexem; Shift + clique avisa que dividir é na mesa), com o texto de que o mestre leva o arranjo ao importar;
+  - **a importação (`wiki.mjs`, `comAGradeDaCriacao`):** a mesma conta, com os mesmos dados, põe cada item no lugar em que
+    a wiki o mostrava, com o uso do lugar; os veículos ganham o id antes de nascer, e o porta-malas da wiki
+    (`veiculo:<uid>`) vira o do item.
+- **Achados:** a segunda cópia de um item (duas facas) perdia o lugar salvo (só a primeira o procurava): corrigido, com
+  teste. Duas conferências redundantes saíram (o "já está aí" do servidor, que a regra já dá; a grade da criação com a ficha
+  da mesa, que só chega depois do vínculo), e a página deixou de barrar o juntar antes da importação (o servidor já recusa,
+  com o motivo).
+- **Teste corrigido:** o passo do C112 esperava a recusa como "a primeira da lista" (e "duas na lista"); no G4 inteiro, o Nomad
+  é o mesmo do passo do C111, e as recusas de lá ficam na lista por 24 h: as duas contas já valiam antes da recusa nova (1 ms).
+  Agora ele procura cada recusa pela operação dela. As mutações do aviso da recusa e da fila relida caem do mesmo jeito.
+- **Fora deste ciclo:** a pilha acima do teto continua dividida na importação (a parte 1), e as cópias chegam no primeiro
+  lugar livre, não no que a wiki mostrava (a grade da criação mostra a pilha inteira).
+- **Testes de referência:**
+  - **G3:** `grade-criacao.test.mjs` (novo, 3): a grade da criação (a mochila do Carryall, o porta-malas pelo uid, o
+    programa no deck e o cyberware sem lugar; o mesmo que o Foundry arrumaria; nada por cima de nada; sempre igual); o que o
+    jogador mexeu fica, com o uso, e o que não cabe volta a ser arrumado (a mochila que saiu, o lugar que não existe, a
+    segunda cópia); pôr no lugar muda o uso.
+  - **As regressões da wiki:** `api.test.js`: a grade da criação (ver, mover, o motivo, dividir só na mesa, outro jogador
+    não mexe, o criador que salva não a apaga, quem cria não a escolhe, depois da importação ela sai);
+    `servidor-sistema.test.js`: os scripts do sistema e o catálogo reiniciam a wiki, o README não.
+  - **G4:** o passo do C113 (parte 2): um Nomad novo no criador (outro navegador); a grade da criação com o porta-malas do
+    carro; arrastar na wiki salva (a munição no esconderijo, a Heavy Pistol no porta-malas); Shift + clique só avisa; a
+    importação põe todos os itens no Foundry onde a wiki os mostrava (nenhum diferente), com o porta-malas do carro de
+    verdade e a pistola guardada; depois, a grade da criação sai.
+- **Portões:** G1 0; G2 limpo; G3 934/934; G4 362/362 (682 s; esperou a trava de outra sessão, a wt-retratos, como deve). Antes, duas rodadas com 361/362, só o passo do C112 (o teste, acima). As regressões da wiki (`node tests/validar.js`) e o teste dos scripts do servidor (10/10) passaram.
+- **Mutações:** 20 de 20 morreram (`scratchpad/mutacoes-c113b.mjs g3|g4 [filtro]`). No G3 e nas regressões da wiki, 15 (antes de tirar as duas conferências redundantes): o lugar sem o uso, sem o que o jogador mexeu, o salvo que não cabe que fica, o programa no deck e o cyberware que ocupam lugar, só a primeira cópia que guarda, o criador que apaga a grade, quem cria que escolhe, dividir antes da importação. No G4 focado, 4: a importação sem a grade da criação, o porta-malas sem o id do carro, sem o uso do lugar, a página que divide antes da importação. Viveu na primeira rodada a grade da criação com a ficha da mesa: a conferência era redundante (a ficha da mesa só chega depois do vínculo) e saiu. Os arquivos voltaram iguais (md5).
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

@@ -919,7 +919,9 @@ E a do navegador de cada um:
   editável para o dono e o mestre (ciclo 237): arrastar, tocar no item e no lugar, o teclado, Shift + clique divide, soltar
   uma pilha na outra junta; o pedido fica "pendente" até a mesa aplicar, o selo conta, e a recusa aparece com o motivo; no
   celular, os lugares viram abas. A pilha acima do teto da grade (ciclo 238) entra dividida, uma por teto, na importação
-  da wiki e no pedido da loja (depois de a arma carregar); o teto de 1 não divide. **Da wiki para a mesa** (ciclo 236): o pedido de mover, dividir ou
+  da wiki e no pedido da loja (depois de a arma carregar); o teto de 1 não divide. **Antes da importação** (ciclo 239), a
+  aba Inventário da wiki mostra a grade da criação (a mesma conta da importação: `scripts/grade-da-criacao.mjs`); o dono e o
+  mestre mudam os itens de lugar (só mover), e a importação põe cada item onde a wiki o mostrava. **Da wiki para a mesa** (ciclo 236): o pedido de mover, dividir ou
   juntar que chega na fila da wiki (`/api/personagens/:id/inventario/ops`, conferido com a mesma regra contra o estado
   projetado) o mestre ativo aplica na hora (com "Mandar a ficha para a wiki" ligado; o SSE `/api/inventario/eventos`, ou a
   cada 15 s), no ator ligado, e confirma ou recusa com o motivo. Pela macro: `game.system.api.inventario.aplicarDaWiki()`. O `scripts/compartilhado/regras-grade.mjs`, sem import (o

@@ -55,6 +55,10 @@ junto com o registro do ciclo (o G3 confere).
   sem janela não solta o `transitionend`, e cada janela fechada esperava o 1 s inteiro do prazo do Foundry.
 - O G1 roda o `node --check` de vários arquivos ao mesmo tempo (um por núcleo); a lista é a mesma.
 
+**A lição do ciclo 239:** a mesma conta dos dois lados (o servidor da wiki mostra a grade da criação; a importação do
+Foundry a repete) só dá o mesmo se os dois partirem dos mesmos dados e da mesma função pura: aqui, o resultado da criação, o
+catálogo e o `grade-da-criacao.mjs`. O passo do G4 compara item por item, não só "deu certo".
+
 **A lição do ciclo 238:** uma mudança no que entra na ficha (a pilha dividida) muda o que vem depois dela (a arma que
 carrega de uma pilha só). O passo antigo da importação do Solo, que conferia o pente cheio, foi quem achou: rode no G4
 focado também os passos antigos que passam pelo caminho mexido, não só o passo novo.

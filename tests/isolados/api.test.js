@@ -580,3 +580,63 @@ test('C111: a fila do inventário da wiki: o dono e o mestre pedem (conferido co
   r = await pedir({ tipo: 'mover', item: 'pc', para: { lugar: 'esconderijo', x: 4, y: 0 } });
   assert.deepEqual([r.status, r.json.erro], [429, 'Já há 200 mudanças esperando a mesa: espere o Foundry aplicar.']);
 });
+
+test('C113 (parte 2): a grade antes da importação: o dono e o mestre a veem e mexem (só mover, conferido com a regra do sistema); o lugar fica salvo no personagem, o criador que salva não o apaga, e depois da importação ela sai', async t => {
+  const servidor = criarServidorIsolado(t);
+  const mestre = await servidor.entrarComoMestre();
+  const jogador = await criarJogador(servidor, mestre, 'Ana');
+  const outro = await criarJogador(servidor, mestre, 'Bia');
+  const resultado = {
+    stats: { BODY: 6 }, moradia: { moradia: 'Quitinete', aluguel: 1500 },
+    itens: [
+      { uid: 'rifle', id: 'core_weapons:assault-rifle', qtd: 1, uso: 'equipado' },
+      { uid: 'agent', id: 'core_gear:agent', qtd: 1, uso: 'carregando' },
+      { uid: 'pc', id: 'core_gear:computer', qtd: 1, uso: 'guardado' }
+    ],
+    veiculos: [{ uid: 'carro', nome: 'Compact Groundcar', foundry: { nome: 'Compact Groundcar' } }]
+  };
+  // O lugar salvo é do servidor: quem cria não o escolhe por fora da regra.
+  const criado = await servidor.pedir('/api/personagens', { method: 'POST', cookie: jogador.cookie, body: { nome: 'Ricky', resultado, inventarioCriacao: { agent: { lugar: 'bolsos', x: 3, y: 1 } } } });
+  assert.equal(criado.status, 201, criado.text);
+  const id = criado.json.personagem.id;
+  const url = `/api/personagens/${id}`;
+  assert.equal((await servidor.pedir(url, { cookie: jogador.cookie })).json.personagem.inventarioCriacao, undefined);
+  const ops = `${url}/inventario/ops`;
+  const pedir = (body, cookie = jogador.cookie) => servidor.pedir(ops, { method: 'POST', cookie, body });
+  // A grade da criação: os itens arrumados, os lugares (o porta-malas pelo uid do carro).
+  let r = await servidor.pedir(ops, { cookie: jogador.cookie });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.criacao, true);
+  assert.ok(r.json.lugares.some(lugar => lugar.id === 'veiculo:carro'));
+  const lugarDe = (resposta, item) => { const achado = resposta.json.projetado.find(outro => outro.id === item); return achado && [achado.grade.lugar, achado.grade.x, achado.grade.y]; };
+  assert.deepEqual([lugarDe(r, 'rifle')[0], lugarDe(r, 'pc')[0]], ['corpo:maoPrincipal', 'esconderijo']);
+  const pc = lugarDe(r, 'pc');
+  // Mover: fica salvo; a grade de novo já o mostra lá, e o rifle no porta-malas.
+  r = await pedir({ tipo: 'mover', item: 'agent', para: { lugar: 'esconderijo', x: 5, y: 3, girado: false } });
+  assert.deepEqual([r.status, r.json.grade], [200, { lugar: 'esconderijo', x: 5, y: 3, girado: false }]);
+  assert.equal((await pedir({ tipo: 'mover', item: 'rifle', para: { lugar: 'veiculo:carro', x: 0, y: 0, girado: false } }, mestre)).status, 200);
+  r = await servidor.pedir(ops, { cookie: jogador.cookie });
+  assert.deepEqual([lugarDe(r, 'agent'), lugarDe(r, 'rifle')], [['esconderijo', 5, 3], ['veiculo:carro', 0, 0]]);
+  // Fora da regra, o motivo; dividir e juntar, só na mesa; o mesmo lugar, nada a fazer; outro jogador não mexe.
+  r = await pedir({ tipo: 'mover', item: 'agent', para: { lugar: pc[0], x: pc[1], y: pc[2], girado: false } });
+  assert.deepEqual([r.status, r.json.erro], [409, 'Esconderijo: Computer já está ali.']);
+  r = await pedir({ tipo: 'dividir', item: 'agent', qtd: 1, para: { lugar: 'bolsos', x: 0, y: 0 } });
+  assert.deepEqual([r.status, r.json.erro], [409, 'Antes da importação, a grade só muda de lugar: dividir e juntar são na mesa.']);
+  r = await pedir({ tipo: 'mover', item: 'agent', para: { lugar: 'esconderijo', x: 5, y: 3, girado: false } });
+  assert.deepEqual([r.status, r.json.erro], [409, 'Agent já está aí.']);
+  assert.equal((await pedir({ tipo: 'mover', item: 'agent', para: { lugar: 'bolsos', x: 0, y: 0 } }, outro.cookie)).status, 403);
+  // O criador salva o personagem inteiro (outra montagem, o mesmo resultado): o lugar continua.
+  const doc = (await servidor.pedir(url, { cookie: jogador.cookie })).json.personagem;
+  assert.equal(doc.inventarioCriacao.agent.lugar, 'esconderijo');
+  const salvo = await servidor.pedir(url, { method: 'PUT', cookie: jogador.cookie, body: { ...doc, notas: 'mudou', inventarioCriacao: { agent: { lugar: 'bolsos', x: 0, y: 0 } } } });
+  assert.equal(salvo.status, 200, salvo.text);
+  r = await servidor.pedir(ops, { cookie: jogador.cookie });
+  assert.deepEqual(lugarDe(r, 'agent'), ['esconderijo', 5, 3]);
+  // Importado no Foundry 14: a grade da criação sai (a da mesa vem com a ficha da mesa), e mexer é pela fila.
+  assert.equal((await servidor.pedir(`${url}/foundry`, { method: 'PUT', cookie: mestre, body: { ator: 'ator14', nomeAtor: 'Ricky', geracao: 14 } })).status, 200);
+  r = await servidor.pedir(ops, { cookie: jogador.cookie });
+  assert.deepEqual([r.json.criacao, r.json.projetado], [undefined, null]);
+  r = await pedir({ tipo: 'mover', item: 'agent', para: { lugar: 'bolsos', x: 0, y: 0 } });
+  assert.equal(r.status, 409);
+  assert.match(r.json.erro, /ainda não está na mesa do Foundry 14/);
+});

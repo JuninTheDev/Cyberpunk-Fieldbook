@@ -7,12 +7,18 @@
 // cima), e a guarda em personagens/inventario/<id>.json: { seq, ops }. O Foundry do mestre ouve (/api/inventario/eventos,
 // SSE; sem ele, pergunta a cada 15 s em /api/inventario/pendentes), aplica com o item de verdade e confirma ou recusa, com
 // o motivo. Com o Foundry fechado, a fila espera. As decididas saem depois de 24 h.
+//
+// Antes da importação (o C113, parte 2), não há fila: o personagem no criador tem a grade da criação
+// (foundry-sistema/scripts/grade-da-criacao.mjs, com o catálogo do sistema), e o que o dono ou o mestre mexe fica salvo no
+// personagem (doc.inventarioCriacao, por uid); a importação leva o lugar de cada item.
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
 const DIA = 24 * 60 * 60 * 1000;
 const regrasDaGrade = path.join(__dirname, 'foundry-sistema', 'scripts', 'compartilhado', 'regras-grade.mjs');
+const gradeDaCriacao = path.join(__dirname, 'foundry-sistema', 'scripts', 'grade-da-criacao.mjs');
+const catalogoDoSistema = path.join(__dirname, 'foundry-sistema', 'dados', 'catalogo.json');
 const texto = (valor, maximo) => String(valor ?? '').slice(0, maximo);
 
 // O pedido como a fila o guarda: só os campos do tipo dele.
@@ -49,10 +55,36 @@ module.exports.createInventory = function createInventory({ charactersDir, write
   const bodyOf = mesa => Number(mesa && mesa.stats && mesa.stats.BODY) || 0;
   const onTable = doc => Boolean(doc.mesa && Number(doc.mesa.geracao) === 14 && Array.isArray(doc.mesa.lugares) && doc.mesa.lugares.length && itemsOf(doc.mesa).length);
 
-  // As operações do personagem (as pendentes e as decididas nas últimas 24 h) e o estado projetado.
-  async function view(id, doc) {
+  // A grade da criação: a regra e o catálogo do sistema (770 KB), carregados no primeiro pedido.
+  let creation = null;
+  const loadCreation = () => creation || (creation = Promise.all([import(pathToFileURL(gradeDaCriacao).href), loadRules(), fs.promises.readFile(catalogoDoSistema, 'utf8')])
+    .then(([mod, rules, texto]) => ({ mod, rules, catalogo: JSON.parse(texto).itens }), erro => { creation = null; throw erro; }));
+  // A grade do personagem no criador: { projetado, lugares, body }, ou null sem a ficha pronta (o resultado).
+  function creationGrid(loaded, doc) {
+    if (!doc.resultado) return null;
+    const { dados, lugares, body } = loaded.mod.gradeDaCriacao(doc.resultado, loaded.catalogo, doc.inventarioCriacao || {});
+    return { projetado: loaded.mod.itensDaGradeDaCriacao(dados), lugares, body };
+  }
+  // Mexer na grade da criação: só mover (dividir e juntar são na mesa, depois da importação), conferido com a regra.
+  // Devolve { motivo } ou { item, para }, para quem grava (o api-personagens.js, na fila do arquivo do personagem).
+  function checkCreationMove(loaded, doc, input) {
+    const pedido = cleanRequest(input);
+    if (pedido.tipo !== 'mover') return { motivo: 'Antes da importação, a grade só muda de lugar: dividir e juntar são na mesa.' };
+    const grid = creationGrid(loaded, doc);
+    if (!grid) return { motivo: `${doc.nome || 'Este personagem'} ainda não tem a ficha pronta: abra no criador e deixe salvar.` };
+    const motivo = loaded.rules.conferirOperacao(grid.projetado, grid.lugares, pedido, { body: grid.body });
+    return motivo ? { motivo } : { item: pedido.item, para: pedido.para };
+  }
+
+  // As operações do personagem (as pendentes e as decididas nas últimas 24 h) e o estado projetado. emCriacao: o
+  // personagem ainda não foi para mesa nenhuma (a grade da criação).
+  async function view(id, doc, { emCriacao = false } = {}) {
     const { seq, ops } = read(id);
     const shown = recent(ops, Date.now());
+    if (!onTable(doc) && emCriacao && doc.resultado) {
+      const grid = creationGrid(await loadCreation(), doc);
+      return { seq, ops: [], criacao: true, ...grid };
+    }
     if (!onTable(doc)) return { seq, ops: shown, projetado: null };
     const r = await loadRules();
     return { seq, ops: shown, projetado: r.projetar(itemsOf(doc.mesa), pendingOf(shown), doc.mesa.lugares, { body: bodyOf(doc.mesa) }) };
@@ -142,6 +174,6 @@ module.exports.createInventory = function createInventory({ charactersDir, write
     }
   }
 
-  return { view, add, decide, allPending, notify, openStream };
+  return { view, add, decide, allPending, notify, openStream, onTable, loadCreation, checkCreationMove };
 };
 module.exports.cleanRequest = cleanRequest;
