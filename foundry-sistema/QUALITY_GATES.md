@@ -55,6 +55,10 @@ junto com o registro do ciclo (o G3 confere).
   sem janela não solta o `transitionend`, e cada janela fechada esperava o 1 s inteiro do prazo do Foundry.
 - O G1 roda o `node --check` de vários arquivos ao mesmo tempo (um por núcleo); a lista é a mesma.
 
+**A lição do ciclo 238:** uma mudança no que entra na ficha (a pilha dividida) muda o que vem depois dela (a arma que
+carrega de uma pilha só). O passo antigo da importação do Solo, que conferia o pente cheio, foi quem achou: rode no G4
+focado também os passos antigos que passam pelo caminho mexido, não só o passo novo.
+
 **A lição do ciclo 237:** a tela que se desenha de novo no mesmo elemento acumula os ouvintes que pôs nele, se eles
 não saem com ela: a ficha do Foundry não mostrava (cada render troca o elemento), a wiki sim (um Enter, três pedidos). O
 passo do G4 só achou porque a foto mostrou dois avisos de recusa que ninguém pediu; agora ele confere a lista inteira dos

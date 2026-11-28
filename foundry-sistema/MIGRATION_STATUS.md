@@ -11198,6 +11198,41 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Portões:** G1 0; G2 limpo; G3 930/930; G4 360/360 (671 s). Antes, numa rodada com o mesmo código, 360/360; e, depois de reforçar o passo, uma com 357/360: as duas instáveis conhecidas do C26 e, com o mesmo erro ("A nonpersisted Document cannot be updated"), o `veículo ator (C46.3)`, que ainda não estava na lista das instáveis e roda bem antes dos passos do inventário; a seguinte passou inteira. As regressões da wiki (`node tests/validar.js`) passaram.
 - **Mutações:** 15 de 15 morreram (`scratchpad/mutacoes-c112.mjs g3|g4 [filtro]`). No G3 e nas regressões da wiki, 2: sem o pendente; a pilha nova da divisão pendente que vale. No G4 focado, 13: soltar e tocar na pilha que não juntam, os gestos que ficam no elemento, a escolha que some no redesenho, o aviso que não relê a fila, sem o aviso da recusa, sem os grupos, dividir um só, soltar no lugar que pede, sem o selo do pendente, a página que não junta, o redesenho que passa pela só de leitura e as abas que não acompanham os lugares. Viveram na primeira rodada e pediram teste: o aviso que não relê a fila (a recusa vinha junto com o que a mesa aplicou, que muda a ficha da mesa: agora há uma rodada só com a recusa, em menos de 2 s) e as abas que não acompanham (agora o Carryall nas costas dá a aba da mochila). O desligar automático da grade, que nenhum teste distinguia (a página já desliga antes de desenhar de novo), saiu. Os arquivos voltaram iguais (md5).
 
+### Ciclo 238 (2026-11-28): C113, parte 1, a pilha acima do teto e a fila com a mesa fechada (sessão KouArt)
+
+- **Pedido do usuário (2026-11-28):** "Pode prosseguir", perguntado se podia seguir com o C113. Dividido em duas partes,
+  como o C109: esta (o Foundry fechado, a importação e o pedido da loja) e a parte 2 (a grade antes da importação, a
+  decisão 10 do plano: o criador da wiki com a grade, guardada na montagem e levada na importação), que precisa dos
+  tamanhos dos itens antes de o Foundry existir (o catálogo do sistema tem 770 KB) e de uma tela própria no criador. O C113
+  fica `[~]`.
+- **Entrega:**
+  - **a regra (`compartilhado/regras-grade.mjs`):** `pilhasDoItem`: a pilha acima do teto da grade se divide, uma por
+    teto (a munição de 92 vira 30, 30, 30 e 2); o teto de 1 (a roupa, o equipamento que o catálogo não empilha) não
+    divide: a pilha fica num item só, como no CORE (dividir a roupa em itens de 1 mudaria a ficha sem ninguém pedir);
+  - **o Foundry (`wiki.mjs`):** `dividirPeloTeto`, depois de carregar as armas, na importação da wiki, na atualização
+    pela wiki e na entrega do pedido da loja: o que sobrou fica num item por teto, todos com o uid da wiki; as cópias
+    chegam no lugar da primeira, ocupado, e o preCreateItem (o aoCriar) dá a cada uma o primeiro livre do uso dela (ou "Para organizar", como o pedido que não cabe). O
+    "Importar da mesa" (o Foundry 12) não divide: ele casa cada linha da ficha da mesa com o item dela, um a um.
+  - **a fila com a mesa fechada:** nada novo no código: o mestre ativo pergunta 5 s depois de o mundo abrir e a cada 15 s
+    (o C111). O passo do G4 confere agora que ela esvazia sozinha, na ordem.
+- **Achado no G4:** a primeira versão dividia antes de criar os itens, e o rifle do Solo entrava com 20 balas no pente em
+  vez de 25 (a pilha de rifle tem teto 20, e a arma carrega de uma pilha só). Agora a arma carrega da pilha inteira, e só
+  depois o resto se divide.
+- **Testes mudados de propósito:** o passo do Black Chrome (o C48) esperava as 50 balas sucata da criação numa pilha; agora
+  entram em 30 e 20. O passo do C111 escolhia a pilha de dividir entre as munições do Nomad ("a de 2 ou mais, abaixo do
+  teto"), e passou a achar uma das pilhas divididas da importação: agora usa a pilha de 10 que ele mesmo cria, pelo id.
+- **Fora desta parte:** a grade antes da importação (a parte 2); os atores que já estão nos mundos com pilhas acima do teto
+  (a migração os deixa como estão; o jogador divide pela ficha ou pela wiki).
+- **Testes de referência:**
+  - **G3:** `grade-wiki.test.mjs`: a munição de 92 em 30, 30, 30 e 2; no teto, uma; a droga em 10; a roupa, o Agent e a
+    pistola num item só.
+  - **G4:** o passo do C113 (parte 1): o Nomad importado com a munição dividida (cada pilha até o teto) e a arma carregada;
+    o presente de 50 balas de pistola média em 30 e 20, cada uma num lugar do uso ou em "Para organizar" com o uso; nenhum
+    item por cima de outro; com a mesa fechada, duas mudanças esperam (a segunda só cabe depois da primeira) e, com ela
+    aberta, a pergunta de 15 s aplica as duas, na ordem, sem ninguém chamar a fila.
+- **Portões:** G1 0; G2 limpo; G3 931/931; G4 361/361 (672 s). Antes, uma rodada com 359/361, por dois testes que esperavam o de antes (o Black Chrome e o C111; acima). As regressões da wiki (`node tests/validar.js`) passaram.
+- **Mutações:** 7 de 8 morreram, e a oitava saiu do código (`scratchpad/mutacoes-c113.mjs g3|g4 [filtro]`). No G3, 2: dividir a pilha de teto 1, não dividir. No G4 focado (a importação do Solo e o C113), 5: a importação e a entrega que não dividem, dividir antes de carregar a arma (o rifle do Solo com 20 no pente), sem a pergunta de 15 s. A "pergunta de 15 s" viveu duas vezes: no G4 só com estes passos, a primeira pergunta do mundo aberto (5 s depois do ready) caía logo depois de o passo ligar a configuração e esvaziava a fila no lugar dela; o passo agora espera a página ter 30 s. Viveu também "as cópias levam o lugar da primeira": o aoCriar já dá o primeiro livre a quem chega num lugar ocupado, e a linha que tirava o lugar das cópias era redundante: saiu. Os arquivos voltaram iguais (md5).
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

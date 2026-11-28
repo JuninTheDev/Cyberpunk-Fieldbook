@@ -115,6 +115,13 @@ export function pilhasNecessarias(quantidade, limite) {
   for (let resta = total; resta > 0; resta -= teto) pilhas.push(Math.min(teto, resta));
   return pilhas;
 }
+// As pilhas de um item que chega (a importação da wiki e o pedido da loja; o C113): acima do teto da grade, uma por teto
+// (a munição de 92 vira 30, 30, 30 e 2). O teto de 1 (a roupa, o equipamento que o catálogo não empilha) não divide: a
+// pilha fica num item só, como no CORE.
+export function pilhasDoItem(item, quantidade) {
+  const limite = limiteDaPilha(item);
+  return limite > 1 && quantidade > limite ? pilhasNecessarias(quantidade, limite) : [quantidade];
+}
 // Soltar uma pilha na outra (que o mesmaPilha já aceitou): o destino enche até o teto, e o resto fica na origem. Null: o
 // destino já está cheio.
 export function juntarPilhas(origem, destino, limite) {

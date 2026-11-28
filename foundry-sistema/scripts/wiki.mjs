@@ -23,6 +23,7 @@ import { mudouDeCampanha, pertenceACampanha, prepararAtorTransferido, resolverCa
 import { umaEntregaPorVez } from './wiki-pedidos.mjs';
 import { upgradesDaPilha } from './pilhas.mjs';
 import { bodyDoAtor, gradeParaAWiki, itemNaRegra, lugaresDoAtor } from './regras-grade-ator.mjs';
+import { pilhasDoItem } from './compartilhado/regras-grade.mjs';
 
 // O Foundry deste sistema, para o vínculo na wiki (o do 12 é o do módulo cpr-2077).
 const GERACAO = 14;
@@ -256,6 +257,23 @@ function veiculosDaWiki(catalogo, veiculos, notas) {
 // Os itens do ator que vieram de uma entrada da wiki (pelo uid gravado na importação).
 const porUid = (ator, uid) => ator.items.filter(item => item.getFlag(SISTEMA, 'wikiUid') === uid);
 
+// A pilha acima do teto da grade (o C113), depois de carregar as armas (a arma enche o pente da pilha inteira, como antes):
+// o que sobrou fica num item por teto, todos com o uid da wiki (a munição de 92 vira 30, 30, 30 e 2). Cada cópia chega no
+// lugar da primeira, que está ocupado: o preCreateItem (o aoCriar) lhe dá o primeiro livre do uso (ou "Para organizar").
+async function dividirPeloTeto(ator, entradas) {
+  const uids = new Set(entradas.map(entrada => entrada.uid).filter(Boolean));
+  const copias = [];
+  for (const item of ator.items.filter(outro => EM_PILHA.includes(outro.type) && uids.has(outro.getFlag(SISTEMA, 'wikiUid')))) {
+    const [primeira, ...resto] = pilhasDoItem({ type: item.type, system: item.system, catalogo: item.getFlag(SISTEMA, 'catalogo') ?? '' }, Number(item.system.quantidade) || 0);
+    if (!resto.length) continue;
+    await item.update({ 'system.quantidade': primeira });
+    const dados = item.toObject();
+    delete dados._id;
+    for (const quantidade of resto) copias.push({ ...foundry.utils.deepClone(dados), system: { ...foundry.utils.deepClone(dados.system), quantidade } });
+  }
+  if (copias.length) await ator.createEmbeddedDocuments('Item', copias);
+}
+
 async function carregarArmas(ator, entradas) {
   for (const entrada of entradas.filter(e => e.municao)) {
     const [municao] = porUid(ator, entrada.municao);
@@ -336,6 +354,7 @@ export async function importarPersonagem(id, donoId = '') {
   // Primeiro os acessórios (um carregador muda o tamanho do pente), depois a munição.
   await instalarNoLugar(ator, [...(r.itens || []), ...veiculos.lugares]);
   await carregarArmas(ator, r.itens || []);
+  await dividirPeloTeto(ator, r.itens || []);
   // A identidade que voltou da mesa (o C70): o dono é o ator novo. As armas criadas junto com o ator não passam pelo
   // _preCreate (o identidadeAoCriar), então o dono e a origem entram aqui.
   const semDono = ator.items.filter(item => item.type === 'arma' && item.getFlag(SISTEMA, 'arma') && !item.getFlag(SISTEMA, 'arma').dono);
@@ -469,6 +488,7 @@ export async function atualizarDaWiki(ator) {
       await ator.setFlag(SISTEMA, 'wiki', { ...ator.getFlag(SISTEMA, 'wiki'), entregues: recibos() });
       await instalarNoLugar(ator, entradas);
       await carregarArmas(ator, entradas);
+      await dividirPeloTeto(ator, entradas);
     }
     if (escolhidos.includes('montagem')) {
       const montagem = montagemDaAtualizacao(ator, doc.resultado.itens || []);
@@ -741,6 +761,7 @@ async function entregarUmPedido(ator, wikiId, pedido) {
     if (dados.length) await ator.createEmbeddedDocuments('Item', dados);
     await instalarNoLugar(ator, linhas);
     await carregarArmas(ator, linhas);
+    await dividirPeloTeto(ator, linhas);
     // O presente do mestre (o C72): sem cobrar, com a linha "Recompensa do mestre" no extrato.
     await ator.mudarComExtrato('dinheiro', { acao: 'subtrair', valor: pedido.presente ? 0 : pedido.total, motivo: `${pedido.presente ? 'Recompensa do mestre' : 'Compra na wiki'}: ${(pedido.itens || []).map(linha => linha.nome).join(', ')}` });
     if (linhas.some(linha => linha.cyber)) notas.push('Cyberware: instale pela ficha (a instalação rola a Humanidade).');

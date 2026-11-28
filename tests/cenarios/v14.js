@@ -21481,8 +21481,9 @@ module.exports = async ({ edge, servidores, r }) => {
         return lido;
       })()`);
       const status = (await api(`/api/personagens/${personagem.id}`)).personagem.pedidos.find(p => p.id === pedido.id)?.status;
+      // As 50 balas sucata da criação entram em 30 e 20 (o teto da grade, desde o C113).
       const ok = info.tamanhos.join() === '82,42,55' && !info.erro && !info.notas.some(n => /ainda não existe/.test(n))
-        && info.itens.join(' | ') === 'arma:GunMart Special:1 | armadura:Dirk Combat Jacket:1 | cyberware:Modular Finger Cyberhand:1 | municao:Heavy Pistol (Junk):50 | roupa:Masetto Holo-Wear:1'
+        && info.itens.join(' | ') === 'arma:GunMart Special:1 | armadura:Dirk Combat Jacket:1 | cyberware:Modular Finger Cyberhand:1 | municao:Heavy Pistol (Junk):20 | municao:Heavy Pistol (Junk):30 | roupa:Masetto Holo-Wear:1'
         && entrega.dinheiro === info.dinheiro - 110 && entrega.chipvault === 1 && entrega.sucata.reduce((a, b) => a + b, 0) === 100 && entrega.unidade.length && entrega.unidade.every(u => u === 0.2) && status === 'entregue';
       return [ok, JSON.stringify({ info, entrega, status })];
     });
@@ -23774,15 +23775,15 @@ module.exports = async ({ edge, servidores, r }) => {
     await r.passo('C111: da wiki para o Foundry: o pedido de mover, de dividir e de juntar entra na fila da wiki (conferido com a regra), e o mestre ativo o aplica na hora (o SSE) no ator ligado do Nomad e confirma; o que mudou na mesa antes de chegar volta recusado, com o motivo, e não muda nada', async () => {
       const atorId = await edge.evaluate(`(async () => (await game.system.api.wiki.importarPersonagem(${JSON.stringify(nomad.id)}, '')).ator.id)()`);
       try {
-        // Uma pilha pequena para dividir e juntar (a munição do Nomad vem numa pilha só, acima do teto da grade).
-        await edge.evaluate(`(async () => {
+        // Uma pilha pequena para dividir e juntar, só deste passo (a munição do Nomad, desde o C113, vem em pilhas até o teto).
+        const pilhaId = await edge.evaluate(`(async () => {
           const ator = game.actors.get(${JSON.stringify(atorId)});
           const cat = await game.system.api.wiki.carregarCatalogo();
           const balas = foundry.utils.deepClone(cat['core_ammo:heavy-pistol-basic']);
           balas.system.quantidade = 10;
-          await ator.createEmbeddedDocuments('Item', [balas]);
+          const [criada] = await ator.createEmbeddedDocuments('Item', [balas]);
           await game.system.api.wiki.mandarFicha(ator);
-          return true;
+          return criada.id;
         })()`);
         const ops = `/api/personagens/${nomad.id}/inventario/ops`;
         const pedir = async corpo => { const resposta = await fetch(`${wiki}${ops}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) }); return { status: resposta.status, ...(await resposta.json()) }; };
@@ -23811,9 +23812,8 @@ module.exports = async ({ edge, servidores, r }) => {
         const tempoMover = Date.now() - antes;
         const aplicada = await esperar(async () => (await estadoDa(mover.id)) === 'aplicada');
         const naMesa = await esperar(async () => (await mesa()).itens.find(l => l.id === movel.id)?.grade?.lugar === mover.para.lugar);
-        // Dividir uma pilha (a munição com 2 ou mais, abaixo do teto da grade; a de 10, sem lugar nos bolsos e no cinto, em
-        // "Para organizar") e juntar de volta.
-        const pilha = linhas.find(l => l.regra.type === 'municao' && l.qtd >= 2 && l.qtd < l.tamanho.pilha);
+        // Dividir a pilha de 10 (sem lugar nos bolsos e no cinto, em "Para organizar") e juntar de volta.
+        const pilha = linhas.find(l => l.id === pilhaId);
         const dividir = pilha ? await pedirNoLivre({ tipo: 'dividir', qtd: 1 }, pilha.id, '', true, 'esconderijo') : null;
         const nova = dividir && await esperar(() => edge.evaluate(`(() => { const a = game.actors.get(${JSON.stringify(atorId)}); const i = a.items.find(x => x.id !== ${JSON.stringify(pilha.id)} && x.name === ${JSON.stringify(pilha.nome)} && x.getFlag('${S}', 'grade')?.lugar === ${JSON.stringify(dividir.para.lugar)} && x.getFlag('${S}', 'grade')?.x === ${dividir.para.x} && x.getFlag('${S}', 'grade')?.y === ${dividir.para.y}); return i ? { id: i.id, qtd: i.system.quantidade } : null; })()`));
         const restou = pilha ? (await noFoundry(pilha.id))?.qtd : null;
@@ -24076,6 +24076,98 @@ module.exports = async ({ edge, servidores, r }) => {
       } finally {
         await cliente?.fechar();
         await edge.evaluate(`(async () => { await game.settings.set('${S}', 'wikiMesa', true); await game.actors.get(${JSON.stringify(atorId)})?.delete(); return true; })()`);
+      }
+    });
+
+    await r.passo('C113 (parte 1): a munição do Nomad acima do teto da grade entra dividida na importação (e a arma continua carregada); o presente da loja acima do teto chega dividido, cada pilha num lugar do uso ou em "Para organizar"; com a mesa fechada a fila espera e, aberta, esvazia sozinha (a pergunta de 15 s, a mesma de quando o mundo abre), na ordem', async () => {
+      const regra = await import(pathToFileURL(path.join(servidores.raiz, 'foundry-sistema', 'scripts', 'compartilhado', 'regras-grade.mjs')).href);
+      const atorId = await edge.evaluate(`(async () => (await game.system.api.wiki.importarPersonagem(${JSON.stringify(nomad.id)}, '')).ator.id)()`);
+      try {
+        // A importação: cada grupo de munição (o mesmo uid da wiki) em pilhas até o teto; a arma carregada aponta para uma delas.
+        const importado = await edge.evaluate(`(() => {
+          const a = game.actors.get(${JSON.stringify(atorId)});
+          const grupos = {};
+          for (const i of a.items.filter(x => x.type === 'municao')) (grupos[i.getFlag('${S}', 'wikiUid') || i.id] ??= []).push(i.system.quantidade);
+          const armas = a.items.filter(i => i.type === 'arma' && i.system.carregada).map(i => Boolean(a.items.get(i.system.carregada)));
+          return { grupos: Object.values(grupos), armas };
+        })()`);
+        // Nenhum item por cima de outro (as cópias chegam sem lugar e ganham o seu).
+        const sobrepostos = async () => edge.evaluate(`(async () => {
+          const regra = await import(foundry.utils.getRoute('systems/' + game.system.id + '/scripts/compartilhado/regras-grade.mjs'));
+          const a = game.actors.get(${JSON.stringify(atorId)});
+          const inv = game.system.api.inventario;
+          const itens = a.items.map(i => inv.itemNaRegra(i)).filter(i => i.grade && i.grade.lugar !== 'organizar' && regra.tamanhoDoItem(i));
+          const estado = itens.map(item => ({ item, grade: item.grade }));
+          return itens.filter(item => regra.conferirLugar(inv.lugaresDe(a), estado, item, item.grade, { body: a.system.atributos.body.valor })).map(item => item.name);
+        })()`);
+        const sobrepostosNaImportacao = await sobrepostos();
+        const dividida = importado.grupos.filter(pilhas => pilhas.length > 1);
+        // O presente da loja: 50 balas de pistola média (teto 30) chegam em 30 e 20, cada uma com lugar.
+        const { pedido } = await api(`/api/personagens/${nomad.id}/pedidos`, 'POST', { itens: [{ id: 'core_ammo:medium-pistol-basic', qtd: 50 }], presente: true });
+        const entrega = await edge.evaluate(`(async () => {
+          await game.system.api.wiki.entregarPedidos();
+          const a = game.actors.get(${JSON.stringify(atorId)});
+          const novos = a.items.filter(i => String(i.getFlag('${S}', 'wikiUid') || '').startsWith('pedido:${pedido.id}:'));
+          const lugares = game.system.api.inventario.lugaresDe(a).map(l => l.id);
+          return novos.map(i => { const g = i.getFlag('${S}', 'grade'); return [i.system.quantidade, Boolean(g && lugares.includes(g.lugar)), g?.lugar === 'organizar' ? g.uso : 'na grade']; }).sort((x, y) => x[0] - y[0]);
+        })()`);
+        const sobrepostosNaEntrega = await sobrepostos();
+        // A fila com a mesa fechada (o "Mandar a ficha para a wiki" desligado: o mestre não aplica): o primeiro item de 1×1
+        // dos bolsos ou do cinto vai para o esconderijo, e outro vai para o quadrado que ele deixa (só cabe depois do primeiro).
+        await edge.evaluate(`game.system.api.wiki.mandarFicha(game.actors.get(${JSON.stringify(atorId)})).then(() => game.settings.set('${S}', 'wikiMesa', false)).then(() => true)`);
+        const ops = `/api/personagens/${nomad.id}/inventario/ops`;
+        let fila = null;
+        try {
+          const { projetado } = await api(ops);
+          const mesa = (await api(`/api/personagens/${nomad.id}`)).personagem.mesa;
+          const body = Number(mesa.stats.BODY) || 0;
+          const umPorUm = i => i.grade && ['bolsos', 'cinto'].includes(i.grade.lugar) && regra.tamanhoDoItem(i)?.l === 1 && regra.tamanhoDoItem(i)?.a === 1;
+          const [primeiro, segundo] = projetado.filter(umPorUm);
+          const esc = mesa.lugares.find(l => l.id === 'esconderijo');
+          let destino = null;
+          for (let y = 0; y < esc.a && !destino; y++) for (let x = 0; x < esc.l && !destino; x++)
+            if (!regra.conferirOperacao(projetado, mesa.lugares, { tipo: 'mover', item: primeiro.id, para: { lugar: 'esconderijo', x, y, girado: false } }, { body })) destino = { lugar: 'esconderijo', x, y, girado: false };
+          const deixa = { lugar: primeiro.grade.lugar, x: primeiro.grade.x, y: primeiro.grade.y, girado: false };
+          const pedir = async corpo => (await fetch(`${wiki}${ops}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) })).json();
+          const op1 = (await pedir({ tipo: 'mover', item: primeiro.id, para: destino })).op;
+          const op2 = (await pedir({ tipo: 'mover', item: segundo.id, para: deixa })).op;
+          await edge.sleep(500);
+          const esperando = (await api(ops)).ops.filter(op => op.estado === 'pendente').map(op => op.seq);
+          // A primeira pergunta do mundo aberto (5 s depois do ready, que chega alguns segundos depois de a página abrir) já
+          // passou: no G4 só com estes passos, ela ainda podia estar por vir, e esvaziava a fila no lugar da de 15 s.
+          const vida = await edge.evaluate('performance.now()');
+          if (vida < 30000) await edge.sleep(30000 - vida);
+          // A mesa abre: só a configuração ligada, sem chamar a fila. A pergunta de 15 s a esvazia.
+          const abriu = Date.now();
+          await edge.evaluate(`game.settings.set('${S}', 'wikiMesa', true).then(() => true)`);
+          let estados = [];
+          for (let i = 0; i < 100; i++) {
+            await edge.sleep(250);
+            estados = (await api(ops)).ops.filter(op => [op1?.id, op2?.id].includes(op.id)).map(op => op.estado);
+            if (estados.length === 2 && estados.every(estado => estado !== 'pendente')) break;
+          }
+          const lugarDe = id => edge.evaluate(`(() => { const g = game.actors.get(${JSON.stringify(atorId)}).items.get(${JSON.stringify(id)})?.getFlag('${S}', 'grade'); return g ? [g.lugar, g.x, g.y] : null; })()`);
+          fila = {
+            esperando: esperando.length === 2 && esperando[0] < esperando[1], estados, segundos: Math.round((Date.now() - abriu) / 1000) <= 20,
+            primeiro: JSON.stringify(await lugarDe(primeiro.id)) === JSON.stringify([destino.lugar, destino.x, destino.y]),
+            segundo: JSON.stringify(await lugarDe(segundo.id)) === JSON.stringify([deixa.lugar, deixa.x, deixa.y])
+          };
+        } finally {
+          await edge.evaluate(`game.settings.set('${S}', 'wikiMesa', true).then(() => true)`);
+        }
+        const resultado = {
+          dividida: dividida.length > 0 && dividida.every(pilhas => pilhas.every(qtd => qtd <= 30) && pilhas.filter(qtd => qtd === 30).length >= pilhas.length - 2),
+          armas: importado.armas.length > 0 && importado.armas.every(Boolean),
+          entrega, fila, sobrepostos: [...sobrepostosNaImportacao, ...sobrepostosNaEntrega]
+        };
+        const esperado = {
+          dividida: true, armas: true,
+          entrega: [[20, true, entrega[0]?.[2] === 'carregando' ? 'carregando' : 'na grade'], [30, true, entrega[1]?.[2] === 'carregando' ? 'carregando' : 'na grade']],
+          fila: { esperando: true, estados: ['aplicada', 'aplicada'], segundos: true, primeiro: true, segundo: true }, sobrepostos: []
+        };
+        return [JSON.stringify(resultado) === JSON.stringify(esperado), JSON.stringify({ resultado, importado })];
+      } finally {
+        await edge.evaluate(`(async () => { await game.actors.get(${JSON.stringify(atorId)})?.delete(); return true; })()`);
       }
     });
 

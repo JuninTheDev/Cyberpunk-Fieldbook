@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import {
-  aplicarOperacao, conferirLugar, conferirOperacao, encaixesDoItem, ENCAIXES, limiteDaPilha, lugaresDoPersonagem, MAXIMO_PENDENTE, podeJuntar, projetar,
+  aplicarOperacao, conferirLugar, conferirOperacao, encaixesDoItem, ENCAIXES, limiteDaPilha, lugaresDoPersonagem, MAXIMO_PENDENTE, pilhasDoItem, podeJuntar, projetar,
   regraDoItem, tamanhoDoItem, TIPOS_DE_OPERACAO, usoDoItem
 } from '../../foundry-sistema/scripts/compartilhado/regras-grade.mjs';
 import { mesmaPilha } from '../../foundry-sistema/scripts/regras-inventario.mjs';
@@ -119,4 +119,17 @@ test('C111: o estado depois das operações e o projetado (a ficha da mesa com a
   const projetado = porId(projetar(itens, ops, LUGARES));
   assert.deepEqual([projetado.agent, projetado.pc, projetado.pistola], [['esconderijo', 0, 0, 1], ['mochila', 0, 0, 1], ['bolsos', 0, 0, 1]]);
   assert.deepEqual(itens, antes);
+});
+
+test('C113: a pilha que chega acima do teto da grade entra dividida, uma por teto; com o teto de 1 (a roupa, o equipamento que não empilha), num item só', () => {
+  const balas = doCatalogo('core_ammo:heavy-pistol-basic');
+  assert.equal(limiteDaPilha(balas), 30);
+  for (const [qtd, pilhas] of [[92, [30, 30, 30, 2]], [30, [30]], [31, [30, 1]], [1, [1]], [0, [0]]]) assert.deepEqual(pilhasDoItem(balas, qtd), pilhas, String(qtd));
+  const droga = { type: 'droga', name: 'Speedheal', system: {} };
+  assert.deepEqual(pilhasDoItem(droga, 25), [10, 10, 5]);
+  const roupa = doCatalogo(Object.keys(catalogo).find(id => catalogo[id].type === 'roupa'));
+  assert.equal(limiteDaPilha(roupa), 1);
+  assert.deepEqual(pilhasDoItem(roupa, 4), [4]);
+  assert.deepEqual(pilhasDoItem(doCatalogo('core_gear:agent'), 3), [3]);
+  assert.deepEqual(pilhasDoItem(doCatalogo('core_weapons:heavy-pistol'), 2), [2]);
 });
