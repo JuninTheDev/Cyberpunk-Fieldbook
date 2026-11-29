@@ -2,16 +2,26 @@
 // Referência: foundry-2077/scripts/wiki.mjs, tableCampaign, ofTable e importTransferred.
 import { SISTEMA } from './config.mjs';
 
+// A configuração com o Mundo do Foundry de uma campanha (o id da pasta do mundo, que o mestre escreve no lugar do id da
+// campanha: na mesa, "protocolo" em vez de "morana", o C116) vale essa campanha; um id que existe vem antes.
 export function resolverCampanha(lista, configurada, mundo) {
   const campanhas = Array.isArray(lista) ? lista : [];
   const id = String(configurada || '').trim();
-  const encontrada = id ? campanhas.find(item => item.id === id) : campanhas.find(item => item.mundo && item.mundo === mundo) || (campanhas.length === 1 ? campanhas[0] : null);
+  const encontrada = id ? campanhas.find(item => item.id === id) || campanhas.find(item => item.mundo && item.mundo === id) : campanhas.find(item => item.mundo && item.mundo === mundo) || (campanhas.length === 1 ? campanhas[0] : null);
   return encontrada || (campanhas.length ? {
     erro: id ? `A campanha "${id}" não existe na wiki.` : 'Este mundo não está ligado a nenhuma campanha da wiki.', lista: campanhas
   } : null);
 }
 
-export const pertenceACampanha = (personagem, campanha) => !campanha?.id || personagem.campanha === campanha.id;
+// A campanha que não se resolve para a volta para a wiki e os pedidos (o C116). O aviso vem na segunda conferência seguida
+// com o mesmo erro (a da entrada e a de um minuto depois), uma vez: a configuração que muda por um instante não avisa.
+export function seguirFalhaDaCampanha(anterior, campanha) {
+  if (!campanha?.erro) return { erro: '', seguidas: 0, avisar: false };
+  const seguidas = anterior?.erro === campanha.erro ? anterior.seguidas + 1 : 1;
+  return { erro: campanha.erro, seguidas, avisar: seguidas === 2 };
+}
+
+export const pertenceACampanha =(personagem, campanha) => !campanha?.id || personagem.campanha === campanha.id;
 
 // A API da wiki mostra primeiro o vínculo do 12 em "foundry" e no estadoFoundry; aqui vale o do 14.
 export const vinculoDaGeracao14 = doc => doc.foundry14 ?? (doc.foundry?.geracao === 14 ? doc.foundry : null);

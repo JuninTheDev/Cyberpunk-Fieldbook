@@ -18638,6 +18638,42 @@ module.exports = async ({ edge, servidores, r }) => {
       }
     });
 
+    // O C116: na mesa, a Campanha da wiki tinha o id do mundo ("protocolo"), e a volta e os pedidos pararam sem aviso.
+    await r.passo('wiki (C116): a Campanha da wiki com o Mundo do Foundry de uma campanha vale essa campanha e vira o id dela; sem campanha, o mestre ativo recebe o aviso na segunda conferência, uma vez', async () => {
+      let antes = null, campanha = null;
+      try {
+        antes = await edge.evaluate(`(async () => ({ configurada: game.settings.get('${S}', 'wikiCampanha'), resolvida: (await game.system.api.wiki.campanhaDoMundo())?.id ?? null }))()`);
+        ({ campanha } = await api('/api/campanhas', 'POST', { nome: 'C116 Mesa', mundo: 'c116-mundo' }));
+        const info = await edge.evaluate(`(async () => {
+          const w = game.system.api.wiki, avisos = [], avisar = ui.notifications.warn;
+          ui.notifications.warn = (texto, opcoes) => { avisos.push({ texto: String(texto), permanente: opcoes?.permanent === true }); return null; };
+          try {
+            await game.settings.set('${S}', 'wikiCampanha', ' c116-mundo ');
+            const peloMundo = (await w.campanhaDoMundo())?.id ?? null;
+            const gravada = game.settings.get('${S}', 'wikiCampanha');
+            await game.settings.set('${S}', 'wikiCampanha', 'c116-nao-existe');
+            const primeira = await w.conferirCampanhaDaMesa();
+            const depoisDaPrimeira = avisos.length;
+            const segunda = await w.conferirCampanhaDaMesa();
+            const terceira = await w.conferirCampanhaDaMesa();
+            await game.settings.set('${S}', 'wikiCampanha', ${JSON.stringify(antes.resolvida ?? '')});
+            const resolvida = await w.conferirCampanhaDaMesa();
+            return { peloMundo, gravada, primeira, depoisDaPrimeira, segunda, terceira, resolvida, avisos, mundo: game.world.id };
+          } finally { ui.notifications.warn = avisar; }
+        })()`);
+        const aviso = info.avisos[0]?.texto || '';
+        const ok = info.peloMundo === campanha.id && info.gravada === campanha.id
+          && info.primeira?.seguidas === 1 && info.depoisDaPrimeira === 0 && info.segunda?.avisar === true && info.terceira?.avisar === false
+          && info.avisos.length === 1 && info.avisos[0].permanente && aviso.includes('"c116-nao-existe" não existe na wiki') && aviso.includes(`(${info.mundo})`)
+          && /não vai para a wiki/.test(aviso) && /pedidos da loja não chegam/.test(aviso)
+          && info.resolvida?.seguidas === 0 && info.resolvida?.avisar === false;
+        return [ok, JSON.stringify({ campanha: campanha.id, antes, info })];
+      } finally {
+        if (antes) await edge.evaluate(`game.settings.set('${S}', 'wikiCampanha', ${JSON.stringify(antes.configurada)}).then(() => true)`);
+        if (campanha) await api(`/api/campanhas/${campanha.id}`, 'DELETE');
+      }
+    });
+
     await r.passo('estados (C26; wiki, p. 168–177): caído não usa Movimento, Levantar-se custa 1 Ação nas duas fichas e conserva o MOVE; agarrado continua sem Movimento e o −2 do agarrão entra uma vez', async () => {
       await fixar(edge, []);
       for (const navegador of [edge, jogador]) await navegador.evaluate(`window.__esperar ??= async (condicao, vezes = 100) => { for (let i = 0; i < vezes && !condicao(); i++) await new Promise(r => setTimeout(r, 100)); return condicao(); }`);
@@ -23909,7 +23945,9 @@ module.exports = async ({ edge, servidores, r }) => {
           const ator = game.actors.get(${JSON.stringify(atorId)});
           const cat = await game.system.api.wiki.carregarCatalogo();
           const balas = qtd => { const d = foundry.utils.deepClone(cat['core_ammo:medium-pistol-basic']); d.system.quantidade = qtd; return d; };
-          const [dez, cinco, tres] = await ator.createEmbeddedDocuments('Item', [balas(10), balas(5), balas(3)]);
+          // Cada pilha pela quantidade: a resposta do createEmbeddedDocuments pode vir em outra ordem (o C116; o C115 viu o mesmo).
+          const criadas = await ator.createEmbeddedDocuments('Item', [balas(10), balas(5), balas(3)]);
+          const [dez, cinco, tres] = [10, 5, 3].map(qtd => criadas.find(item => item.system.quantidade === qtd));
           await game.system.api.wiki.mandarFicha(ator);
           await game.settings.set('${S}', 'wikiMesa', false);
           return { dez: dez.id, cinco: cinco.id, tres: tres.id };

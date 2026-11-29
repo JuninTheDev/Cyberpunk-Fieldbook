@@ -11363,6 +11363,48 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Portões:** G1 e G2 limpos; G3 938/938; G4 364/364 (720 s); as regressões da wiki (`node tests/validar.js`: 544 e as isoladas; `api.test.js` e `catalogos.test.js` 26/26; os cenários `arsenal` e `conta` 29/29).
 - **Mutações:** 21 de 21 caíram (19 no G3 e nas regressões da wiki: os tamanhos, o catálogo das mochilas, o `ehCarryall` e o `tamanhoDaMochila`, o ator, o build e a loja; 2 no G4: o Foundry que acha a mochila só pelo nome e a grade do ator sem o tamanho do catálogo); os arquivos voltaram pelo md5.
 
+### Ciclo 242 (2026-11-29): C116, a campanha da wiki que não se resolve (sessão KouArt)
+
+- **Pedido do usuário (2026-11-29):** "a campanha protocolo não está sincronizando com a campanha do foundry". Os pedidos
+  não chegavam, e o inventário, a vida e a Humanidade não atualizavam na wiki. Depois do diagnóstico: "Sim, blinde o
+  sistema".
+- **A causa, vista no servidor (só leitura, com o ok do usuário):** no mundo `protocolo` do Foundry 14, a configuração
+  "Campanha da wiki" (`cpr-fieldbook.wikiCampanha`, lida no LevelDB das configurações do mundo) era `"protocolo"`, o id
+  do mundo. O id da campanha é `morana` (o `campanhas.json`: morana com o mundo protocolo, tete, edgerunners-escoria).
+  Com um id que não existe, o `resolverCampanha` devolve o erro, e o sistema para tudo de propósito, sem aviso: o
+  `mandarFicha` devolve `null` (nada de "Na mesa") e o `entregarPedidos` devolve `[]`. A wiki, os 9 personagens do Morana
+  e o CORS estavam certos. A configuração da mesa fica com o mestre (os passos foram passados a ele).
+- **Entrega:**
+  - **a configuração com o Mundo do Foundry (`wiki-campanha.mjs`, `resolverCampanha`):** sem campanha com aquele id, vale
+    a campanha que tem aquele Mundo do Foundry; um id que existe vem antes. O Foundry 12 (o `tableCampaign` do cpr-2077)
+    não muda; o teste de paridade com ele continua igual nos casos de antes;
+  - **o mestre ativo troca pelo id (`campanhaDoMundo`):** como já fazia com a campanha única, grava o id da campanha no
+    lugar do Mundo do Foundry; o id certo não se grava de novo;
+  - **o aviso (`seguirFalhaDaCampanha`, `conferirCampanhaDaMesa`):** a entrega de cada minuto (5 s depois de entrar e a
+    cada 60 s) também confere a campanha, só pelo mestre ativo. Na segunda conferência seguida com o mesmo erro, um aviso
+    que fica na tela, uma vez, com a ajuda de sempre (o que fazer e o Mundo do Foundry) e o que parou (a ficha e os
+    pedidos). A campanha que se resolve zera; outro erro recomeça. Esperar a segunda conferência evita o aviso de uma
+    configuração que muda por um instante (o passo do C27 passa por esse estado);
+  - **o texto da configuração:** diz que o Mundo do Foundry também vale.
+- **Testes de referência:**
+  - **G3:** `wiki-campanha.test.mjs`: o Mundo do Foundry na configuração, o id antes do mundo de outra campanha, o erro
+    que fica sem id nem mundo igual; a troca pelo id só pelo mestre ativo, sem outra consulta, e sem gravar o id certo; a
+    contagem das conferências seguidas; o aviso real (só na segunda, uma vez, permanente, com a ajuda e o que parou; não
+    para o jogador); a entrega de cada minuto que chama a conferência só pelo mestre ativo (5 s e 60 s).
+  - **G4:** o passo do C116, logo depois do C27: uma campanha com o mundo `c116-mundo`; a configuração ` c116-mundo `
+    resolve essa campanha e vira o id dela; com `c116-nao-existe`, a primeira conferência não avisa, a segunda avisa e a
+    terceira não; o aviso é permanente e traz o id, o mundo e o que parou; com a campanha de antes, a contagem zera.
+- **O G4 ficou mais firme:** em duas rodadas do G4 inteiro, o passo do C112 caiu no dividir ("Escolha de 1 a 2 para a
+  pilha nova"): ele pegava as três pilhas pela ordem da resposta do `createEmbeddedDocuments`, que veio em outra ordem (o
+  mesmo que o C115 viu no passo dele), e a "de 10" era a de 3. Agora cada pilha se acha pela quantidade; o passo confere
+  o mesmo de antes.
+- **Portões:** G1 e G2 limpos; G3 943/943; G4 365/365 (723 s), depois das duas rodadas com o C112 acima.
+- **Mutações:** 14 de 14 caíram no G3 (o mundo na configuração, a ordem id e mundo, a troca pelo id, gravar o id certo,
+  avisar depois da segunda, avisar na primeira, o outro erro, a campanha certa que não zera, avisar o jogador, o aviso que
+  some, o aviso sem o que parou, a entrega sem a conferência, a conferência sem o mestre ativo, o aviso sem a ajuda); e 4
+  de 4 no G4 focado (o mundo na configuração, a troca pelo id, avisar depois da segunda e avisar na primeira); os arquivos
+  voltaram pelo md5.
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

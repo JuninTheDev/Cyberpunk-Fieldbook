@@ -807,6 +807,10 @@ Sistema próprio de Cyberpunk RED para o **Foundry VTT 14**, feito em volta da w
   (o mestre ativo grava essa escolha). A janela mostra o nome da campanha. Com várias e sem correspondência, mostra
   todas com o nome de cada campanha e a orientação para escolher; os pedidos ficam bloqueados, inclusive pelas macros.
   Uma wiki sem a API de campanhas continua funcionando sem filtro. Pela macro: `game.system.api.wiki.campanhaDoMundo()`.
+  A configuração com o Mundo do Foundry de uma campanha (o id da pasta do mundo, no lugar do id da campanha) vale essa
+  campanha, e o mestre ativo troca pelo id (o C116). Sem campanha, a ficha não volta à wiki e os pedidos não chegam: o
+  mestre ativo recebe um aviso que fica na tela, na segunda conferência seguida (a da entrada e a de um minuto depois),
+  uma vez (`game.system.api.wiki.conferirCampanhaDaMesa()`).
 - **Crossover entre mundos do sistema** (C27): ao mover um personagem de campanha na wiki, o mestre ativo do mundo
   antigo manda o ator completo quando consulta a lista ou entrega pedidos (também na verificação de cada minuto).
   O ator fica no mundo antigo, marcado como saiu, sem mandar a ficha nem receber pedidos. Na campanha nova,
@@ -882,8 +886,9 @@ A do NET Architect:
 
 E as da wiki:
 - **Endereço da wiki** (padrão: vazio). Vazio, o sistema deduz como o cpr-2077: `wiki.<domínio>` quando a mesa abre em `mesa.<domínio>` (o servidor), ou `http://localhost:8000` com tudo no mesmo computador.
-- **Campanha da wiki** (padrão: vazio): o id na página Campanhas. Vazio, resolve pelo Mundo do Foundry cadastrado na
-  wiki ou pela campanha única; a escolha é consultada de novo a cada minuto e ao mudar a configuração ou o endereço.
+- **Campanha da wiki** (padrão: vazio): o id na página Campanhas (o Mundo do Foundry de uma campanha também vale, e
+  vira o id dela). Vazio, resolve pelo Mundo do Foundry cadastrado na wiki ou pela campanha única; a escolha é
+  consultada de novo a cada minuto e ao mudar a configuração ou o endereço.
 - **Mandar a ficha para a wiki** (de cada navegador; padrão: sim): veja "Na mesa".
 - **Avisos da wiki** (de cada navegador; padrão: sim): avisa o mestre sobre novos envios e pedidos pendentes. Desligar não suspende a entrega dos pedidos aprovados.
 

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import { SISTEMA } from '../../foundry-sistema/scripts/config.mjs';
-import { mudouDeCampanha, pertenceACampanha, prepararAtorTransferido, resolverCampanha, vinculoDaGeracao14 } from '../../foundry-sistema/scripts/wiki-campanha.mjs';
+import { mudouDeCampanha, pertenceACampanha, prepararAtorTransferido, resolverCampanha, seguirFalhaDaCampanha, vinculoDaGeracao14 } from '../../foundry-sistema/scripts/wiki-campanha.mjs';
 
 const campanhas = [{ id: 'origem', nome: 'Campanha antiga', mundo: 'antigo' }, { id: 'destino', nome: 'Campanha nova', mundo: 'novo' }];
 
@@ -126,6 +126,101 @@ test('wiki: campanhaDoMundo descarta o GET em voo quando muda a campanha ou o en
     assert.equal(mesa.chamadas.length, 2, 'a chave nova consulta a wiki nova');
     assert.deepEqual(await mesa.resolver(), esperada);
     assert.equal(mesa.chamadas.length, 2, 'só a resposta da chave nova fica no cache');
+  }
+});
+
+// O C116: na mesa, o mundo "protocolo" tinha a Campanha da wiki como "protocolo" (o id do mundo; o da campanha era
+// "morana"), e a volta para a wiki e os pedidos pararam sem aviso.
+test('wiki (C116): a configuração com o Mundo do Foundry de uma campanha resolve essa campanha; o id vence o mundo', () => {
+  assert.equal(resolverCampanha(campanhas, 'novo', 'antigo'), campanhas[1]);
+  assert.equal(resolverCampanha(campanhas, ' antigo ', 'outro'), campanhas[0]);
+  const cruzadas = [{ id: 'x', mundo: 'y' }, { id: 'y', mundo: 'z' }];
+  assert.equal(resolverCampanha(cruzadas, 'y', 'outro'), cruzadas[1], 'um id que existe vale antes do mundo de outra campanha');
+  assert.deepEqual(resolverCampanha([{ id: 'sem-mundo', mundo: '' }, campanhas[1]], 'protocolo', 'protocolo'),
+    { erro: 'A campanha "protocolo" não existe na wiki.', lista: [{ id: 'sem-mundo', mundo: '' }, campanhas[1]] }, 'sem id nem mundo igual, continua o erro');
+});
+
+test('wiki (C116): campanhaDoMundo troca o mundo configurado pelo id da campanha, só pelo mestre ativo', async () => {
+  for (const mestreAtivo of [false, true]) {
+    const mesa = campanhaDaFonte({ configurada: ' novo ', mestreAtivo });
+    assert.equal((await mesa.resolver()).id, 'destino');
+    assert.deepEqual(mesa.gravacoes, mestreAtivo ? [{ sistema: SISTEMA, chave: 'wikiCampanha', valor: 'destino' }] : []);
+    assert.equal(mesa.estado.configurada, mestreAtivo ? 'destino' : ' novo ');
+    assert.equal((await mesa.resolver()).id, 'destino');
+    assert.equal(mesa.chamadas.length, 1, 'corrigir a configuração não causa outra consulta');
+  }
+  for (const configurada of ['destino', ' destino ']) {
+    const mesa = campanhaDaFonte({ configurada, mestreAtivo: true });
+    assert.equal((await mesa.resolver()).id, 'destino');
+    assert.deepEqual(mesa.gravacoes, [], 'o id certo não se grava de novo');
+  }
+});
+
+test('wiki (C116): a falha da campanha avisa na segunda conferência seguida, uma vez, e recomeça quando muda', () => {
+  const erro = { erro: 'A campanha "protocolo" não existe na wiki.', lista: campanhas };
+  let estado = seguirFalhaDaCampanha(null, campanhas[0]);
+  assert.deepEqual(estado, { erro: '', seguidas: 0, avisar: false });
+  assert.deepEqual(seguirFalhaDaCampanha(null, null), { erro: '', seguidas: 0, avisar: false }, 'a wiki sem a API das campanhas não avisa');
+  const vistos = [];
+  for (const campanha of [erro, erro, erro, campanhas[0], erro, erro, { ...erro, erro: 'Este mundo não está ligado a nenhuma campanha da wiki.' }, erro]) {
+    estado = seguirFalhaDaCampanha(estado, campanha);
+    vistos.push([estado.seguidas, estado.avisar]);
+  }
+  assert.deepEqual(vistos, [[1, false], [2, true], [3, false], [0, false], [1, false], [2, true], [1, false], [1, false]]);
+});
+
+// O aviso real (wiki.mjs), sem os modelos do Foundry do topo do arquivo.
+function avisoDaFonte(mudar = {}) {
+  const fonte = fs.readFileSync(new URL('../../foundry-sistema/scripts/wiki.mjs', import.meta.url), 'utf8');
+  const trecho = fonte.slice(fonte.indexOf('const ajudaDaCampanha ='), fonte.indexOf('function conferirCampanha(')).replace('export async function conferirCampanhaDaMesa()', 'async function conferirCampanhaDaMesa()');
+  assert.ok(trecho.includes('async function conferirCampanhaDaMesa()'));
+  const estado = { campanha: { erro: 'A campanha "protocolo" não existe na wiki.', lista: campanhas }, mestreAtivo: true, ...mudar };
+  const avisos = [];
+  const contexto = vm.createContext({
+    seguirFalhaDaCampanha, souOMestreAtivo: () => estado.mestreAtivo, campanhaDoMundo: async () => estado.campanha,
+    game: { world: { id: 'protocolo' } }, ui: { notifications: { warn: (texto, opcoes) => { avisos.push({ texto, opcoes }); } } }
+  });
+  vm.runInContext(`${trecho}\nglobalThis.conferir = conferirCampanhaDaMesa;`, contexto);
+  return { estado, avisos, conferir: contexto.conferir };
+}
+
+test('wiki (C116): conferirCampanhaDaMesa avisa o mestre ativo, com o que fazer e o que parou, e não o jogador', async () => {
+  const mesa = avisoDaFonte();
+  await mesa.conferir();
+  assert.equal(mesa.avisos.length, 0, 'a primeira conferência ainda não avisa');
+  await mesa.conferir();
+  await mesa.conferir();
+  assert.equal(mesa.avisos.length, 1);
+  assert.match(mesa.avisos[0].texto, /A campanha "protocolo" não existe na wiki\..*Campanha da wiki.*\(protocolo\).*não vai para a wiki.*pedidos/);
+  assert.equal(mesa.avisos[0].opcoes?.permanent, true);
+  mesa.estado.campanha = campanhas[0];
+  assert.equal((await mesa.conferir()).seguidas, 0);
+  const jogador = avisoDaFonte({ mestreAtivo: false });
+  for (let i = 0; i < 3; i++) assert.equal(await jogador.conferir(), null);
+  assert.equal(jogador.avisos.length, 0);
+});
+
+test('wiki (C116): a entrega de cada minuto confere a campanha pelo mestre ativo, logo depois de entrar e a cada minuto', async () => {
+  const fonte = fs.readFileSync(new URL('../../foundry-sistema/scripts/wiki.mjs', import.meta.url), 'utf8');
+  const trecho = fonte.slice(fonte.indexOf('function registrarVoltaParaWiki()'), fonte.indexOf('// ---------------- Pedidos da loja'));
+  for (const mestreAtivo of [true, false]) {
+    const prontos = [], esperas = [], intervalos = [], chamadas = [];
+    const contexto = vm.createContext({
+      Hooks: { on: () => null, once: (gancho, funcao) => { if (gancho === 'ready') prontos.push(funcao); } },
+      setTimeout: (funcao, ms) => esperas.push([funcao, ms]), setInterval: (funcao, ms) => intervalos.push([funcao, ms]),
+      souOMestreAtivo: () => mestreAtivo, game: { actors: [] }, agendarVolta: () => null, console,
+      entregarPedidos: async () => { chamadas.push('entregar'); return []; },
+      conferirCampanhaDaMesa: async () => { chamadas.push('conferir'); return null; }
+    });
+    vm.runInContext(`${trecho}\nregistrarVoltaParaWiki();`, contexto);
+    for (const pronto of prontos) pronto();
+    assert.deepEqual(esperas.map(([, ms]) => ms), [5000]);
+    assert.deepEqual(intervalos.map(([, ms]) => ms), [60000]);
+    esperas[0][0]();
+    intervalos[0][0]();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(chamadas.filter(c => c === 'conferir').length, mestreAtivo ? 2 : 0);
+    assert.deepEqual(chamadas.filter(c => c === 'entregar').length, mestreAtivo ? 2 : 0);
   }
 });
 

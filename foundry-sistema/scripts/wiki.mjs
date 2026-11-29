@@ -19,7 +19,7 @@ import { TETO_DA_ARMA } from './regras-modificacoes.mjs';
 import { roleDaWiki } from './dados.mjs';
 import { FAMILIAS, PERICIAS } from './gerado.mjs';
 import { ehBaseNatural, ladoValido, linhaDoExtrato, moradiaDaMesa, moradiaDaWiki, moradiaParaAWiki, periciaPropria } from './regras.mjs';
-import { mudouDeCampanha, pertenceACampanha, prepararAtorTransferido, resolverCampanha, vinculoDaGeracao14 } from './wiki-campanha.mjs';
+import { mudouDeCampanha, pertenceACampanha, prepararAtorTransferido, resolverCampanha, seguirFalhaDaCampanha, vinculoDaGeracao14 } from './wiki-campanha.mjs';
 import { umaEntregaPorVez } from './wiki-pedidos.mjs';
 import { upgradesDaPilha } from './pilhas.mjs';
 import { aplicadorDaFila, bodyDoAtor, gradeParaAWiki, itemNaRegra, lugaresDoAtor } from './regras-grade-ator.mjs';
@@ -50,7 +50,7 @@ export function registrarWiki() {
   });
   game.settings.register(SISTEMA, 'wikiCampanha', {
     name: 'Campanha da wiki',
-    hint: 'O id da campanha deste mundo (na página Campanhas da wiki). Vazio: a que tem este Mundo do Foundry; com uma campanha só, ela. O importador, a ficha e os pedidos ficam com os personagens dela.',
+    hint: 'O id da campanha deste mundo (na página Campanhas da wiki); o Mundo do Foundry de uma campanha também vale, e o mestre troca pelo id. Vazio: a que tem este Mundo do Foundry; com uma campanha só, ela. O importador, a ficha e os pedidos ficam com os personagens dela.',
     scope: 'world', config: true, type: String, default: '', onChange: () => { cacheDaCampanha = null; }
   });
   game.settings.register(SISTEMA, 'wikiMesa', {
@@ -92,7 +92,8 @@ export async function campanhaDoMundo() {
     const { campanhas = [] } = await wikiFetch('/api/campanhas');
     if (chave !== chaveDaCampanha()) return campanhaDoMundo();
     valor = resolverCampanha(campanhas, configurada, game.world.id);
-    if (valor?.id && !configurada && campanhas.length === 1 && souOMestreAtivo()) {
+    // Fixa a campanha única e troca o Mundo do Foundry escrito na configuração pelo id da campanha (o C116).
+    if (valor?.id && (configurada ? configurada !== valor.id : campanhas.length === 1) && souOMestreAtivo()) {
       await game.settings.set(SISTEMA, 'wikiCampanha', valor.id).then(() => { chaveResolvida = `${prefixo}${valor.id}`; }).catch(() => null);
     }
   } catch { valor = null; }
@@ -102,6 +103,16 @@ export async function campanhaDoMundo() {
 }
 
 const ajudaDaCampanha = campanha => `${campanha.erro} Escolha a Campanha da wiki nas configurações do sistema, ou cadastre o Mundo do Foundry (${game.world.id}) na página Campanhas da wiki.`;
+// Sem a campanha, a volta para a wiki e a entrega dos pedidos param (o mandarFicha e o entregarPedidos não fazem nada):
+// o mestre ativo fica sabendo, na entrega de cada minuto (o C116; antes, parava sem aviso).
+let falhaDaCampanha = null;
+export async function conferirCampanhaDaMesa() {
+  if (!souOMestreAtivo()) return null;
+  const campanha = await campanhaDoMundo();
+  falhaDaCampanha = seguirFalhaDaCampanha(falhaDaCampanha, campanha);
+  if (falhaDaCampanha.avisar) ui.notifications.warn(`Wiki: ${ajudaDaCampanha(campanha)} Enquanto isso, a ficha deste mundo não vai para a wiki e os pedidos da loja não chegam.`, { permanent: true });
+  return falhaDaCampanha;
+}
 function conferirCampanha(doc, campanha, pedido = false) {
   if (pedido && campanha?.erro) throw new Error(ajudaDaCampanha(campanha));
   if (campanha?.id && doc.campanha && !pertenceACampanha(doc, campanha)) throw new Error(`${doc.nome || 'Este personagem'} é de outra campanha da wiki: importe no mundo dela.`);
@@ -748,7 +759,11 @@ function registrarVoltaParaWiki() {
   // A cada minuto (e logo depois de entrar), o mestre ativo entrega os pedidos aprovados na wiki. Sem falar com a wiki
   // (fora do ar, endereço errado), não avisa nada: o mestre vê o erro quando entregar pela macro.
   Hooks.once('ready', () => {
-    const tentar = () => { if (souOMestreAtivo()) entregarPedidos().catch(erro => console.debug(`${SISTEMA} | pedidos da wiki:`, erro.message)); };
+    const tentar = () => {
+      if (!souOMestreAtivo()) return;
+      conferirCampanhaDaMesa().catch(erro => console.debug(`${SISTEMA} | campanha da wiki:`, erro.message));
+      entregarPedidos().catch(erro => console.debug(`${SISTEMA} | pedidos da wiki:`, erro.message));
+    };
     setTimeout(tentar, 5000);
     setInterval(tentar, 60000);
   });

@@ -660,6 +660,13 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
   desde a auditoria), e o criador e os jogadores, que entram por ele, levavam 429; o v14 esperava a wiki com uma campanha
   só; e o clone local de um repositório raso não leva a marca (o `.git/shallow`), e o `git log --all` do clone falhava.
   Um teste que gasta um recurso dividido (um endereço, a lista de campanhas) gasta o dele, não o da suíte.
+- **O que para sem aviso** (ciclo 242, o C116): na mesa, a Campanha da wiki tinha o id do mundo, e a volta para a wiki e
+  os pedidos pararam sem nada na tela (o `mandarFicha` e o `entregarPedidos` devolvem vazio com a campanha sem resolver,
+  de propósito). O caminho que pula o trabalho de propósito precisa de um jeito de o mestre ficar sabendo; e o passo do
+  G4 que põe o mundo nesse estado confere o aviso com o `ui.notifications.warn` trocado só nele (o aviso de verdade iria
+  para o console e cairia no "nenhum aviso" do fim). Visto no mesmo dia: a checagem da mesa do G4 (`mesaOcupada`, o
+  `/api/estado` da wiki sem login) diz 0 pessoas quando o mundo aberto é de uma campanha, porque a wiki esconde a mesa
+  de quem não joga nela; o `/api/status` do Foundry da mesa dizia 1. Antes do G4, confira também esse.
 - **O updateSource muda no lugar** (ciclo 228): o documento novo traz, no campo que não veio nos dados, o próprio objeto
   do valor inicial do campo do Foundry (o mesmo para todos os documentos). O `updateSource` de um pedaço dele (o
   `{ ownership: { default } }` do contêiner) mudava o valor inicial, e todo ator criado depois na página herdava. Antes de
