@@ -792,6 +792,9 @@ o teto de 10 MB no git. Os números a partir do C78 são do plano e se reservam 
   e só o alvo cuja lesão saiu fica marcado) (ciclo 149, sem reprodução; conferir antes de mudar): o "Rolar a lesão" do cartão
   marca o alvo mesmo quando a lesão não foi criada (uma criação recusada impede tentar de novo naquele cartão); o
   Desfazer confere o `desfeito` no começo e grava no fim (dois cliques ao mesmo tempo podem passar os dois).
+- [~] **C116. A campanha da wiki que não se resolve:** em andamento (sessão KouArt, 2026-11-29; o usuário disse "Sim,
+  blinde o sistema"). Visto na mesa: o mundo `protocolo` tinha a "Campanha da wiki" como `protocolo` (o id do mundo; o
+  da campanha é `morana`), e a volta para a wiki e os pedidos pararam sem nenhum aviso.
 
 ## P2: fichas, inventário, equipamento, armas e combate
 
