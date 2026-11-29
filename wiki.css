@@ -259,6 +259,13 @@ summary { color: var(--cyan); font-family: Oxanium, Consolas, monospace; text-tr
 .md-doc h5 { margin: 16px 0 4px; color: var(--yellow); font: 14px Oxanium, BlenderProBook, sans-serif; text-transform: uppercase; }
 .md-doc blockquote { margin: 10px 0; padding: 10px 14px; border-left: 3px solid var(--cyan); background: #111d1c; color: #d9f5ee; font-style: italic; }
 .md-doc .table-wrap { margin: 10px 0; }
+/* As imagens dos documentos (os retratos da aba NPCs): sozinha num parágrafo, ao lado do texto; numa tabela ou numa
+   frase, do tamanho de um ícone. Os títulos e as linhas começam abaixo do retrato. */
+.md-doc .md-retrato { float: right; width: 150px; margin: 4px 0 12px 18px; }
+.md-doc .md-retrato .md-img { display: block; width: 100%; height: auto; }
+.md-doc .md-img { width: auto; height: 2.4em; vertical-align: middle; }
+.md-doc h3, .md-doc h4, .md-doc hr, .md-doc .table-wrap { clear: both; }
+@media (max-width: 600px) { .md-doc .md-retrato { width: 96px; margin-left: 12px; } }
 .md-doc code, .callout code { padding: 1px 5px; background: #111d1c; color: var(--cyan); font: 13px var(--mono); }
 .clock { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; margin-top: 12px; }
 .clock-segment { display: grid; gap: 4px; min-height: 64px; padding: 9px 10px; border: 1px solid #48504e; background: #141819; color: var(--muted); cursor: pointer; text-align: left; font: 13px BlenderProBook, sans-serif; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }

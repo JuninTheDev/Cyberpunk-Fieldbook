@@ -167,6 +167,38 @@ test('o roteiro da sessão fica na pasta de dados e só o mestre lê', async t =
   assert.equal((await servidor.pedir('/api/campanhas/morana/roteiros/sessao-04--npcs', { cookie: mestre })).text, '# Sessão 4: os NPCs\n\nO bartender.\n');
 });
 
+test('as imagens dos roteiros (os retratos da aba NPCs) ficam na pasta de dados e só o mestre vê', async t => {
+  const servidor = criarServidorIsolado(t);
+  const mestre = await servidor.entrarComoMestre();
+  const pasta = path.join(servidor.dados, 'campanhas', 'morana', 'roteiros', 'imagens');
+  fs.mkdirSync(pasta, { recursive: true });
+  fs.writeFileSync(path.join(pasta, 'malho.webp'), 'RIFF0000WEBP-malho');
+  fs.writeFileSync(path.join(pasta, 'bunsen.png'), 'PNG-bunsen');
+  const malho = await servidor.pedir('/api/campanhas/morana/imagens/malho', { cookie: mestre });
+  assert.equal(malho.status, 200);
+  assert.equal(malho.headers['content-type'], 'image/webp');
+  assert.equal(malho.headers['cache-control'], 'private, max-age=3600');
+  assert.equal(malho.text, 'RIFF0000WEBP-malho');
+  const bunsen = await servidor.pedir('/api/campanhas/morana/imagens/bunsen', { cookie: mestre });
+  assert.equal(bunsen.headers['content-type'], 'image/png');
+  assert.equal(bunsen.text, 'PNG-bunsen');
+  assert.equal((await servidor.pedir('/api/campanhas/morana/imagens/neutro', { cookie: mestre })).status, 404);
+  // Nome fora do padrão (um caminho para fora da pasta) não lê nada; só GET.
+  fs.writeFileSync(path.join(servidor.dados, 'campanhas', 'morana', 'roteiros', 'fora.webp'), 'fora');
+  assert.equal((await servidor.pedir('/api/campanhas/morana/imagens/..%2Ffora', { cookie: mestre })).status, 404);
+  // A função também recusa o nome fora do padrão (o caminho decodificado não sai da pasta das imagens).
+  const { createCampaigns } = require('../../api-campanhas');
+  const campanhas = createCampaigns({ dataDir: servidor.dados, writeJsonAtomic: async () => {} });
+  assert.equal(campanhas.readScriptImage('morana', 'malho').type, 'image/webp');
+  assert.equal(campanhas.readScriptImage('morana', '../fora'), null);
+  assert.equal((await servidor.pedir('/api/campanhas/morana/imagens/malho', { method: 'PUT', cookie: mestre, body: {} })).status, 405);
+  assert.equal((await servidor.pedir('/api/campanhas/nenhuma/imagens/malho', { cookie: mestre })).status, 404);
+  // Jogador e visitante: não.
+  const jogador = await criarJogador(servidor, mestre, 'Ana');
+  assert.equal((await servidor.pedir('/api/campanhas/morana/imagens/malho', { cookie: jogador.cookie })).status, 403);
+  assert.equal((await servidor.pedir('/api/campanhas/morana/imagens/malho')).status, 403);
+});
+
 test('o resumo do personagem traz a Humanidade (EMP × 10 sem ficha da mesa), para o cartão do Início', async t => {
   const servidor = criarServidorIsolado(t);
   const mestre = await servidor.entrarComoMestre();

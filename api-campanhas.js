@@ -269,6 +269,16 @@ function createCampaigns({ dataDir, legacyDir = dataDir, writeJsonAtomic, docsDi
     if (!SCRIPT_RE.test(String(name || ''))) return null;
     try { return fs.readFileSync(scriptFile(id, name), 'utf8'); } catch { return null; }
   };
+  // As imagens dos roteiros (os retratos da aba NPCs): campanhas/<id>/roteiros/imagens/<nome>.webp (ou .png, .jpg), fora
+  // do git como o roteiro. O texto as cita por ![nome](api/campanhas/<id>/imagens/<nome>). Sem o arquivo, null.
+  const IMAGE_TYPES = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg' };
+  function readScriptImage(id, name) {
+    if (!SCRIPT_RE.test(String(name || ''))) return null;
+    for (const [ext, type] of Object.entries(IMAGE_TYPES)) {
+      try { return { buffer: fs.readFileSync(path.join(folder(id), 'roteiros', 'imagens', `${name}.${ext}`)), type }; } catch { /* a próxima extensão */ }
+    }
+    return null;
+  }
   // Os roteiros de uma campanha, para o menu do mestre: o nome do arquivo, o título (o primeiro "# ") e os handouts
   // (os "### H-xx · Título" do texto), na ordem dos nomes. Sem a pasta, nenhum.
   function listScripts(id) {
@@ -358,7 +368,7 @@ function createCampaigns({ dataDir, legacyDir = dataDir, writeJsonAtomic, docsDi
   const agendaUpdated = id => readAgenda().porCampanha[id] || null;
   const upcoming = id => readAgenda().sessoes.filter(item => item.campanha === id && endOf(item) > Date.now()).slice(0, 5).map(({ id: sid, inicio, duracao, titulo, nota }) => ({ id: sid, inicio, duracao, titulo, nota }));
 
-  return { first: FIRST.id, list, get, create, update, remove, byWorld, readPublish, writePublish, readNews, writeNews, readShopRules, writeShopRules, readTable, writeTable, readDefects, writeDefect, publicClocks, readScript, writeScript, listScripts, readAgenda, agendaView, addSession, updateSession, removeSession, upcoming, agendaUpdated, validId: id => ID_RE.test(String(id || '')) };
+  return { first: FIRST.id, list, get, create, update, remove, byWorld, readPublish, writePublish, readNews, writeNews, readShopRules, writeShopRules, readTable, writeTable, readDefects, writeDefect, publicClocks, readScript, readScriptImage, writeScript, listScripts, readAgenda, agendaView, addSession, updateSession, removeSession, upcoming, agendaUpdated, validId: id => ID_RE.test(String(id || '')) };
 }
 
 module.exports = { createCampaigns, publishedOf };
