@@ -34,7 +34,7 @@ function cleanRequest(input = {}) {
   return pedido;
 }
 
-module.exports.createInventory = function createInventory({ charactersDir, writeJsonAtomic, lockOn, newId, isGameMaster }) {
+module.exports.createInventory = function createInventory({ charactersDir, writeJsonAtomic, lockOn, newId, isGameMaster, mesaAberta = async () => false }) {
   const dir = path.join(charactersDir, 'inventario');
   const fileOf = id => path.join(dir, `${id}.json`);
   let rules = null;
@@ -92,6 +92,7 @@ module.exports.createInventory = function createInventory({ charactersDir, write
 
   // Uma operação nova. autor: o nome de quem pediu ('mestre' para o mestre). Devolve { status, data }.
   async function add(id, doc, input, autor) {
+    const aberta = await mesaAberta(doc);
     if (!onTable(doc)) return { status: 409, data: { erro: `${doc.nome || 'Este personagem'} ainda não está na mesa do Foundry 14: mexa no inventário depois da importação.` } };
     const r = await loadRules();
     return lockOn(fileOf(id), async () => {
@@ -106,7 +107,8 @@ module.exports.createInventory = function createInventory({ charactersDir, write
       const op = { id: newId(), seq: data.seq + 1, autor: texto(autor, 80), quando: new Date(now).toISOString(), ...cleanRequest(input), estado: 'pendente' };
       // A pilha nova de uma divisão que ainda espera a mesa só existe na wiki: o Foundry não a conhece pelo id da operação.
       if (waiting.some(outra => outra.tipo === 'dividir' && (outra.id === op.item || outra.id === op.alvo))) return { status: 409, data: { erro: 'Espere a mesa criar a pilha nova.' } };
-      const motivo = r.conferirOperacao(estado, lugares, op, { body });
+      // As travas (o C114): o combate que a mesa mandou e a mesa aberta (a sessão).
+      const motivo = r.conferirOperacao(estado, lugares, op, { body, emCombate: doc.mesa.emCombate === true, mesaAberta: aberta });
       if (motivo) return { status: 409, data: { erro: motivo } };
       // base: o rev do item como a wiki o via. O Foundry compara para dizer, na recusa, que o item mudou na mesa.
       const item = estado.find(outro => outro.id === op.item);
@@ -138,10 +140,11 @@ module.exports.createInventory = function createInventory({ charactersDir, write
     return files.map(file => ({ id: file.slice(0, -5), ops: pendingOf(read(file.slice(0, -5)).ops) })).filter(item => item.ops.length);
   }
 
-  // ---------------- Na hora: /api/inventario/eventos (SSE, o Foundry do mestre) ----------------
-  // O aviso só diz de quem é a operação nova; o Foundry pede as pendentes. A cada 20 s, um pulso e a conferência (quem
-  // saiu do modo mestre perde a conexão).
-  const MAX_STREAMS = 20;
+  // ---------------- Na hora: /api/inventario/eventos (SSE, o Foundry de quem aplica) ----------------
+  // O aviso só diz de quem é a operação nova; o Foundry pede as pendentes. O mestre ouve a campanha; o jogador dono (o
+  // C114: sem o mestre, ele aplica), só os personagens dele (ouve: o filtro de cada um). A cada 20 s, um pulso e a
+  // conferência (valido: quem saiu da conta perde a conexão).
+  const MAX_STREAMS = 60;
   const streams = new Set(); // { campaign, request, response }
   let pulse = null;
   function close(stream) {
@@ -151,22 +154,22 @@ module.exports.createInventory = function createInventory({ charactersDir, write
   }
   const write = (stream, text) => { try { stream.response.write(text); } catch { close(stream); } };
   function notify(campaign, personagem) {
-    for (const stream of [...streams]) if (!stream.campaign || stream.campaign === campaign) write(stream, `event: inventario\ndata: ${JSON.stringify({ personagem })}\n\n`);
+    for (const stream of [...streams]) if ((!stream.campaign || stream.campaign === campaign) && stream.ouve(personagem)) write(stream, `event: inventario\ndata: ${JSON.stringify({ personagem })}\n\n`);
   }
-  function openStream(request, response, campaign, headers) {
+  function openStream(request, response, campaign, headers, { ouve = () => true, valido = isGameMaster } = {}) {
     if (streams.size >= MAX_STREAMS) {
       response.writeHead(503, { ...headers, 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '30' });
       return response.end('Conexões demais.');
     }
     response.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'private, no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     response.write('retry: 3000\n\n');
-    const stream = { campaign, request, response };
+    const stream = { campaign, request, response, ouve, valido };
     streams.add(stream);
     request.on('close', () => close(stream));
     if (!pulse) {
       pulse = setInterval(() => {
         for (const item of [...streams]) {
-          if (!isGameMaster(item.request)) { close(item); continue; }
+          if (!item.valido(item.request)) { close(item); continue; }
           write(item, ': pulso\n\n');
         }
       }, 20000);

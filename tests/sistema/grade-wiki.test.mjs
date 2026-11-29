@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import {
-  aplicarOperacao, conferirLugar, conferirOperacao, encaixesDoItem, ENCAIXES, limiteDaPilha, lugaresDoPersonagem, MAXIMO_PENDENTE, pilhasDoItem, podeJuntar, projetar,
+  aplicarOperacao, conferirLugar, conferirOperacao, encaixesDoItem, ENCAIXES, limiteDaPilha, lugaresDoPersonagem, MAXIMO_PENDENTE, MOTIVO_DA_SESSAO, MOTIVO_DO_COMBATE, pilhasDoItem, podeJuntar, projetar,
   regraDoItem, tamanhoDoItem, TIPOS_DE_OPERACAO, usoDoItem
 } from '../../foundry-sistema/scripts/compartilhado/regras-grade.mjs';
 import { mesmaPilha } from '../../foundry-sistema/scripts/regras-inventario.mjs';
+import { aplicadorDaFila } from '../../foundry-sistema/scripts/regras-grade-ator.mjs';
 
 const catalogo = JSON.parse(fs.readFileSync(new URL('../../foundry-sistema/dados/catalogo.json', import.meta.url), 'utf8')).itens;
 const doCatalogo = (id, extra = {}) => ({ id, catalogo: id, ...structuredClone(catalogo[id]), qtd: 1, ...extra });
@@ -132,4 +133,43 @@ test('C113: a pilha que chega acima do teto da grade entra dividida, uma por tet
   assert.deepEqual(pilhasDoItem(roupa, 4), [4]);
   assert.deepEqual(pilhasDoItem(doCatalogo('core_gear:agent'), 3), [3]);
   assert.deepEqual(pilhasDoItem(doCatalogo('core_weapons:heavy-pistol'), 2), [2]);
+});
+
+test('C114: as travas: em combate, a wiki só move dentro do mesmo uso; com a mesa aberta, nada entra nem sai do esconderijo e do porta-malas (dentro dele, sim); o motivo da regra vem antes; o projetado não as usa', () => {
+  const lugares = lugaresDoPersonagem({ moradia: { descricao: 'Quitinete' }, mochila: 'P', veiculos: [{ id: 'carro', nome: 'Carro', catalogo: '', tipo: '' }] });
+  const itens = [...personagem(), resumido(doCatalogo('core_ammo:heavy-pistol-basic', { id: 'guardadas', qtd: 4, grade: noLugar('esconderijo', 0, 0) }))];
+  const conferir = (op, opcoes) => conferirOperacao(itens, lugares, op, opcoes);
+  const combate = { emCombate: true }, sessao = { mesaAberta: true };
+  // Em combate: sacar (o coldre para a mão) e guardar (os bolsos para o esconderijo) não; mudar de bolso, sim.
+  assert.equal(conferir({ tipo: 'mover', item: 'pistola', para: { lugar: 'corpo:maoPrincipal' } }, combate), MOTIVO_DO_COMBATE);
+  assert.equal(conferir({ tipo: 'mover', item: 'pistola', para: { lugar: 'corpo:maoPrincipal' } }), null);
+  assert.equal(conferir({ tipo: 'mover', item: 'agent', para: { lugar: 'esconderijo', x: 3, y: 0 } }, combate), MOTIVO_DO_COMBATE);
+  assert.equal(conferir({ tipo: 'mover', item: 'agent', para: { lugar: 'bolsos', x: 2, y: 0 } }, combate), null);
+  assert.equal(conferir({ tipo: 'dividir', item: 'balasA', qtd: 5, para: { lugar: 'esconderijo', x: 3, y: 0 } }, combate), MOTIVO_DO_COMBATE);
+  assert.equal(conferir({ tipo: 'dividir', item: 'balasA', qtd: 5, para: { lugar: 'cinto', x: 2, y: 0 } }, combate), null);
+  assert.equal(conferir({ tipo: 'juntar', item: 'balasB', alvo: 'balasA' }, combate), null);
+  assert.equal(conferir({ tipo: 'juntar', item: 'balasB', alvo: 'guardadas' }, combate), MOTIVO_DO_COMBATE);
+  // A mesa aberta: o esconderijo e o porta-malas, nem entrar nem sair; dentro do esconderijo, sim; o corpo, livre.
+  assert.equal(conferir({ tipo: 'mover', item: 'agent', para: { lugar: 'esconderijo', x: 3, y: 0 } }, sessao), MOTIVO_DA_SESSAO);
+  assert.equal(conferir({ tipo: 'mover', item: 'agent', para: { lugar: 'veiculo:carro', x: 0, y: 0 } }, sessao), MOTIVO_DA_SESSAO);
+  assert.equal(conferir({ tipo: 'mover', item: 'guardadas', para: { lugar: 'bolsos', x: 2, y: 0 } }, sessao), MOTIVO_DA_SESSAO);
+  assert.equal(conferir({ tipo: 'mover', item: 'guardadas', para: { lugar: 'esconderijo', x: 4, y: 2 } }, sessao), null);
+  assert.equal(conferir({ tipo: 'mover', item: 'pistola', para: { lugar: 'corpo:maoPrincipal' } }, sessao), null);
+  assert.equal(conferir({ tipo: 'juntar', item: 'balasB', alvo: 'guardadas' }, sessao), MOTIVO_DA_SESSAO);
+  assert.equal(conferir({ tipo: 'dividir', item: 'guardadas', qtd: 2, para: { lugar: 'esconderijo', x: 5, y: 0 } }, sessao), null);
+  // O motivo da regra vem antes da trava.
+  assert.equal(conferir({ tipo: 'mover', item: 'agent', para: { lugar: 'mochila', x: 0, y: 0 } }, combate), 'Mochila: Computer já está ali.');
+  // O projetado (o que já está na fila) não usa as travas: quem confere é a mesa, ao aplicar.
+  const ops = [{ id: 'g', seq: 1, tipo: 'mover', item: 'agent', para: { lugar: 'esconderijo', x: 3, y: 0 } }];
+  assert.equal(projetar(itens, ops, lugares).find(item => item.id === 'agent').grade.lugar, 'esconderijo');
+});
+
+test('C114: quem aplica no Foundry: o mestre ativo; sem ele, o primeiro jogador dono conectado (o de menor id); sem ninguém, ninguém', () => {
+  assert.equal(aplicadorDaFila({ mestreAtivo: 'gm', donos: ['b', 'a'] }), 'gm');
+  assert.equal(aplicadorDaFila({ mestreAtivo: null, donos: ['zz', 'b', 'a'] }), 'a');
+  assert.equal(aplicadorDaFila({ donos: [] }), null);
+  assert.equal(aplicadorDaFila(), null);
+  const donos = ['c', 'a'];
+  aplicadorDaFila({ donos });
+  assert.deepEqual(donos, ['c', 'a']);
 });

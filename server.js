@@ -343,7 +343,7 @@ const { ROUTES: characterApiRoutes } = require('./api-personagens');
 // A IA do NetWire (api-netwire-ia.js), que rascunha mensagens na Caixa do mestre: o Claude (ANTHROPIC_API_KEY) e/ou o
 // Gemini (GEMINI_API_KEY); sem nenhuma das duas, desligada.
 const netwireIa = { chave: process.env.ANTHROPIC_API_KEY || '', url: process.env.ANTHROPIC_BASE_URL || '', gemini: { chave: process.env.GEMINI_API_KEY || '', url: process.env.GEMINI_BASE_URL || '' }, modelo: process.env.NETWIRE_MODELO || '', limite: Number(process.env.NETWIRE_IA_LIMITE) || 30, tetoMensal: process.env.NETWIRE_TETO_MENSAL_USD === undefined || process.env.NETWIRE_TETO_MENSAL_USD === '' ? 5 : Number(process.env.NETWIRE_TETO_MENSAL_USD), fetch: (...args) => fetch(...args) };
-const characterApi = require('./api-personagens')({ dataDir: charactersDataDir, legacyDir: dataDir, docsDir: path.join(root, 'documentos'), isGameMaster, send, writeJsonAtomic, sameSecret, foundryUrl, catalogFile: path.join(root, 'loja-catalogo.js'), secureCookies: hosted, hospedado: hosted, ia: netwireIa, discoMinimoLivre: Number(process.env.DISCO_MIN_LIVRE_MB || 300) * 1024 * 1024 });
+const characterApi = require('./api-personagens')({ dataDir: charactersDataDir, legacyDir: dataDir, docsDir: path.join(root, 'documentos'), isGameMaster, send, writeJsonAtomic, sameSecret, foundryUrl, catalogFile: path.join(root, 'loja-catalogo.js'), secureCookies: hosted, hospedado: hosted, ia: netwireIa, discoMinimoLivre: Number(process.env.DISCO_MIN_LIVRE_MB || 300) * 1024 * 1024, tableStatus });
 
 // A mesa na barra lateral, para cada um. Mundo ligado a uma campanha (o "mundo do Foundry" dela): quem joga nela vê
 // a mesa aberta e o nome da campanha; quem não joga vê o Foundry sem mundo aberto (não fica sabendo de outra mesa).

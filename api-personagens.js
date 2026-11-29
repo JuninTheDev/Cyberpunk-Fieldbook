@@ -60,7 +60,7 @@ function limiteDeTentativas({ maximo = 10, janela = 10 * 60 * 1000, teto = 5000,
   };
 }
 
-module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, docsDir = '', isGameMaster, send, writeJsonAtomic, sameSecret, foundryUrl = '', catalogFile = '', secureCookies = false, hospedado = false, ia = {}, discoMinimoLivre = 300 * 1024 * 1024 }) {
+module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, docsDir = '', isGameMaster, send, writeJsonAtomic, sameSecret, foundryUrl = '', catalogFile = '', secureCookies = false, hospedado = false, ia = {}, discoMinimoLivre = 300 * 1024 * 1024, tableStatus = async () => null }) {
   const campaigns = createCampaigns({ dataDir, legacyDir, writeJsonAtomic, docsDir });
   const { sessions, preferences } = createAccountStores({ dataDir, writeJsonAtomic });
   // O disco e o ritmo de quem escreve (a fase 2 da auditoria de 2026-11-16): criar, subir o retrato e apagar num laço
@@ -246,7 +246,15 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
   // A IA que rascunha (ia: a chave, o modelo e o limite, do server.js) lê os documentos do mestre como contexto.
   const netwire = createNetwire({ dataDir, campaigns, writeJsonAtomic, lockOn, ia, docsDir });
   // O inventário mexido na wiki, na fila para o Foundry 14 (o C111, api-inventario.js).
-  const inventory = createInventory({ charactersDir, writeJsonAtomic, lockOn, newId, isGameMaster: request => who(request).papel === 'mestre' });
+  // A mesa aberta para o personagem (o C114, a trava do esconderijo): o Foundry com o mundo aberto, e o mundo é da campanha
+  // dele (ou de nenhuma: na dúvida, trava).
+  const mesaAberta = async doc => {
+    const mesa = await tableStatus().catch(() => null);
+    if (!mesa || !mesa.aberta) return false;
+    const campanha = campaigns.byWorld(mesa.mundo);
+    return !campanha || campanha.id === campaignOf(doc);
+  };
+  const inventory = createInventory({ charactersDir, writeJsonAtomic, lockOn, newId, isGameMaster: request => who(request).papel === 'mestre', mesaAberta });
   // O nome com que o jogador assina a resposta: o do personagem dele nesta campanha (o apelido, se tiver).
   const characterName = (identity, id, campaign) => {
     const doc = validId(id) ? readCharacter(id) : null;
@@ -813,18 +821,23 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
       return json(response, 200, { ok: true, atualizado: await campaigns.writeNews(noticias) });
     }
 
-    // O Foundry do mestre e a fila do inventário (o C111, api-inventario.js): as operações pendentes dos personagens da
-    // campanha do mundo (?campanha=; sem ela, de todas), com o vínculo de cada um, e o aviso na hora (SSE).
+    // O Foundry de quem aplica e a fila do inventário (o C111, api-inventario.js): as operações pendentes, com o vínculo de
+    // cada personagem, e o aviso na hora (SSE). O mestre: os da campanha do mundo (?campanha=; sem ela, de todas). O jogador
+    // (o C114: sem o mestre, o dono aplica): só os dele.
     if (pathname === '/api/inventario/pendentes' || pathname === '/api/inventario/eventos') {
       const headers = cors(request, response);
       if (method === 'OPTIONS') { response.writeHead(204, headers); return response.end(); }
-      if (identity.papel !== 'mestre') return json(response, 403, { erro: 'Só o mestre.' }, headers);
+      if (identity.papel === 'visitante') return json(response, 403, { erro: 'Entre com o seu código.' }, headers);
       if (method !== 'GET') return json(response, 405, { erro: 'Use GET.' }, headers);
-      const wanted = realId(query.get('campanha'));
+      const mestre = identity.papel === 'mestre';
+      const wanted = mestre ? realId(query.get('campanha')) : '';
       if (wanted === '-') return json(response, 404, { erro: 'Campanha não encontrada.' }, headers);
-      if (pathname.endsWith('/eventos')) return inventory.openStream(request, response, wanted, headers);
+      const dele = doc => Boolean(doc) && canEdit(who(request), doc);
+      if (pathname.endsWith('/eventos')) {
+        return inventory.openStream(request, response, wanted, headers, mestre ? {} : { ouve: personagem => dele(readCharacter(personagem)), valido: atual => who(atual).papel === 'jogador' });
+      }
       const personagens = inventory.allPending().map(({ id, ops }) => ({ doc: readCharacter(id), ops }))
-        .filter(({ doc }) => doc && (!wanted || campaignOf(doc) === wanted))
+        .filter(({ doc }) => doc && (mestre ? !wanted || campaignOf(doc) === wanted : dele(doc)))
         .map(({ doc, ops }) => ({ id: doc.id, nome: doc.nome || '', foundry14: doc.foundry14 || null, foundry: doc.foundry || null, ops }));
       return json(response, 200, { personagens }, headers);
     }
@@ -1126,7 +1139,8 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
           }
           if (!['aplicada', 'recusada'].includes(action) || more.length) return reply(404, { erro: 'Rota desconhecida.' });
           if (method !== 'POST') return reply(405, { erro: 'Use POST.' });
-          if (identity.papel !== 'mestre') return gmOnly();
+          // Quem aplica responde: o mestre, ou o dono (o C114, sem o mestre).
+          if (!canEdit(identity, stored)) return reply(403, { erro: 'Este personagem é de outro jogador.' });
           const input = cleanValue(await readJson(request).catch(() => ({})));
           const stale = staleActor(readCharacter(id) || stored, input.ator);
           if (stale) return reply(stale.status, stale.data);
@@ -1136,7 +1150,9 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         }
         if (sub !== 'estado') return reply(404, { erro: 'Rota desconhecida.' });
         if (method !== 'PUT') return reply(405, { erro: 'Use PUT.' });
-        if (identity.papel !== 'mestre') return gmOnly();
+        // O mestre, ou o dono quando aplica sem o mestre (o C114); o combate, só o mestre muda (o jogador não tira a trava).
+        if (!canEdit(identity, stored)) return reply(403, { erro: 'Este personagem é de outro jogador.' });
+        const mestre = identity.papel === 'mestre';
         const input = cleanValue(await readJson(request));
         const done = await update(doc => {
           if (input.campanha && realId(input.campanha) !== campaignOf(doc)) return { status: 409, data: { erro: `${doc.nome || 'Este personagem'} agora é de outra campanha na wiki.`, campanha: campaignOf(doc) } };
@@ -1147,7 +1163,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
           const daMesma = mesa && Number(mesa.geracao || 12) === Number(input.geracao || 12) && String(mesa.ator || '') === String(input.ator || '');
           if (!daMesma || (quando && [mesa.quando, mesa.inventarioQuando].some(antes => typeof antes === 'string' && antes > quando))) return { status: 200, data: { guardado: false } };
           const agora = new Date().toISOString();
-          doc.mesa = { ...mesa, itens: Array.isArray(input.itens) ? input.itens : [], lugares: Array.isArray(input.lugares) ? input.lugares : [], emCombate: input.emCombate === true, inventarioQuando: quando || agora, recebido: agora };
+          doc.mesa = { ...mesa, itens: Array.isArray(input.itens) ? input.itens : [], lugares: Array.isArray(input.lugares) ? input.lugares : [], emCombate: mestre ? input.emCombate === true : mesa.emCombate === true, inventarioQuando: quando || agora, recebido: agora };
           return null;
         });
         return answer(done, doc => { notifySheet(id, doc.mesa.recebido); return reply(200, { guardado: true, recebido: doc.mesa.recebido }); });

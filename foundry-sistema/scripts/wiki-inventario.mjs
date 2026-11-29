@@ -1,7 +1,8 @@
 // O inventário mexido na wiki (o C111; o plano em inventario-plano/PLANO.md, 5.2 e 5.4). O jogador move, divide ou junta
-// na página do personagem; o servidor da wiki confere e põe na fila (api-inventario.js). Aqui, o mestre ativo, com "Mandar
-// a ficha para a wiki" ligado, aplica cada operação no ator ligado, na ordem, conferindo de novo com o item de verdade (a
-// mesma regra, compartilhado/regras-grade.mjs), e confirma ou recusa com o motivo. A mesa ganha: o pedido que não cabe
+// na página do personagem; o servidor da wiki confere e põe na fila (api-inventario.js). Aqui, quem aplica (o mestre ativo;
+// sem ele, o primeiro jogador dono do ator conectado, o C114), com "Mandar a ficha para a wiki" ligado, aplica cada
+// operação no ator ligado, na ordem, conferindo de novo com o item de verdade (a mesma regra, compartilhado/regras-grade.mjs;
+// em combate, mudar o uso fica para a mesa), e confirma ou recusa com o motivo. A mesa ganha: o pedido que não cabe
 // mais (o item mudou na mesa) volta para o jogador com o motivo. A volta rápida do inventário (o C110) leva o resultado.
 // Ouve a wiki na hora (SSE, /api/inventario/eventos) e pergunta a cada 15 s (sem o SSE, na rede ruim; e com o mundo que
 // acabou de abrir, a fila que esperou). Cada resposta fica marcada no ator (a flag inventario: o último seq e as últimas
@@ -11,12 +12,15 @@ import { conferirOperacao } from './compartilhado/regras-grade.mjs';
 import { juntarNaGrade, lugaresDe, moverNaGrade } from './inventario-grade.mjs';
 import { upgradesDaPilha } from './pilhas.mjs';
 import { bodyDoAtor, itemNaRegra } from './regras-grade-ator.mjs';
-import { atorLigado, campanhaDoMundo, enderecoDaWiki, wikiFetch } from './wiki.mjs';
+import { atorLigado, campanhaDoMundo, enderecoDaWiki, quemAplicaNoAtor, wikiFetch } from './wiki.mjs';
 
 const FLAG = 'inventario';
 const RESPOSTAS_GUARDADAS = 50;
 const PERGUNTA = 15000;
-const souQuemAplica = () => game.user.isGM && (!game.users.activeGM || game.users.activeGM.id === game.user.id) && game.settings.get(SISTEMA, 'wikiMesa');
+// Este navegador aplica a fila: o do mestre ativo; sem mestre, o de um jogador (que aplica só nos atores em que é o primeiro
+// dono conectado: quemAplicaNoAtor).
+const souQuemAplica = () => game.settings.get(SISTEMA, 'wikiMesa') && (game.users.activeGM ? game.users.activeGM.id === game.user.id : !game.user.isGM);
+const emCombateNaMesa = ator => Boolean(game.combats?.some(combate => combate.started && combate.combatants.some(dele => dele.actorId === ator.id)));
 
 // O ator como a regra das operações o lê: cada item com a quantidade e os upgrades da pilha.
 const itensDaRegra = ator => ator.items.map(item => ({ ...itemNaRegra(item), qtd: Number(item.system.quantidade) || 1, upgrades: upgradesDaPilha(item) }));
@@ -28,7 +32,7 @@ export async function aplicarOperacao(ator, op) {
   if (!item) return { ok: false, motivo: 'Esse item não está mais na ficha da mesa.' };
   const mudou = (Number(item.getFlag(SISTEMA, 'grade')?.rev) || 0) !== (Number(op.base) || 0);
   const recusar = motivo => ({ ok: false, motivo: mudou ? `${item.name} mudou na mesa. ${motivo}` : motivo });
-  const motivo = conferirOperacao(itensDaRegra(ator), lugaresDe(ator), op, { body: bodyDoAtor(ator) });
+  const motivo = conferirOperacao(itensDaRegra(ator), lugaresDe(ator), op, { body: bodyDoAtor(ator), emCombate: emCombateNaMesa(ator) });
   if (motivo) return recusar(motivo);
   if (op.tipo === 'mover') {
     const feito = await moverNaGrade(item, op.para, { avisar: false });
@@ -69,13 +73,14 @@ async function responder(ator, wikiId, op) {
 // esperando o mundo deles. Devolve quantas respondeu.
 async function umaVolta() {
   if (!souQuemAplica()) return 0;
-  const campanha = await campanhaDoMundo();
+  // O jogador recebe só os personagens dele (a wiki filtra), sem a campanha do mundo (que ele não resolve pela wiki).
+  const campanha = game.user.isGM ? await campanhaDoMundo() : null;
   if (campanha?.erro) return 0;
   const { personagens = [] } = await wikiFetch(`/api/inventario/pendentes${campanha?.id ? `?campanha=${encodeURIComponent(campanha.id)}` : ''}`);
   let respondidas = 0;
   for (const personagem of personagens) {
     const ator = atorLigado(personagem, personagem.id);
-    if (!ator) continue;
+    if (!ator || quemAplicaNoAtor(ator) !== game.user.id) continue;
     for (const op of [...personagem.ops].sort((x, y) => x.seq - y.seq)) {
       try {
         await responder(ator, personagem.id, op);
@@ -113,7 +118,7 @@ function fecharAviso() {
 async function ouvir() {
   const { EventSource } = globalThis;
   if (typeof EventSource !== 'function') return;
-  const campanha = await campanhaDoMundo();
+  const campanha = game.user.isGM ? await campanhaDoMundo() : null;
   if (campanha?.erro || !souQuemAplica()) return;
   const endereco = `${enderecoDaWiki()}/api/inventario/eventos${campanha?.id ? `?campanha=${encodeURIComponent(campanha.id)}` : ''}`;
   if (ouvindo?.url === endereco && ouvindo.readyState !== EventSource.CLOSED) return;

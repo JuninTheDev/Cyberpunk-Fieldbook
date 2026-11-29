@@ -416,8 +416,8 @@ test('C110: a volta rápida do inventário entra por cima da ficha da mesa do me
   let r = await mandar(inventario('2026-11-28T10:00:01.000Z'));
   assert.deepEqual([r.status, r.json.guardado], [200, false]);
   assert.equal(await mesa(), undefined);
-  // Só o mestre manda.
-  assert.equal((await mandar(inventario('2026-11-28T10:00:01.000Z'), jogador.cookie)).status, 403);
+  // O mestre manda; desde o C114, o dono também (quando aplica sem o mestre); outro jogador, não.
+  assert.equal((await mandar(inventario('2026-11-28T10:00:01.000Z'), outro.cookie)).status, 403);
   // A ficha inteira do Foundry 14, e o inventário por cima dela: o resto da ficha fica.
   const ficha = { ator: 'ator14', geracao: 14, quando: '2026-11-28T10:00:00.000Z', hp: { atual: 30, max: 40 }, itens: [{ id: 'pistola', nome: 'Heavy Pistol', tipo: 'weapon', uso: 'carried' }] };
   assert.equal((await servidor.pedir(`/api/personagens/${id}/mesa`, { method: 'PUT', cookie: mestre, body: ficha })).status, 200);
@@ -437,6 +437,13 @@ test('C110: a volta rápida do inventário entra por cima da ficha da mesa do me
   // O seguinte, mais novo, grava; a ficha inteira depois troca tudo, como sempre.
   assert.equal((await mandar(inventario('2026-11-28T10:00:03.000Z', { emCombate: false }))).json.guardado, true);
   assert.equal((await mesa()).emCombate, false);
+  // O dono manda o inventário (o C114), mas o combate é o da mesa: ele não tira a trava (nem a põe).
+  r = await mandar(inventario('2026-11-28T10:00:04.000Z', { emCombate: true }), jogador.cookie);
+  assert.deepEqual([r.status, r.json.guardado, (await mesa()).emCombate], [200, true, false]);
+  assert.equal((await mandar(inventario('2026-11-28T10:00:05.000Z', { emCombate: false }))).json.guardado, true);
+  assert.equal((await mandar(inventario('2026-11-28T10:00:06.000Z', { emCombate: true }))).json.guardado, true);
+  assert.equal((await mandar(inventario('2026-11-28T10:00:07.000Z', { emCombate: false }), jogador.cookie)).json.guardado, true);
+  assert.equal((await mesa()).emCombate, true);
   // Só o PUT, e só o "estado".
   assert.equal((await servidor.pedir(rota, { cookie: mestre })).status, 405);
   assert.equal((await servidor.pedir(`/api/personagens/${id}/inventario/outra`, { method: 'PUT', cookie: mestre, body: {} })).status, 404);
@@ -521,11 +528,14 @@ test('C111: a fila do inventário da wiki: o dono e o mestre pedem (conferido co
   assert.equal((await servidor.pedir('/api/inventario/pendentes?campanha=nao-existe', { cookie: mestre })).status, 404);
   const outraMesa = await servidor.pedir('/api/campanhas', { method: 'POST', cookie: mestre, body: { nome: 'Outra mesa' } });
   assert.deepEqual((await servidor.pedir(`/api/inventario/pendentes?campanha=${outraMesa.json.campanha.id}`, { cookie: mestre })).json.personagens, []);
-  assert.equal((await servidor.pedir('/api/inventario/pendentes', { cookie: jogador.cookie })).status, 403);
-  assert.equal((await servidor.pedir('/api/inventario/eventos', { cookie: jogador.cookie })).status, 403);
+  // O jogador (o C114: sem o mestre, o dono aplica) lê só as pendentes dos personagens dele; o visitante, nada.
+  assert.deepEqual((await servidor.pedir('/api/inventario/pendentes', { cookie: jogador.cookie })).json.personagens.map(item => item.id), [id]);
+  assert.deepEqual((await servidor.pedir('/api/inventario/pendentes?campanha=nao-existe', { cookie: outro.cookie })).json.personagens, []);
+  assert.equal((await servidor.pedir('/api/inventario/pendentes')).status, 403);
+  assert.equal((await servidor.pedir('/api/inventario/eventos')).status, 403);
   // A resposta do Foundry: só o mestre, só do ator ligado; a mesma resposta de novo não muda nada; outra, não.
   const responder = (op, estado, body = { ator: 'ator14' }, cookie = mestre) => servidor.pedir(`${ops}/${op}/${estado}`, { method: 'POST', cookie, body });
-  assert.equal((await responder(primeira.id, 'aplicada', { ator: 'ator14' }, jogador.cookie)).status, 403);
+  assert.equal((await responder(primeira.id, 'aplicada', { ator: 'ator14' }, outro.cookie)).status, 403);
   assert.equal((await responder(primeira.id, 'aplicada', { ator: 'velho' })).status, 409);
   assert.equal((await responder(primeira.id, 'perdida')).status, 404);
   assert.equal((await responder('nao-existe', 'aplicada')).status, 404);
@@ -607,4 +617,47 @@ test('C113 (parte 2): a grade antes da importação: o dono e o mestre a veem e 
   r = await pedir({ tipo: 'mover', item: 'agent', para: { lugar: 'bolsos', x: 0, y: 0 } });
   assert.equal(r.status, 409);
   assert.match(r.json.erro, /ainda não está na mesa do Foundry 14/);
+});
+
+test('C114: as travas no servidor: em combate (o que a mesa mandou), a wiki só move dentro do mesmo uso; com a mesa aberta (o Foundry com um mundo aberto), nada entra nem sai do esconderijo e do porta-malas', async t => {
+  const { pathToFileURL } = require('node:url');
+  const regras = await import(pathToFileURL(path.join(__dirname, '..', '..', 'foundry-sistema', 'scripts', 'compartilhado', 'regras-grade.mjs')).href);
+  const catalogo = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'foundry-sistema', 'dados', 'catalogo.json'), 'utf8')).itens;
+  // O Foundry com o mundo aberto (o /api/status), de nenhuma campanha: na dúvida, a trava vale.
+  const servidor = criarServidorIsolado(t, { env: { FOUNDRY_STATUS: 'http://mesa.teste/api/status' }, fetch: async () => ({ json: async () => ({ active: true, world: 'mundo-teste', users: 2, version: '14' }) }) });
+  const mestre = await servidor.entrarComoMestre();
+  const jogador = await criarJogador(servidor, mestre, 'Ana');
+  const criado = await servidor.pedir('/api/personagens', { method: 'POST', cookie: jogador.cookie, body: { nome: 'Ricky' } });
+  const id = criado.json.personagem.id;
+  const url = `/api/personagens/${id}`;
+  assert.equal((await servidor.pedir(`${url}/foundry`, { method: 'PUT', cookie: mestre, body: { ator: 'ator14', nomeAtor: 'Ricky', geracao: 14 } })).status, 200);
+  const linha = (idDoItem, cat, grade, qtd = 1, sistema = {}) => {
+    const item = { catalogo: cat, ...catalogo[cat], system: { ...catalogo[cat].system, ...sistema } };
+    return { id: idDoItem, nome: item.name, qtd, grade: { ...grade, girado: false, rev: 1 }, tamanho: regras.tamanhoDoItem(item), regra: regras.regraDoItem(item) };
+  };
+  const lugares = regras.lugaresDoPersonagem({ moradia: { descricao: 'Quitinete' }, veiculos: [{ id: 'carro', nome: 'Carro' }] });
+  const ficha = emCombate => ({ ator: 'ator14', geracao: 14, quando: new Date().toISOString(), stats: { BODY: 6 }, lugares, emCombate, itens: [
+    linha('pistola', 'core_weapons:heavy-pistol', { lugar: 'coldre', x: 0, y: 0 }), linha('agent', 'core_gear:agent', { lugar: 'bolsos', x: 0, y: 0 }, 1, { uso: 'carregando' }),
+    linha('guardadas', 'core_ammo:heavy-pistol-basic', { lugar: 'esconderijo', x: 0, y: 0 }, 10)
+  ] });
+  const pedir = body => servidor.pedir(`${url}/inventario/ops`, { method: 'POST', cookie: jogador.cookie, body });
+  // Em combate (e com a mesa aberta): sacar não; mudar de bolso, sim; dentro do esconderijo, sim.
+  assert.equal((await servidor.pedir(`${url}/mesa`, { method: 'PUT', cookie: mestre, body: ficha(true) })).status, 200);
+  let r = await pedir({ tipo: 'mover', item: 'pistola', para: { lugar: 'corpo:maoPrincipal', x: 0, y: 0 } });
+  assert.deepEqual([r.status, r.json.erro], [409, regras.MOTIVO_DO_COMBATE]);
+  const doDono = await pedir({ tipo: 'mover', item: 'agent', para: { lugar: 'bolsos', x: 2, y: 0 } });
+  assert.equal(doDono.status, 201);
+  // Sem o mestre, quem aplica é o dono (o C114): ele mesmo responde.
+  r = await servidor.pedir(`${url}/inventario/ops/${doDono.json.op.id}/aplicada`, { method: 'POST', cookie: jogador.cookie, body: { ator: 'ator14' } });
+  assert.deepEqual([r.status, r.json.op.estado], [200, 'aplicada']);
+  assert.equal((await pedir({ tipo: 'mover', item: 'guardadas', para: { lugar: 'esconderijo', x: 3, y: 2 } })).status, 201);
+  // Fora de combate, com a mesa aberta: sacar, sim; o esconderijo e o porta-malas, não.
+  assert.equal((await servidor.pedir(`${url}/mesa`, { method: 'PUT', cookie: mestre, body: ficha(false) })).status, 200);
+  assert.equal((await pedir({ tipo: 'mover', item: 'pistola', para: { lugar: 'corpo:maoPrincipal', x: 0, y: 0 } })).status, 201);
+  for (const para of [{ lugar: 'esconderijo', x: 5, y: 0 }, { lugar: 'veiculo:carro', x: 0, y: 0 }]) {
+    r = await pedir({ tipo: 'mover', item: 'agent', para });
+    assert.deepEqual([r.status, r.json.erro], [409, regras.MOTIVO_DA_SESSAO]);
+  }
+  r = await pedir({ tipo: 'mover', item: 'guardadas', para: { lugar: 'bolsos', x: 3, y: 1 } });
+  assert.deepEqual([r.status, r.json.erro], [409, regras.MOTIVO_DA_SESSAO]);
 });

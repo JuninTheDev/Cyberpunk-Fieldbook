@@ -55,6 +55,11 @@ junto com o registro do ciclo (o G3 confere).
   sem janela não solta o `transitionend`, e cada janela fechada esperava o 1 s inteiro do prazo do Foundry.
 - O G1 roda o `node --check` de vários arquivos ao mesmo tempo (um por núcleo); a lista é a mesma.
 
+**A lição do ciclo 240:** a wiki de teste é local, e local é o mestre: o que muda pelo papel de quem pede (o jogador
+dono) não se vê no G4. Esse lado vai nas regressões da wiki, com o cookie de cada um; o G4 confere o que é do Foundry (quem
+aplica, as travas ao aplicar). E o servidor isolado roda o `server.js` numa caixa: o que ele usa do Node (o `AbortSignal`)
+tem de estar nela, ou a função falha calada e o teste passa pelo motivo errado.
+
 **A lição do ciclo 239:** a mesma conta dos dois lados (o servidor da wiki mostra a grade da criação; a importação do
 Foundry a repete) só dá o mesmo se os dois partirem dos mesmos dados e da mesma função pura: aqui, o resultado da criação, o
 catálogo e o `grade-da-criacao.mjs`. O passo do G4 compara item por item, não só "deu certo".

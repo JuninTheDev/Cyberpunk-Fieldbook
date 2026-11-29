@@ -23949,26 +23949,45 @@ module.exports = async ({ edge, servidores, r }) => {
           return true;
         })()`);
         const pendentesNaFila = async () => (await fila()).ops.filter(op => op.estado === 'pendente');
-        const pedidoNovo = async antes => esperar(async () => { const agora = await pendentesNaFila(); return agora.length > antes ? agora[agora.length - 1] : null; });
+        let ultimoSeq = Math.max(0, ...(await fila()).ops.map(op => op.seq));
+        const pedidoNovo = async () => {
+          const nova = await esperar(async () => (await fila()).ops.filter(op => op.seq > ultimoSeq).sort((x, y) => x.seq - y.seq)[0] ?? null);
+          if (nova) ultimoSeq = nova.seq;
+          return nova;
+        };
+        // A grade parada (sem redesenho por 300 ms): o aviso do servidor redesenha a grade, e um redesenho entre apertar e
+        // soltar perde o gesto (o soltar vai para a grade nova).
+        const parada = async () => {
+          for (let i = 0; i < 20; i++) {
+            await cliente.evaluate("(document.querySelector('[data-cc-grade] .grade-inventario').dataset.parada = '1', true)");
+            await cliente.sleep(300);
+            if (await cliente.evaluate("!!document.querySelector('[data-cc-grade] .grade-inventario[data-parada]')")) return true;
+          }
+          return false;
+        };
         // 1. Arrastar para o esconderijo.
         await cliente.evaluate(`(() => { const g = window.__c112; const alvo = g.celula('esconderijo', ${par.x}, ${par.y}); g.arrastar(${JSON.stringify(arrastado.id)}, alvo); return true; })()`);
-        const arraste = await pedidoNovo(0);
+        const arraste = await pedidoNovo();
         const naGrade = await naPagina(`(() => { const b = document.querySelector('[data-cc-grade] .grade-lugar[data-lugar="esconderijo"] [data-item-id=${JSON.stringify(arrastado.id)}]'); return b && b.classList.contains('pendente') && /Pendente \\(1\\)/.test((document.querySelector('[data-cc-grade-selo]') || {}).textContent || ''); })()`);
         // Soltar no próprio lugar não pede nada (nem avisa).
+        await parada();
         await cliente.evaluate(`(() => { const g = window.__c112; g.arrastar(${JSON.stringify(arrastado.id)}, g.celula('esconderijo', ${par.x}, ${par.y})); return true; })()`);
         await cliente.sleep(300);
         // 2. O teclado: Enter pega, a seta anda um quadrado, Enter solta.
+        await parada();
         await cliente.evaluate(`(() => { const el = window.__c112.item(${JSON.stringify(arrastado.id)}); el.focus(); for (const key of ['Enter', 'ArrowRight', 'Enter']) el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); return true; })()`);
-        const teclado = await pedidoNovo(1);
+        const teclado = await pedidoNovo();
         // 3. Dividir: Shift + clique na pilha de 10, 4 na nova.
+        await parada();
         await naPagina(`!!window.__c112.item(${JSON.stringify(pilhas.dez)})`);
         await cliente.evaluate(`window.__c112.tocar(${JSON.stringify(pilhas.dez)}, { shiftKey: true }), true`);
-        const divisao = await pedidoNovo(2);
+        const divisao = await pedidoNovo();
         const novaNaPagina = await naPagina(`(() => { const b = window.__c112.item(${JSON.stringify(divisao?.id ?? '')}); return Boolean(b) && b.classList.contains('pendente') && b.textContent.includes('4'); })()`);
         // 4. Juntar: a pilha de 5 solta na de 10 (agora 6).
+        await parada();
         await naPagina(`!!window.__c112.item(${JSON.stringify(pilhas.cinco)})`);
         await cliente.evaluate(`(() => { const g = window.__c112; const alvo = g.centro(g.item(${JSON.stringify(pilhas.dez)})); g.arrastar(${JSON.stringify(pilhas.cinco)}, alvo); return true; })()`);
-        const juntar = await pedidoNovo(3);
+        const juntar = await pedidoNovo();
         // 5. O celular: as abas dos lugares (um grupo por vez); tocar no item nos bolsos e depois no quadrado do esconderijo.
         await naPagina(`/Pendente \\(4\\)/.test((document.querySelector('[data-cc-grade-selo]') || {}).textContent || '')`);
         await cliente.celular(true);
@@ -23984,7 +24003,7 @@ module.exports = async ({ edge, servidores, r }) => {
           window.__c112.tocar(${JSON.stringify(pilhas.dez)});
           return noEsconderijo;
         })()`);
-        const juntarTocando = await pedidoNovo(4);
+        const juntarTocando = await pedidoNovo();
         await naPagina(`/Pendente \\(5\\)/.test((document.querySelector('[data-cc-grade-selo]') || {}).textContent || '')`);
         // Tocar no item; a grade se redesenha (a ficha da mesa que chega), e ele continua escolhido; depois, o lugar.
         await cliente.evaluate(`(() => {
@@ -24004,7 +24023,7 @@ module.exports = async ({ edge, servidores, r }) => {
           document.querySelector('[data-cc-grade] .grade-lugar[data-lugar="esconderijo"]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: alvo.x, clientY: alvo.y }));
           return true;
         })()`);
-        const toque = await pedidoNovo(5);
+        const toque = await pedidoNovo();
         await cliente.celular(false);
         const selo = await naPagina(`/Pendente \\(6\\)/.test((document.querySelector('[data-cc-grade-selo]') || {}).textContent || '') ? '6' : ''`);
         // 6. A mesa: no quadrado do toque, outro item (pela mesa, sem a wiki saber); ligada de novo, aplica tudo e recusa o toque.
@@ -24042,7 +24061,7 @@ module.exports = async ({ edge, servidores, r }) => {
           if (!regra.conferirOperacao(agora, mesa.lugares, { tipo: 'mover', item: tocado.id, para: { lugar: 'esconderijo', x, y, girado: false } }, { body: Number(mesa.stats.BODY) || 0 })) livre2 = { x, y };
         // Os avisos que ainda estão na tela (no canto de baixo) não ficam por cima do quadrado.
         await cliente.evaluate(`(() => { document.querySelectorAll('.toast').forEach(aviso => aviso.remove()); const g = window.__c112; g.arrastar(${JSON.stringify(tocado.id)}, g.celula('esconderijo', ${livre2.x}, ${livre2.y})); return true; })()`);
-        const segundo = await pedidoNovo(0);
+        const segundo = await pedidoNovo();
         const ocupou2 = await edge.evaluate(`(async () => { const a = game.actors.get(${JSON.stringify(atorId)}); return (await game.system.api.inventario.moverNaGrade(a.items.get(${JSON.stringify(atravessa.id)}), ${JSON.stringify({ lugar: 'esconderijo', ...livre2, girado: false })}, { avisar: false })).ok; })()`);
         await edge.evaluate(`game.settings.set('${S}', 'wikiMesa', true).then(() => game.system.api.inventario.aplicarDaWiki()).then(() => true)`);
         await esperar(async () => !(await pendentesNaFila()).length);
@@ -24265,6 +24284,104 @@ module.exports = async ({ edge, servidores, r }) => {
       } finally {
         await cliente?.fechar();
         if (atorId) await edge.evaluate(`(async () => { await game.actors.get(${JSON.stringify(atorId)})?.delete(); return true; })()`);
+      }
+    });
+
+    await r.passo('C114: sem o mestre, o jogador dono aplica o que veio da wiki (com o mestre, não; com dois donos, só o de menor id), e manda o inventário de volta; em combate, a mesa recusa a mudança de uso que estava na fila (mudar de quadrado no mesmo uso passa)', async () => {
+      const regra = await import(pathToFileURL(path.join(servidores.raiz, 'foundry-sistema', 'scripts', 'compartilhado', 'regras-grade.mjs')).href);
+      const atorId = await edge.evaluate(`(async () => {
+        const { ator } = await game.system.api.wiki.importarPersonagem(${JSON.stringify(nomad.id)}, game.users.getName('Jogador').id);
+        await game.system.api.wiki.mandarFicha(ator);
+        // O mestre não aplica nem manda (o "Mandar a ficha para a wiki" desligado no navegador dele).
+        await game.settings.set('${S}', 'wikiMesa', false);
+        return ator.id;
+      })()`);
+      const semMestre = `Object.defineProperty(game.users, 'activeGM', { get: () => null, configurable: true })`;
+      const comMestre = `delete game.users.activeGM`;
+      let segundo = null, segundoId = null;
+      try {
+        const ops = `/api/personagens/${nomad.id}/inventario/ops`;
+        const { projetado } = await api(ops);
+        const daMesa = (await api(`/api/personagens/${nomad.id}`)).personagem.mesa;
+        const body = Number(daMesa.stats.BODY) || 0;
+        const livre = (item, lugar) => {
+          const l = daMesa.lugares.find(outro => outro.id === lugar);
+          for (let y = 0; l && y < l.a; y++) for (let x = 0; x < l.l; x++) if (!regra.conferirOperacao(projetado, daMesa.lugares, { tipo: 'mover', item: item.id, para: { lugar, x, y, girado: false } }, { body })) return { lugar, x, y, girado: false };
+          return null;
+        };
+        // Dois itens de 1×1 dos bolsos ou do cinto: um muda de quadrado no mesmo lugar; o outro vai para o esconderijo.
+        const [mesmoUso, guarda] = projetado.filter(i => i.grade && ['bolsos', 'cinto'].includes(i.grade.lugar) && regra.tamanhoDoItem(i)?.l === 1 && regra.tamanhoDoItem(i)?.a === 1);
+        const pedir = async corpo => (await fetch(`${wiki}${ops}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) })).json();
+        // No mesmo uso: um quadrado livre dos bolsos ou do cinto ou, sem nenhum, "Para organizar" (que fica com o uso do item).
+        const mesmoLugar = ['bolsos', 'cinto'].map(lugar => livre(mesmoUso, lugar)).find(Boolean) ?? { lugar: 'organizar', x: 0, y: 0, girado: false };
+        const opA = (await pedir({ tipo: 'mover', item: mesmoUso.id, para: mesmoLugar })).op;
+        const opB = (await pedir({ tipo: 'mover', item: guarda.id, para: livre(guarda, 'esconderijo') })).op;
+        // O combate começa com o Nomad (o mestre cria; a wiki ainda não sabe: o mestre não manda nada).
+        await edge.evaluate(`(async () => {
+          const ator = game.actors.get(${JSON.stringify(atorId)});
+          const nova = canvas.scene ? null : await Scene.implementation.create({ name: 'C114 Cena', width: 3000, height: 3000 });
+          const cena = canvas.scene ?? nova;
+          const [token] = await cena.createEmbeddedDocuments('Token', [(await ator.getTokenDocument({ x: 1600, y: 1600 })).toObject()]);
+          const combate = await Combat.implementation.create({ scene: cena.id, active: true });
+          await combate.createEmbeddedDocuments('Combatant', [{ tokenId: token.id, sceneId: cena.id, actorId: ator.id }]);
+          await combate.startCombat();
+          window.__c114 = { token: token.id, combate: combate.id, cena: cena.id, nova: nova?.id ?? null };
+          return true;
+        })()`);
+        // Com o mestre conectado, o jogador não aplica.
+        // Com o mestre conectado, o jogador não aplica nem pergunta à fila (nenhum pedido à wiki: a carga do servidor).
+        const comOMestre = await jogador.evaluate(`(async () => { const f0 = window.fetch; let pedidos = 0; window.fetch = (u, o) => { if (String(u).includes('/api/inventario/')) pedidos++; return f0(u, o); }; try { return [await game.system.api.inventario.aplicarDaWiki(), pedidos]; } finally { window.fetch = f0; } })()`);
+        const aindaPendentes = (await api(ops)).ops.filter(op => [opA?.id, opB?.id].includes(op.id) && op.estado === 'pendente').length;
+        // Um segundo jogador dono do Nomad, conectado: sem o mestre, só o de menor id aplica.
+        segundoId = await edge.evaluate(`(async () => {
+          const u = await User.implementation.create({ name: 'Jogador C114', role: CONST.USER_ROLES.PLAYER });
+          await game.actors.get(${JSON.stringify(atorId)}).update({ ['ownership.' + u.id]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
+          return u.id;
+        })()`);
+        segundo = await abrirEdge({ porta: 9473, saida: path.join(servidores.raiz, 'tests', '.saida'), prefixo: 'v14-c114-' });
+        await foundry14.entrarComo(segundo, mesa.url, 'Jogador C114');
+        const jogadorId = await jogador.evaluate('game.user.id');
+        const [primeiro, depois] = jogadorId < segundoId ? [jogador, segundo] : [segundo, jogador];
+        // Sem o mestre (os navegadores dos jogadores não o veem).
+        for (const navegador of [jogador, segundo]) await navegador.evaluate(`${semMestre}, true`);
+        let estados = {}, voltou = false, doOutro = null, esperando = null;
+        try {
+          doOutro = await depois.evaluate(`game.system.api.inventario.aplicarDaWiki()`);
+          esperando = (await api(ops)).ops.filter(op => [opA?.id, opB?.id].includes(op.id) && op.estado === 'pendente').length;
+          await primeiro.evaluate(`game.system.api.inventario.aplicarDaWiki().then(() => true)`);
+          for (let i = 0; i < 40; i++) {
+            const lidas = (await api(ops)).ops;
+            estados = Object.fromEntries(lidas.filter(op => [opA?.id, opB?.id].includes(op.id)).map(op => [op.id === opA?.id ? 'A' : 'B', [op.estado, op.motivo ?? null]]));
+            // A volta: o inventário que o jogador mandou (a wiki vê o A no lugar novo).
+            const linhaA = (await api(`/api/personagens/${nomad.id}`)).personagem.mesa.itens.find(l => l.id === mesmoUso.id);
+            voltou = linhaA?.grade?.lugar === opA?.para.lugar && linhaA?.grade?.x === opA?.para.x && linhaA?.grade?.y === opA?.para.y;
+            if (estados.A?.[0] === 'aplicada' && estados.B?.[0] === 'recusada' && voltou) break;
+            await edge.sleep(150);
+          }
+        } finally {
+          for (const navegador of [jogador, segundo]) await navegador.evaluate(`${comMestre}, true`).catch(() => null);
+        }
+        const naMesa = await edge.evaluate(`(() => { const a = game.actors.get(${JSON.stringify(atorId)}); const g = id => { const x = a.items.get(id)?.getFlag('${S}', 'grade'); return x ? [x.lugar, x.x, x.y] : null; }; return { A: g(${JSON.stringify(mesmoUso.id)}), B: g(${JSON.stringify(guarda.id)}) }; })()`);
+        const resultado = { pedidos: [Boolean(opA), Boolean(opB)], comOMestre, aindaPendentes, doOutro, esperando, estados, voltou, naMesa };
+        const esperado = {
+          pedidos: [true, true], comOMestre: [0, 0], aindaPendentes: 2, doOutro: 0, esperando: 2,
+          estados: { A: ['aplicada', null], B: ['recusada', regra.MOTIVO_DO_COMBATE] }, voltou: true,
+          naMesa: { A: [opA?.para.lugar, opA?.para.x, opA?.para.y], B: [guarda.grade.lugar, guarda.grade.x, guarda.grade.y] }
+        };
+        return [JSON.stringify(resultado) === JSON.stringify(esperado), JSON.stringify({ resultado, A: mesmoUso?.name, B: guarda?.name })];
+      } finally {
+        await jogador.evaluate(`(() => { ${comMestre}; return true; })()`).catch(() => null);
+        await segundo?.fechar();
+        await edge.evaluate(`(async () => {
+          const c = window.__c114 || {};
+          await game.combats.get(c.combate)?.delete();
+          await game.scenes.get(c.cena)?.tokens.get(c.token)?.delete();
+          if (c.nova) await game.scenes.get(c.nova)?.delete();
+          await game.settings.set('${S}', 'wikiMesa', true);
+          await game.actors.get(${JSON.stringify(atorId)})?.delete();
+          await game.users.get(${JSON.stringify(segundoId)})?.delete();
+          return true;
+        })()`);
       }
     });
 

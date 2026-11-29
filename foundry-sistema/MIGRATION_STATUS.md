@@ -11279,6 +11279,52 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Portões:** G1 0; G2 limpo; G3 934/934; G4 362/362 (682 s; esperou a trava de outra sessão, a wt-retratos, como deve). Antes, duas rodadas com 361/362, só o passo do C112 (o teste, acima). As regressões da wiki (`node tests/validar.js`) e o teste dos scripts do servidor (10/10) passaram.
 - **Mutações:** 20 de 20 morreram (`scratchpad/mutacoes-c113b.mjs g3|g4 [filtro]`). No G3 e nas regressões da wiki, 15 (antes de tirar as duas conferências redundantes): o lugar sem o uso, sem o que o jogador mexeu, o salvo que não cabe que fica, o programa no deck e o cyberware que ocupam lugar, só a primeira cópia que guarda, o criador que apaga a grade, quem cria que escolhe, dividir antes da importação. No G4 focado, 4: a importação sem a grade da criação, o porta-malas sem o id do carro, sem o uso do lugar, a página que divide antes da importação. Viveu na primeira rodada a grade da criação com a ficha da mesa: a conferência era redundante (a ficha da mesa só chega depois do vínculo) e saiu. Os arquivos voltaram iguais (md5).
 
+### Ciclo 240 (2026-11-28): C114, sem o mestre e em combate (sessão KouArt)
+
+- **Pedido do usuário (2026-11-28):** "Pode continuar", perguntado se seguia com o C114, o último do plano do inventário em
+  grade. O C114 fica `[x]`, e o plano (o C107 ao C114) está feito.
+- **Entrega (as decisões 6, 7 e 8 do plano):**
+  - **a regra (`compartilhado/regras-grade.mjs`, `regras-grade-ator.mjs`):** o `conferirOperacao` ganha as travas, só a
+    pedido: `emCombate` (mudar o uso custa uma Ação na mesa: a wiki só move dentro do mesmo uso) e `mesaAberta` (nada
+    entra nem sai do esconderijo e do porta-malas; dentro deles, sim). O motivo da regra vem antes da trava, e o estado
+    projetado não as usa (o que já está na fila, a mesa confere ao aplicar). `aplicadorDaFila`: o mestre ativo; sem ele,
+    o primeiro jogador dono conectado (o de menor id);
+  - **o servidor da wiki:** o pedido novo confere as travas: o combate que a mesa mandou e a mesa aberta (o `/api/status` do
+    Foundry com um mundo aberto, e o mundo é da campanha do personagem, ou de nenhuma: na dúvida, trava; o `server.js` passa
+    o `tableStatus` para a API). O jogador dono, desde o C114, lê as pendentes só dos personagens dele (sem a campanha), ouve
+    o aviso só deles, responde as operações deles e manda o inventário do personagem dele; o combate, só o mestre muda (o
+    jogador não tira a trava);
+  - **o Foundry (`wiki-inventario.mjs`, `wiki.mjs`):** a fila roda no navegador do mestre ativo e, sem mestre, no dos
+    jogadores, cada um só nos atores em que é o primeiro dono conectado (`quemAplicaNoAtor`); o jogador pede sem a campanha
+    do mundo (que ele não resolve pela wiki). Ao aplicar, o ator num combate que já começou recusa a mudança de uso que
+    estava na fila. O jogador que aplica manda o inventário de volta (a volta rápida do C110).
+- **Testes mudados de propósito:** nas regressões da wiki, o C110 e o C111 esperavam o dono recusado ao mandar o inventário,
+  ler as pendentes e responder; agora o dono pode (o C114), e o outro jogador continua recusado. O servidor isolado dos
+  testes (`tests/lib/servidor-isolado.js`) ganhou o `AbortSignal`, que o `tableStatus` usa (sem ele, a mesa parecia sempre
+  fechada).
+- **O passo do C112 ficou mais firme:** numa rodada do G4 inteiro, o Shift + clique se perdeu (a grade se redesenhou entre
+  apertar e soltar, pelo aviso do servidor do pedido anterior), e o passo contava o pedido novo pela quantidade de pendentes:
+  a conta desandou, e os seguintes pareceram faltar. Agora ele espera a grade parada antes de cada gesto e acha o pedido novo
+  pelo seq.
+- **Fora do C114, já no master:** nas regressões da wiki (`node tests/validar.js`), o teste do backup do servidor (`a fase 2 da
+  auditoria: o backup para o Foundry com a mesa vazia`) cai, também numa cópia limpa do master (origin/master, sem este
+  ciclo): fica anotado, sem mexer.
+- **Fora do G4:** na wiki de teste (local), todo navegador é o mestre: o jogador que pede sem a campanha e manda o inventário
+  sem a campanha não se distingue no G4 (as regressões da wiki conferem o servidor; o Foundry, só pelo caminho do mestre).
+- **Testes de referência:**
+  - **G3:** `grade-wiki.test.mjs`: as travas (sacar e guardar em combate, não; mudar de bolso, sim; dividir e juntar pelo uso;
+    a mesa aberta, o esconderijo e o porta-malas não, dentro deles sim, o corpo livre; o motivo da regra antes; o projetado
+    sem elas); quem aplica.
+  - **As regressões da wiki:** `api.test.js`: as travas no servidor (o combate da mesa, a mesa aberta pelo `/api/status`); o
+    dono responde; as pendentes do jogador só dele; o dono manda o inventário sem mudar o combate.
+  - **G4:** o passo do C114: o Nomad importado com o Jogador dono; o mestre não aplica (a configuração desligada); duas
+    mudanças na fila (uma no mesmo uso, outra para o esconderijo); o combate começa; com o mestre conectado, o jogador não
+    aplica; um segundo jogador dono entra; sem o mestre (os navegadores dos jogadores não o veem), o de maior id não aplica
+    e o de menor aplica: a do mesmo uso aplicada, a do esconderijo recusada pelo combate; a wiki vê o inventário que o
+    jogador mandou.
+- **Portões:** G1 0; G2 limpo; G3 936/936; G4 363/363 (687 s). Antes, uma rodada com 362/363, o passo do C112 (o teste, acima). As regressões da wiki passaram, menos o teste do backup do servidor, que cai também no master sem este ciclo (acima).
+- **Mutações:** 15 de 15 morreram (`scratchpad/mutacoes-c114.mjs g3|g4 [filtro]`). No G3 e nas regressões da wiki, 11: sem a trava do combate, sem a da sessão, a sessão que trava dentro do esconderijo, o primeiro dono sem ordem, o dono antes do mestre; no servidor, sem o combate, sem a mesa aberta, o jogador que muda o combate, só o mestre que responde, o jogador que lê as pendentes de todos, o jogador com a campanha. No G4 focado, 4: o jogador que aplica com o mestre, qualquer dono que aplica, a mesa sem a trava do combate, o jogador que não manda o inventário. Viveu na primeira rodada "o jogador aplica com o mestre": a conferência por ator já o barrava, e o que sobrava era o navegador do jogador perguntando à fila a cada 15 s durante a sessão (carga no servidor de 1 GB); o passo agora confere que, com o mestre, o jogador nem pergunta. Os arquivos voltaram iguais (md5).
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

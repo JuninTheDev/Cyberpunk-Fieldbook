@@ -444,7 +444,29 @@ const estadoDosItens = itens => itens.filter(item => item.grade && tamanhoDoItem
 
 // Pode fazer a operação no estado (os itens como a regra os lê, com o qtd e o grade)? Null quando pode; senão o motivo,
 // em português. op: { tipo, item, para: { lugar, x, y, girado }, qtd, alvo }.
-export function conferirOperacao(itens, lugares, op, { body = 0 } = {}) {
+// As travas (o C114; as decisões 6 e 7 do plano): emCombate (o personagem num combate que já começou), mudar o uso (sacar,
+// guardar) custa uma Ação na mesa, e a wiki só move dentro do mesmo uso; mesaAberta (a sessão), ir do corpo para o
+// esconderijo ou o porta-malas, ou voltar, é ir para casa ou ao carro, e fica na mesa. O estado projetado (o projetar) não
+// as usa: o que já está na fila espera a mesa, que confere de novo.
+export const MOTIVO_DO_COMBATE = 'Em combate, mudar o uso (sacar, guardar) custa uma Ação: faça na mesa.';
+export const MOTIVO_DA_SESSAO = 'Com a mesa aberta, o esconderijo e o porta-malas são na mesa: ir para casa ou ao carro faz parte da sessão.';
+const guardaLonge = lugar => lugar === 'esconderijo' || String(lugar ?? '').startsWith('veiculo:');
+function trava(itens, op, { emCombate, mesaAberta }) {
+  const item = itens.find(outro => outro.id === op.item);
+  const alvo = op.tipo === 'juntar' ? itens.find(outro => outro.id === op.alvo) : null;
+  const de = item?.grade?.lugar ?? null;
+  const para = alvo ? alvo.grade?.lugar ?? null : op.para?.lugar ?? null;
+  const usoAntes = usoDoItem(item);
+  const usoDepois = alvo ? usoDoItem(alvo) : usoDoLugar(para, usoAntes);
+  if (emCombate && usoDepois !== usoAntes) return MOTIVO_DO_COMBATE;
+  if (mesaAberta && de !== para && (guardaLonge(de) || guardaLonge(para))) return MOTIVO_DA_SESSAO;
+  return null;
+}
+export function conferirOperacao(itens, lugares, op, { body = 0, emCombate = false, mesaAberta = false } = {}) {
+  const motivo = conferirRegra(itens, lugares, op, { body });
+  return motivo || (emCombate || mesaAberta ? trava(itens, op, { emCombate, mesaAberta }) : null);
+}
+function conferirRegra(itens, lugares, op, { body = 0 } = {}) {
   if (!TIPOS_DE_OPERACAO.includes(op?.tipo)) return 'A wiki só move, divide e junta: o resto é na mesa.';
   const item = itens.find(outro => outro.id === op.item);
   if (!item) return 'Esse item não está mais na ficha da mesa.';

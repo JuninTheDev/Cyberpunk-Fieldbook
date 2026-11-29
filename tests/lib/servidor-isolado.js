@@ -33,7 +33,7 @@ function criarServidorIsolado(t, { env: extra = {}, fetch: falso } = {}) {
     return carregar(nome);
   };
   const iniciar = vm.runInNewContext(wrap(fs.readFileSync(arquivo, 'utf8')), {
-    Buffer, URL, console, setTimeout, clearTimeout, process: { env, pid: process.pid },
+    Buffer, URL, AbortSignal, console, setTimeout, clearTimeout, process: { env, pid: process.pid },
     fetch: falso || (() => { throw new Error('Este teste não permite acesso à rede.'); })
   }, { filename: arquivo });
   iniciar({}, requireIsolado, { exports: {} }, arquivo, raiz);

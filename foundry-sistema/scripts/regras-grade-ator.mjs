@@ -57,6 +57,10 @@ export function gradeParaAWiki(item, body = 0, { upgrades = 0 } = {}) {
   return { grade, tamanho, ...(ocupa ? { ocupa } : {}), regra: regraDoItem(item, { upgrades }) };
 }
 
+// Quem aplica no Foundry o que o jogador mexeu na wiki (o C114; o plano, 5.4): o mestre ativo; sem ele, o primeiro jogador
+// dono do ator que está conectado (o de menor id: um só, sem corrida). donos: os ids dos jogadores donos conectados.
+export const aplicadorDaFila = ({ mestreAtivo = null, donos = [] } = {}) => mestreAtivo || [...donos].sort()[0] || null;
+
 // Os outros itens do personagem como o estado da regra: [{ item, grade }].
 export const estadoDe = (itens, menos = '') => itens.filter(item => item.id !== menos && item.grade && tamanhoDoItem(item)).map(item => ({ item, grade: item.grade }));
 

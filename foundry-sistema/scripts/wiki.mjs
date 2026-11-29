@@ -22,7 +22,7 @@ import { ehBaseNatural, ladoValido, linhaDoExtrato, moradiaDaMesa, moradiaDaWiki
 import { mudouDeCampanha, pertenceACampanha, prepararAtorTransferido, resolverCampanha, vinculoDaGeracao14 } from './wiki-campanha.mjs';
 import { umaEntregaPorVez } from './wiki-pedidos.mjs';
 import { upgradesDaPilha } from './pilhas.mjs';
-import { bodyDoAtor, gradeParaAWiki, itemNaRegra, lugaresDoAtor } from './regras-grade-ator.mjs';
+import { aplicadorDaFila, bodyDoAtor, gradeParaAWiki, itemNaRegra, lugaresDoAtor } from './regras-grade-ator.mjs';
 import { pilhasDoItem } from './compartilhado/regras-grade.mjs';
 import { gradeDaCriacao } from './grade-da-criacao.mjs';
 
@@ -649,6 +649,13 @@ function itensParaAWiki(ator) {
 const emCombate = ator => Boolean(game.combats?.some(combate => combate.started && combate.combatants.some(dele => dele.actorId === ator.id)));
 const lugaresParaAWiki = ator => lugaresDoAtor(ator, ator.items.map(itemNaRegra));
 
+// Quem aplica neste Foundry o que veio da wiki para o ator (o C114): o mestre ativo; sem ele, o primeiro jogador dono
+// conectado. Ele também manda o inventário do ator de volta (a volta rápida).
+export const quemAplicaNoAtor = ator => aplicadorDaFila({
+  mestreAtivo: game.users.activeGM?.id ?? null,
+  donos: game.users.filter(usuario => usuario.active && !usuario.isGM && ator.testUserPermission(usuario, 'OWNER')).map(usuario => usuario.id)
+});
+
 // Só o inventário (a volta rápida, o C110): os itens, os lugares do personagem e o combate.
 export function inventarioParaAWiki(ator) {
   if (ator?.type !== 'personagem') return null;
@@ -679,7 +686,8 @@ export async function mandarFicha(ator, { inventario = false } = {}) {
   if (ator?.type !== 'personagem') return null;
   const vinculo = ator?.getFlag(SISTEMA, 'wiki');
   if (!vinculo?.id || ator.getFlag(SISTEMA, 'saiu')) return null;
-  const campanha = await campanhaDoMundo();
+  // O jogador dono (o C114, sem o mestre) manda só o inventário, sem a campanha do mundo (que ele não resolve pela wiki).
+  const campanha = inventario && !game.user.isGM ? null : await campanhaDoMundo();
   if (campanha?.erro) return null;
   const rota = `/api/personagens/${vinculo.id}/${inventario ? 'inventario/estado' : 'mesa'}`;
   return wikiFetch(rota, { method: 'PUT', body: { ...(inventario ? inventarioParaAWiki(ator) : fichaParaAWiki(ator)), ...(campanha?.id ? { campanha: campanha.id } : {}) } });
@@ -710,9 +718,10 @@ function agendarVolta(ator) {
   clearTimeout(esperando.get(ator.id));
   esperando.set(ator.id, setTimeout(() => { esperando.delete(ator.id); mandarAgora(ator.id); }, ESPERA_DA_VOLTA));
 }
-// O mesmo, para a volta rápida do inventário (o C110).
+// O mesmo, para a volta rápida do inventário (o C110); sem o mestre, o jogador que aplica a fila do ator (o C114).
 function agendarInventario(ator) {
-  if (!ator || ator.type !== 'personagem' || ator.documentName !== 'Actor' || ator.isToken || !ator.getFlag(SISTEMA, 'wiki') || !souQuemManda()) return;
+  if (!ator || ator.type !== 'personagem' || ator.documentName !== 'Actor' || ator.isToken || !ator.getFlag(SISTEMA, 'wiki')) return;
+  if (!souQuemManda() && !(!game.users.activeGM && game.settings.get(SISTEMA, 'wikiMesa') && quemAplicaNoAtor(ator) === game.user.id)) return;
   clearTimeout(esperandoInventario.get(ator.id));
   esperandoInventario.set(ator.id, setTimeout(() => { esperandoInventario.delete(ator.id); mandarAgora(ator.id, { inventario: true }); }, ESPERA_DO_INVENTARIO));
 }
