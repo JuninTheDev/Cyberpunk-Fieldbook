@@ -666,7 +666,9 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
   G4 que põe o mundo nesse estado confere o aviso com o `ui.notifications.warn` trocado só nele (o aviso de verdade iria
   para o console e cairia no "nenhum aviso" do fim). Visto no mesmo dia: a checagem da mesa do G4 (`mesaOcupada`, o
   `/api/estado` da wiki sem login) diz 0 pessoas quando o mundo aberto é de uma campanha, porque a wiki esconde a mesa
-  de quem não joga nela; o `/api/status` do Foundry da mesa dizia 1. Antes do G4, confira também esse.
+  de quem não joga nela; o `/api/status` do Foundry da mesa dizia 1. O ciclo 243 (o C117): o `mesaOcupada` pergunta
+  também esse, no endereço que a wiki dá (com a mesa no ar), e sem resposta dele o G4 pula, como sem a da wiki. Uma
+  checagem de segurança que lê uma resposta filtrada para quem pergunta (aqui, o visitante sem conta) vê menos do que há.
 - **O updateSource muda no lugar** (ciclo 228): o documento novo traz, no campo que não veio nos dados, o próprio objeto
   do valor inicial do campo do Foundry (o mesmo para todos os documentos). O `updateSource` de um pedaço dele (o
   `{ ownership: { default } }` do contêiner) mudava o valor inicial, e todo ator criado depois na página herdava. Antes de

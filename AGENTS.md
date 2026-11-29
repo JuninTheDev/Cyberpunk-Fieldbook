@@ -101,6 +101,8 @@ Rode da raiz do clone.
 - **Com gente na mesa do servidor, o G4 pula a parte do Foundry.** A licença do Foundry vale para uma mesa por vez:
   - o resultado diz "PULADO" e "NÃO vale como portão", e sai com o código 2 (desde o C54; antes dizia "Tudo certo");
   - sem resposta da wiki online, também pula: não se sabe se a mesa está vazia;
+  - a wiki esconde a mesa de uma campanha de quem não joga nela: com a mesa no ar, quem conta é o `/api/status` do
+    Foundry, no endereço que a wiki dá (desde o C117), e sem resposta dele também pula;
   - espere a mesa esvaziar e rode de novo;
   - não contorne a checagem.
 - **Se um G4 é interrompido no meio,** pare o que ele deixou rodando antes de começar outro:

@@ -74,3 +74,50 @@ test('C54: a mesa do servidor sem resposta, com erro ou com resposta que não é
   delete process.env.WIKI_ONLINE;
   assert.equal(await mesaOcupada(new URL('./sem-servidor-', import.meta.url).pathname), '', 'sem o endereço da wiki online, não há mesa com quem dividir a licença');
 });
+
+test('C117: com a mesa no ar, quem conta é o /api/status do Foundry (a wiki esconde a mesa de uma campanha de quem não joga nela)', async t => {
+  const antes = { fetch: globalThis.fetch, wiki: process.env.WIKI_ONLINE };
+  t.after(() => {
+    globalThis.fetch = antes.fetch;
+    if (antes.wiki === undefined) delete process.env.WIKI_ONLINE; else process.env.WIKI_ONLINE = antes.wiki;
+  });
+  process.env.WIKI_ONLINE = 'https://wiki.example';
+  let pedidos = [];
+  const json = corpo => new Response(JSON.stringify(corpo), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  // A wiki responde o estado (a mesa como o visitante sem conta a vê); a mesa responde o status do Foundry.
+  const responder = (mesa, status) => {
+    pedidos = [];
+    globalThis.fetch = async url => {
+      pedidos.push(url);
+      if (url === 'https://wiki.example/api/estado') return json({ modo: 'hospedado', mesa });
+      if (url === 'https://mesa.example/api/status') return status();
+      throw new TypeError(`endereço inesperado: ${url}`);
+    };
+  };
+  const escondida = { url: 'https://mesa.example/', online: true, aberta: false, usuarios: 0 };
+
+  responder(escondida, () => json({ active: true, world: 'protocolo', users: 1 }));
+  assert.equal(await mesaOcupada('.'), '1 pessoa(s) na mesa do servidor', 'a mesa da campanha, escondida pela wiki, conta pelo Foundry');
+  assert.deepEqual(pedidos, ['https://wiki.example/api/estado', 'https://mesa.example/api/status']);
+  responder(escondida, () => json({ active: true, world: 'protocolo', users: 0 }));
+  assert.equal(await mesaOcupada('.'), '', 'o Foundry vazio libera');
+  responder({ ...escondida, aberta: true, usuarios: 2 }, () => json({ users: 0 }));
+  assert.equal(await mesaOcupada('.'), '2 pessoa(s) na mesa do servidor', 'a wiki que já conta gente basta');
+  assert.deepEqual(pedidos, ['https://wiki.example/api/estado']);
+  responder({ ...escondida, online: false }, () => json({ users: 5 }));
+  assert.equal(await mesaOcupada('.'), '', 'a mesa fora do ar não tem ninguém');
+  assert.deepEqual(pedidos, ['https://wiki.example/api/estado']);
+
+  // O Foundry que não diz quantos: não se sabe se a mesa está vazia (o mesmo do C54).
+  for (const [status, motivo] of [
+    [() => { throw new TypeError('fetch failed'); }, /fetch failed/],
+    [() => new Response('<html>Bad gateway</html>', { status: 502 }), /HTTP 502/],
+    [() => json({ active: true }), /sem o número de pessoas/],
+    [() => new Response('não é JSON', { status: 200 }), /JSON/]
+  ]) {
+    responder(escondida, status);
+    const resposta = await mesaOcupada('.');
+    assert.match(resposta, /^não deu para saber se a mesa do servidor está vazia \(https:\/\/mesa\.example\/api\/status: /);
+    assert.match(resposta, motivo);
+  }
+});

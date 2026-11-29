@@ -136,16 +136,27 @@ async function ativarModulo(edge, ids = ['cpr-2077']) {
 // a licença. A licença do Foundry vale para uma mesa por vez: com gente na mesa do servidor, os cenários do Foundry não
 // rodam. Devolve '' (pode rodar) ou o motivo para não rodar. Sem resposta (a rede caída, o prazo, um erro do servidor ou
 // uma resposta que não é JSON), não se sabe se a mesa está vazia: não roda (o C54; antes, contava como vazia).
+// A wiki esconde a mesa de um mundo ligado a uma campanha de quem não joga nela (0 pessoas para o pedido sem conta): com a
+// mesa no ar, quem conta é o /api/status do próprio Foundry, no endereço que a wiki dá (o C117; antes, rodava com gente na
+// mesa da campanha).
 async function mesaOcupada(raiz) {
   let wiki = process.env.WIKI_ONLINE || '';
   try { wiki = wiki || fs.readFileSync(path.join(raiz, 'servidor', 'endereco.txt'), 'utf8').trim(); } catch { /* sem servidor */ }
   if (!wiki) return '';
-  const endereco = `${wiki.replace(/\/+$/, '')}/api/estado`;
-  try {
+  const ler = async endereco => {
     const resposta = await fetch(endereco, { signal: AbortSignal.timeout(8000) });
     if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
-    const estado = await resposta.json();
-    return estado.mesa && estado.mesa.usuarios > 0 ? `${estado.mesa.usuarios} pessoa(s) na mesa do servidor` : '';
+    return resposta.json();
+  };
+  let endereco = `${wiki.replace(/\/+$/, '')}/api/estado`;
+  try {
+    const { mesa } = await ler(endereco);
+    if (mesa && mesa.usuarios > 0) return `${mesa.usuarios} pessoa(s) na mesa do servidor`;
+    if (!mesa || !mesa.url || mesa.online === false) return '';
+    endereco = `${String(mesa.url).replace(/\/+$/, '')}/api/status`;
+    const usuarios = Number((await ler(endereco)).users);
+    if (!Number.isFinite(usuarios)) throw new Error('sem o número de pessoas');
+    return usuarios > 0 ? `${usuarios} pessoa(s) na mesa do servidor` : '';
   } catch (erro) { return `não deu para saber se a mesa do servidor está vazia (${endereco}: ${erro.message})`; }
 }
 

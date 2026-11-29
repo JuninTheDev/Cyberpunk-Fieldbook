@@ -11405,6 +11405,30 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
   de 4 no G4 focado (o mundo na configuração, a troca pelo id, avisar depois da segunda e avisar na primeira); os arquivos
   voltaram pelo md5.
 
+### Ciclo 243 (2026-11-29): C117, o G4 que não vê a mesa de uma campanha (sessão KouArt)
+
+- **Pedido do usuário (2026-11-29):** "Sim, corrija", sobre o que o ciclo 242 achou: o G4 rodaria com gente na mesa do
+  servidor quando o mundo aberto é de uma campanha.
+- **A causa:** o `mesaOcupada` (`tests/lib/foundry.js`) lia só o `/api/estado` da wiki, sem conta. A wiki (o
+  `tableFor` do `server.js`) mostra a mesa de um mundo ligado a uma campanha só para quem joga nela: para os outros,
+  `aberta: false` e `usuarios: 0`, de propósito. No dia, o `/api/status` da mesa dizia 1 pessoa, e a wiki, 0. A wiki
+  não muda (é do usuário, e esconder a mesa está certo).
+- **Entrega (`mesaOcupada`):** a wiki que já conta gente basta; sem ninguém para a wiki, com a mesa no ar (`url` e sem
+  `online: false`), pergunta o `/api/status` do Foundry nesse endereço e conta o `users`. Sem resposta dele (a rede, o
+  prazo de 8 s, um erro HTTP, a resposta que não é JSON ou sem o número), não se sabe se a mesa está vazia: o G4 pula, e o
+  motivo traz o endereço da mesa. Sem a mesa na resposta da wiki, ou fora do ar, libera como antes.
+- **Testes de referência:**
+  - **G3:** `g4-pulado.test.mjs`: a mesa escondida pela wiki com 1 pessoa no Foundry não libera (e os dois pedidos, na
+    ordem); com 0, libera; a wiki que conta 2 basta, sem perguntar ao Foundry; a mesa fora do ar libera, sem perguntar; o
+    Foundry sem resposta, com HTTP 502, sem o número ou sem JSON não libera, com o endereço da mesa no motivo. Os casos do
+    C54 continuam iguais.
+  - **No servidor de verdade (só leitura):** com a mesa vazia, o `mesaOcupada` libera.
+- **Documentação:** o AGENTS.md ("O G4 neste PC") e a lição do ciclo 242 no QUALITY_GATES.
+- **Portões:** G1 e G2 limpos; G3 944/944; G4 365/365 (682 s), já pela checagem nova da mesa.
+- **Mutações:** 7 de 7 caíram no G3 (sem perguntar ao Foundry, 1 pessoa que conta vazio, perguntar com a mesa fora do ar,
+  o status sem o número que conta vazio, o motivo com o endereço da wiki, a wiki que conta gente que não basta, o Foundry
+  sem resposta que conta vazio); o arquivo voltou pelo md5.
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha
