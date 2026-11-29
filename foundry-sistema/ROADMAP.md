@@ -796,6 +796,10 @@ o teto de 10 MB no git. Os números a partir do C78 são do plano e se reservam 
   blinde o sistema"). Visto na mesa: o mundo `protocolo` tinha a "Campanha da wiki" como `protocolo` (o id do mundo; o
   da campanha é `morana`), e a volta para a wiki e os pedidos pararam sem nenhum aviso. Agora o Mundo do Foundry de uma
   campanha vale na configuração (e vira o id dela), e o mestre ativo recebe um aviso quando a campanha não se resolve.
+- [~] **C117. O G4 que não vê a mesa de uma campanha:** em andamento (sessão KouArt, 2026-11-29; o usuário disse "Sim,
+  corrija"). O `mesaOcupada` (`tests/lib/foundry.js`) lê o `/api/estado` anônimo da wiki, que mostra 0 pessoas num mundo
+  ligado a uma campanha (o `tableFor` esconde a mesa de quem não joga nela); o `/api/status` da mesa mostrava 1. O G4
+  rodaria com gente na mesa do servidor.
 
 ## P2: fichas, inventário, equipamento, armas e combate
 
