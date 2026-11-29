@@ -129,7 +129,7 @@ test('C108: os lugares do ator: a moradia, um porta-malas por veículo e a mochi
   assert.deepEqual([porId.esconderijo.l, porId.esconderijo.a], [10, 8]);
   assert.deepEqual([porId['veiculo:v1'].nome, porId['veiculo:v1'].l, porId['veiculo:v1'].a], ['Porta-malas: Moto', 4, 2]);
   assert.equal(porId['veiculo:v2'], undefined);
-  assert.deepEqual([porId.mochila.l, porId.mochila.a], [6, 5]);
+  assert.deepEqual([porId.mochila.l, porId.mochila.a], [5, 5]);
   assert.equal(bodyDoAtor(ator), 7);
   assert.equal(bodyDoAtor({ _source: ator }), 7);
   assert.equal(bodyDoAtor({}), 0);
@@ -140,8 +140,23 @@ test('C108: os lugares do ator: a moradia, um porta-malas por veículo e a mochi
   assert.equal(lugaresDoAtor(ator, nosBolsos).find(lugar => lugar.id === 'mochila'), undefined);
   const equipado = [dado('c1', 'core_gear:carryall', { system: { uso: 'equipado' }, flags: { mochila: 'G' } })].map(itemNaRegra);
   assert.equal(lugaresDoAtor(ator, equipado).find(lugar => lugar.id === 'mochila'), undefined);
-  assert.deepEqual(['l', 'a'].map(k => lugaresDoAtor(ator, equipado, { previsto: true }).find(lugar => lugar.id === 'mochila')[k]), [8, 6]);
+  assert.deepEqual(['l', 'a'].map(k => lugaresDoAtor(ator, equipado, { previsto: true }).find(lugar => lugar.id === 'mochila')[k]), [6, 6]);
   assert.deepEqual(estadoDe([...itens, itemNaRegra(dado('x', 'core_gear:agent'))], 'c1').map(({ item }) => item.id), []);
+});
+
+test('C115: a mochila da casa nas costas, só com o id do catálogo (o item da criação da wiki, sem a flag do tamanho) e com outro nome', () => {
+  const ator = { type: 'personagem', system: { moradia: { custo: 1500, descricao: 'Quitinete' }, atributos: { body: { valor: 6 } } } };
+  const mochila = (id, extra = {}) => {
+    const item = itemNaRegra(dado('c1', id, { name: 'Mochila do Rato', flags: { grade: noLugar('corpo:mochila'), ...extra } }));
+    const lugar = lugaresDoAtor(ator, [item]).find(l => l.id === 'mochila');
+    return lugar ? [lugar.l, lugar.a] : null;
+  };
+  assert.equal(itemNaRegra(dado('c1', 'casa:carryall-grande')).mochila, null);
+  assert.deepEqual(mochila('casa:carryall-grande'), [6, 6]);
+  assert.deepEqual(mochila('casa:carryall-media'), [5, 5]);
+  assert.deepEqual(mochila('core_gear:carryall'), [4, 4]);
+  // A flag, quando há, ganha do catálogo.
+  assert.deepEqual(mochila('casa:carryall-grande', { mochila: 'P' }), [4, 4]);
 });
 
 // Um personagem de hoje (antes do C108), nos dados do toObject.

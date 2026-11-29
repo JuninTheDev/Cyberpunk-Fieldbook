@@ -11325,6 +11325,44 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Portões:** G1 0; G2 limpo; G3 936/936; G4 363/363 (687 s). Antes, uma rodada com 362/363, o passo do C112 (o teste, acima). As regressões da wiki passaram, menos o teste do backup do servidor, que cai também no master sem este ciclo (acima).
 - **Mutações:** 15 de 15 morreram (`scratchpad/mutacoes-c114.mjs g3|g4 [filtro]`). No G3 e nas regressões da wiki, 11: sem a trava do combate, sem a da sessão, a sessão que trava dentro do esconderijo, o primeiro dono sem ordem, o dono antes do mestre; no servidor, sem o combate, sem a mesa aberta, o jogador que muda o combate, só o mestre que responde, o jogador que lê as pendentes de todos, o jogador com a campanha. No G4 focado, 4: o jogador que aplica com o mestre, qualquer dono que aplica, a mesa sem a trava do combate, o jogador que não manda o inventário. Viveu na primeira rodada "o jogador aplica com o mestre": a conferência por ator já o barrava, e o que sobrava era o navegador do jogador perguntando à fila a cada 15 s durante a sessão (carga no servidor de 1 GB); o passo agora confere que, com o mestre, o jogador nem pergunta. Os arquivos voltaram iguais (md5).
 
+### Ciclo 241 (2026-11-29): C115, a mochila média e a grande, e os tamanhos revistos (sessão KouArt)
+
+- **Pedido do usuário (2026-11-29):** as duas pendências do plano do inventário em grade ficaram comigo: o preço da mochila
+  M e da G ("Vc decide") e os tamanhos dos itens ("por tamanho q vc acha condinzente"; dá para ajustar depois da primeira
+  sessão com a grade). O C115 fica `[x]`.
+- **As decisões (regra da casa):**
+  - **os preços:** a P é o Carryall do CORE (20eb, Everyday); a M, 50eb (Costly); a G, 100eb (Premium);
+  - **o tamanho nas costas:** P 4×4, M 5×5, G 6×6. A G do plano (8×6) era do tamanho do esconderijo de uma quitinete, e a
+    M (6×5) quase isso: as duas encolheram;
+  - **guardadas (fora das costas):** a P 2×2 (como era), a M 2×3, a G 3×3;
+  - **a tabela de tamanhos fica como estava,** menos a Grapple Gun: de 2×2 para 2×1, o tamanho de uma pistola.
+- **Entrega:**
+  - **a regra (`compartilhado/regras-grade.mjs`):** `MOCHILAS_DO_CATALOGO` (o tamanho pelo id do catálogo), `ehCarryall` (pelo
+    catálogo ou, no item feito à mão, pelo nome: "Carryall", "Carryall (média)"…) e `tamanhoDaMochila` (a flag, senão o
+    catálogo, senão a P), usados pelo ator (`regras-grade-ator.mjs`) e pela reconciliação do Foundry (`inventario-grade.mjs`).
+    Antes, a mochila era só o `core_gear:carryall` ou o nome "Carryall", e o tamanho só a flag;
+  - **o catálogo (`build/conteudo-mochilas.mjs`):** `casa:carryall-media` e `casa:carryall-grande`, feitos do Carryall do
+    CORE (o nome, o preço, a descrição em português com o tamanho e a flag `mochila`);
+  - **a loja (`loja-do-14.mjs`, `mochilasNaLoja`):** as duas logo depois do Carryall do CORE, no Equipamento ("regra da casa").
+    A criação da wiki leva só o id do catálogo (sem a flag): o tamanho vem do catálogo.
+- **Testes mudados de propósito:** o C107 e o C108 conferiam a M 6×5 e a G 8×6; agora 5×5 e 6×6 (a decisão acima).
+- **O G4 ficou mais firme:** numa rodada do G4 inteiro, o passo do C112 perdeu o Shift + clique (uma vez em cinco, também no
+  focado): o redesenho da página passa um instante pela grade só de leitura, que ignora o gesto, e o `parada()` aceitava
+  essa grade. Agora ele espera a grade parada e a que se mexe (6 em 6 no focado). E o passo do C115 acha os itens criados pelo
+  id do catálogo: no G4 inteiro, a resposta do `createEmbeddedDocuments` veio em outra ordem.
+- **Testes de referência:**
+  - **G3:** `grade.test.mjs`: o catálogo das mochilas, o preço, o tamanho guardada, a Grapple Gun, `ehCarryall` e
+    `tamanhoDaMochila`, o encaixe nas costas, a grade de cada tamanho, a G menor que o esconderijo da quitinete e o build
+    (igual ao catálogo, sem mudar o Carryall do CORE, e o aviso sem ele); `grade-ator.test.mjs`: a mochila da casa nas
+    costas só com o id do catálogo (o item da criação da wiki) e com outro nome.
+  - **As regressões da wiki:** `catalogos.test.js`: a loja com a M e a G logo depois do Carryall, o preço do catálogo, refazer
+    sem duplicar e o aviso sem o Carryall.
+  - **G4:** o passo do C115: a grande do catálogo, com outro nome, nas costas abre a grade 6×6 (o computador no canto 4,4);
+    tirada das costas, o computador vai para "Para organizar"; a média dá a 5×5 (o 4,4 não cabe, o 3,3 cabe); guardadas, 3×3
+    e 2×3; a Grapple Gun 2×1.
+- **Portões:** G1 e G2 limpos; G3 938/938; G4 364/364 (720 s); as regressões da wiki (`node tests/validar.js`: 544 e as isoladas; `api.test.js` e `catalogos.test.js` 26/26; os cenários `arsenal` e `conta` 29/29).
+- **Mutações:** 21 de 21 caíram (19 no G3 e nas regressões da wiki: os tamanhos, o catálogo das mochilas, o `ehCarryall` e o `tamanhoDaMochila`, o ator, o build e a loja; 2 no G4: o Foundry que acha a mochila só pelo nome e a grade do ator sem o tamanho do catálogo); os arquivos voltaram pelo md5.
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

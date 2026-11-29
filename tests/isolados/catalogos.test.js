@@ -63,3 +63,21 @@ test('o loja-do-14.mjs põe na loja o preço e as armas do catálogo, refaz o re
   assert.deepEqual(semPar, ['core_gear:nao-existe']);
   assert.equal(mudancas.length, 4, mudancas.join(' · '));
 });
+
+test('a mochila média e a grande (o C115) vão na loja logo depois do Carryall do CORE, com o preço do catálogo; refazer não duplica', async () => {
+  const { mochilasNaLoja } = await import(require('node:url').pathToFileURL(path.join(raiz, 'loja-do-14.mjs')).href);
+  const antes = { itens: [{ id: 'core_gear:carryall', preco: 20, cat: 'equipamento' }, { id: 'core_gear:agent', preco: 100, cat: 'equipamento' }] };
+  const doCatalogo = { itens: Object.fromEntries(catalogo.map(item => [idDe(item), item])) };
+  assert.equal(mochilasNaLoja(antes, doCatalogo), 2);
+  assert.equal(mochilasNaLoja(antes, doCatalogo), 2);
+  assert.deepEqual(antes.itens.map(item => [item.id, item.preco, item.cat]), [['core_gear:carryall', 20, 'equipamento'], ['casa:carryall-media', 50, 'equipamento'],
+    ['casa:carryall-grande', 100, 'equipamento'], ['core_gear:agent', 100, 'equipamento']]);
+  assert.deepEqual([antes.itens[1].nome, antes.itens[1].sub, antes.itens[1].desc], ['Carryall (média)', 'Equipamento (regra da casa)',
+    'Mochila média de náilon resistente, de viagem ou de trabalho. Nas costas, uma mochila de 5×5 quadrados.']);
+  assert.throws(() => mochilasNaLoja({ itens: [] }, doCatalogo), /core_gear:carryall/);
+  // A loja da wiki já as tem, na ordem (o loja-do-14.mjs rodou).
+  const ids = loja.map(item => item.id);
+  const p = ids.indexOf('core_gear:carryall');
+  assert.deepEqual(ids.slice(p, p + 3), ['core_gear:carryall', 'casa:carryall-media', 'casa:carryall-grande']);
+  assert.equal(loja[p + 2].cat, loja[p].cat);
+});

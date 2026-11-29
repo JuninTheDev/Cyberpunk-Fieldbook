@@ -34,9 +34,11 @@ export const MUNICAO = {
 // O equipamento não tem categoria no catálogo: o padrão é o pequeno (1×1), e estes são os maiores, pelo id do catálogo
 // (leitura minha, pela descrição de cada um). [l, a] ou [l, a, pilha].
 export const TAMANHO_DO_CATALOGO = {
-  'core_gear:carryall': [2, 2], 'core_gear:computer': [2, 2], 'core_gear:medtech-bag': [2, 2], 'core_gear:tech-bag': [2, 2],
+  // As mochilas guardadas (fora das costas): a P dobrada; a M e a G, a regra da casa do C115.
+  'core_gear:carryall': [2, 2], 'casa:carryall-media': [2, 3], 'casa:carryall-grande': [3, 3], 'core_gear:computer': [2, 2], 'core_gear:medtech-bag': [2, 2], 'core_gear:tech-bag': [2, 2],
   'core_gear:video-camera': [2, 2], 'core_gear:braindance-viewer': [2, 2], 'core_gear:chemical-analyzer': [2, 2],
-  'core_gear:grapple-gun': [2, 2], 'core_gear:rope-60m-yd': [2, 2], 'core_gear:cryopump': [2, 2],
+  // A Grapple Gun é do tamanho de uma pistola (o C115: era 2×2).
+  'core_gear:grapple-gun': [2, 1], 'core_gear:rope-60m-yd': [2, 2], 'core_gear:cryopump': [2, 2],
   'core_gear:drum-synthesizer': [3, 3], 'core_gear:electric-guitar-other-instrument': [2, 4],
   'core_gear:inflatable-bed-sleep-bag': [3, 3], 'core_gear:tent-and-camping-equipment': [3, 3],
   'core_gear:radiation-suit': [3, 3], 'core_gear:cryotank': [6, 3],
@@ -139,7 +141,15 @@ export const ENCAIXES = {
 };
 export const LISTAS = { 'corpo:roupa': 'Roupa', 'corpo:emUso': 'Em uso', organizar: 'Para organizar' };
 export const GRADES_FIXAS = { bolsos: { nome: 'Bolsos', l: 4, a: 2 }, cinto: { nome: 'Cinto', l: 6, a: 1 } };
-export const TAMANHOS_DA_MOCHILA = { P: { l: 4, a: 4 }, M: { l: 6, a: 5 }, G: { l: 8, a: 6 } };
+// A mochila nas costas (o C115, decisão do usuário: "Vc decide"): a P é o Carryall do CORE (20eb); a M (50eb, Costly) e a G
+// (100eb, Premium) são a regra da casa, na loja. A G do plano era 8×6, o tamanho do esconderijo de uma quitinete: ficou 6×6.
+export const TAMANHOS_DA_MOCHILA = { P: { l: 4, a: 4 }, M: { l: 5, a: 5 }, G: { l: 6, a: 6 } };
+// O Carryall de cada tamanho, pelo id do catálogo (a P é o do CORE).
+export const MOCHILAS_DO_CATALOGO = { 'core_gear:carryall': 'P', 'casa:carryall-media': 'M', 'casa:carryall-grande': 'G' };
+// É uma mochila: pelo catálogo, ou, sem ele (o item feito à mão), pelo nome ("Carryall", "Carryall (média)"…).
+export const ehCarryall = item => Boolean(MOCHILAS_DO_CATALOGO[item?.catalogo]) || /^carryall(\s*\(.*\))?$/i.test(String(item?.name ?? '').trim());
+// O tamanho da mochila: o que o item diz (a flag), senão o do catálogo, senão a P.
+export const tamanhoDaMochila = item => (['P', 'M', 'G'].includes(item?.mochila) ? item.mochila : MOCHILAS_DO_CATALOGO[item?.catalogo] ?? 'P');
 
 // O esconderijo pela moradia da wiki (system-criacao.js, moradias). O ator guarda a moradia como { custo, descricao }
 // (moradiaDaWiki, regras.mjs), com o nome; o id e o aluguel também servem.
@@ -242,7 +252,6 @@ export function usoDoLugar(lugar, usoAtual = null) {
 // ---------------- Os encaixes ----------------
 // O regras.mjs, maosDaArma (o G3 confere que é igual): a arma branca de duas mãos vai com uma só a partir do BODY 8.
 export const maosDaArma = (arma, body = 0) => (arma.maos === 2 && arma.aDistancia === false && body >= 8 ? 1 : arma.maos ?? 0);
-const ehCarryall = item => item.catalogo === 'core_gear:carryall' || /^carryall$/i.test(String(item.name ?? '').trim());
 
 // Os encaixes que o item ocupa se for posto em "encaixe" (a arma de duas mãos, as duas mãos; a armadura de cabeça e
 // corpo, os dois), ou null se ele não serve ali. As mãos levam só arma e escudo, como a conta das mãos livres do sistema

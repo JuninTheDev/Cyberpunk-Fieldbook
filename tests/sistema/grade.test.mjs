@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import {
-  TAMANHO_DA_ARMA, MUNICAO, TAMANHO_DO_CATALOGO, CLASSE_DO_VEICULO, MORADIAS, EMPILHAVEIS, TAMANHOS_DA_MOCHILA,
+  TAMANHO_DA_ARMA, MUNICAO, TAMANHO_DO_CATALOGO, CLASSE_DO_VEICULO, MORADIAS, EMPILHAVEIS, TAMANHOS_DA_MOCHILA, MOCHILAS_DO_CATALOGO, ehCarryall, tamanhoDaMochila,
   tamanhoDoItem, dimensoes, limiteDaPilha, pilhasNecessarias, juntarPilhas, moradiaDoPersonagem, classeDoVeiculo,
   lugaresDoPersonagem, usoDoLugar, maosDaArma, encaixesDoItem, conferirLugar, arrumar
 } from '../../foundry-sistema/scripts/compartilhado/regras-grade.mjs';
@@ -160,7 +160,7 @@ test('C107: os lugares do personagem: os encaixes, as listas, as grades fixas, a
     'corpo:roupa', 'corpo:emUso', 'bolsos', 'cinto', 'mochila', 'esconderijo', 'veiculo:m1', 'veiculo:x1', 'veiculo:x2', 'organizar']);
   assert.deepEqual([porId.bolsos.l, porId.bolsos.a], [4, 2]);
   assert.deepEqual([porId.cinto.l, porId.cinto.a], [6, 1]);
-  assert.deepEqual([porId.mochila.l, porId.mochila.a], [6, 5]);
+  assert.deepEqual([porId.mochila.l, porId.mochila.a], [5, 5]);
   assert.deepEqual([porId.esconderijo.l, porId.esconderijo.a], [8, 6]);
   assert.deepEqual([porId['veiculo:m1'].l, porId['veiculo:m1'].a, porId['veiculo:m1'].nome], [4, 2, 'Porta-malas: Harvey']);
   assert.deepEqual([porId['veiculo:x1'].l, porId['veiculo:x1'].a], [6, 4]);
@@ -169,12 +169,56 @@ test('C107: os lugares do personagem: os encaixes, as listas, as grades fixas, a
   assert.equal(porId['corpo:tronco'].uso, 'equipado');
   assert.equal(porId.esconderijo.uso, 'guardado');
   assert.equal(porId.organizar.uso, null);
-  assert.deepEqual(TAMANHOS_DA_MOCHILA, { P: { l: 4, a: 4 }, M: { l: 6, a: 5 }, G: { l: 8, a: 6 } });
+  // O C115 (decisão do usuário, "Vc decide"): a M 5×5 e a G 6×6 (a G do plano, 8×6, era o esconderijo de uma quitinete).
+  assert.deepEqual(TAMANHOS_DA_MOCHILA, { P: { l: 4, a: 4 }, M: { l: 5, a: 5 }, G: { l: 6, a: 6 } });
   const semNada = lugaresDoPersonagem({ moradia: { descricao: 'Na rua ou num veículo' } }).map(lugar => lugar.id);
   assert.ok(!semNada.includes('mochila') && !semNada.includes('esconderijo'));
   assert.equal(classeDoVeiculo({ tipo: 'terrestre' }), 'carro');
   assert.equal(classeDoVeiculo({ tipo: 'aereo' }), 'carro');
   assert.equal(classeDoVeiculo({ catalogo: 'core_vehicles:roadbike', tipo: 'maritimo' }), 'moto');
+});
+
+test('C115: a mochila média e a grande: o catálogo, o preço, o tamanho guardada, o tamanho nas costas e o encaixe', async () => {
+  assert.deepEqual(MOCHILAS_DO_CATALOGO, { 'core_gear:carryall': 'P', 'casa:carryall-media': 'M', 'casa:carryall-grande': 'G' });
+  // No catálogo (o build: build/conteudo-mochilas.mjs): o Carryall do CORE com outro nome, preço e flag do tamanho.
+  const media = catalogo['casa:carryall-media'];
+  const grande = catalogo['casa:carryall-grande'];
+  assert.deepEqual([media.name, media.type, media.system.preco, media.flags['cpr-fieldbook'].mochila], ['Carryall (média)', 'equipamento', 50, 'M']);
+  assert.deepEqual([grande.name, grande.type, grande.system.preco, grande.flags['cpr-fieldbook'].mochila], ['Carryall (grande)', 'equipamento', 100, 'G']);
+  assert.equal(catalogo['core_gear:carryall'].system.preco, 20);
+  assert.match(grande.system.descricao, /6×6 quadrados/);
+  // Guardada (fora das costas), cada uma do tamanho dela; a Grapple Gun, do tamanho de uma pistola.
+  assert.deepEqual(medida(doCatalogo('core_gear:carryall')), [2, 2, 1]);
+  assert.deepEqual(medida(doCatalogo('casa:carryall-media')), [2, 3, 1]);
+  assert.deepEqual(medida(doCatalogo('casa:carryall-grande')), [3, 3, 1]);
+  assert.deepEqual(medida(doCatalogo('core_gear:grapple-gun')), [2, 1, 1]);
+  // É mochila pelo catálogo ou, no item feito à mão, pelo nome; o tamanho: a flag, senão o catálogo, senão a P.
+  for (const id of Object.keys(MOCHILAS_DO_CATALOGO)) assert.ok(ehCarryall({ catalogo: id, name: 'Outro nome' }), id);
+  for (const nome of ['Carryall', ' carryall ', 'Carryall (média)', 'Carryall (grande)']) assert.ok(ehCarryall({ name: nome }), nome);
+  for (const nome of ['Carryall de couro', 'Bolsa', '']) assert.ok(!ehCarryall({ name: nome }), nome);
+  assert.ok(!ehCarryall({ catalogo: 'core_gear:computer', name: 'Computer' }));
+  assert.equal(tamanhoDaMochila({ catalogo: 'casa:carryall-grande' }), 'G');
+  assert.equal(tamanhoDaMochila({ catalogo: 'casa:carryall-media' }), 'M');
+  assert.equal(tamanhoDaMochila({ catalogo: 'casa:carryall-grande', mochila: 'M' }), 'M');
+  assert.equal(tamanhoDaMochila({ catalogo: 'casa:carryall-media', mochila: 'X' }), 'M');
+  assert.equal(tamanhoDaMochila({ name: 'Carryall' }), 'P');
+  // Nas costas: a média e a grande vão no encaixe da mochila, e a grade é a do tamanho.
+  assert.deepEqual(encaixesDoItem(doCatalogo('casa:carryall-grande'), 'corpo:mochila'), ['corpo:mochila']);
+  assert.deepEqual(encaixesDoItem(doCatalogo('casa:carryall-media'), 'corpo:mochila'), ['corpo:mochila']);
+  assert.equal(encaixesDoItem(doCatalogo('core_gear:computer'), 'corpo:mochila'), null);
+  const mochila = tamanho => lugaresDoPersonagem({ moradia: { descricao: 'Quitinete', custo: 1500 }, mochila: tamanho }).find(lugar => lugar.id === 'mochila');
+  assert.deepEqual(['P', 'M', 'G'].map(tamanho => [mochila(tamanho).l, mochila(tamanho).a]), [[4, 4], [5, 5], [6, 6]]);
+  // A G não passa do esconderijo da quitinete (8×6).
+  const quitinete = lugaresDoPersonagem({ moradia: { descricao: 'Quitinete', custo: 1500 } }).find(lugar => lugar.id === 'esconderijo');
+  assert.ok(mochila('G').l * mochila('G').a < quitinete.l * quitinete.a);
+  // O build faz as duas do Carryall do CORE, e sem ele avisa.
+  const { converterMochilas } = await import('../../foundry-sistema/build/conteudo-mochilas.mjs');
+  const base = structuredClone(catalogo['core_gear:carryall']);
+  const feitas = converterMochilas({ 'core_gear:carryall': base });
+  assert.deepEqual(Object.keys(feitas), ['casa:carryall-media', 'casa:carryall-grande']);
+  assert.deepEqual(feitas['casa:carryall-media'], media);
+  assert.equal(base.name, 'Carryall');
+  assert.throws(() => converterMochilas({}), /core_gear:carryall/);
 });
 
 test('C107: o lugar decide o uso; "Para organizar" fica com o que o item tinha', () => {

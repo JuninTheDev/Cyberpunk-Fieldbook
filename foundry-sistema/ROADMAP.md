@@ -1034,8 +1034,9 @@ pede, por uma fila no servidor; no conflito, a mesa ganha; nada some ("Para orga
   importação, o pedido da loja que chega em "Para organizar".
 - [x] **C114. Sem o mestre e em combate:** feito no ciclo 240 (sessão KouArt, 2026-11-28; o usuário disse "Pode continuar"): o jogador dono aplica sem o mestre; a trava das mudanças de uso em combate e a do
   esconderijo durante a sessão.
-- [~] **C115. A mochila média e a grande, e os tamanhos revistos:** em andamento (sessão KouArt, 2026-11-29; o usuário
-  deixou comigo o preço da mochila M e da G e os tamanhos: "Vc decide", "por tamanho q vc acha condinzente").
+- [x] **C115. A mochila média e a grande, e os tamanhos revistos:** feito no ciclo 241 (sessão KouArt, 2026-11-29; o usuário
+  deixou comigo o preço da mochila M e da G e os tamanhos: "Vc decide", "por tamanho q vc acha condinzente"): a M (50eb,
+  5×5) e a G (100eb, 6×6) no catálogo e na loja, a regra da casa; a Grapple Gun 2×1.
 
 ## Fora do plano: o que só existe no CORE 0.93
 

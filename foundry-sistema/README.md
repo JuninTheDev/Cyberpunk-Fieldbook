@@ -924,7 +924,9 @@ E a do navegador de cada um:
   mestre mudam os itens de lugar (só mover), e a importação põe cada item onde a wiki o mostrava. **As travas** (ciclo 240): em
   combate, a wiki só muda de lugar no mesmo uso (sacar e guardar são na mesa); com a mesa aberta, o esconderijo e o
   porta-malas são na mesa. **Sem o mestre** (ciclo 240), o primeiro jogador dono conectado aplica o que veio da wiki nos
-  atores dele, e a mesa recusa, ao aplicar, a mudança de uso em combate. **Da wiki para a mesa** (ciclo 236): o pedido de mover, dividir ou
+  atores dele, e a mesa recusa, ao aplicar, a mudança de uso em combate. **A mochila** (ciclo 241, a regra da casa): o Carryall do
+  CORE é a P (4×4 nas costas, 20eb); a média (`casa:carryall-media`, 5×5, 50eb) e a grande (`casa:carryall-grande`, 6×6,
+  100eb) estão no catálogo e na loja; guardadas, 2×2, 2×3 e 3×3. **Da wiki para a mesa** (ciclo 236): o pedido de mover, dividir ou
   juntar que chega na fila da wiki (`/api/personagens/:id/inventario/ops`, conferido com a mesma regra contra o estado
   projetado) o mestre ativo aplica na hora (com "Mandar a ficha para a wiki" ligado; o SSE `/api/inventario/eventos`, ou a
   cada 15 s), no ator ligado, e confirma ou recusa com o motivo. Pela macro: `game.system.api.inventario.aplicarDaWiki()`. O `scripts/compartilhado/regras-grade.mjs`, sem import (o

@@ -8,7 +8,7 @@
 // onde tudo está guardado; mexer nela é do mestre, ou do jogador com "Mudar os itens". De uma grade para a de outro ator,
 // o item vai pelo caminho de sempre (o levarItem, o "Pegar" do contêiner) e chega no quadrado escolhido (receberNaGrade).
 import { SISTEMA } from './config.mjs';
-import { arrumar, conferirLugar, gradeParaUso, juntarPilhas, limiteDaPilha, mudancasDoUso, reconciliar, tamanhoDoItem, usoDoLugar } from './compartilhado/regras-grade.mjs';
+import { ehCarryall as ehCarryallDaRegra, arrumar, conferirLugar, gradeParaUso, juntarPilhas, limiteDaPilha, mudancasDoUso, reconciliar, tamanhoDoItem, usoDoLugar } from './compartilhado/regras-grade.mjs';
 import { arrumarDadosDoAtor, bodyDoAtor, estadoDe, FLAG_DA_GRADE, FLAG_DA_MOCHILA, itemNaRegra, lugaresDoAtor, temGrade, usoNoAtor } from './regras-grade-ator.mjs';
 import { levarItem, pegarDoConteiner } from './conteiner.mjs';
 import { naFilaDoInventario, upgradesDaPilha } from './pilhas.mjs';
@@ -21,7 +21,7 @@ const podeMexer = ator => Boolean(ator?.isOwner) && (ator.type !== 'conteiner' |
 const itensDe = ator => ator.items.map(itemNaRegra);
 const revDe = item => Number(item?.getFlag?.(SISTEMA, FLAG_DA_GRADE)?.rev ?? item?.grade?.rev) || 0;
 const mesmoLugar = (a, b) => Boolean(a && b) && a.lugar === b.lugar && a.x === b.x && a.y === b.y && Boolean(a.girado) === Boolean(b.girado);
-const ehCarryall = item => item.getFlag(SISTEMA, 'catalogo') === 'core_gear:carryall' || /^carryall$/i.test(String(item.name).trim());
+const ehCarryall = item => ehCarryallDaRegra({ catalogo: item.getFlag(SISTEMA, 'catalogo'), name: item.name });
 // O ator apagado no meio (a reconciliação que ficou na fila): nada a fazer, nem a avisar.
 const existe = ator => (ator.isToken ? Boolean(ator.token?.parent?.tokens.has(ator.token.id)) : game.actors.get(ator.id) === ator);
 const avisarErro = ator => erro => { if (existe(ator)) console.warn(`${SISTEMA} | a grade de ${ator.name}:`, erro); };

@@ -3,7 +3,7 @@
 // _source) e aos dados do toObject, sem o game.
 import { ehArmaMontadaEmItem } from './armas-cyberware.mjs';
 import { SISTEMA } from './config.mjs';
-import { arrumar, conteinerTemGrade, ENCAIXES, encaixesDoItem, lugaresDoConteiner, lugaresDoPersonagem, regraDoItem, tamanhoDoItem, usoDoItem } from './compartilhado/regras-grade.mjs';
+import { arrumar, conteinerTemGrade, ehCarryall, ENCAIXES, encaixesDoItem, lugaresDoConteiner, lugaresDoPersonagem, regraDoItem, tamanhoDaMochila, tamanhoDoItem, usoDoItem } from './compartilhado/regras-grade.mjs';
 
 // A grade do item: flags.cpr-fieldbook.grade = { lugar, x, y, girado, rev } (e o uso, em "Para organizar"). O tamanho da
 // mochila no Carryall: flags.cpr-fieldbook.mochila ('P', 'M' ou 'G'; sem nada, a P).
@@ -36,10 +36,9 @@ export const usoNoAtor = (ator, item) => ((ator?._source ?? ator)?.type === 'con
 export function lugaresDoAtor(ator, itens, { previsto = false } = {}) {
   if ((ator?._source ?? ator)?.type === 'conteiner') return lugaresDoConteiner((ator?._source ?? ator).system?.grade ?? {});
   const veiculos = itens.filter(item => item.type === 'veiculo' && !item.montada).map(item => ({ id: item.id, nome: item.name, catalogo: item.catalogo, tipo: item.system.tipo ?? '' }));
-  const ehCarryall = item => item.catalogo === 'core_gear:carryall' || /^carryall$/i.test(String(item.name).trim());
   const nasCostas = itens.find(item => item.grade?.lugar === 'corpo:mochila')
     ?? (previsto ? itens.filter(item => ehCarryall(item) && !item.grade && usoDoItem(item) === 'equipado').sort((x, y) => (x.id < y.id ? -1 : 1))[0] : null);
-  const mochila = nasCostas ? (['P', 'M', 'G'].includes(nasCostas.mochila) ? nasCostas.mochila : 'P') : null;
+  const mochila = nasCostas ? tamanhoDaMochila(nasCostas) : null;
   const fonte = ator?._source ?? ator ?? {};
   return lugaresDoPersonagem({ moradia: fonte.system?.moradia ?? {}, veiculos, mochila });
 }

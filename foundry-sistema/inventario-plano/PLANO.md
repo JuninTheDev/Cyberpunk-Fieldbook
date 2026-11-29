@@ -4,7 +4,7 @@ Pedido do usuário (2026-11-28): um inventário de quadrados, como os de jogo, e
 itens do personagem aparecem iguais na wiki e no Foundry, e o que se mexe num lado muda no outro.
 
 Base lida: `origin/master` b69a9c6c (a pasta do usuário estava 86 commits atrás). O usuário aprovou em
-2026-11-28 ("Sim, comece"), e os itens C107 a C114 estão no ROADMAP. O C107 foi feito no ciclo 231, o C108 no 232, o C109 nos 233 e 234, o C110 no 235, o C111 no 236, o C112 no 237, o C113 nos 238 e 239 e o C114 no 240: o plano está feito.
+2026-11-28 ("Sim, comece"), e os itens C107 a C114 estão no ROADMAP. O C107 foi feito no ciclo 231, o C108 no 232, o C109 nos 233 e 234, o C110 no 235, o C111 no 236, o C112 no 237, o C113 nos 238 e 239 e o C114 no 240: o plano está feito. O C115 (ciclo 241) decidiu o que ficou em aberto: a mochila M e a G e os tamanhos.
 
 ## 1. O resumo
 
@@ -48,7 +48,7 @@ Cada personagem tem estes lugares. Os tamanhos foram aceitos para começar e se 
 | **Costas** | carregando | 1 encaixe, arma de ombro ou pesada | Sempre. |
 | **Bolsos** | carregando | 4×2 | Sempre (a roupa do corpo). |
 | **Cinto** | carregando | 6×1 | Sempre; só munição, granada, droga e o que tiver 1 de altura. |
-| **Mochila** | carregando | P 4×4, M 6×5, G 8×6 | O item Carryall (20eb, "de bolsa carteiro a mochilão") no corpo. Sem ele, não há mochila. |
+| **Mochila** | carregando | P 4×4, M 5×5, G 6×6 (o C115) | O item Carryall no corpo: o do CORE é a P (20eb); a M (50eb) e a G (100eb) são a regra da casa (o C115). Sem ele, não há mochila. |
 | **Esconderijo** | guardado | pela moradia: rua 0, cápsula 4×3, contêiner 10×6, quitinete 8×6, dois quartos 10×8, conapt 12×8, cobertura 12×10 | A moradia do personagem (`system-criacao.js`, `moradias`; no sistema, `moradiaDaMesa`). |
 | **Porta-malas** | guardado | pelo tipo do veículo (moto 4×2, carro 8×4, van 10×8…; a tabela no C107) | Cada veículo do personagem (`regras-veiculos.mjs`, o `tipo`). |
 | **Para organizar** | o que o item já tinha | sem limite, fora da grade | O que chegou e não coube (pedido da loja, saque, importação, mochila tirada). Nada some: o item fica aqui até alguém arrumar, e a ficha avisa. |
@@ -79,6 +79,8 @@ item do catálogo tem tamanho.
 | Armadura guardada: leve, média, pesada | 3×3, 3×4, 4×4 |
 | Roupa guardada | 2×2 |
 | Cyberware sem instalar: opção, base de membro | 1×1, 2×4 |
+| Mochila guardada: P, M, G (o C115) | 2×2, 2×3, 3×3 |
+| Grapple Gun (o C115: era 2×2) | 2×1 |
 
 ### 3.3 Como se mexe
 
@@ -210,8 +212,8 @@ caminho de volta, que é a parte difícil.
 
 ## 10. As decisões do usuário
 
-**Decidido em 2026-11-28 ("Aceito todas"): as 10 recomendações abaixo.** Fica em aberto só o preço da mochila M e da
-G (decisão 4), que o mestre diz no C107.
+**Decidido em 2026-11-28 ("Aceito todas"): as 10 recomendações abaixo.** Ficou em aberto o preço da mochila M e da
+G (decisão 4), que o usuário deixou comigo no C115 ("Vc decide"): 50eb e 100eb.
 
 1. **A grade é limite de verdade?** Recomendo que sim, sem peso: o que não cabe vai para "Para organizar", sem penalidade,
    e o mestre resolve na história.

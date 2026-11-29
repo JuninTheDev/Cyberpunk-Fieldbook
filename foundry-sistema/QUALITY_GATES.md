@@ -55,6 +55,10 @@ junto com o registro do ciclo (o G3 confere).
   sem janela não solta o `transitionend`, e cada janela fechada esperava o 1 s inteiro do prazo do Foundry.
 - O G1 roda o `node --check` de vários arquivos ao mesmo tempo (um por núcleo); a lista é a mesma.
 
+**A lição do ciclo 241:** o item feito pelo catálogo carrega a flag, e o da criação da wiki só o id: a regra que lê o
+tamanho pela flag passa em todo teste que pega o item do catálogo, e erra na wiki. O teste de referência usa o item como
+cada caminho o entrega (só o id, e com outro nome), e a mutação "só a flag" tem de cair nele.
+
 **A lição do ciclo 240:** a wiki de teste é local, e local é o mestre: o que muda pelo papel de quem pede (o jogador
 dono) não se vê no G4. Esse lado vai nas regressões da wiki, com o cookie de cada um; o G4 confere o que é do Foundry (quem
 aplica, as travas ao aplicar). E o servidor isolado roda o `server.js` numa caixa: o que ele usa do Node (o `AbortSignal`)

@@ -18,6 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import { converter2077 } from './conteudo-2077.mjs';
 import { corrigirBlackChrome } from './conteudo-blackchrome.mjs';
+import { converterMochilas } from './conteudo-mochilas.mjs';
 import { converterMods } from './conteudo-mods.mjs';
 import { iconeNeon } from '../scripts/regras-icones.mjs';
 
@@ -567,6 +568,10 @@ async function main() {
   const mods = converterMods({ raizDaWiki: path.join(raiz, '..'), slug });
   contagem['mods-armas'] = Object.keys(mods).length;
   Object.assign(itens, mods);
+  // A mochila média e a grande (o C115), a regra da casa: o Carryall do CORE com outro tamanho (build/conteudo-mochilas.mjs).
+  const mochilas = converterMochilas(itens);
+  contagem.casa = Object.keys(mochilas).length;
+  Object.assign(itens, mochilas);
   // Os Black ICE da tabela da wiki, como programas do netrunner.
   const net = netDaWiki();
   for (const ice of net.ice) itens[`black-ice:${ice.id}`] = programaDeBlackIce(ice);

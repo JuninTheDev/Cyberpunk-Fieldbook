@@ -4,7 +4,8 @@
 // etiquetas) continuam os do foundry-2077/build/loja.mjs, que lê os compêndios do CORE: o catálogo do 14 corrige o que o
 // CORE traz errado (a Pepper Shaker com dano 0, por exemplo), e a loja mostrava o do CORE.
 // As modificações de armas (o C68, a regra da casa: system-modificacoes.js) só existem no 14: entram aqui, numa categoria
-// delas, com os dados do catálogo; os defeitos (preço 0) não se vendem.
+// delas, com os dados do catálogo; os defeitos (preço 0) não se vendem. A mochila média e a grande (o C115, a regra da casa:
+// build/conteudo-mochilas.mjs) também só existem no 14: entram no Equipamento, logo depois do Carryall do CORE.
 // Uso: node loja-do-14.mjs (depois do foundry-2077/build/loja.mjs, e a cada build do catálogo do 14). O teste
 // tests/isolados/catalogos.test.js confere que a loja e o catálogo batem.
 import fs from 'node:fs';
@@ -65,6 +66,21 @@ export function modsNaLoja(loja, catalogo, wiki) {
   return mods.length;
 }
 
+// A mochila média e a grande na loja (o C115): os itens "casa:carryall-*" do catálogo, refeitos a cada vez, logo depois do
+// Carryall do CORE (a mochila P), na mesma categoria. A entrega pelo pedido usa o id: o item do catálogo chega solto.
+export function mochilasNaLoja(loja, catalogo) {
+  const mochilas = Object.values(catalogo.itens).filter(item => String(item.flags['cpr-fieldbook'].catalogo).startsWith('casa:carryall-'));
+  loja.itens = loja.itens.filter(item => !String(item.id).startsWith('casa:carryall-'));
+  const carryall = loja.itens.findIndex(item => item.id === 'core_gear:carryall');
+  if (carryall < 0) throw new Error('O Carryall do CORE (core_gear:carryall) não está na loja: as mochilas da casa vão logo depois dele.');
+  const { cat } = loja.itens[carryall];
+  loja.itens.splice(carryall + 1, 0, ...mochilas.map(item => ({
+    id: item.flags['cpr-fieldbook'].catalogo, preco: item.system.preco, nome: item.name, cat, sub: 'Equipamento (regra da casa)',
+    desc: texto(item.system.descricao), resumo: ''
+  })));
+  return mochilas.length;
+}
+
 export function lojaComO14(loja, catalogo) {
   const porId = new Map(Object.values(catalogo.itens).map(item => [item.flags['cpr-fieldbook'].catalogo, item]));
   const mudancas = [];
@@ -96,9 +112,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const wiki = { window: {} };
   vm.runInNewContext(fs.readFileSync(path.join(raiz, 'system-modificacoes.js'), 'utf8'), wiki);
   const mods = modsNaLoja(loja, catalogo, wiki.window.systemModificacoes);
+  const mochilas = mochilasNaLoja(loja, catalogo);
   if (semPar.length) throw new Error(`Itens da loja fora do catálogo do 14: ${semPar.join(', ')}`);
   const nl = texto.includes('\r\n') ? '\r\n' : '\n';
   fs.writeFileSync(arquivoLoja, `${CABECALHO}${nl}window.shopCatalog = ${JSON.stringify(loja)};${nl}`);
   console.log(mudancas.length ? `A loja com o catálogo do 14: ${mudancas.length} mudança(s)\n  ${mudancas.join('\n  ')}` : 'A loja já batia com o catálogo do 14.');
-  console.log(`Modificações de arma à venda: ${mods}.`);
+  console.log(`Modificações de arma à venda: ${mods}. Mochilas da casa: ${mochilas}.`);
 }

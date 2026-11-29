@@ -23955,13 +23955,14 @@ module.exports = async ({ edge, servidores, r }) => {
           if (nova) ultimoSeq = nova.seq;
           return nova;
         };
-        // A grade parada (sem redesenho por 300 ms): o aviso do servidor redesenha a grade, e um redesenho entre apertar e
-        // soltar perde o gesto (o soltar vai para a grade nova).
+        // A grade parada (sem redesenho por 300 ms) e a que se mexe: o aviso do servidor redesenha a grade, e um redesenho entre
+        // apertar e soltar perde o gesto (o soltar vai para a grade nova); o redesenho passa um instante pela grade só de
+        // leitura, que ignora o gesto (o C115: o Shift + clique se perdeu assim, uma vez em cinco).
         const parada = async () => {
           for (let i = 0; i < 20; i++) {
             await cliente.evaluate("(document.querySelector('[data-cc-grade] .grade-inventario').dataset.parada = '1', true)");
             await cliente.sleep(300);
-            if (await cliente.evaluate("!!document.querySelector('[data-cc-grade] .grade-inventario[data-parada]')")) return true;
+            if (await cliente.evaluate("!!document.querySelector('[data-cc-grade] .grade-inventario.editavel[data-parada]')")) return true;
           }
           return false;
         };
@@ -24383,6 +24384,60 @@ module.exports = async ({ edge, servidores, r }) => {
           return true;
         })()`);
       }
+    });
+
+    await r.passo('C115: a mochila média e a grande do catálogo: a grande nas costas (com outro nome) abre a grade 6×6; tirada das costas, o que estava nela vai para "Para organizar"; a média dá a grade 5×5; guardadas, cada uma do tamanho dela; a Grapple Gun 2×1', async () => {
+      const c115 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const api = game.system.api.inventario;
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        let ator;
+        try {
+          ator = await Actor.implementation.create({ name: 'C115 Mochilas', type: 'personagem', ownership: { default: 0 } });
+          // A grande com o nome que o jogador deu: é mochila pelo catálogo, não pelo nome.
+          // Pelo id do catálogo, não pela ordem da resposta (no G4 inteiro, ela veio em outra ordem).
+          const criados = await ator.createEmbeddedDocuments('Item', [pegar('casa:carryall-grande', { name: 'Mochila do Rato' }),
+            pegar('casa:carryall-media'), pegar('core_gear:grapple-gun'), pegar('core_gear:computer')]);
+          const [grande, media, gancho, pc] = ['casa:carryall-grande', 'casa:carryall-media', 'core_gear:grapple-gun', 'core_gear:computer']
+            .map(id => ator.items.find(item => item.getFlag(S, 'catalogo') === id));
+          const quantos = [criados.length, ator.items.size];
+          const g = item => { const x = item?.getFlag(S, 'grade'); return x ? [x.lugar, x.x, x.y] : null; };
+          const mochila = () => { const lugar = api.lugaresDe(ator).find(l => l.id === 'mochila'); return lugar ? [lugar.l, lugar.a] : null; };
+          const doCatalogo = [grande, media].map(item => [item.name, item.system.preco, item.getFlag(S, 'mochila'), item.getFlag(S, 'catalogo')]);
+          const semMochila = mochila();
+          // A grande nas costas: a grade 6×6; o computador (2×2) no canto de baixo dela só cabe na grande.
+          const nasCostas = (await api.moverNaGrade(grande, { lugar: 'corpo:mochila', x: 0, y: 0, girado: false }, { avisar: false })).ok;
+          await esperar(() => mochila() !== null);
+          const comAGrande = mochila();
+          const noCanto = (await api.moverNaGrade(pc, { lugar: 'mochila', x: 4, y: 4, girado: false }, { avisar: false })).ok;
+          const pcNoCanto = g(pc);
+          // A grande (com outro nome) sai das costas para o esconderijo: a mochila some, e o computador vai para "Para organizar"
+          // (a reconciliação, pela mochila do catálogo).
+          const guardou = (await api.moverNaGrade(grande, { lugar: 'esconderijo', x: 0, y: 0, girado: false }, { avisar: false })).ok;
+          await esperar(() => mochila() === null && g(pc)?.[0] === 'organizar');
+          const semAGrande = [mochila(), g(pc)?.[0]];
+          // A média nas costas: a grade 5×5; o canto 4,4 não cabe o computador (2×2), o 3,3 cabe.
+          const trocou = (await api.moverNaGrade(media, { lugar: 'corpo:mochila', x: 0, y: 0, girado: false }, { avisar: false })).ok;
+          await esperar(() => JSON.stringify(mochila()) === '[5,5]');
+          const comAMedia = mochila();
+          const pcDepois = [(await api.moverNaGrade(pc, { lugar: 'mochila', x: 4, y: 4, girado: false }, { avisar: false })).ok,
+            (await api.moverNaGrade(pc, { lugar: 'mochila', x: 3, y: 3, girado: false }, { avisar: false })).ok, g(pc)];
+          // Guardada, cada uma do tamanho dela (a grande 3×3, a média 2×3); a Grapple Gun, 2×1.
+          const regra = await import('/systems/' + S + '/scripts/compartilhado/regras-grade.mjs');
+          const medidas = [grande, media, gancho].map(item => { const m = regra.tamanhoDoItem(api.itemNaRegra(item)); return [m.l, m.a]; });
+          return { quantos, doCatalogo, semMochila, nasCostas, comAGrande, noCanto, pcNoCanto, guardou, grandeGuardada: g(grande), semAGrande, trocou, comAMedia, pcDepois, medidas };
+        } finally {
+          await ator?.delete();
+        }
+      })()`);
+      const esperado = {
+        quantos: [4, 4], doCatalogo: [['Mochila do Rato', 100, 'G', 'casa:carryall-grande'], ['Carryall (média)', 50, 'M', 'casa:carryall-media']], semMochila: null,
+        nasCostas: true, comAGrande: [6, 6], noCanto: true, pcNoCanto: ['mochila', 4, 4], guardou: true, grandeGuardada: ['esconderijo', 0, 0], semAGrande: [null, 'organizar'],
+        trocou: true, comAMedia: [5, 5], pcDepois: [false, true, ['mochila', 3, 3]], medidas: [[3, 3], [2, 3], [2, 1]]
+      };
+      return [JSON.stringify(c115) === JSON.stringify(esperado), JSON.stringify(c115)];
     });
 
     await r.passo('nenhum aviso de compatibilidade nem erro vindo do sistema, no navegador do mestre e no do jogador', async () => {
