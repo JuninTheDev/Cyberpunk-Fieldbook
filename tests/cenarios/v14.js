@@ -10257,6 +10257,48 @@ module.exports = async ({ edge, servidores, r }) => {
       return [ok, JSON.stringify({ pedido: { total: pedido.total, presente: pedido.presente, valor: pedido.valor }, info, status: depois.status })];
     });
 
+    await r.passo('C118: o presente do mestre passa pelos 5 pedidos esperando e chega pela entrega de cada minuto, sem dinheiro na mesa, com o aviso de presente e a "Recompensa do mestre" no extrato', async () => {
+      // Os pedidos comuns que esperam o mestre, até o limite de 5 (os de antes deste passo contam).
+      const esperando = [];
+      for (let i = 0; i < 5; i++) {
+        const resposta = await api(`/api/personagens/${solo.id}/pedidos`, 'POST', { itens: [{ id: 'core_ammo:rifle-basic', qtd: 10 }] });
+        if (!resposta.pedido) break;
+        esperando.push(resposta.pedido.id);
+      }
+      try {
+        const sexto = await api(`/api/personagens/${solo.id}/pedidos`, 'POST', { itens: [{ id: 'core_ammo:rifle-basic', qtd: 10 }] });
+        const dado = await api(`/api/personagens/${solo.id}/pedidos`, 'POST', { itens: [{ id: 'core_ammo:rifle-basic', qtd: 10 }], presente: true, nota: 'C118' });
+        const info = await edge.evaluate(`(async () => {
+          const w = game.system.api.wiki, id = ${JSON.stringify(solo.id)}, pid = ${JSON.stringify(dado.pedido?.id || '')};
+          const a = game.actors.find(x => x.getFlag('${S}', 'wiki')?.id === id);
+          const dinheiroAntes = a.system.dinheiro;
+          // Sem dinheiro na mesa: o presente não confere o saldo.
+          await a.mudarComExtrato('dinheiro', { acao: 'definir', valor: 0, motivo: 'C118: sem dinheiro' });
+          const mensagens = [];
+          ui.notifications.info = m => { mensagens.push(String(m)); };
+          ui.notifications.warn = m => { mensagens.push(String(m)); };
+          try {
+            const resultados = await w.entregarPedidos();
+            const linha = a.system.extratos.dinheiro.at(-1);
+            // O item pelo uid do pedido, não pela posição.
+            const balas = a.items.filter(i => String(i.getFlag('${S}', 'wikiUid') || '').startsWith('pedido:' + pid + ':'));
+            return { resultado: resultados.find(r => r.pedido === pid) || null, dinheiro: a.system.dinheiro, linha: { delta: linha?.delta, motivo: linha?.motivo },
+              balas: balas.reduce((soma, i) => soma + (i.system.quantidade || 0), 0), mensagens, nome: a.name };
+          } finally {
+            delete ui.notifications.info; delete ui.notifications.warn;
+            await a.mudarComExtrato('dinheiro', { acao: 'definir', valor: dinheiroAntes, motivo: 'C118: o dinheiro de antes' });
+          }
+        })()`);
+        const depois = (await api(`/api/personagens/${solo.id}`)).personagem.pedidos.find(p => p.id === dado.pedido?.id) || {};
+        const ok = /5 pedidos esperando/.test(sexto.erro || '') && dado.pedido?.status === 'aprovado' && dado.pedido.presente === true && dado.pedido.total === 0 && dado.pedido.valor === 10
+          && info.resultado?.ok === true && info.dinheiro === 0 && info.balas === 10 && info.linha.delta === 0 && info.linha.motivo === `Recompensa do mestre: ${dado.pedido.itens[0].nome}`
+          && info.mensagens.includes(`Wiki: presente do mestre para ${info.nome} entregue na ficha.`) && depois.status === 'entregue';
+        return [ok, JSON.stringify({ esperando: esperando.length, sexto: sexto.erro, dado: dado.pedido ? { status: dado.pedido.status, total: dado.pedido.total, valor: dado.pedido.valor } : dado, info, status: depois.status })];
+      } finally {
+        for (const pid of esperando) await api(`/api/personagens/${solo.id}/pedidos/${pid}/recusar`, 'POST', { motivo: 'C118: fim do passo' });
+      }
+    });
+
     await r.passo('migração: "Importar da mesa" monta o ator pela ficha que o Foundry 12 mandou (HP, dinheiro, lesão, itens pelo uid e pelo nome, o pente, o SP que sobrou, os programas no deck)', async () => {
       // Um personagem da wiki de teste com a criação mínima e a ficha da mesa no formato do cpr-2077 (Foundry 12).
       const { personagem } = await api('/api/personagens', 'POST', {

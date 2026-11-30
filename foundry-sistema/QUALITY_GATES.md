@@ -669,6 +669,12 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
   de quem não joga nela; o `/api/status` do Foundry da mesa dizia 1. O ciclo 243 (o C117): o `mesaOcupada` pergunta
   também esse, no endereço que a wiki dá (com a mesa no ar), e sem resposta dele o G4 pula, como sem a da wiki. Uma
   checagem de segurança que lê uma resposta filtrada para quem pergunta (aqui, o visitante sem conta) vê menos do que há.
+- **O pedido que já existe** (ciclo 244, o C118): o usuário pediu "uma forma do mestre dar itens da loja", e o presente
+  do mestre já estava no pedido da loja desde o C72 (o servidor, a entrega, o extrato), só que numa caixinha no fim do
+  carrinho de cada personagem e travado pelo limite de 5 pedidos do jogador. Antes de construir, procure o nome do que se
+  pede no código (aqui, `presente`): o ciclo vira pôr à mão e fechar os buracos do que existe, não um caminho paralelo.
+  E a conta que decide uma regra (cobrar ou não) e a que confere a condição dela (ter o dinheiro) saem do mesmo lugar: a
+  entrega conferia o `total` e cobrava pelo `presente`.
 - **O updateSource muda no lugar** (ciclo 228): o documento novo traz, no campo que não veio nos dados, o próprio objeto
   do valor inicial do campo do Foundry (o mesmo para todos os documentos). O `updateSource` de um pedaço dele (o
   `{ ownership: { default } }` do contêiner) mudava o valor inicial, e todo ator criado depois na página herdava. Antes de

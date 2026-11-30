@@ -284,7 +284,7 @@
 /* Campos. */
 :root[data-tema="2077"] :is(.cc-login input, .cc-form input, .cc-form textarea, .cc-box textarea, .cc-box select, .cc-shop-row input, .cc-shop-row select, .cc-toolbar select,
   .cc-shop-top select, .pv-field input, .pv-field textarea, .skill-search input, .dv-finder input, .dv-finder select, .compare-filters select, .map-control select, .note-area,
-  .popup-field input, .popup-field textarea, .campaign-picker select, .account-login input) {
+  .popup-field input, .popup-field textarea, .popup-field select, .campaign-picker select, .account-login input) {
   border-color: #9c3230; background: #1e181e; color: #f4b3ae; font-family: var(--ui);
 }
 :root[data-tema="2077"] :is(.cc-login input, .cc-form input, .cc-form textarea, .cc-box textarea, .pv-field input, .pv-field textarea, .skill-search input, .note-area, .popup-field input, .popup-field textarea):focus { border-color: #e8615a; }

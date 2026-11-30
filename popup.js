@@ -6,6 +6,7 @@
 //   wikiPopup.choose({ title, message, html, label, options: [{ value, label }], value, ok }) → value escolhido ou null
 //   wikiPopup.alert({ title, message, html, ok })                     → quando fechar
 //   wikiPopup.copy({ title, message, value })                         → quando fechar (campo pronto para copiar)
+//   wikiPopup.form({ title, message, html, ok, read })                → read(janela) ao confirmar, ou null
 //   wikiPopup.toast(texto, { tone: 'ok' | 'bad', ms })                → aviso no canto, sem esperar ninguém
 // `message` é texto puro; `html` só recebe conteúdo já escapado.
 (() => {
@@ -15,7 +16,7 @@
 
   // A janela: título, texto, um campo opcional e os botões. Devolve o valor do botão escolhido
   // (o do campo, se o botão for o de confirmar) ou `cancelValue` com Esc ou clique fora.
-  function open({ title, message = '', html = '', field = null, ok, cancel, danger = false, cancelValue, extra = '', quietOk = false }) {
+  function open({ title, message = '', html = '', field = null, ok, cancel, danger = false, cancelValue, extra = '', quietOk = false, read = null }) {
     return new Promise(resolve => {
       const id = `popup-${++counter}`;
       const before = document.activeElement;
@@ -48,7 +49,7 @@
       };
       dialog.querySelector('form').addEventListener('submit', event => {
         event.preventDefault();
-        finish(field && !field.readOnly ? fieldEl.value : true);
+        finish(read ? read(dialog) : field && !field.readOnly ? fieldEl.value : true);
       });
       dialog.addEventListener('click', event => {
         if (event.target.closest('[data-popup-cancel]')) return finish(cancelValue);
@@ -62,6 +63,7 @@
       dialog.showModal();
       // Foco: no campo; numa ação perigosa, no Cancelar (Enter sem querer não apaga nada); senão, no botão principal.
       if (fieldEl) { fieldEl.focus(); if (field.readOnly || field.selectAll) fieldEl.select(); }
+      else if (read && dialog.querySelector('.popup-body :is(select, input, textarea)')) dialog.querySelector('.popup-body :is(select, input, textarea)').focus();
       else (danger && cancel ? dialog.querySelector('[data-popup-cancel]') : dialog.querySelector('[data-popup-ok]')).focus();
       if (field && field.onReady) field.onReady(fieldEl, dialog);
     });
@@ -81,6 +83,12 @@
   function choose({ title = 'Escolha', message = '', html = '', label = '', options = [], value = '', ok = 'OK', cancel = 'Cancelar' } = {}) {
     if (!supported) { const typed = window.prompt([title, message, options.map(option => `${option.value}: ${option.label}`).join('\n')].filter(Boolean).join('\n\n'), value); return Promise.resolve(options.some(option => option.value === typed) ? typed : null); }
     return open({ title, message, html, ok, cancel, cancelValue: null, field: { label, options, value } });
+  }
+
+  // Vários campos (o html, já escapado, traz os campos): ao confirmar, devolve o que read(janela) lê deles; null ao cancelar.
+  function form({ title = 'Preencher', message = '', html = '', ok = 'OK', cancel = 'Cancelar', read = () => true } = {}) {
+    if (!supported) { window.alert([title, 'Este navegador não abre o formulário.'].join('\n\n')); return Promise.resolve(null); }
+    return open({ title, message, html, ok, cancel, cancelValue: null, read });
   }
 
   function alert({ title = 'Aviso', message = '', html = '', ok = 'Entendi' } = {}) {
@@ -129,5 +137,5 @@
     return item;
   }
 
-  window.wikiPopup = { confirm, prompt, choose, alert, copy, toast };
+  window.wikiPopup = { confirm, prompt, choose, form, alert, copy, toast };
 })();

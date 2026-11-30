@@ -269,6 +269,8 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
   };
   const publicView = (doc, accounts) => ({ id: doc.id, nome: doc.nome || '', apelido: doc.apelido || '', role: doc.role || '', roles: roleSummary(doc), retrato: portraitOf(doc), donoNome: ownerName(accounts, doc.dono), campanha: campaignOf(doc), publico: true });
   const summary = (doc, accounts) => ({ ...publicView(doc, accounts), publico: false, dono: doc.dono, metodo: doc.metodo || '', versao: doc.versao, atualizado: doc.atualizado, foundry: linkOf(doc), foundry12: doc.foundry || null, foundry14: doc.foundry14 || null, envio: doc.envio || null, estadoFoundry: foundryState(doc), mesa: doc.mesa ? { hp: doc.mesa.hp || null, recebido: doc.mesa.recebido, geracao: Number(doc.mesa.geracao) || 12 } : null, numeros: numbersOf(doc),
+    // emJogo: já no Foundry ou na mesa da wiki (a loja da campanha; o Dar do mestre, o C118, só oferece estes).
+    emJogo: inPlay(doc),
     // resolvidos: o que o mestre decidiu (ou o Foundry entregou), para o botão da conta do jogador avisar.
     pedidos: { pendentes: (doc.pedidos || []).filter(item => item.status === 'pendente').length, aprovados: (doc.pedidos || []).filter(item => item.status === 'aprovado').length,
       resolvidos: (doc.pedidos || []).filter(item => ['aprovado', 'recusado', 'entregue'].includes(item.status)).slice(-10).map(item => ({ id: item.id, status: item.status, quando: item.entregue || item.decidido || item.criado, erro: Boolean(item.erro), total: item.total })) },
@@ -972,17 +974,22 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         if (!canEdit(identity, stored)) return reply(identity.papel === 'visitante' ? 401 : 403, { erro: 'Este personagem é de outro jogador.' });
         const ordersOf = doc => (Array.isArray(doc.pedidos) ? doc.pedidos : []);
         // Os erros de sempre já com o que estava no arquivo; dentro de update() confere de novo, com o arquivo relido.
-        const orderBlock = doc => {
+        // O presente do mestre (o C118) não espera ninguém: os 5 pedidos do jogador esperando não o seguram.
+        const orderBlock = (doc, presente = false) => {
           if (!inPlay(doc)) return { status: 400, data: { erro: 'Antes de entrar em jogo, as compras são na loja inicial.' } };
-          if (ordersOf(doc).filter(item => item.status === 'pendente').length >= 5) return { status: 400, data: { erro: 'Já há 5 pedidos esperando o mestre.' } };
+          if (!presente && ordersOf(doc).filter(item => item.status === 'pendente').length >= 5) return { status: 400, data: { erro: 'Já há 5 pedidos esperando o mestre.' } };
           return null;
         };
         if (!pid) {
           if (method === 'GET') return reply(200, { pedidos: ordersOf(stored) });
           if (method !== 'POST') return reply(405, { erro: 'Use POST.' });
-          const blocked = orderBlock(stored);
-          if (blocked) return reply(blocked.status, blocked.data);
           const input = await readJson(request);
+          // O presente do mestre (o C72): o pedido que o mestre faz como recompensa entra sem cobrar (o valor fica anotado).
+          // Ele já nasce aprovado (o C100, decisão do usuário de 2026-11-26): o Foundry entrega, ou a mesa da wiki, agora.
+          // Só o mestre dá: o presente: true de um jogador vira um pedido como os outros, que espera o mestre.
+          const presente = identity.papel === 'mestre' && input.presente === true;
+          const blocked = orderBlock(stored, presente);
+          if (blocked) return reply(blocked.status, blocked.data);
           const lines = Array.isArray(input.itens) ? input.itens.slice(0, 30) : [];
           const items = catalog();
           const pedidoId = newId();
@@ -1027,16 +1034,13 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
             if (outside) return reply(400, { erro: `${outside.nome} só se compra num Night Market aberto pelo mestre.` });
           }
           const total = itens.reduce((sum, line) => sum + line.preco * (line.lote > 1 ? line.qtd / line.lote : line.qtd), 0);
-          // O presente do mestre (o C72): o pedido que o mestre faz como recompensa entra sem cobrar (o valor fica anotado).
-          // Ele já nasce aprovado (o C100, decisão do usuário de 2026-11-26): o Foundry entrega, ou a mesa da wiki, agora.
-          const presente = identity.papel === 'mestre' && input.presente === true;
           const criado = new Date().toISOString();
           const pedido = {
             id: pedidoId, criado, status: presente ? 'aprovado' : 'pendente', ...(presente ? { decidido: criado, erro: '' } : {}), itens, total: presente ? 0 : Math.round(total), ...(presente ? { presente: true, valor: Math.round(total) } : {}),
             nota: String(input.nota || '').trim().slice(0, 300), por: identity.papel
           };
           const done = await update(doc => {
-            const late = orderBlock(doc);
+            const late = orderBlock(doc, presente);
             if (late) return late;
             doc.pedidos = [...ordersOf(doc), pedido].slice(-50);
             if (presente) deliverInWiki(doc, pedido, criado);

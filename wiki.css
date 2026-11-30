@@ -772,7 +772,7 @@ dialog.popup.popup-closing::backdrop { animation: popup-fade 120ms ease-in rever
 .popup-body p { margin: 0 0 8px; }
 .popup-body b { color: var(--text); }
 .popup-field { display: grid; gap: 4px; margin-top: 8px; color: var(--muted); font-size: 13px; }
-.popup-field input, .popup-field textarea { width: 100%; padding: 8px 10px; border: 1px solid #3b4443; background: #0b0f10; color: var(--text); font: 15px BlenderProBook, sans-serif; resize: vertical; }
+.popup-field input, .popup-field textarea, .popup-field select { width: 100%; padding: 8px 10px; border: 1px solid #3b4443; background: #0b0f10; color: var(--text); font: 15px BlenderProBook, sans-serif; resize: vertical; }
 .popup-field input:focus, .popup-field textarea:focus { border-color: var(--cyan); outline: none; }
 .popup-field input[readonly] { color: var(--yellow); font-family: Oxanium, Consolas, monospace; letter-spacing: 0.04em; }
 .popup-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 16px; }
@@ -1285,7 +1285,7 @@ h2 .h2-sub { color: var(--tx); }
 .shop-views .shop-chip { min-height: 36px; font-size: 11px; }
 .shop-rows.cc-shop-list { max-height: none; margin: 0; overflow: visible; border: 0; }
 .shop-card > *, .shop-row > * { grid-area: auto; }
-.shop-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2.4fr) 96px 220px 120px; grid-template-areas: none; gap: 4px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--row); background: none; }
+.shop-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2.4fr) 96px 220px 170px; grid-template-areas: none; gap: 4px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--row); background: none; }
 .shop-row.cc-shop-item:nth-child(even) { background: none; }
 .shop-row.cc-shop-item:hover { background: rgb(255 255 255 / 2%); }
 .shop-row .cc-shop-info { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
@@ -1294,6 +1294,7 @@ h2 .h2-sub { color: var(--tx); }
 .shop-row .shop-price { font-size: 20px; }
 .shop-row .shop-status { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .shop-row .action { min-height: 36px; margin: 0; padding: 0 10px; font-size: 11px; }
+.shop-row-acoes { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .shop-row .cc-desc { display: none; grid-column: 1 / -1; color: #c9c8ba; font-size: 13px; }
 .shop-row.cc-open .cc-desc { display: block; }
 .shop-row-head.shop-row { border: 0; padding: 0 0 4px; color: var(--mu); font: 400 11px var(--lbl); letter-spacing: .15em; text-transform: uppercase; }

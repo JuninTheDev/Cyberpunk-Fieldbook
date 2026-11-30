@@ -4,7 +4,8 @@
 // Sem Foundry nem navegador: a entrega é uma função de mentira que só termina quando o teste deixa.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { umaEntregaPorVez } from '../../foundry-sistema/scripts/wiki-pedidos.mjs';
+import { readFileSync } from 'node:fs';
+import { avisoDaEntrega, cobrancaDoPedido, umaEntregaPorVez } from '../../foundry-sistema/scripts/wiki-pedidos.mjs';
 
 function entregaDeMentira() {
   const chamadas = [];
@@ -78,4 +79,34 @@ test('Pedidos da wiki: a entrega que falha (sem dinheiro ou com erro) não fica 
   assert.equal(chamadas.length, 3);
   soltar[2].resolver({ ok: true, notas: [] });
   assert.equal((await outra).ok, true);
+});
+
+// O presente do mestre (o C72 e o C118; o pedido do usuário de 2026-11-30: "dar itens da loja da wiki para um jogador sem
+// que ele pague nada"). A wiki marca o presente (presente: true, total 0, o valor do catálogo anotado) só quando quem dá é
+// o mestre; a entrega aqui não cobra, nem com um total no pedido, e o extrato diz "Recompensa do mestre".
+const itens = [{ nome: 'Bipe', qtd: 1 }, { nome: 'Munição de Rifle', qtd: 10 }];
+
+test('Pedidos da wiki (C118): o presente do mestre não cobra, nem com um total no pedido, e entra como "Recompensa do mestre"', () => {
+  assert.deepEqual(cobrancaDoPedido({ presente: true, total: 0, valor: 110, itens }), { presente: true, valor: 0, motivo: 'Recompensa do mestre: Bipe, Munição de Rifle' });
+  assert.deepEqual(cobrancaDoPedido({ presente: true, total: 110, itens }), { presente: true, valor: 0, motivo: 'Recompensa do mestre: Bipe, Munição de Rifle' });
+  // A compra cobra o total, como antes.
+  assert.deepEqual(cobrancaDoPedido({ total: 110, itens }), { presente: false, valor: 110, motivo: 'Compra na wiki: Bipe, Munição de Rifle' });
+  // Só o true da wiki é presente.
+  assert.equal(cobrancaDoPedido({ presente: 'sim', total: 110, itens }).valor, 110);
+  assert.deepEqual(cobrancaDoPedido({}), { presente: false, valor: 0, motivo: 'Compra na wiki: ' });
+});
+
+test('Pedidos da wiki (C118): o aviso da entrega diz que é presente do mestre', () => {
+  assert.equal(avisoDaEntrega('Vex', { presente: true }), 'Wiki: presente do mestre para Vex entregue na ficha.');
+  assert.equal(avisoDaEntrega('Vex', { presente: true }, ['Cyberware: instale pela ficha.']), 'Wiki: presente do mestre para Vex entregue na ficha. Cyberware: instale pela ficha.');
+  assert.equal(avisoDaEntrega('Vex', { total: 110 }), 'Wiki: pedido de Vex entregue na ficha.');
+});
+
+test('Pedidos da wiki (C118): a entrega confere o dinheiro e escreve o extrato pela mesma conta, e avisa pelo aviso do presente', () => {
+  const wiki = readFileSync(new URL('../../foundry-sistema/scripts/wiki.mjs', import.meta.url), 'utf8');
+  assert.match(wiki, /const cobranca = cobrancaDoPedido\(pedido\);/);
+  assert.match(wiki, /if \(ator\.system\.dinheiro < cobranca\.valor\) \{/);
+  assert.match(wiki, /mudarComExtrato\('dinheiro', \{ acao: 'subtrair', valor: cobranca\.valor, motivo: cobranca\.motivo \}\)/);
+  assert.match(wiki, /ui\.notifications\.info\(avisoDaEntrega\(ator\.name, pedido, resultado\.notas\)\)/);
+  assert.doesNotMatch(wiki, /pedido\.total/);
 });

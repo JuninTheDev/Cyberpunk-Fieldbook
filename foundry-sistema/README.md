@@ -704,7 +704,13 @@ Sistema próprio de Cyberpunk RED para o **Foundry VTT 14**, feito em volta da w
     servidor e na wiki):
     - **o presente do mestre:** na loja da campanha, o carrinho do mestre tem "Presente do mestre: entra sem cobrar". O
       pedido sai com o total 0 e o valor anotado (o servidor só aceita o presente do mestre); a entrega (pela wiki ou pelo
-      Foundry) não cobra e escreve "Recompensa do mestre: …" no extrato;
+      Foundry) não cobra e escreve "Recompensa do mestre: …" no extrato. Desde o C118 (o pedido do usuário de 2026-11-30),
+      o catálogo da visão do mestre na Loja tem o **Dar** em cada item: escolhe quem recebe (só os personagens da campanha
+      que já estão em jogo), a quantidade (ou o lado, no cyberware de braço, perna e olho) e um recado, e manda o mesmo
+      pedido com o presente. O presente nasce aprovado, não espera os 5 pedidos do jogador e chega ao Foundry do mundo da
+      campanha pela entrega de cada minuto, sem conferir o dinheiro da mesa; o aviso diz "presente do mestre para …", e os
+      "Pedidos da campanha" mostram o valor "sem cobrar". O jogador que manda o presente faz um pedido comum, que espera o
+      mestre;
     - **o Night Market:** as modificações Caras (500eb) ficam fora da loja da campanha do jogador. Nas regras da loja, o
       mestre escolhe ou sorteia (dois) quais o Night Market vende e até que dia; aberto, elas aparecem com o selo "Night
       Market até DD/MM", pelo preço do catálogo. O servidor recusa o pedido da Cara fora da vitrine (a liberada pelo mestre,

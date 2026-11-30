@@ -272,6 +272,27 @@ module.exports = async ({ edge, r }) => {
 
     // ---------------- Mestre ----------------
     await edge.send('Network.setExtraHTTPHeaders', { headers: {} });
+    await r.passo('C118: o Dar do catálogo do mestre dá o item a quem está em jogo, sem cobrar (o pedido nasce aprovado, com o presente, e aparece nos pedidos da campanha)', async () => {
+      const vex = (await (await fetch(`${base}/api/personagens`)).json()).personagens.find(p => p.nome === 'Vex');
+      await edge.ir(`${base}/`, 1200);
+      await edge.evaluate(`wikiApp.openPage('loja')`);
+      await esperar(`!!document.querySelector('[data-gm-catalog] [data-shop-busca]')`);
+      await edge.evaluate(`(() => { const i = document.querySelector('[data-gm-catalog] [data-shop-busca]'); i.value = 'bipe'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await esperar(`!!document.querySelector('[data-gm-catalog] [data-shop-row="mods-armas:bipe"] [data-shop-dar]')`);
+      await edge.evaluate(`document.querySelector('[data-gm-catalog] [data-shop-row="mods-armas:bipe"] [data-shop-dar]').click()`);
+      await esperar(`!!document.querySelector('dialog.popup [data-dar-pc]')`);
+      // Só quem está em jogo: a Rin e o Vex (no Foundry); o Jay ainda não.
+      const opcoes = await edge.evaluate(`[...document.querySelectorAll('dialog.popup [data-dar-pc] option')].map(o => o.textContent)`);
+      await edge.shot('presente-do-mestre');
+      await edge.evaluate(`(() => { const d = document.querySelector('dialog.popup'); d.querySelector('[data-dar-pc]').value = ${JSON.stringify(vex.id)}; d.querySelector('[data-dar-nota]').value = 'Pelo porto.'; d.querySelector('[data-popup-ok]').click(); })()`);
+      const avisou = await esperar(`[...document.querySelectorAll('.toast')].some(t => /Presente para Vex/.test(t.textContent))`);
+      const painel = await esperar(`/presente do mestre \\(100eb, sem cobrar\\)/.test(document.querySelector('[data-gm-orders]')?.textContent || '')`);
+      const doc = (await (await fetch(`${base}/api/personagens/${vex.id}`)).json()).personagem;
+      const dado = doc.pedidos.at(-1);
+      return [opcoes.join() === 'Rin (de Ana),Vex (de Ana)' && avisou && painel && dado.presente === true && dado.status === 'aprovado' && dado.total === 0 && dado.valor === 100
+        && dado.nota === 'Pelo porto.' && dado.itens.map(i => i.id).join() === 'mods-armas:bipe' && doc.mesa.dinheiro === 1000,
+      JSON.stringify({ opcoes, avisou, painel, dado: { presente: dado.presente, status: dado.status, total: dado.total, valor: dado.valor, nota: dado.nota }, dinheiro: doc.mesa.dinheiro })];
+    });
     await post('/api/campanhas', { nome: 'Mesa B' });
     await r.passo('mestre: relógios e bloco no servidor (iguais em outro aparelho); o relógio marcado aparece aos jogadores; o bloco vira rascunho de sessão', async () => {
       const mesa = async () => (await fetch(`${base}/api/campanhas/morana/mesa`)).json();

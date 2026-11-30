@@ -991,10 +991,11 @@ o teto de 10 MB no git. Os números a partir do C78 são do plano e se reservam 
 - [ ] **Conteúdo fora do livro básico:** (conteúdo: fora do plano de paridade) os DLCs do CORE 0.92.4 (o Black Chrome é o C48, feito; as tabelas de arquitetura da NET entraram no ciclo 49) e as
   macros e cenas do CORE. A loja da wiki não vende esses itens; se o mestre deu algum no Foundry 12, a migração avisa
   item a item. Converter o que a mesa usar.
-- [~] **C118. O presente do mestre pela loja da wiki:** em andamento (sessão KouArt, 2026-11-30; o pedido do usuário:
-  "adicione uma forma do mestre dar itens da loja da wiki para um jogador sem que ele pague nada"). O mestre escolhe um
-  item da loja e o dá a um personagem de uma campanha, sem descontar os eurodólares; o item chega pelo caminho dos
-  pedidos da loja (a wiki e o Foundry 14 do mundo da campanha).
+- [x] **C118. O presente do mestre pela loja da wiki:** feito no ciclo 244 (sessão KouArt, 2026-11-30; o pedido do usuário:
+  "adicione uma forma do mestre dar itens da loja da wiki para um jogador sem que ele pague nada"). O Dar no catálogo do
+  mestre (quem recebe, só em jogo na campanha; a quantidade ou o lado; um recado) manda o pedido da loja com o presente
+  (o do C72): aprovado, sem cobrar, fora do limite de 5 pedidos do jogador; o Foundry do mundo da campanha entrega sem
+  conferir o dinheiro, com a "Recompensa do mestre" no extrato e o aviso de presente.
 
 ## P4: refatoração, desempenho, acessibilidade e documentação
 

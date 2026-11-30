@@ -164,6 +164,19 @@ CORE 0.92.4 com os módulos (cpr-2077, Fluxo de Combate, NET Architect e Painel 
 
 ## Dúvidas de regra e discrepâncias
 
+- **C118, o presente do mestre pela loja da wiki (2026-11-30, sessão KouArt):** escolhidos os padrões mais simples; ficam
+  para o usuário:
+  - **um item por vez** no Dar do catálogo (com a quantidade); vários itens num presente só, pela loja do personagem (a
+    caixa "Presente do mestre" do pedido, a do C72, que continua);
+  - **sem passar pela aprovação:** o presente já nasce aprovado (a decisão do C100), e o Foundry entrega no minuto
+    seguinte;
+  - **só para quem está em jogo** (no Foundry ou na mesa da wiki), como os pedidos: antes disso, os itens vêm pela loja de
+    criação;
+  - **o presente não espera os 5 pedidos do jogador**, e o Night Market não vale para ele (o mestre dá o que quiser, como
+    já pedia);
+  - **o Dar não escolhe o lugar** do acessório nem do programa (eles chegam soltos, em "Para organizar"); o cyberware
+    chega sem instalar, com o lado escolhido no de braço, perna e olho.
+
 - **As dúvidas do C68 ao C75, resolvidas pelo usuário em 2026-11-26** ("Aplique todas as sugestões"): as listas da ficha
   (a armadura e a NET arrastam; o cyberware e as lesões não), a Montagem da wiki no Foundry, o Compensador com autofogo e
   o cabo balanceado com +1 no arremesso (o C98); o "Quebrar" do mestre, o conserto pago e a DV na oficina (o C99); a loja
@@ -11428,6 +11441,51 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Mutações:** 7 de 7 caíram no G3 (sem perguntar ao Foundry, 1 pessoa que conta vazio, perguntar com a mesa fora do ar,
   o status sem o número que conta vazio, o motivo com o endereço da wiki, a wiki que conta gente que não basta, o Foundry
   sem resposta que conta vazio); o arquivo voltou pelo md5.
+
+### Ciclo 244 (2026-11-30): C118, o presente do mestre pela loja da wiki (sessão KouArt)
+
+- **Pedido do usuário (2026-11-30):** "adicione uma forma do mestre dar itens da loja da wiki para um jogador sem que ele
+  pague nada."
+- **O que já havia (o C72, ciclo 212, e o C100, ciclo 222):** o pedido da loja com o presente (`presente: true` só do
+  mestre, o total 0 e o valor anotado, já aprovado), a entrega pela wiki e pelo Foundry sem cobrar e a "Recompensa do
+  mestre" no extrato. Mas só por uma caixinha no fim do carrinho da loja de cada personagem, e o presente parava nos 5
+  pedidos do jogador esperando o mestre. O ciclo reaproveita esse pedido (nenhum caminho paralelo) e o põe à mão.
+- **Entrega:**
+  - **a wiki (`criador.js`, `popup.js`, `wiki.css`, `netwire.css`):** o **Dar** em cada item do catálogo da visão do
+    mestre na Loja abre uma janela (o `wikiPopup.form`, novo) com quem recebe (só os personagens da campanha em jogo),
+    a quantidade (pelo lote; uma linha por unidade na arma, na armadura, no deck e no cyberware), o lado no cyberware de
+    braço, perna e olho, e um recado. Manda o mesmo `POST /api/personagens/:id/pedidos` com o presente, e os "Pedidos
+    da campanha" se atualizam e mostram "presente do mestre (…, sem cobrar)". Na loja do personagem, a caixa do presente
+    troca o botão para "Dar de presente · sem cobrar" e o saldo depois do pedido fica o de agora;
+  - **o servidor (`api-personagens.js`):** o presente não conta no limite de 5 pedidos esperando (o pedido comum do
+    mestre, sim); o `presente: true` de um jogador continua um pedido comum, que espera o mestre; o resumo dos
+    personagens tem o `emJogo`;
+  - **o Foundry 14 (`wiki-pedidos.mjs`, `wiki.mjs`):** a conta do pedido (`cobrancaDoPedido`) confere o dinheiro da
+    mesa e escreve o extrato: o presente não para por falta de dinheiro (antes conferia o `total`, mesmo no presente); o
+    aviso da entrega (`avisoDaEntrega`) diz "presente do mestre para …". A entrega segue a de sempre: o mestre ativo, a
+    cada minuto, só para a campanha resolvida do mundo.
+- **Testes de referência:**
+  - **G3:** `wiki-pedidos.test.mjs`: o presente não cobra nem com um total no pedido, e entra como "Recompensa do
+    mestre"; a compra cobra o total; só o `true` da wiki é presente; o aviso do presente; a entrega confere o dinheiro,
+    escreve o extrato e avisa pela mesma conta.
+  - **G4:** o passo do C118, logo depois do C72: com 5 pedidos esperando, o sexto comum é recusado e o presente entra,
+    aprovado; com 0eb na mesa, a entrega de cada minuto (`entregarPedidos`) entrega as balas (achadas pelo uid do pedido),
+    o dinheiro fica 0, o extrato tem a "Recompensa do mestre" com delta 0, o aviso é o do presente e a wiki marca entregue.
+  - **As regressões da wiki:** `tests/isolados/presente-do-mestre.test.js` (o presente que passa pelos 5 pedidos, o
+    jogador que não forja o presente nem pelo pedido, nem pelo aprovar e o entregue, nem pelo salvar da ficha, o
+    `emJogo` e o personagem fora de jogo); o cenário `conta` da wiki: o Dar do catálogo do mestre, só com o personagem
+    em jogo na lista, o pedido aprovado com o presente e o recado, os "Pedidos da campanha" com o valor sem cobrar e o
+    dinheiro da mesa igual.
+- **Portões:** G1 e G2 limpos; G3 947/947; G4 366/366 (734 s; a primeira tentativa pulou, com 1 pessoa na mesa do
+  servidor, e a segunda rodou com a mesa vazia); as regressões da wiki, 243 de 244 (1 pulado: o symlink, sem permissão no
+  Windows); o cenário `conta` 21/21 (a primeira rodada esperava só o Vex na lista do Dar, mas a Rin também está em jogo
+  nesse cenário: o passo passou a conferir os dois e não o Jay).
+- **Mutações:** 17 de 17 caíram: 6 no G3 (o presente que cobra o total, sem a "Recompensa do mestre", o dinheiro
+  conferido pelo total, o aviso sem o presente, qualquer valor como presente, o extrato pela conta antiga); 5 nas
+  regressões da wiki (o presente preso nos 5 pedidos, o presente do jogador, todos em jogo no resumo, a releitura sem o
+  presente, o Dar sem o filtro de em jogo); 3 no cenário `conta` (o Dar sem o presente, os pedidos da campanha sem o
+  presente, o Dar sem o filtro de em jogo); 3 no G4 focado (o presente preso nos 5 pedidos, o aviso de pedido comum, o
+  presente que cobra o total, que caiu no passo do C72). Os arquivos voltaram pelo md5.
 
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 

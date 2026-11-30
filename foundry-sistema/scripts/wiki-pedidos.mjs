@@ -20,3 +20,18 @@ export function umaEntregaPorVez(entregar) {
   porVez.ocupado = (wikiId, pedido) => emCurso.has(chave(wikiId, pedido)) || entregues.has(chave(wikiId, pedido));
   return porVez;
 }
+
+// A conta do pedido na entrega (o C72 e o C118). O presente do mestre (a wiki só o marca quando quem dá é o mestre) não
+// cobra: o valor do catálogo fica anotado só na wiki, e o extrato diz "Recompensa do mestre". A compra cobra o total. A
+// mesma conta confere o dinheiro na mesa, então um presente nunca para por falta de dinheiro.
+export function cobrancaDoPedido(pedido) {
+  const presente = pedido?.presente === true;
+  const nomes = (pedido?.itens || []).map(linha => linha.nome).join(', ');
+  return { presente, valor: presente ? 0 : Number(pedido?.total) || 0, motivo: `${presente ? 'Recompensa do mestre' : 'Compra na wiki'}: ${nomes}` };
+}
+
+// O aviso ao mestre depois da entrega: o presente diz que é presente.
+export function avisoDaEntrega(nomeDoAtor, pedido, notas = []) {
+  const extra = notas.length ? ` ${notas.join(' ')}` : '';
+  return pedido?.presente === true ? `Wiki: presente do mestre para ${nomeDoAtor} entregue na ficha.${extra}` : `Wiki: pedido de ${nomeDoAtor} entregue na ficha.${extra}`;
+}

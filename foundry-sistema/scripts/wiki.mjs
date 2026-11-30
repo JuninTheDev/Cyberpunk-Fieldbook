@@ -20,7 +20,7 @@ import { roleDaWiki } from './dados.mjs';
 import { FAMILIAS, PERICIAS } from './gerado.mjs';
 import { ehBaseNatural, ladoValido, linhaDoExtrato, moradiaDaMesa, moradiaDaWiki, moradiaParaAWiki, periciaPropria } from './regras.mjs';
 import { mudouDeCampanha, pertenceACampanha, prepararAtorTransferido, resolverCampanha, seguirFalhaDaCampanha, vinculoDaGeracao14 } from './wiki-campanha.mjs';
-import { umaEntregaPorVez } from './wiki-pedidos.mjs';
+import { avisoDaEntrega, cobrancaDoPedido, umaEntregaPorVez } from './wiki-pedidos.mjs';
 import { upgradesDaPilha } from './pilhas.mjs';
 import { aplicadorDaFila, bodyDoAtor, gradeParaAWiki, itemNaRegra, lugaresDoAtor } from './regras-grade-ator.mjs';
 import { pilhasDoItem } from './compartilhado/regras-grade.mjs';
@@ -796,9 +796,11 @@ async function entregarUmPedido(ator, wikiId, pedido) {
   const prefixo = `pedido:${pedido.id}:`;
   const notas = [];
   const jaEntregue = ator.items.some(item => String(item.getFlag(SISTEMA, 'wikiUid') || '').startsWith(prefixo));
+  // O presente do mestre (o C72 e o C118): sem cobrar, com a linha "Recompensa do mestre" no extrato.
+  const cobranca = cobrancaDoPedido(pedido);
   if (!jaEntregue) {
-    if (ator.system.dinheiro < pedido.total) {
-      const erro = `Dinheiro insuficiente na mesa: ${ator.system.dinheiro}eb de ${pedido.total}eb.`;
+    if (ator.system.dinheiro < cobranca.valor) {
+      const erro = `Dinheiro insuficiente na mesa: ${ator.system.dinheiro}eb de ${cobranca.valor}eb.`;
       await wikiFetch(`/api/personagens/${wikiId}/pedidos/${pedido.id}/erro`, { method: 'POST', body: { erro, ator: ator.id } }).catch(() => null);
       return { ok: false, notas: [erro] };
     }
@@ -815,8 +817,7 @@ async function entregarUmPedido(ator, wikiId, pedido) {
     await instalarNoLugar(ator, linhas);
     await carregarArmas(ator, linhas);
     await dividirPeloTeto(ator, linhas);
-    // O presente do mestre (o C72): sem cobrar, com a linha "Recompensa do mestre" no extrato.
-    await ator.mudarComExtrato('dinheiro', { acao: 'subtrair', valor: pedido.presente ? 0 : pedido.total, motivo: `${pedido.presente ? 'Recompensa do mestre' : 'Compra na wiki'}: ${(pedido.itens || []).map(linha => linha.nome).join(', ')}` });
+    await ator.mudarComExtrato('dinheiro', { acao: 'subtrair', valor: cobranca.valor, motivo: cobranca.motivo });
     if (linhas.some(linha => linha.cyber)) notas.push('Cyberware: instale pela ficha (a instalação rola a Humanidade).');
   }
   await wikiFetch(`/api/personagens/${wikiId}/pedidos/${pedido.id}/entregue`, { method: 'POST', body: { avisos: notas, ator: ator.id } });
@@ -852,7 +853,7 @@ export async function entregarPedidos() {
     const { personagem } = await wikiFetch(`/api/personagens/${resumo.id}`);
     for (const pedido of (personagem?.pedidos || []).filter(p => p.status === 'aprovado' && !p.erro && !entregarPedido.ocupado(resumo.id, p))) {
       const resultado = await entregarPedido(ator, resumo.id, pedido).catch(erro => ({ ok: false, notas: [erro.message] }));
-      if (resultado.ok) ui.notifications.info(`Wiki: pedido de ${ator.name} entregue na ficha.${resultado.notas.length ? ` ${resultado.notas.join(' ')}` : ''}`);
+      if (resultado.ok) ui.notifications.info(avisoDaEntrega(ator.name, pedido, resultado.notas));
       else ui.notifications.warn(`Wiki: o pedido de ${ator.name} não foi entregue. ${resultado.notas.join(' ')}`);
       resultados.push({ ator: ator.name, pedido: pedido.id, ...resultado });
     }

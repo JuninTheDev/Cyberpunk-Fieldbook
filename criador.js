@@ -2599,7 +2599,9 @@
         : SV.vitrineAberta(shopRules, shopNow()).includes(item.id) ? badge(`Night Market até ${diaBr(shopRules.nightMarket.ate)}`, 'ok')
           : gm && SV.foraDaVitrine(item, shopRules, shopNow()) ? badge('fora do Night Market', 'wait') : '');
       const money = doc.mesa ? Number(doc.mesa.dinheiro) || 0 : naWiki && window.characterGame ? window.characterGame.valores(doc).dinheiro : null;
-      const left = money === null ? null : money - total;
+      // O presente do mestre (o C118) não cobra: o saldo depois dele é o mesmo, e o botão diz que é presente.
+      const gift = gm && Boolean(target.dataset.presente);
+      const left = money === null ? null : money - (gift ? 0 : total);
       const inCart = new Map();
       for (const line of cart) inCart.set(line.id, (inCart.get(line.id) || 0) + line.qtd);
       // Onde cada linha do pedido pode ir: um item da ficha ou outra linha do pedido ("@N").
@@ -2630,7 +2632,7 @@
       }).join('')}</ul>
         <div class="shop-total"><span>Total</span><b>${eb(total)}</b></div>
         ${left !== null ? `<div class="shop-total shop-after"><span>Saldo após o pedido</span><span class="${left < 0 ? 'cc-bad' : ''}">${eb(left)}</span></div>` : ''}
-        <div class="cc-cart-send"><label>Recado para o mestre (opcional)<textarea data-pedido-nota rows="3" maxlength="300">${esc(target.dataset.nota || '')}</textarea></label>${gm ? `<label class="cc-presente"><input type="checkbox" data-pedido-presente${target.dataset.presente ? ' checked' : ''}> Presente do mestre: entra sem cobrar (a recompensa)</label>` : ''}<button type="button" class="action shop-send" data-pedido-enviar>Enviar pedido · ${eb(total)}</button></div>`
+        <div class="cc-cart-send"><label>Recado para o mestre (opcional)<textarea data-pedido-nota rows="3" maxlength="300">${esc(target.dataset.nota || '')}</textarea></label>${gm ? `<label class="cc-presente"><input type="checkbox" data-pedido-presente${target.dataset.presente ? ' checked' : ''}> Presente do mestre: entra sem cobrar (a recompensa)</label>` : ''}<button type="button" class="action shop-send" data-pedido-enviar>${gift ? `Dar de presente · sem cobrar ${eb(total)}` : `Enviar pedido · ${eb(total)}`}</button></div>`
         : '<p class="note-status">Nada no pedido ainda: use Adicionar nos cartões.</p>';
       const orders = (doc.pedidos || []).slice().reverse();
       const waiting = orders.filter(pedido => pedido.status === 'pendente').length;
@@ -2721,7 +2723,7 @@
       }
       if (event.target.closest('[data-pedido-tirar]')) { removeLine(index('tirar')); return draw(); }
       const presente = event.target.closest('[data-pedido-presente]');
-      if (presente) { target.dataset.presente = presente.checked ? '1' : ''; return; }
+      if (presente) { target.dataset.presente = presente.checked ? '1' : ''; return draw(); }
       if (event.target.closest('[data-pedido-enviar]')) {
         const parents = [...tableRows, ...cart.map((line, index) => ({ uid: `@${index}`, item: catalog.get(line.id), local: line.local || '' }))];
         for (let index = 0; index < cart.length; index++) {
@@ -2794,7 +2796,42 @@
   // O catálogo inteiro em linhas, com a situação de cada item na loja de criação (à venda ou escondido, e por quê) e os
   // botões Esconder e Liberar, que gravam as regras na hora.
   const VIEWS = { todos: 'Todos', venda: 'À venda na criação', fora: 'Fora da criação' };
-  function renderGmCatalog(target, { onRules } = {}) {
+  // O presente do mestre (o C118): dar um item do catálogo a um personagem da campanha que já está em jogo, pelo mesmo
+  // pedido da loja (com o presente, ele nasce aprovado e sem cobrar; o Foundry do mundo da campanha, ou a mesa da wiki,
+  // entrega na ficha). Um item por vez; vários itens de uma vez, pela loja do personagem (a caixa do presente no pedido).
+  async function giveFromCatalog(item, list, onGift) {
+    if (!item) return;
+    const emJogo = list.filter(item => item.emJogo);
+    if (!emJogo.length) return window.wikiPopup.alert({ title: 'Dar de presente', message: 'Nenhum personagem desta campanha está em jogo ainda. O presente vai pela loja da campanha, que abre quando o personagem entra no Foundry (ou na mesa da wiki).' });
+    const lados = item.cyber ? CW.locais(item.cyber.tipo) : [];
+    const step = item.lote > 1 ? item.lote : 1;
+    // Arma, armadura, deck e cyberware: uma linha por unidade, como no carrinho.
+    const perLine = ONE_PER_LINE.includes(kindOf(item)) || Boolean(item.cyber);
+    const escolha = await window.wikiPopup.form({
+      title: 'Dar de presente', ok: 'Dar',
+      html: `<p><b>${esc(item.nome)}</b> · ${eb(item.preco)}${item.lote > 1 ? ` por ${item.lote}` : ''}</p>
+        <label class="popup-field"><span>Para quem</span><select data-dar-pc>${emJogo.map(pc => `<option value="${esc(pc.id)}">${esc(pc.nome || 'Sem nome')}${pc.donoNome ? ` (de ${esc(pc.donoNome)})` : ''}</option>`).join('')}</select></label>
+        ${lados.length ? `<label class="popup-field"><span>Local</span><select data-dar-local>${lados.map(lado => `<option value="${esc(lado.id)}">${esc(lado.nome)}</option>`).join('')}</select></label>`
+          : `<label class="popup-field"><span>Quantidade${step > 1 ? ` (de ${step} em ${step})` : ''}</span><input type="number" data-dar-qtd min="${step}" max="${perLine ? 10 : 1000}" step="${step}" value="${step}"></label>`}
+        <label class="popup-field"><span>Recado (opcional)</span><textarea data-dar-nota rows="2" maxlength="300"></textarea></label>
+        <p class="note-status">Sem cobrar: o valor do catálogo fica anotado no pedido, e o extrato diz "Recompensa do mestre". O Foundry do mundo da campanha (ou a mesa da wiki) entrega na ficha${item.cyber ? '; o cyberware chega sem instalar' : ''}.</p>`,
+      read: dialog => {
+        const pc = dialog.querySelector('[data-dar-pc]').value;
+        const nota = dialog.querySelector('[data-dar-nota]').value.trim();
+        if (lados.length) return { pc, nota, itens: [{ id: item.id, qtd: 1, local: dialog.querySelector('[data-dar-local]').value }] };
+        const qtd = Math.min(perLine ? 10 : 1000, Math.max(step, Math.round((Number(dialog.querySelector('[data-dar-qtd]').value) || step) / step) * step));
+        return { pc, nota, itens: perLine ? Array.from({ length: qtd }, () => ({ id: item.id, qtd: 1 })) : [{ id: item.id, qtd }] };
+      }
+    });
+    if (!escolha) return;
+    const nome = (emJogo.find(pc => pc.id === escolha.pc) || {}).nome || 'o personagem';
+    const answer = await api(`api/personagens/${escolha.pc}/pedidos`, { method: 'POST', body: { itens: escolha.itens, nota: escolha.nota, presente: true } });
+    if (answer.status !== 201) return window.wikiPopup.toast(answer.data.erro || 'Não consegui dar o presente.', { tone: 'bad', ms: 6000 });
+    window.wikiPopup.toast(answer.data.pedido.status === 'entregue' ? `Presente entregue na ficha de ${nome}.` : `Presente para ${nome}: o Foundry da campanha entrega na ficha.`, { tone: 'ok' });
+    if (onGift) onGift();
+  }
+
+  function renderGmCatalog(target, { onRules, list = [], onGift } = {}) {
     let view = 'todos';
     const paint = () => {
       const pool = shop.itens.filter(item => view === 'todos' || (view === 'venda') === !hiddenReason(item));
@@ -2806,7 +2843,7 @@
           <span class="cc-shop-sub shop-row-details">${esc([item.sub, item.resumo].filter(Boolean).join(' · '))}</span>
           ${priceOf(item)}
           <span class="shop-status" style="--k:${reason ? 'var(--r)' : 'var(--c)'}">${reason ? `Escondido // ${esc(reason)}` : 'Visível'}</span>
-          ${reason ? `<button class="action cc-ghost" type="button" data-shop-allow="${item.id}">Liberar</button>` : `<button class="action cc-ghost cc-ghost-danger" type="button" data-shop-block="${item.id}">Esconder</button>`}
+          <span class="shop-row-acoes"><button class="action" type="button" data-shop-dar="${item.id}" title="Dar de presente a um personagem (sem cobrar)">Dar</button>${reason ? `<button class="action cc-ghost" type="button" data-shop-allow="${item.id}">Liberar</button>` : `<button class="action cc-ghost cc-ghost-danger" type="button" data-shop-block="${item.id}">Esconder</button>`}</span>
           ${item.desc ? `<small class="cc-desc">${esc(item.desc)}</small>` : ''}</div>`;
       };
       target.innerHTML = `${filters}<div class="map-filter-list shop-rail shop-views">${Object.entries(VIEWS).map(([id, label]) => `<button type="button" class="map-filter shop-chip${id === view ? ' active' : ''}" data-shop-view="${id}">${label}</button>`).join('')}</div>
@@ -2827,6 +2864,8 @@
       const pick = event.target.closest('[data-shop-view]');
       if (pick) { view = pick.dataset.shopView; shopState.mostrar = PAGE; return draw(); }
       if (shopCommonClick(event, target, draw, openRows)) return;
+      const give = event.target.closest('[data-shop-dar]');
+      if (give) return giveFromCatalog(catalog.get(give.dataset.shopDar), list, onGift);
       const allow = event.target.closest('[data-shop-allow]');
       if (allow) return changeRules(rules => { rules.bloqueados = rules.bloqueados.filter(id => id !== allow.dataset.shopAllow); if (hiddenReason(catalog.get(allow.dataset.shopAllow), rules)) rules.liberados.push(allow.dataset.shopAllow); });
       const block = event.target.closest('[data-shop-block]');
@@ -2850,7 +2889,7 @@
     const teto = ({ item, pedido }) => { const avisos = tetoDoPedido(docs.get(item.id), pedido); return avisos.length ? `<p class="cc-bad" data-gm-teto>${esc(avisos.join(' '))}</p>` : ''; };
     const count = open.filter(entry => entry.pedido.status === 'pendente').length;
     const card = ({ item, pedido }) => `<div class="shop-order" style="--k:${(ORDER_CHIP[pedido.status] || [])[1] || 'var(--y)'}"><header><span>${esc(item.nome || 'Sem nome')}${item.donoNome ? ` <small>de ${esc(item.donoNome)}</small>` : ''}</span>${statusChip(pedido.status)}</header>
-      <div class="shop-order-items">${pedido.itens.map(entry => `${esc(entry.nome)}${entry.qtd > 1 ? ` ×${entry.qtd}` : ''}`).join(' · ')} // ${eb(pedido.total)}</div>
+      <div class="shop-order-items">${pedido.itens.map(entry => `${esc(entry.nome)}${entry.qtd > 1 ? ` ×${entry.qtd}` : ''}`).join(' · ')} // ${pedido.presente ? `presente do mestre (${eb(pedido.valor || 0)}, sem cobrar)` : eb(pedido.total)}</div>
       ${pedido.nota ? `<p>${esc(pedido.nota)}</p>` : ''}${pedido.erro ? `<p class="cc-bad">${esc(pedido.erro)}</p>` : ''}${teto({ item, pedido })}
       <div class="shop-order-actions">${pedido.status === 'pendente' || pedido.erro ? `<button type="button" class="action" data-gm-aprovar="${item.id}:${pedido.id}">${pedido.status === 'pendente' ? 'Aprovar' : 'Tentar de novo'}</button>` : '<small class="note-status">Esperando o Foundry entregar.</small>'}
         <button type="button" class="action cc-ghost cc-ghost-danger" data-gm-recusar="${item.id}:${pedido.id}">Recusar</button>
@@ -3672,7 +3711,8 @@
     const rulesBox = target.querySelector('[data-cc-rules]');
     const ordersBox = target.querySelector('[data-gm-orders]');
     const onRules = () => { rulesBox.querySelector('[data-rule-count]').textContent = ruleCount(); };
-    const catalogView = renderGmCatalog(target.querySelector('[data-gm-catalog]'), { onRules });
+    let open = [];
+    const catalogView = renderGmCatalog(target.querySelector('[data-gm-catalog]'), { onRules, list, onGift: async () => { open = await refresh(); } });
     rulesBox.onclick = async event => {
       const tag = event.target.closest('[data-rule-tag]');
       if (tag) { tag.setAttribute('aria-pressed', String(tag.getAttribute('aria-pressed') !== 'true')); return; }
@@ -3713,7 +3753,7 @@
       if (token !== renderToken) return [];
       return renderGmOrders(ordersBox, (fresh.data.personagens || []).filter(item => !item.publico));
     };
-    let open = await renderGmOrders(ordersBox, list);
+    open = await renderGmOrders(ordersBox, list);
     ordersBox.onclick = async event => {
       const pick = event.target.closest('[data-gm-aprovar], [data-gm-recusar], [data-gm-abrir]');
       if (!pick) return;
