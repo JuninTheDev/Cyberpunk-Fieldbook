@@ -1059,10 +1059,10 @@ usuário disse "faça o 1 e 2": o Entregar e Pagar e a troca dos dois lados (as 
 8 pela recomendação da equipe. O NPC (a banca e a pechincha) e a troca pela wiki ficam para depois. Quem executa é
 sempre o mestre ativo, pelo socket, tudo ou nada; sem ele, a troca espera.
 
-- [~] **C119. As regras da troca e do preço, puras:** em andamento (sessão KouArt, 2026-12-03). O
-  `compartilhado/regras-troca.mjs` (a versão, as travas, a assinatura do item, a conferência da oferta, o plano com o
-  aplicar e o desfazer em memória) e o `compartilhado/regras-preco.mjs` (o preço que hoje está no `regras.mjs`, que
-  reexporta). Ninguém chama ainda.
+- [x] **C119. As regras da troca, puras:** feito no ciclo 245 (sessão KouArt, 2026-12-03). O
+  `compartilhado/regras-troca.mjs` (a versão, as travas, a assinatura do item, a conferência da oferta, os itens presos,
+  o plano com o aplicar e o desfazer em memória). Ninguém chama ainda. O `regras-preco.mjs` do plano ficou para quando o
+  NPC for pedido: a troca entre jogadores não tem preço, só os eb que cada lado põe.
 - [~] **C120. O executor atômico:** em andamento (sessão KouArt, 2026-12-03). O mestre ativo cria as cópias, acerta o
   dinheiro e só então apaga os originais, com o diário para terminar ou desfazer; a arma vai descarregada, a mochila
   vazia, o que não cabe vai para "Para organizar".

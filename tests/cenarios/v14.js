@@ -24520,6 +24520,56 @@ module.exports = async ({ edge, servidores, r }) => {
       return [JSON.stringify(c115) === JSON.stringify(esperado), JSON.stringify(c115)];
     });
 
+    await r.passo('C119: a regra pura da troca chega instalada (compartilhado/regras-troca.mjs) e roda no navegador com os itens de verdade (o toObject): a pistola carregada vai descarregada e com a mira, as balas voltam para quem deu, a conservação vale, e nada muda nos atores (ninguém chama ainda)', async () => {
+      const c119 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const regra = await import('/systems/' + S + '/scripts/compartilhado/regras-troca.mjs');
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = id => foundry.utils.deepClone(cat[id]);
+        let a, b;
+        try {
+          a = await Actor.implementation.create({ name: 'C119 Vex', type: 'personagem', ownership: { default: 0 }, system: { dinheiro: 300 } });
+          b = await Actor.implementation.create({ name: 'C119 Kai', type: 'personagem', ownership: { default: 0 }, system: { dinheiro: 40 } });
+          await a.createEmbeddedDocuments('Item', [pegar('core_weapons:heavy-pistol'), pegar('core_ammo:heavy-pistol-basic'), pegar('core_gear:computer')]);
+          await b.createEmbeddedDocuments('Item', [pegar('core_gear:agent')]);
+          const daFicha = id => a.items.find(item => item.getFlag(S, 'catalogo') === id);
+          const pistola = daFicha('core_weapons:heavy-pistol'), balas = daFicha('core_ammo:heavy-pistol-basic');
+          const [mira] = await a.createEmbeddedDocuments('Item', [{ name: 'C119 Mira', type: 'upgrade', system: { instaladoEm: pistola.id } }]);
+          await pistola.update({ 'system.carregada': balas.id, 'system.pente.value': 5 });
+          const puro = ator => ({ id: ator.id, nome: ator.name, dinheiro: ator.system.dinheiro, itens: ator.items.map(item => ({ ...item.toObject(), id: item.id })) });
+          const antes = JSON.stringify([puro(a), puro(b)]);
+          const pilha = balas.system.quantidade;
+          let t = regra.novaTroca({ id: 't', a: puro(a), b: puro(b) });
+          t = regra.mudarOferta(t, 'a', { itens: [{ id: pistola.id, quantidade: 1, assinatura: regra.assinaturaDoItem(puro(a).itens.find(i => i.id === pistola.id), puro(a).itens) }, { id: balas.id, quantidade: 2 }], eb: 100 }).troca;
+          t = regra.mudarOferta(t, 'b', { itens: [{ id: b.items.contents[0].id, quantidade: 1 }], eb: 0 }).troca;
+          const motivos = regra.conferirTroca(t, { a: puro(a), b: puro(b) });
+          const miraNaOferta = regra.conferirOferta(puro(a), { itens: [{ id: mira.id, quantidade: 1 }], eb: 0 }).length;
+          const plano = regra.planoDaTroca(t, { a: puro(a), b: puro(b) }, () => foundry.utils.randomID());
+          const inicio = { [a.id]: puro(a), [b.id]: puro(b) };
+          const { estados: fim, ok } = regra.aplicarPlano(inicio, plano);
+          const pistolaNova = fim[b.id].itens.find(i => i.name === pistola.name);
+          const miraNova = fim[b.id].itens.find(i => i.name === 'C119 Mira');
+          return {
+            motivos, miraNaOferta, ok, passos: plano.map(p => p.tipo).join(','),
+            // O retrato em texto com as chaves em ordem (a ordem dos itens muda: a cópia nasce no fim da lista).
+            conserva: [fim, inicio].map(e => { const r = regra.retratoDosBens(e); return JSON.stringify([r.eb, Object.entries(r.itens).sort()]); }).reduce((x, y) => x === y),
+            dinheiro: [fim[a.id].dinheiro, fim[b.id].dinheiro],
+            balasDeQuemDeu: fim[a.id].itens.find(i => i.id === balas.id)?.system.quantidade === pilha + 5 - 2,
+            pistolaNova: [pistolaNova?.system.pente.value, pistolaNova?.system.carregada, pistolaNova?.system.equipada, miraNova?.system.instaladoEm === pistolaNova?._id],
+            nadaMudou: JSON.stringify([puro(a), puro(b)]) === antes
+          };
+        } finally {
+          await a?.delete();
+          await b?.delete();
+        }
+      })()`);
+      const esperado = {
+        motivos: [], miraNaOferta: 1, ok: true, passos: 'descarregar,criar,criar,criar,dinheiro,dinheiro,tirar,tirar,tirar', conserva: true,
+        dinheiro: [200, 140], balasDeQuemDeu: true, pistolaNova: [0, '', false, true], nadaMudou: true
+      };
+      return [JSON.stringify(c119) === JSON.stringify(esperado), JSON.stringify(c119)];
+    });
+
     await r.passo('nenhum aviso de compatibilidade nem erro vindo do sistema, no navegador do mestre e no do jogador', async () => {
       const doMestre = await foundry14.avisosDoSistema(edge);
       const doJogador = jogador ? await foundry14.avisosDoSistema(jogador) : ['sem o navegador do jogador'];

@@ -947,6 +947,15 @@ E a do navegador de cada um:
   o esconderijo pela moradia, um porta-malas por veículo e o "Para organizar"), o uso que cada lugar dá, se o item cabe
   (a borda, o quadrado ocupado, girar, as duas mãos, a armadura inteira) e o "Arrumar" (do maior para o menor, sem mudar
   o uso; o que não cabe vai para "Para organizar").
+- **As trocas entre os jogadores** (o plano em `trocas-plano/PLANO.md`, do C119 ao C123): sem nada na mesa ainda. A
+  regra existe desde o ciclo 245, no `scripts/compartilhado/regras-troca.mjs` (sem o Foundry; a wiki vai usar o mesmo):
+  a troca com a versão (mudar a oferta sobe a versão e solta as duas travas; travar e fechar o negócio valem só para a
+  versão de agora; com os dois fechados, a troca fica pronta), o Entregar e o Pagar como troca de um lado só, já pronta,
+  a conferência de cada oferta com o motivo (a quantidade inteira dentro da pilha, o item repetido, o que não está mais na
+  ficha, os eb acima do saldo, o cyberware instalado, a lesão, a arma natural, o veículo, a arquitetura da NET, o que está
+  instalado noutro item, o item que mudou na mesa pela assinatura, o combate), os itens presos e o plano: descarregar a
+  arma (as balas voltam para quem deu), criar as cópias guardadas com ids novos em quem recebe, acertar os eb e só então
+  tirar de quem deu, tudo ou nada.
 - **Os NPCs prontos do CORE** (o capanga se faz à mão, com a ficha de capanga).
 - **O que do Black Chrome fica com a mesa:** dos veículos (a parte 4), o "não aceita alguns upgrades" do EconoCompact, do Destination e do Molly (as páginas faltam no PDF), as armas e os equipamentos do "Vem com" (a metralhadora, o lança-foguetes, o NOS, o arado, a habitação: instale o upgrade, se houver), o modo corrida da Artemis e as manobras do JetBoy por Atletismo; do cromo (a parte 3), o laser de quatro ou oito cyberdedos, as armas do Fūma Kotarō, o escalar, o nadar e o saltar dos quadros e o Skate Foot do Vermilion. Das armas (a parte 2): o CDT 2 do arremesso, a munição de caça pequena, a teia da Arachnid (o agarrão), a cobertura que a granada KTech não fura, os fluidos da Weeping Reaver e as regras de cada arma que são texto (a chave biométrica das monolâminas, a segunda lesão, os sons). O efeito que não é automático fica no texto do item.
 - **As regras de 2077 do Mission Kit:** as três classes seguem o Kit (a Smart desde o ciclo 110, a munição Smart

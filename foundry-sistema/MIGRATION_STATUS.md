@@ -11487,6 +11487,46 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
   presente, o Dar sem o filtro de em jogo); 3 no G4 focado (o presente preso nos 5 pedidos, o aviso de pedido comum, o
   presente que cobra o total, que caiu no passo do C72). Os arquivos voltaram pelo md5.
 
+### Ciclo 245 (2026-12-03): C119, as regras da troca, puras (sessão KouArt)
+
+- **Pedido do usuário (2026-12-03):** "crie um sistema de trocas entre os jogadores e NPCs", planejado antes por uma
+  equipe de 11 (6 de UX; o plano em `trocas-plano/PLANO.md`). Depois do plano: "faça o 1 e 2", o Entregar e Pagar e a
+  troca dos dois lados (C119 a C123), com as decisões 1 a 8 pela recomendação da equipe.
+- **Entrega:** `scripts/compartilhado/regras-troca.mjs`, puro (importa só o `regras-grade.mjs`, para o EMPILHAVEIS e as
+  armas naturais), que ninguém chama ainda:
+  - **o estado:** aberta → pronta → executando → concluida (ou cancelada; falhou só quando o desfazer não volta tudo);
+    `mudarOferta` sobe a versão e solta as duas travas (a mesma oferta não muda nada); `travar` e `fechar` valem só para
+    a versão de agora; `destravar` tira o fechar dos dois; `reabrir` volta a aberta com o motivo (a conferência que
+    falhou na hora de executar);
+  - **a conferência:** `conferirOferta` e `conferirTroca` devolvem os motivos em português (a quantidade inteira dentro
+    da pilha, o item repetido, o que não está mais na ficha, os eb acima do saldo ou com sinal, o cyberware instalado, a
+    lesão, a arma natural, o veículo, a arquitetura da NET, o item instalado noutro, a assinatura que mudou, o combate,
+    a troca vazia, os dois atores iguais); a `assinaturaDoItem` (o tipo, o nome, a quantidade, o pente, a munição e o que
+    está instalado; o lugar na grade não entra);
+  - **o plano:** `planoDaTroca` descarrega a arma oferecida (as balas voltam para a munição de quem deu), cria as cópias
+    em quem recebe (a árvore com os ids novos e o `instaladoEm` refeito, guardadas, a arma sem munição, a parte da
+    pilha), acerta os eb e só então tira de quem deu; `aplicarPlano` em memória é tudo ou nada (o passo que falha desfaz os
+    anteriores, na ordem inversa, e o estado volta exatamente ao de antes), e criar o que já existe não cria de novo;
+  - **o Entregar e o Pagar** (`entregaComoTroca`): a troca com o lado b vazio, já pronta (sem aceite, a decisão 1);
+    `itensPresos` e `saldoDaTroca`.
+- **Fora do ciclo, de propósito:** o `regras-preco.mjs` do plano (o preço do NPC) ficou para quando o NPC for pedido.
+- **Testes de referência:**
+  - **G3:** `tests/sistema/trocas.test.mjs` (18): a versão e as travas, o ciclo de vida, o que não se troca, a
+    conferência com cada recusa, a assinatura, os itens presos, o saldo, a árvore, a ordem do plano, a conservação dos eb
+    e de cada item (com as balas do pente contadas na munição), a pilha inteira e a parte, o tudo ou nada (o dinheiro que
+    não basta e o item que sumiu antes de tirar, com a parte da pilha que já tinha saído), o passo repetido e a
+    conservação em cada item empilhável do catálogo.
+  - **G4:** o passo do C119, depois do C115: o módulo chega instalado e roda no navegador com os itens de verdade (o
+    `toObject`): a pistola carregada com a mira vai descarregada, sem equipar e com a mira apontando para a cópia; as
+    balas voltam para quem deu; a conservação vale; nada muda nos atores.
+- **Portões:** G1 306 arquivos e G2 limpos; G3 965/965; G4 367/367 (683 s). O primeiro G4 focado caiu por um defeito do
+  passo, não da regra: a conservação comparava o retrato em texto, e a ordem das chaves muda (a cópia nasce no fim da
+  lista); o passo compara agora com as chaves em ordem.
+- **Mutações:** 34 de 34 caíram (33 no G3, 1 no G4 focado). Na primeira rodada, 3 de 35 sobreviveram: duas eram
+  condições que nada mudavam (a quantidade do que não empilha, que a "acima da pilha" já recusa; a troca pronta, que já
+  prende pelas travas), e saíram do código; a terceira (o desfazer da parte da pilha) ganhou o caso no teste do tudo ou
+  nada. Os arquivos voltaram pelo md5.
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha
