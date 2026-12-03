@@ -1051,6 +1051,29 @@ pede, por uma fila no servidor; no conflito, a mesa ganha; nada some ("Para orga
   deixou comigo o preço da mochila M e da G e os tamanhos: "Vc decide", "por tamanho q vc acha condinzente"): a M (50eb,
   5×5) e a G (100eb, 6×6) no catálogo e na loja, a regra da casa; a Grapple Gun 2×1.
 
+## As trocas entre os jogadores e os NPCs (C119 a C123)
+
+Pedido do usuário (2026-12-03): "crie um sistema de trocas entre os jogadores e NPCs", planejado antes por uma equipe de
+11 (6 de UX). O plano inteiro está em `foundry-sistema/trocas-plano/PLANO.md`, com os anexos da equipe em `equipe/`. O
+usuário disse "faça o 1 e 2": o Entregar e Pagar e a troca dos dois lados (as fases 1 e 2 do plano), com as decisões 1 a
+8 pela recomendação da equipe. O NPC (a banca e a pechincha) e a troca pela wiki ficam para depois. Quem executa é
+sempre o mestre ativo, pelo socket, tudo ou nada; sem ele, a troca espera.
+
+- [~] **C119. As regras da troca e do preço, puras:** em andamento (sessão KouArt, 2026-12-03). O
+  `compartilhado/regras-troca.mjs` (a versão, as travas, a assinatura do item, a conferência da oferta, o plano com o
+  aplicar e o desfazer em memória) e o `compartilhado/regras-preco.mjs` (o preço que hoje está no `regras.mjs`, que
+  reexporta). Ninguém chama ainda.
+- [~] **C120. O executor atômico:** em andamento (sessão KouArt, 2026-12-03). O mestre ativo cria as cópias, acerta o
+  dinheiro e só então apaga os originais, com o diário para terminar ou desfazer; a arma vai descarregada, a mochila
+  vazia, o que não cabe vai para "Para organizar".
+- [~] **C121. Entregar e Pagar:** em andamento (sessão KouArt, 2026-12-03). Entregar a um colega (o arraste até o token
+  ou o menu do item) e Pagar a um colega, sem aceite; o cartão no chat com o Desfazer do mestre; o aviso do arraste que
+  hoje é recusado calado.
+- [~] **C122. A janela da troca:** em andamento (sessão KouArt, 2026-12-03). Os dois lados, travar a oferta (qualquer
+  mudança solta as duas travas), fechar negócio; o celular, o teclado e o leitor de tela.
+- [~] **C123. O Balcão do mestre e o registro:** em andamento (sessão KouArt, 2026-12-03). O registro das trocas, o
+  Estornar, a chave Livres/Só com o mestre/Travadas, a fila do que passa do limite.
+
 ## Fora do plano: o que só existe no CORE 0.93
 
 A pasta `fvtt-cyberpunk-red-core-dev/` é a 0.93, de desenvolvimento; a mesa usa a 0.92.4. Pelo CHANGELOG, isto entrou
