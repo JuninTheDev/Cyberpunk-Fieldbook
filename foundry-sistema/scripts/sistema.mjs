@@ -73,6 +73,8 @@ import { perceberArmadura } from './black-chrome.mjs';
 import { aplicarIconesDosEstados } from './icones.mjs';
 import { iconeDoEstado } from './regras-icones.mjs';
 import * as coreografia from './coreografia.mjs';
+import * as trocas from './trocas/executar.mjs';
+import * as regrasDaTroca from './compartilhado/regras-troca.mjs';
 
 Hooks.once('init', () => {
   CONFIG.Actor.documentClass = AtorCPR;
@@ -149,7 +151,7 @@ Hooks.once('init', () => {
   reguaDv.registrarReguaDv();
   // Os perigos do ambiente (o C38): os estados novos, o /perigo, o botão do HUD do token e os botões dos cartões.
   perigos.registrarPerigos();
-  game.system.api = { agarrao, escudoHumano, reputacao, artesMarciais, desarmado, avanco, neuroport, combate, drogas, estados, lesoes, macros, migracao, municoes, perigos: perigos.API, hospital: hospital.API, cryo: cryo.API, veiculos: direcao.API, regras, reguaDv, terapia, testar, executarComandoRed, rolarDano, wiki, abrirJanelaDaWiki, abrirExtrato, conteiner: { levarItem, pegarDoConteiner }, armasMontadas: { sincronizarArmaMontada }, blackChrome: { perceberArmadura } };
+  game.system.api = { agarrao, escudoHumano, reputacao, artesMarciais, desarmado, avanco, neuroport, combate, drogas, estados, lesoes, macros, migracao, municoes, perigos: perigos.API, hospital: hospital.API, cryo: cryo.API, veiculos: direcao.API, regras, reguaDv, terapia, testar, executarComandoRed, rolarDano, wiki, abrirJanelaDaWiki, abrirExtrato, conteiner: { levarItem, pegarDoConteiner }, armasMontadas: { sincronizarArmaMontada }, blackChrome: { perceberArmadura }, trocas: { executarTroca: trocas.executarTroca, atorPuro: trocas.atorPuro, regras: regrasDaTroca } };
   // A NET na mesa (o NET Architect dentro do sistema): o ponto de acesso nos Tiles, a conexão e a janela da NET.
   registrarNet();
   // Estabilizar e a cura natural (o C36): o dano novo tira a marca de estabilizado; a API para as macros e os testes.

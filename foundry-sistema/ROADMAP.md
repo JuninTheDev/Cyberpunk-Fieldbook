@@ -1063,9 +1063,11 @@ sempre o mestre ativo, pelo socket, tudo ou nada; sem ele, a troca espera.
   `compartilhado/regras-troca.mjs` (a versão, as travas, a assinatura do item, a conferência da oferta, os itens presos,
   o plano com o aplicar e o desfazer em memória). Ninguém chama ainda. O `regras-preco.mjs` do plano ficou para quando o
   NPC for pedido: a troca entre jogadores não tem preço, só os eb que cada lado põe.
-- [~] **C120. O executor atômico:** em andamento (sessão KouArt, 2026-12-03). O mestre ativo cria as cópias, acerta o
-  dinheiro e só então apaga os originais, com o diário para terminar ou desfazer; a arma vai descarregada, a mochila
-  vazia, o que não cabe vai para "Para organizar".
+- [x] **C120. O executor atômico:** feito no ciclo 246 (sessão KouArt, 2026-12-03). O `trocas/executar.mjs`: o mestre
+  ativo, na fila do inventário dos dois, confere de novo, descarrega a arma, cria as cópias, acerta os eb com o extrato e
+  só então apaga os originais; o passo que falha desfaz os anteriores na ordem inversa. A mochila sai vazia pela grade;
+  o que não cabe vai para "Para organizar". Juntar a pilha igual de quem recebe e o `carregada` órfão do `levarItem`
+  ficaram para o C121.
 - [~] **C121. Entregar e Pagar:** em andamento (sessão KouArt, 2026-12-03). Entregar a um colega (o arraste até o token
   ou o menu do item) e Pagar a um colega, sem aceite; o cartão no chat com o Desfazer do mestre; o aviso do arraste que
   hoje é recusado calado.

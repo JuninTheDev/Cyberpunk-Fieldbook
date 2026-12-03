@@ -24570,6 +24570,94 @@ module.exports = async ({ edge, servidores, r }) => {
       return [JSON.stringify(c119) === JSON.stringify(esperado), JSON.stringify(c119)];
     });
 
+    await r.passo('C120: o executor da troca no mestre: a falha provocada no último passo (o apagar de quem deu, que não apaga) desfaz tudo, na ordem inversa, e os dois atores ficam como antes, com os mesmos ids; a troca de verdade leva a pistola descarregada com a mira, as balas e os eb, com o extrato dos dois, e o que chega ganha um lugar livre fora do corpo (nem o "Para organizar" de quem deu); repetir não duplica; dois pagamentos ao mesmo tempo não criam dinheiro; em combate, a troca trava e o Entregar vale', async () => {
+      const c120 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const api = game.system.api.trocas;
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = id => foundry.utils.deepClone(cat[id]);
+        // A foto de um ator: os eb e cada item (o id, o tipo, o nome, a quantidade, o pente e a munição pelo nome), em ordem.
+        const foto = ator => JSON.stringify([ator.system.dinheiro, ator.items.map(i => [i.id, i.type, i.name, i.system.quantidade ?? 1, i.system.pente?.value ?? null,
+          i.system.carregada ? ator.items.get(i.system.carregada)?.name ?? 'órfã' : '', i.system.instaladoEm ? ator.items.get(i.system.instaladoEm)?.name ?? 'órfão' : '']).sort()]);
+        let a, b, combate;
+        try {
+          a = await Actor.implementation.create({ name: 'C120 Vex', type: 'personagem', ownership: { default: 0 }, system: { dinheiro: 300 } });
+          b = await Actor.implementation.create({ name: 'C120 Kai', type: 'personagem', ownership: { default: 0 }, system: { dinheiro: 40 } });
+          await a.createEmbeddedDocuments('Item', [pegar('core_weapons:heavy-pistol'), pegar('core_ammo:heavy-pistol-basic'), pegar('core_gear:computer')]);
+          await b.createEmbeddedDocuments('Item', [pegar('core_gear:agent')]);
+          const daFicha = (ator, id) => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+          const pistola = daFicha(a, 'core_weapons:heavy-pistol'), balas = daFicha(a, 'core_ammo:heavy-pistol-basic'), pc = daFicha(a, 'core_gear:computer');
+          await a.createEmbeddedDocuments('Item', [{ name: 'C120 Mira', type: 'upgrade', system: { instaladoEm: pistola.id } }]);
+          await pistola.update({ 'system.carregada': balas.id, 'system.pente.value': 5, 'system.equipada': true });
+          // As balas de Vex em "Para organizar": a cópia em Kai ganha um lugar dela, não o de quem deu.
+          await balas.setFlag(S, 'grade', { lugar: 'organizar', x: 0, y: 0, girado: false, uso: 'carregando' });
+          const organizada = a.items.get(balas.id).getFlag(S, 'grade')?.lugar === 'organizar';
+          const pilha = balas.system.quantidade;
+          const R = api.regras;
+          const montar = (itens = [{ id: pistola.id, quantidade: 1 }, { id: balas.id, quantidade: 2 }]) => {
+            let t = R.novaTroca({ id: 'c120', a: api.atorPuro(a), b: api.atorPuro(b) });
+            t = R.mudarOferta(t, 'a', { itens, eb: 100 }).troca;
+            t = R.mudarOferta(t, 'b', { itens: [{ id: b.items.contents[0].id, quantidade: 1 }], eb: 0 }).troca;
+            return t;
+          };
+          const antes = [foto(a), foto(b)];
+          // 1. A falha provocada no último passo: tirar o computador de Vex não tira nada (o apagar volta sem erro), depois de
+          // tiradas as balas (a parte da pilha) e a pistola com a mira (recriadas com os mesmos ids). Tudo volta, na ordem
+          // inversa: as balas da pilha antes de recarregar a pistola. O desfazer apaga a cópia do Agent em Vex pelo mesmo
+          // método, que segue o de sempre.
+          const apagar = a.deleteEmbeddedDocuments.bind(a);
+          a.deleteEmbeddedDocuments = async (tipo, ids, ...resto) => (ids.includes(pc.id) ? [] : apagar(tipo, ids, ...resto));
+          const falha = await api.executarTroca(montar([{ id: balas.id, quantidade: 2 }, { id: pistola.id, quantidade: 1 }, { id: pc.id, quantidade: 1 }]), { a, b });
+          delete a.deleteEmbeddedDocuments;
+          const depoisDaFalha = [foto(a), foto(b)];
+          // 2. A troca de verdade.
+          const troca = montar();
+          const certa = await api.executarTroca(troca, { a, b });
+          const pistolaNova = b.items.find(i => i.name === pistola.name);
+          const miraNova = b.items.find(i => i.name === 'C120 Mira');
+          const lugares = b.items.map(i => i.getFlag(S, 'grade')).filter(Boolean);
+          const chaves = lugares.filter(g => g.lugar !== 'organizar').map(g => g.lugar + ':' + g.x + ':' + g.y);
+          const ultimo = ator => ator.system.extratos.dinheiro.at(-1)?.motivo;
+          const resultado = {
+            falha: [falha.ok, falha.desfeita, /Não foi possível tirar/.test(falha.motivo)], voltou: JSON.stringify(depoisDaFalha) === JSON.stringify(antes),
+            certa: certa.ok, dinheiro: [a.system.dinheiro, b.system.dinheiro], extrato: [ultimo(a), ultimo(b)],
+            comVex: [a.items.has(pistola.id), a.items.get(balas.id)?.system.quantidade === pilha + 5 - 2, a.items.some(i => i.name === 'Agent'), a.items.has(pc.id)],
+            comKai: [pistolaNova?.system.pente.value, pistolaNova?.system.carregada, pistolaNova?.system.equipada, miraNova?.system.instaladoEm === pistolaNova?.id, b.items.find(i => i.type === 'municao')?.system.quantidade],
+            lugar: [lugares.length === b.items.filter(i => i.type !== 'upgrade').length, lugares.every(g => !g.lugar.startsWith('corpo')), new Set(chaves).size === chaves.length,
+              organizada, b.items.find(i => i.type === 'municao')?.getFlag(S, 'grade')?.lugar !== 'organizar']
+          };
+          // 3. A mesma troca de novo: a pistola não está mais com Vex; nada muda.
+          const fotos = [foto(a), foto(b)];
+          const repetida = await api.executarTroca(troca, { a, b });
+          resultado.repetida = [repetida.ok, JSON.stringify([foto(a), foto(b)]) === JSON.stringify(fotos)];
+          // 3b. Dois pagamentos de 150eb ao mesmo tempo, com Vex em 200eb: a fila os põe um depois do outro, e o segundo,
+          // conferido de novo lá dentro, é recusado (o dinheiro não nasce do nada).
+          const pagar = () => R.entregaComoTroca({ id: 'p', de: api.atorPuro(a), para: api.atorPuro(b), itens: [], eb: 150 });
+          const pagos = await Promise.all([api.executarTroca(pagar(), { a, b }), api.executarTroca(pagar(), { a, b })]);
+          resultado.pagos = [pagos.filter(pago => pago.ok).length, a.system.dinheiro, b.system.dinheiro];
+          // 4. Em combate (Vex num combate começado): a troca trava; o Entregar (travarNoCombate: false) vale.
+          combate = await Combat.implementation.create({});
+          await combate.createEmbeddedDocuments('Combatant', [{ actorId: a.id }]);
+          await combate.startCombat();
+          const doPc = () => R.entregaComoTroca({ id: 'e', de: api.atorPuro(a), para: api.atorPuro(b), itens: [{ id: pc.id, quantidade: 1 }] });
+          const travada = await api.executarTroca(doPc(), { a, b });
+          const entregue = await api.executarTroca(doPc(), { a, b }, { travarNoCombate: false });
+          resultado.combate = [combate.started, travada.ok, travada.motivo === R.MOTIVO_DO_COMBATE, entregue.ok, b.items.some(i => i.name === pc.name)];
+          return resultado;
+        } finally {
+          await combate?.delete();
+          await a?.delete();
+          await b?.delete();
+        }
+      })()`);
+      const esperado = {
+        falha: [false, true, true], voltou: true, certa: true, dinheiro: [200, 140], extrato: ['Troca com C120 Kai', 'Troca com C120 Vex'],
+        comVex: [false, true, true, true], comKai: [0, '', false, true, 2], lugar: [true, true, true, true, true], repetida: [false, true], pagos: [1, 50, 290],
+        combate: [true, false, true, true, true]
+      };
+      return [JSON.stringify(c120) === JSON.stringify(esperado), JSON.stringify(c120)];
+    });
+
     await r.passo('nenhum aviso de compatibilidade nem erro vindo do sistema, no navegador do mestre e no do jogador', async () => {
       const doMestre = await foundry14.avisosDoSistema(edge);
       const doJogador = jogador ? await foundry14.avisosDoSistema(jogador) : ['sem o navegador do jogador'];

@@ -675,6 +675,11 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
   pede no código (aqui, `presente`): o ciclo vira pôr à mão e fechar os buracos do que existe, não um caminho paralelo.
   E a conta que decide uma regra (cobrar ou não) e a que confere a condição dela (ter o dinheiro) saem do mesmo lugar: a
   entrega conferia o `total` e cobrava pelo `presente`.
+- **A falha provocada cedo não testa o desfazer** (ciclo 246, o C120): o passo do executor da troca provocava a falha
+  no primeiro apagar, e 6 de 14 mutações sobreviveram. Quase nada tinha sido feito ainda: a ordem do desfazer, o recriar
+  com o mesmo id e a conferência do apagar não eram testados. Provoque a falha no último passo, com todos os desfazeres
+  antes dela, e também a falha calada (o método que volta sem fazer, não só o que lança). A foto de antes e de depois
+  leva os ids. A troca que roda na fila precisa de duas chamadas ao mesmo tempo no teste, senão tirar a fila passa.
 - **O updateSource muda no lugar** (ciclo 228): o documento novo traz, no campo que não veio nos dados, o próprio objeto
   do valor inicial do campo do Foundry (o mesmo para todos os documentos). O `updateSource` de um pedaço dele (o
   `{ ownership: { default } }` do contêiner) mudava o valor inicial, e todo ator criado depois na página herdava. Antes de

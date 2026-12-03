@@ -11527,6 +11527,49 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
   prende pelas travas), e saíram do código; a terceira (o desfazer da parte da pilha) ganhou o caso no teste do tudo ou
   nada. Os arquivos voltaram pelo md5.
 
+### Ciclo 246 (2026-12-03): C120, o executor da troca (sessão KouArt)
+
+- **Pedido do usuário:** o mesmo do ciclo 245 ("faça o 1 e 2"); o segundo item.
+- **Entrega:** `scripts/trocas/executar.mjs`, na API como `game.system.api.trocas` (`executarTroca`, `atorPuro` e as
+  `regras` do C119). Ninguém na mesa chama ainda: o Entregar e o Pagar (C121) e a janela (C122) vão pedir pelo socket ao
+  mestre ativo, que chama o `executarTroca`.
+  - **a execução:** dentro da fila do inventário dos dois atores, confere a troca de novo com os atores de agora (a lição
+    do C57) e aplica o plano do C119 nos documentos, passo a passo: descarregar a arma oferecida (as balas voltam para a
+    munição de quem deu), criar as cópias em quem recebe (os ids gerados antes, com o `keepId`; sem o lugar da grade de
+    quem deu, então a cópia ganha o primeiro lugar livre do uso dela, e o que não cabe vai para "Para organizar"), acertar
+    os eb com o extrato ("Troca com Kai" de um lado, "Troca com Vex" do outro) e só então tirar de quem deu;
+  - **o tudo ou nada:** cada passo se confere logo depois; o que falha desfaz os anteriores, na ordem inversa (a
+    criação parcial apaga o que criou; o apagar parcial recria com os mesmos ids). Devolve `{ ok, motivo, desfeita }`;
+    se nem o desfazer volta tudo, `desfeita: false`, o motivo pede para conferir as duas fichas e o erro vai para o
+    console;
+  - **o combate:** a troca dos dois lados é recusada se um dos dois está num combate começado (o motivo do C119); o
+    Entregar chama com `travarNoCombate: false` (a decisão 4);
+  - **a mochila entregue** sai vazia sem código novo: o mestre a apaga, e a grade dele manda o conteúdo para "Para
+    organizar" de quem deu (o `reconciliarAtor` do C108).
+- **Fora do ciclo:** juntar a cópia com a pilha igual de quem recebe (hoje a munição chega numa pilha nova; o plano
+  manda juntar até o teto) e o `system.carregada` órfão que o `levarItem` deixa na arma arrastada entre fichas (o
+  achado do plano) ficam para o C121, que é quem troca o arraste pelo Entregar.
+- **Testes de referência:** G4, o passo do C120, depois do C119, com dois personagens de verdade (Vex com a pistola
+  carregada com a mira, as balas em "Para organizar" e um computador; Kai com um Agent):
+  - a falha provocada no último passo (o apagar do computador volta sem apagar), depois de tiradas as balas e a pistola:
+    nada é trocado, o motivo diz o que falhou, e os dois atores voltam exatamente (os ids, a pilha, o pente, a munição
+    carregada e a mira);
+  - a troca de verdade: a pistola descarregada, guardada, com a mira apontando para a cópia; as balas voltam para Vex e 2
+    vão; os eb (100) e as linhas do extrato; o que chega tem lugar, fora do corpo, sem sobrepor, e as balas não ficam em
+    "Para organizar";
+  - a mesma troca de novo é recusada e nada muda;
+  - dois pagamentos de 150eb ao mesmo tempo, com 200eb: um passa e o outro é recusado;
+  - em combate: a troca é recusada pelo combate, e o Entregar passa.
+- **Portões:** G1 298 arquivos e G2 limpos; G3 965/965; G4 368/368 (685 s).
+- **Mutações:** 14 de 14 caíram, no G4 focado (a conferência fora da fila, a cópia com o lugar de quem deu, sem
+  desfazer, o desfazer na ordem direta, o motivo do extrato, o combate ignorado e o combate nunca visto, o descarregar sem
+  soltar a munição, o recriar com o id novo, o sinal do dinheiro no desfazer, a falha que vira ok, a falha calada do
+  apagar, os atores sem os eb e a troca fora da fila). Os arquivos voltaram pelo md5. Na primeira rodada, 6 de 14 sobreviveram, e o teste ganhou os casos: a cópia com o lugar de
+  quem deu (só muda algo para o item em "Para organizar"; as balas foram para lá), a ordem do desfazer, o recriar com o
+  id novo e a falha calada do apagar (a falha provocada passou para o último passo e o apagar volta sem erro; a foto
+  ganhou os ids), o descarregar sem soltar a munição (o passo confere agora o `carregada`) e a troca fora da fila (os
+  dois pagamentos ao mesmo tempo).
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha
