@@ -343,6 +343,12 @@ do capanga é um botão do mesmo jeito, que rola. */
 .cpr-fieldbook.ficha-personagem ol.itens button.alternar.ligado { border-color: var(--cp-ciano); color: var(--cp-ciano); }
 .cpr-fieldbook.ficha-personagem ol.itens button.apagar { border-color: transparent; }
 .cpr-fieldbook.ficha-personagem ol.itens button.apagar:hover { color: var(--cp-vermelho); border-color: var(--cp-vermelho); }
+/* O Entregar de cada item e o cartão da entrega (o C121). */
+.cpr-fieldbook.ficha-personagem ol.itens button.entregar { flex: none; border-color: transparent; color: var(--cp-fraco); font-size: 11px; }
+.cpr-fieldbook.ficha-personagem ol.itens button.entregar:hover { color: var(--cp-ciano); border-color: var(--cp-ciano); }
+.cpr-fieldbook.cartao.entrega .lembrete, .cpr-fieldbook.cartao.entrega .discreto { color: var(--cp-fraco); font-size: 12px; }
+.cpr-fieldbook.entregar .atalhos { display: flex; gap: 6px; }
+.cpr-fieldbook.entregar .atalhos button { flex: 1; min-height: 44px; }
 /* A estrela dos favoritos (o C20): apagada até marcar; marcada, em amarelo. */
 .cpr-fieldbook.ficha-personagem .estrela { flex: none; color: var(--cp-fraco); opacity: 0.45; font-size: 11px; cursor: pointer; }
 .cpr-fieldbook.ficha-personagem ol.itens button.estrela { border-color: transparent; }

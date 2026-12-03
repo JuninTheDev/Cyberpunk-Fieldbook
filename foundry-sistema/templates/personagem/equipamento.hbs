@@ -7,7 +7,7 @@ branco do tipo dela (o C32), e o nome dela a recolhe e expande (o C34). --}}
       <section class="painel corte dinheiro">
         <div class="titulo">EURODÓLARES<span>SALDO</span></div>
         <p class="numero-grande"><b>{{sistema.dinheiro}}</b><small>eb</small></p>
-        <div class="botoes-resumo"><button type="button" class="acao" data-action="abrirExtrato" data-campo="dinheiro" data-tooltip="Somar, subtrair ou definir, com o motivo; e o histórico inteiro">EXTRATO</button></div>
+        <div class="botoes-resumo"><button type="button" class="acao" data-action="abrirExtrato" data-campo="dinheiro" data-tooltip="Somar, subtrair ou definir, com o motivo; e o histórico inteiro">EXTRATO</button>{{#if podeEntregar}}<button type="button" class="acao" data-action="pagarA" data-tooltip="Pagar a um colega: os eb saem do seu saldo e entram no dele, com o extrato dos dois">PAGAR</button>{{/if}}</div>
         <ol class="itens extrato-recente">
           {{#each extratoRecente}}
           <li class="{{classe}}">
@@ -27,6 +27,7 @@ branco do tipo dela (o C32), e o nome dela a recolhe e expande (o C34). --}}
             <a class="nome" data-action="editarItem" role="button" tabindex="0">{{name}}</a>
             <span class="detalhe">{{system.quantidade}} tiros</span>
             {{#if (gt system.quantidade 1)}}<button type="button" class="acao" data-action="dividirPilha">Dividir</button>{{/if}}
+            {{#if @root.podeEntregar}}<button type="button" class="entregar" data-action="entregarItem" data-tooltip="Entregar a um colega (o mestre executa)" aria-label="Entregar a um colega"><i class="fa-solid fa-hand-holding"></i></button>{{/if}}
             <button type="button" class="apagar" data-action="apagarItem" data-tooltip="Apagar" aria-label="Apagar item">✕</button>
           </li>
           {{else}}<li class="vazio">Sem munição.</li>{{/each}}
@@ -46,6 +47,7 @@ branco do tipo dela (o C32), e o nome dela a recolhe e expande (o C34). --}}
             <button type="button" class="acao" data-action="abrirBancada" data-tooltip="Abrir a bancada da arma: os acessórios e as modificações">Bancada</button>
             <button type="button" class="alternar {{#if sistema.equipada}}ligado{{/if}}" data-action="equipar" aria-pressed="{{#if sistema.equipada}}true{{else}}false{{/if}}">{{#if sistema.equipada}}Equipada{{else}}Guardada{{/if}}</button>
             <button type="button" class="estrela {{#if favorito}}ligada{{/if}}" data-action="favoritarItem" data-tooltip="Favorito: fica no painel Favoritos da aba Combate" aria-pressed="{{#if favorito}}true{{else}}false{{/if}}" aria-label="Item favorito: {{nome}}"><i class="fa-solid fa-star"></i></button>
+            {{#if @root.podeEntregar}}<button type="button" class="entregar" data-action="entregarItem" data-tooltip="Entregar a um colega (o mestre executa)" aria-label="Entregar a um colega"><i class="fa-solid fa-hand-holding"></i></button>{{/if}}
             <button type="button" class="apagar" data-action="apagarItem" data-tooltip="Apagar" aria-label="Apagar item">✕</button>
           </li>
           {{else}}<li class="vazio">Sem armas.</li>{{/each}}
@@ -75,6 +77,7 @@ branco do tipo dela (o C32), e o nome dela a recolhe e expande (o C34). --}}
             <span class="detalhe">{{detalhe}}</span>
             <button type="button" class="alternar {{#if equipada}}ligado{{/if}}" data-action="equipar" aria-pressed="{{#if equipada}}true{{else}}false{{/if}}">{{#if equipada}}Vestida{{else}}Guardada{{/if}}</button>
             <button type="button" class="estrela {{#if favorito}}ligada{{/if}}" data-action="favoritarItem" data-tooltip="Favorito: fica no painel Favoritos da aba Combate" aria-pressed="{{#if favorito}}true{{else}}false{{/if}}" aria-label="Item favorito: {{nome}}"><i class="fa-solid fa-star"></i></button>
+            {{#if @root.podeEntregar}}<button type="button" class="entregar" data-action="entregarItem" data-tooltip="Entregar a um colega (o mestre executa)" aria-label="Entregar a um colega"><i class="fa-solid fa-hand-holding"></i></button>{{/if}}
             <button type="button" class="apagar" data-action="apagarItem" data-tooltip="Apagar" aria-label="Apagar item">✕</button>
           </li>
           {{else}}<li class="vazio">Sem armaduras.</li>{{/each}}
@@ -96,6 +99,7 @@ branco do tipo dela (o C32), e o nome dela a recolhe e expande (o C34). --}}
             {{#if usavel}}<button type="button" class="alternar {{#if emUso}}ligado{{/if}}" data-action="usarItem" data-tooltip="Liga ou desliga o efeito (ativação à mão)" aria-pressed="{{#if emUso}}true{{else}}false{{/if}}">{{#if emUso}}Em uso{{else}}Usar{{/if}}</button>{{/if}}
             <button type="button" class="alternar {{#if equipado}}ligado{{/if}}" data-action="mudarUso" data-tooltip="Equipado, carregando ou guardado" aria-pressed="{{#if equipado}}true{{else}}false{{/if}}">{{usoNome}}</button>
             <button type="button" class="estrela {{#if favorito}}ligada{{/if}}" data-action="favoritarItem" data-tooltip="Favorito: fica no painel Favoritos da aba Combate" aria-pressed="{{#if favorito}}true{{else}}false{{/if}}" aria-label="Item favorito: {{nome}}"><i class="fa-solid fa-star"></i></button>
+            {{#if @root.podeEntregar}}<button type="button" class="entregar" data-action="entregarItem" data-tooltip="Entregar a um colega (o mestre executa)" aria-label="Entregar a um colega"><i class="fa-solid fa-hand-holding"></i></button>{{/if}}
             <button type="button" class="apagar" data-action="apagarItem" data-tooltip="Apagar" aria-label="Apagar item">✕</button>
           </li>
           {{else}}<li class="vazio">{{vazio}}</li>{{/each}}

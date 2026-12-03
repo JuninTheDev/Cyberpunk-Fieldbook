@@ -11570,6 +11570,60 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
   ganhou os ids), o descarregar sem soltar a munição (o passo confere agora o `carregada`) e a troca fora da fila (os
   dois pagamentos ao mesmo tempo).
 
+### Ciclo 247 (2026-12-03): C121, o Entregar e o Pagar (sessão KouArt)
+
+- **Pedido do usuário:** o mesmo do ciclo 245 ("faça o 1 e 2"); o terceiro item, o jeito 1 do plano (seção 3.1).
+- **Entrega:** `scripts/trocas/entregar.mjs`, ligado no `sistema.mjs` (os botões do cartão e o arraste no init, o socket no
+  ready) e na API (`game.system.api.trocas`: `entregar`, `executarEntrega`, `desfazerEntrega`, `abrirEntregar`,
+  `abrirPagar`, `quemPodeReceber` e os textos `SEM_MESTRE`, `SEM_RESPOSTA` e `LEMBRETE_DO_COMBATE`):
+  - **os jeitos de começar:** o botão Entregar (a mão) em cada item da aba Equipamento (a munição, as armas, as
+    armaduras e o inventário), o arraste do item até o token de um colega na cena (o token ligado à ficha; o
+    `dropCanvasData`), o arraste até a ficha aberta do colega (o jogador só a vê: a ficha aceita soltar o item, e só ele,
+    e abre o Entregar; antes, o Foundry nem chamava o soltar) e o PAGAR junto do Extrato dos eurodólares;
+  - **a janela:** a quem (os personagens dos jogadores e os da cena, os conectados primeiro, menos quem dá), quantos da
+    pilha (1, 10, Metade, Tudo, a barra e o número; os atalhos com 44 px de altura, para o toque), o Discreto e, em
+    combate, o lembrete "passar um item costuma custar a Ação; o mestre decide"; quem recebe não precisa aceitar (a
+    decisão 1);
+  - **quem executa:** o pedido vai pelo socket ao mestre ativo, que confere se quem pediu é dono de quem dá (o C56) e
+    executa pelo executor do C120 (`travarNoCombate: false`, a decisão 4), com o extrato "Pagamento a Kai" e "Pagamento
+    de Vex"; no mestre, executa direto. Sem o mestre, o aviso, e nada acontece; sem a resposta em 10 s, o jogador para de
+    esperar, com o aviso, e a resposta que chega depois vira outro aviso (a decisão 6);
+  - **o cartão:** "Vex → Kai" e o que passou, público, ou só para o mestre com o Discreto (a decisão 8); o Desfazer, só
+    do mestre, devolve o que chegou (o que já não está inteiro com quem recebeu é recusado com o motivo), uma vez; o
+    tema põe o selo DESFEITO;
+  - **o executor (C120) agora** devolve o que chegou (`criados`, com a quantidade que chegou) e junta a cópia empilhável
+    com a pilha igual de quem recebe (o mesmo tipo e nome, com os mesmos upgrades, a conferência do `levarItem`): soma,
+    confere e só então apaga a cópia; se o apagar falha, a soma volta.
+- **Fora do ciclo:** o `system.carregada` órfão do `levarItem` (a arma arrastada entre as fichas do mesmo dono, ou de um
+  contêiner) fica entre os achados de fora do plano: o Entregar e a troca já descarregam a arma.
+- **Testes de referência:**
+  - **G3:** o teste do C56 (`combate-alvos.test.mjs`), que lista todos os ouvintes do socket, ganhou o `trocas/entregar.mjs`
+    e as conferências dele (o dono de quem dá pelo remetente; a resposta para quem pediu, vinda só do mestre ativo).
+  - **G4:** o passo do C121, depois do C120, com o navegador do jogador (dono de Vex; Kai é de outro
+    jogador, que o jogador só vê, com o token ligado na cena):
+    - o botão Entregar das balas: a janela lista Kai e não Vex; o atalho "10"; as 10 juntam na pilha de Kai (15, uma pilha
+      só); o cartão público;
+    - o computador arrastado até o token de Kai: o arraste para no sistema, a janela abre com Kai, Discreto; o cartão só
+      para o mestre (o jogador não o vê);
+    - a ficha de Kai: só de ver, aceita soltar e abre o Entregar para Kai (fechado sem entregar);
+    - o Pagar de 100eb, com o extrato dos dois; o cartão público no chat do jogador, sem o Desfazer;
+    - o pedido falso pelo socket (dar da ficha de Kai) é recusado e nada muda;
+    - sem o mestre, o aviso; com o mestre que não responde, o aviso em 10 s, e nada muda;
+    - o Desfazer do mestre: as 10 balas voltam (Vex com 30, Kai com 5), uma vez, e o botão some;
+    - em combate, o Entregar vale, com o lembrete no cartão.
+- **Portões:** G1 299 arquivos e G2 limpos; G3 965/965; G4 369/369 (727 s). O primeiro G4 inteiro caiu no passo do C121:
+  naquele ponto da suíte não há cena vista (o focado a tinha, do passo "cena"); o passo cria e ativa uma cena própria
+  quando não há, e a apaga no fim.
+- **Mutações:** 15 de 15 caíram, no G4 focado (o mestre sem conferir o dono, o Discreto ignorado, a espera maior, sem o
+  mestre pedindo assim mesmo, desfazer duas vezes, o desfazer sem marcar, o Desfazer para o jogador, sem juntar a pilha,
+  a quantidade da pilha inteira, sem o lembrete do combate, o Entregar travado no combate, o arraste na cena que não
+  para, a ficha do colega que não aceita, o extrato com os nomes trocados, quem dá na lista). Os arquivos voltaram pelo
+  md5. Uma sobreviveu e saiu do código: o `_onDrop` próprio da ficha não mudava nada (o soltar do Foundry já chama o
+  `_onDropItem` da ficha, e os outros tipos conferem o dono). Antes delas, o passo achou um defeito do executor: o
+  Desfazer devolvia a pilha inteira de Kai (15), não as 10 que chegaram (a quantidade era lida depois de juntar). E o
+  cancelamento do pedido sem resposta saiu: o "cancelar" chega ao mestre sempre depois do pedido (a ordem do socket), e
+  a conferência vinha antes de qualquer espera, então nunca cancelava nada.
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

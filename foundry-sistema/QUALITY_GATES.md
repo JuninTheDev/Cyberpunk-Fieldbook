@@ -680,6 +680,12 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
   com o mesmo id e a conferência do apagar não eram testados. Provoque a falha no último passo, com todos os desfazeres
   antes dela, e também a falha calada (o método que volta sem fazer, não só o que lança). A foto de antes e de depois
   leva os ids. A troca que roda na fila precisa de duas chamadas ao mesmo tempo no teste, senão tirar a fila passa.
+- **O que o outro tem não é o que ele vê** (ciclo 247, o C121): o cartão Discreto, sussurrado ao mestre, chega também
+  aos dados do jogador (`game.messages`): o Foundry manda o sussurro a todos e esconde na tela. O teste confere o que a
+  pessoa vê (o `visible`), e o que é segredo de verdade não vai num cartão. No mesmo ciclo: o cancelamento do pedido sem
+  resposta conferia o "cancelar" antes de qualquer espera, e o "cancelar" sempre chega depois do pedido (a ordem do
+  socket), então nunca cancelava nada; saiu, e a resposta atrasada vira um aviso. Antes de escrever a proteção, pergunte
+  em que ordem as mensagens chegam.
 - **O updateSource muda no lugar** (ciclo 228): o documento novo traz, no campo que não veio nos dados, o próprio objeto
   do valor inicial do campo do Foundry (o mesmo para todos os documentos). O `updateSource` de um pedaço dele (o
   `{ ownership: { default } }` do contêiner) mudava o valor inicial, e todo ator criado depois na página herdava. Antes de

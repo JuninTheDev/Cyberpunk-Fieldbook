@@ -18,6 +18,7 @@ import { correr, corridaDe, levantar, movimentoDe } from './estados.mjs';
 import { contextoDaCura, descansar, estabilizar } from './estabilizar.mjs';
 import { contextoDaEstase, porEmEstase, sairDaEstase } from './cryo.mjs';
 import { levarItem } from './conteiner.mjs';
+import { abrirEntregar, abrirPagar } from './trocas/entregar.mjs';
 import { perguntarDivisao } from './pilhas.mjs';
 import { ligarGrade } from './compartilhado/grade-ui.mjs';
 import { conferirLugar } from './compartilhado/regras-grade.mjs';
@@ -75,11 +76,19 @@ const GRUPOS_DO_LIFEPATH = [
 export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
   // A arma ou o escudo de outra ficha pode chegar equipado. Recebe guardado e tenta equipar pela mesma conferência.
   // Da ficha de outro ator, o item vai (sai de lá, como no CORE; conteiner.levarItem); do contêiner, só o mestre arrasta:
-  // o jogador usa o "Pegar" da ficha do contêiner.
+  // o jogador usa o "Pegar" da ficha do contêiner. Da sua ficha para a de um colega (que você não controla), abre o
+  // Entregar (o C121; antes, recusado sem aviso).
+  // A ficha que você só vê (a do colega) aceita o soltar: o item da sua ficha abre o Entregar (o _onDropItem abaixo); o
+  // efeito, o ator e a pasta o Foundry não põe, porque confere o dono (ou não põe nunca).
+  _canDragDrop(seletor) { return super._canDragDrop(seletor) || (this.actor.type === 'personagem' && !this.actor.isToken); }
   async _onDropItem(evento, item) {
     const origem = item.parent?.documentName === 'Actor' && item.parent.uuid !== this.actor.uuid ? item.parent : null;
     if (origem && origem.type === 'conteiner' && !game.user.isGM) { ui.notifications.warn(`${item.name}: para tirar do contêiner, use o "Pegar" na ficha dele.`); return null; }
-    if (origem && !this.actor.isOwner) return null;
+    if (origem && !this.actor.isOwner) {
+      if (origem.isOwner && origem.type === 'personagem' && this.actor.type === 'personagem' && !this.actor.isToken) return abrirEntregar(item, this.actor);
+      ui.notifications.warn(`${item.name}: você não pode mexer na ficha de ${this.actor.name}.`);
+      return null;
+    }
     const empunhado = this.actor.uuid !== item.parent?.uuid && item.system.equipada
       && (item.type === 'arma' || (item.type === 'armadura' && item.system.escudo));
     const copiarPilha = !item.parent && EMPILHAVEIS.includes(item.type);
@@ -176,6 +185,8 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
       portaDoDeck: FichaPersonagem.#portaDoDeck,
       mudarQuantidade: FichaPersonagem.#mudarQuantidade,
       dividirPilha: FichaPersonagem.#dividirPilha,
+      entregarItem: FichaPersonagem.#entregarItem,
+      pagarA: FichaPersonagem.#pagarA,
       arrumarInventario: FichaPersonagem.#arrumarInventario,
       ablarArmadura: FichaPersonagem.#ablarArmadura,
       escolherArmaduraMonitorada: FichaPersonagem.#escolherArmaduraMonitorada,
@@ -495,7 +506,7 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
 
     return Object.assign(contexto, {
       podeAtualizarWiki: game.user.isGM && Boolean(ator.getFlag(SISTEMA, 'wiki')) && !ator.isToken,
-      ator, sistema: s, fonte, editavel: this.isEditable, podeCriarItem: this.isEditable && podeCriarItemNaFicha(ator), contaDoHospital: game.user.isGM && this.isEditable, versao: game.system.version, daWiki: Boolean(ator.getFlag(SISTEMA, 'wiki')), sortePreparada: ator.sortePreparada,
+      ator, sistema: s, fonte, editavel: this.isEditable, podeCriarItem: this.isEditable && podeCriarItemNaFicha(ator), podeEntregar: this.isEditable && ator.type === 'personagem' && !ator.isToken,contaDoHospital: game.user.isGM && this.isEditable, versao: game.system.version, daWiki: Boolean(ator.getFlag(SISTEMA, 'wiki')), sortePreparada: ator.sortePreparada,
       // A Sorte usada na sessão (as maquetes do usuário, "Luck used"): o máximo menos a que resta.
       sorteUsada: Math.max(0, s.sorte.max - s.sorte.value),
       roles: ROLES,
@@ -872,6 +883,9 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
     return item.update({ 'system.quantidade': item.system.quantidade + Number(alvo.dataset.delta) });
   }
   static #dividirPilha(evento, alvo) { return perguntarDivisao(this.#item(alvo)); }
+  // O Entregar e o Pagar a um colega (o C121): o pedido vai ao mestre.
+  static #entregarItem(evento, alvo) { return this.isEditable ? abrirEntregar(this.#item(alvo)) : null; }
+  static #pagarA() { return this.isEditable ? abrirPagar(this.actor) : null; }
   static #arrumarInventario() { return this.isEditable ? arrumarAtor(this.actor) : null; }
   static #ablarArmadura(evento, alvo) { return this.isEditable ? this.actor.ablarArmaduras(alvo.dataset.local) : null; }
   static #mostrarSPNoToken(evento, alvo) { return this.isEditable ? this.actor.mostrarSPNoToken(alvo.dataset.local) : null; }

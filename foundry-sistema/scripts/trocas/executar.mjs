@@ -7,8 +7,10 @@
 // deixa, no meio, os dois lados com o item, nunca nenhum. A troca roda na fila do inventário dos dois atores, e a
 // conferência é refeita lá dentro, com os atores de agora (a lição do C57).
 import { SISTEMA } from '../config.mjs';
-import { naFilaDoInventario } from '../pilhas.mjs';
+import { naFilaDoInventario, upgradesDaPilha } from '../pilhas.mjs';
 import { FLAG_DA_GRADE } from '../regras-grade-ator.mjs';
+import { mesmaPilha } from '../regras-inventario.mjs';
+import { EMPILHAVEIS } from '../compartilhado/regras-grade.mjs';
 import { conferirTroca, LADOS, outroLado, planoDaTroca, quantidadeDoItem } from '../compartilhado/regras-troca.mjs';
 
 // O ator como a regra pura o lê: os itens pelo toObject, com o id.
@@ -102,7 +104,8 @@ async function desfazerPasso(atores, desfazer) {
   }
 }
 
-// Executa a troca (ou o Entregar e o Pagar, que são uma troca com um lado vazio). Devolve { ok, motivo, desfeita }:
+// Executa a troca (ou o Entregar e o Pagar, que são uma troca com um lado vazio). Devolve { ok, motivo, desfeita }, e,
+// feita, criados: [{ ator, id, quantidade }] (o que chegou a cada um, para o Desfazer do cartão):
 // recusada pela conferência, nada muda; falhou no meio, desfaz e diz por quê (desfeita); se nem o desfazer volta tudo,
 // desfeita: false e o motivo diz o que ficou.
 // travarNoCombate: a troca dos dois lados trava em combate; o Entregar vale (a decisão 4: o mestre decide se custa a Ação).
@@ -120,7 +123,6 @@ export function executarTroca(troca, { a, b }, { motivos = null, travarNoCombate
     const desfazeres = [];
     try {
       for (const passo of plano) desfazeres.push(await aplicar(documentos, passo, texto));
-      return { ok: true, motivo: '', desfeita: false };
     } catch (erro) {
       try {
         for (const desfazer of desfazeres.reverse()) await desfazerPasso(documentos, desfazer);
@@ -130,5 +132,39 @@ export function executarTroca(troca, { a, b }, { motivos = null, travarNoCombate
       }
       return { ok: false, motivo: `Nada foi trocado: ${erro.message}`, desfeita: true };
     }
+    // Feita a troca: o que chegou, de cima (o que está instalado vai junto), com a quantidade que chegou, já junto da pilha
+    // igual de quem recebe (o id passa a ser o da pilha).
+    const criados = [];
+    for (const passo of plano.filter(p => p.tipo === 'criar')) {
+      const ids = new Set(passo.itens.map(d => d._id));
+      for (const d of passo.itens.filter(d => !ids.has(d.system?.instaladoEm))) {
+        const quantidade = quantidadeDoItem(documentos[passo.ator].items.get(d._id));
+        criados.push({ ator: passo.ator, id: await juntarNaPilha(documentos[passo.ator], d._id), quantidade });
+      }
+    }
+    return { ok: true, motivo: '', desfeita: false, criados };
   });
+}
+
+// A cópia empilhável junta com a pilha igual de quem recebe (o mesmo tipo e o mesmo nome, com os mesmos upgrades: a
+// conferência do levarItem). Soma, confere e só então apaga a cópia; se o apagar falha, a soma volta. Devolve o id que
+// ficou com as unidades.
+async function juntarNaPilha(ator, id) {
+  const copia = ator.items.get(id);
+  if (!copia || !EMPILHAVEIS.includes(copia.type)) return id;
+  const candidato = ator.items.find(outro => outro.id !== id && outro.type === copia.type && outro.name === copia.name);
+  if (!candidato || !mesmaPilha(copia, { type: candidato.type, name: candidato.name, upgrades: upgradesDaPilha(candidato) })) return id;
+  const antes = candidato.system.quantidade, soma = antes + copia.system.quantidade;
+  if (!Number.isSafeInteger(soma)) return id;
+  try {
+    await candidato.update({ 'system.quantidade': soma });
+    if (ator.items.get(candidato.id)?.system.quantidade !== soma) return id;
+    await ator.deleteEmbeddedDocuments('Item', [id]);
+    if (!ator.items.has(id)) return candidato.id;
+    await candidato.update({ 'system.quantidade': antes });
+  } catch (erro) {
+    console.error(`${SISTEMA} | a pilha não juntou`, erro);
+    if (ator.items.has(id) && ator.items.get(candidato.id)?.system.quantidade === soma) await candidato.update({ 'system.quantidade': antes });
+  }
+  return id;
 }

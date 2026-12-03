@@ -1068,9 +1068,11 @@ sempre o mestre ativo, pelo socket, tudo ou nada; sem ele, a troca espera.
   só então apaga os originais; o passo que falha desfaz os anteriores na ordem inversa. A mochila sai vazia pela grade;
   o que não cabe vai para "Para organizar". Juntar a pilha igual de quem recebe e o `carregada` órfão do `levarItem`
   ficaram para o C121.
-- [~] **C121. Entregar e Pagar:** em andamento (sessão KouArt, 2026-12-03). Entregar a um colega (o arraste até o token
-  ou o menu do item) e Pagar a um colega, sem aceite; o cartão no chat com o Desfazer do mestre; o aviso do arraste que
-  hoje é recusado calado.
+- [x] **C121. Entregar e Pagar:** feito no ciclo 247 (sessão KouArt, 2026-12-03). O `trocas/entregar.mjs`: o botão
+  Entregar de cada item da aba Equipamento, o arraste até o token ou até a ficha do colega, e o PAGAR junto do Extrato,
+  sem aceite; o pedido vai pelo socket ao mestre ativo, que confere o dono; o cartão no chat (ou só para o mestre, com o
+  Discreto) com o Desfazer do mestre; sem o mestre, o aviso; em combate, vale com o lembrete. A cópia empilhável junta
+  com a pilha igual de quem recebe. O `carregada` órfão do `levarItem` ficou nos achados de fora.
 - [~] **C122. A janela da troca:** em andamento (sessão KouArt, 2026-12-03). Os dois lados, travar a oferta (qualquer
   mudança solta as duas travas), fechar negócio; o celular, o teclado e o leitor de tela.
 - [~] **C123. O Balcão do mestre e o registro:** em andamento (sessão KouArt, 2026-12-03). O registro das trocas, o

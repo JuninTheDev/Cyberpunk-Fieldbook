@@ -24658,6 +24658,219 @@ module.exports = async ({ edge, servidores, r }) => {
       return [JSON.stringify(c120) === JSON.stringify(esperado), JSON.stringify(c120)];
     });
 
+    await r.passo('C121: o Entregar e o Pagar pelo jogador, no mestre: o botão do item (10 balas, que juntam na pilha de Kai), o arraste até o token de Kai (o computador, Discreto: o cartão só para o mestre), o arraste até a ficha de Kai (abre o Entregar para ele) e o Pagar (100eb, com o extrato dos dois); o pedido falso pelo socket (dar da ficha de Kai) é recusado; sem o mestre, o aviso; o mestre que não responde em 10 s cancela; o Desfazer do mestre devolve as balas uma vez; em combate, o Entregar vale, com o lembrete', async () => {
+      const ids = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const jogador = game.users.getName('Jogador');
+        const dono = await User.implementation.create({ name: 'Jogador C121', role: CONST.USER_ROLES.PLAYER });
+        const vex = await Actor.implementation.create({ name: 'C121 Vex', type: 'personagem', ownership: { default: 0, [jogador.id]: 3 }, system: { dinheiro: 300 } });
+        const kai = await Actor.implementation.create({ name: 'C121 Kai', type: 'personagem', prototypeToken: { actorLink: true }, ownership: { default: 2, [dono.id]: 3 }, system: { dinheiro: 40 } });
+        await vex.createEmbeddedDocuments('Item', [pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 30 } }), pegar('core_gear:computer')]);
+        await kai.createEmbeddedDocuments('Item', [pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 5 } })]);
+        const daFicha = (ator, id) => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+        // A cena vista (ou uma nova, ativa, para os dois navegadores a verem; apagada no fim).
+        const nova = canvas.scene ? null : await Scene.implementation.create({ name: 'C121 Cena', width: 3000, height: 3000 });
+        if (nova) await nova.activate();
+        const cena = nova ?? canvas.scene;
+        const [token] = await cena.createEmbeddedDocuments('Token', [(await kai.getTokenDocument({ x: 2200, y: 2200 })).toObject()]);
+        return { dono: dono.id, vex: vex.id, kai: kai.id, balas: daFicha(vex, 'core_ammo:heavy-pistol-basic').id, pc: daFicha(vex, 'core_gear:computer').id,
+          balasDeKai: daFicha(kai, 'core_ammo:heavy-pistol-basic').id, cena: cena.id, nova: nova?.id ?? null, token: token.id, mensagens: game.messages.size };
+      })()`);
+      const doMestre = codigo => edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async teste => { for (let i = 0; i < 100 && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const vex = game.actors.get('${ids.vex}'), kai = game.actors.get('${ids.kai}');
+        ${codigo}
+      })()`);
+      const doJogador = codigo => jogador.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async teste => { for (let i = 0; i < 100 && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const janela = classe => document.querySelector('.application.' + classe);
+        await esperar(() => game.actors.get('${ids.vex}')?.isOwner && game.actors.get('${ids.kai}'));
+        const vex = game.actors.get('${ids.vex}'), kai = game.actors.get('${ids.kai}');
+        const api = game.system.api.trocas;
+        const avisos = [];
+        const avisar = ui.notifications.warn;
+        ui.notifications.warn = mensagem => { avisos.push(String(mensagem)); };
+        try { ${codigo} } finally { ui.notifications.warn = avisar; }
+      })()`);
+      let resultado;
+      try {
+        // 1. O botão Entregar das balas na aba Equipamento: a janela lista Kai; o atalho "10"; as 10 juntam na pilha de Kai.
+        const botao = await doJogador(`
+          const ficha = vex.sheet;
+          await ficha.render({ force: true });
+          await esperar(() => ficha.element?.querySelector('li[data-item-id="${ids.balas}"] [data-action="entregarItem"]'));
+          const pagar = Boolean(ficha.element.querySelector('[data-action="pagarA"]'));
+          ficha.element.querySelector('li[data-item-id="${ids.balas}"] [data-action="entregarItem"]').click();
+          await esperar(() => janela('entregar')?.querySelector('[data-quantos]'));
+          const dialogo = janela('entregar');
+          const opcoes = [...dialogo.querySelectorAll('select[name="para"] option')].map(o => o.value);
+          dialogo.querySelector('select[name="para"]').value = '${ids.kai}';
+          [...dialogo.querySelectorAll('[data-quantos]')].find(b => b.textContent === '10').click();
+          const quantos = dialogo.querySelector('input[name="quantidade"]').value;
+          dialogo.querySelector('button[data-action="ok"]').click();
+          await esperar(() => vex.items.get('${ids.balas}')?.system.quantidade === 20 && kai.items.filter(i => i.type === 'municao').length === 1 && kai.items.get('${ids.balasDeKai}')?.system.quantidade === 15);
+          await ficha.close({ animate: false });
+          return { pagar, kaiNaLista: opcoes.includes('${ids.kai}'), vexNaLista: opcoes.includes('${ids.vex}'), quantos, deVex: vex.items.get('${ids.balas}')?.system.quantidade,
+            deKai: kai.items.filter(i => i.type === 'municao').map(i => i.system.quantidade), avisos };
+        `);
+        const cartaoDasBalas = await doMestre(`
+          await esperar(() => game.messages.contents.some(m => m.getFlag(S, 'entrega')?.texto?.includes('×10')));
+          const m = game.messages.contents.find(m => m.getFlag(S, 'entrega')?.texto?.includes('×10'));
+          return { id: m?.id, texto: m?.content.replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim(), publico: m?.whisper.length === 0, devolver: m?.getFlag(S, 'entrega').devolver };
+        `);
+        // 2. O computador arrastado até o token de Kai: o Entregar abre com Kai; Discreto.
+        const token = await doJogador(`
+          await esperar(() => canvas.scene?.id === '${ids.cena}' && canvas.tokens?.get('${ids.token}'));
+          const alvo = canvas.tokens.get('${ids.token}');
+          const mesmaCena = canvas.scene?.id === '${ids.cena}';
+          if (!alvo) return { mesmaCena, token: false };
+          const centro = alvo.center;
+          const devolveu = Hooks.call('dropCanvasData', canvas, { type: 'Item', uuid: vex.items.get('${ids.pc}').uuid, x: centro.x, y: centro.y });
+          await esperar(() => janela('entregar')?.querySelector('select[name="para"]'));
+          const dialogo = janela('entregar');
+          const escolhido = dialogo.querySelector('select[name="para"]').value;
+          dialogo.querySelector('input[name="discreto"]').checked = true;
+          dialogo.querySelector('button[data-action="ok"]').click();
+          await esperar(() => !vex.items.has('${ids.pc}') && kai.items.some(i => i.type === 'equipamento'));
+          await new Promise(r => setTimeout(r, 500));
+          return { mesmaCena, token: true, parou: devolveu === false, escolhido: escolhido === '${ids.kai}', comKai: kai.items.some(i => i.type === 'equipamento'), comVex: vex.items.has('${ids.pc}'),
+            cartaoNoJogador: game.messages.contents.some(m => m.visible && m.getFlag(S, 'entrega')?.texto?.includes(kai.items.find(i => i.type === 'equipamento')?.name ?? '?')), avisos };
+        `);
+        const cartaoDiscreto = await doMestre(`
+          await esperar(() => game.messages.contents.some(m => m.getFlag(S, 'entrega')?.discreto));
+          const m = game.messages.contents.find(m => m.getFlag(S, 'entrega')?.discreto);
+          return { soOMestre: Boolean(m) && m.whisper.length > 0 && m.whisper.every(id => game.users.get(id)?.isGM) };
+        `);
+        // 3. A ficha de Kai (o jogador só vê): soltar nela um item de Vex abre o Entregar para Kai (fechado sem entregar).
+        const ficha = await doJogador(`
+          const fichaDeKai = kai.sheet;
+          await fichaDeKai.render({ force: true });
+          await esperar(() => fichaDeKai.element);
+          const editavel = fichaDeKai.isEditable, aceita = fichaDeKai._canDragDrop('');
+          const dados = new DataTransfer();
+          dados.setData('text/plain', JSON.stringify({ type: 'Item', uuid: vex.items.get('${ids.balas}').uuid }));
+          const soltar = fichaDeKai._onDrop(new DragEvent('drop', { dataTransfer: dados }));
+          await esperar(() => janela('entregar')?.querySelector('select[name="para"]'));
+          const escolhido = janela('entregar')?.querySelector('select[name="para"]').value;
+          await foundry.applications.instances.get(janela('entregar').id)?.close({ animate: false });
+          await soltar;
+          await fichaDeKai.close({ animate: false });
+          return { editavel, aceita, escolhido: escolhido === '${ids.kai}', balas: vex.items.get('${ids.balas}')?.system.quantidade, avisos };
+        `);
+        // 4. O Pagar: 100eb, com o extrato dos dois.
+        const pagar = await doJogador(`
+          const ficha = vex.sheet;
+          await ficha.render({ force: true });
+          await esperar(() => ficha.element?.querySelector('[data-action="pagarA"]'));
+          ficha.element.querySelector('[data-action="pagarA"]').click();
+          await esperar(() => janela('pagar')?.querySelector('input[name="eb"]'));
+          const dialogo = janela('pagar');
+          dialogo.querySelector('select[name="para"]').value = '${ids.kai}';
+          dialogo.querySelector('input[name="eb"]').value = '100';
+          dialogo.querySelector('button[data-action="ok"]').click();
+          await esperar(() => vex.system.dinheiro === 200 && kai.system.dinheiro === 140);
+          await ficha.close({ animate: false });
+          // O cartão público das balas, no chat do jogador: sem o Desfazer (é do mestre).
+          const publico = game.messages.contents.find(m => m.getFlag(S, 'entrega')?.texto?.includes('×10'));
+          const noChat = publico ? document.querySelector('#chat [data-message-id="' + publico.id + '"]') : null;
+          return { dinheiro: [vex.system.dinheiro, kai.system.dinheiro], extrato: [vex.system.extratos.dinheiro.at(-1)?.motivo, kai.system.extratos.dinheiro.at(-1)?.motivo], cartao: [Boolean(noChat), !noChat?.querySelector('[data-cprf-entrega]')], avisos };
+        `);
+        // 5. O pedido falso: o jogador manda pelo socket dar da ficha de Kai, que não é dele. O mestre recusa.
+        const falso = await doJogador(`
+          const resposta = new Promise(resolve => game.socket.on('system.' + S, m => { if (m?.tipo === 'entrega' && m.acao === 'resposta' && m.id === 'falso-c121') resolve(m); }));
+          game.socket.emit('system.' + S, { tipo: 'entrega', acao: 'pedir', id: 'falso-c121', de: kai.id, para: vex.id, itens: [{ id: '${ids.balasDeKai}', quantidade: 15 }], eb: 40 });
+          const m = await Promise.race([resposta, new Promise(r => setTimeout(() => r(null), 5000))]);
+          return { ok: m?.ok ?? null, motivo: m?.motivo ?? '', balasDeKai: kai.items.get('${ids.balasDeKai}')?.system.quantidade, dinheiro: [vex.system.dinheiro, kai.system.dinheiro] };
+        `);
+        // 6. Sem o mestre (o jogador não o vê): o aviso, e nada muda.
+        const semMestre = await doJogador(`
+          Object.defineProperty(game.users, 'activeGM', { get: () => null, configurable: true });
+          let r;
+          try { r = await api.entregar(vex, kai, { eb: 1 }); } finally { delete game.users.activeGM; }
+          return { ok: r.ok, motivo: r.motivo === api.SEM_MESTRE, dinheiro: vex.system.dinheiro, avisos: avisos.map(a => a === api.SEM_MESTRE) };
+        `);
+        // 7. O mestre que não responde (o cliente dele não se vê como o mestre ativo): em 10 s, o pedido é cancelado.
+        await doMestre(`Object.defineProperty(game.users, 'activeGM', { get: () => null, configurable: true }); return true;`);
+        let semResposta;
+        try {
+          semResposta = await doJogador(`
+            const inicio = Date.now();
+            const r = await api.entregar(vex, kai, { eb: 1 });
+            return { ok: r.ok, motivo: r.motivo === api.SEM_RESPOSTA, segundos: Math.round((Date.now() - inicio) / 1000), avisos: avisos.map(a => a === api.SEM_RESPOSTA) };
+          `);
+        } finally {
+          await doMestre(`delete game.users.activeGM; return true;`);
+        }
+        const depoisDoTempo = await doJogador(`await new Promise(r => setTimeout(r, 1000)); return [vex.system.dinheiro, kai.system.dinheiro];`);
+        // 8. O Desfazer do mestre no cartão das balas: as 10 voltam (da pilha que juntou), uma vez; o botão some.
+        const desfazer = await doMestre(`
+          const m = game.messages.get('${cartaoDasBalas.id}');
+          const html = document.querySelector('[data-message-id="${cartaoDasBalas.id}"]');
+          const temBotao = Boolean(html?.querySelector('[data-cprf-entrega="desfazer"]'));
+          const primeiro = await game.system.api.trocas.desfazerEntrega(m);
+          const avisar = ui.notifications.warn, avisos = [];
+          ui.notifications.warn = mensagem => { avisos.push(String(mensagem)); };
+          let segundo;
+          try { segundo = await game.system.api.trocas.desfazerEntrega(m); } finally { ui.notifications.warn = avisar; }
+          await new Promise(r => setTimeout(r, 300));
+          const depois = document.querySelector('[data-message-id="${cartaoDasBalas.id}"]');
+          return { temBotao, primeiro, segundo, avisos, desfeito: Boolean(m.getFlag(S, 'desfeito')), semBotao: !depois?.querySelector('[data-cprf-entrega="desfazer"]'),
+            balas: [vex.items.get('${ids.balas}')?.system.quantidade, kai.items.get('${ids.balasDeKai}')?.system.quantidade] };
+        `);
+        // 9. Em combate (Vex num combate começado): o Entregar vale, e o cartão traz o lembrete.
+        await doMestre(`
+          const combate = await Combat.implementation.create({});
+          await combate.createEmbeddedDocuments('Combatant', [{ actorId: vex.id }]);
+          await combate.startCombat();
+          window.__c121 = combate.id;
+          return true;
+        `);
+        const combate = await doJogador(`
+          await esperar(() => game.combats.some(c => c.started && c.combatants.some(d => d.actorId === vex.id)));
+          const r = await api.entregar(vex, kai, { itens: [{ id: '${ids.balas}', quantidade: 1 }] });
+          return { ok: r.ok, balas: [vex.items.get('${ids.balas}')?.system.quantidade], avisos };
+        `);
+        const lembrete = await doMestre(`
+          await esperar(() => game.messages.contents.some(m => m.getFlag(S, 'entrega')?.emCombate));
+          const m = game.messages.contents.find(m => m.getFlag(S, 'entrega')?.emCombate);
+          return { lembrete: Boolean(m?.content.includes(game.system.api.trocas.LEMBRETE_DO_COMBATE)), balasDeKai: kai.items.get('${ids.balasDeKai}')?.system.quantidade };
+        `);
+        resultado = { botao, cartaoDasBalas: { publico: cartaoDasBalas.publico, devolver: cartaoDasBalas.devolver?.length, texto: cartaoDasBalas.texto }, token, cartaoDiscreto, ficha, pagar, falso, semMestre, semResposta, depoisDoTempo, desfazer, combate, lembrete };
+      } finally {
+        await edge.evaluate(`(async () => {
+          await game.combats.get(window.__c121 ?? '')?.delete();
+          delete window.__c121;
+          await game.scenes.get('${ids.cena}')?.tokens.get('${ids.token}')?.delete();
+          if (${JSON.stringify(ids.nova)}) await game.scenes.get(${JSON.stringify(ids.nova)})?.delete();
+          for (const m of game.messages.contents.filter(m => m.getFlag('${S}', 'entrega'))) await m.delete();
+          await game.actors.get('${ids.vex}')?.delete();
+          await game.actors.get('${ids.kai}')?.delete();
+          await game.users.get('${ids.dono}')?.delete();
+          return true;
+        })()`);
+      }
+      const esperado = {
+        botao: { pagar: true, kaiNaLista: true, vexNaLista: false, quantos: '10', deVex: 20, deKai: [15], avisos: [] },
+        cartaoDasBalas: { publico: true, devolver: 1, texto: 'C121 Vex → C121 Kai Heavy Pistol (Basic) ×10 Desfazer' },
+        token: { mesmaCena: true, token: true, parou: true, escolhido: true, comKai: true, comVex: false, cartaoNoJogador: false, avisos: [] },
+        cartaoDiscreto: { soOMestre: true },
+        ficha: { editavel: false, aceita: true, escolhido: true, balas: 20, avisos: [] },
+        pagar: { dinheiro: [200, 140], extrato: ['Pagamento a C121 Kai', 'Pagamento de C121 Vex'], cartao: [true, true], avisos: [] },
+        falso: { ok: false, motivo: 'Sem permissão para dar da ficha de C121 Kai.', balasDeKai: 15, dinheiro: [200, 140] },
+        semMestre: { ok: false, motivo: true, dinheiro: 200, avisos: [true] },
+        semResposta: { ok: false, motivo: true, segundos: 10, avisos: [true] },
+        depoisDoTempo: [200, 140],
+        desfazer: { temBotao: true, primeiro: true, segundo: false, avisos: ['Esta entrega já foi desfeita.'], desfeito: true, semBotao: true, balas: [30, 5] },
+        combate: { ok: true, balas: [29], avisos: [] },
+        lembrete: { lembrete: true, balasDeKai: 6 }
+      };
+      return [JSON.stringify(resultado) === JSON.stringify(esperado), JSON.stringify(resultado)];
+    });
+
     await r.passo('nenhum aviso de compatibilidade nem erro vindo do sistema, no navegador do mestre e no do jogador', async () => {
       const doMestre = await foundry14.avisosDoSistema(edge);
       const doJogador = jogador ? await foundry14.avisosDoSistema(jogador) : ['sem o navegador do jogador'];
