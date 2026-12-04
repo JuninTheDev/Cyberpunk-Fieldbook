@@ -439,7 +439,7 @@
       topNav.innerHTML = `${shown.map(tab => {
         const news = tabPages(tab).reduce((sum, id) => sum + (badges[id] || 0), 0);
         const slot = mobile.indexOf(tab);
-        return `<button type="button" class="top-tab${tab === current && changed ? ' nw-glitch' : ''}${slot >= 0 ? ' top-tab-cel' : ''}" data-top-tab="${escapeHtml(tab.id)}"${slot >= 0 ? ` style="--cel: ${slot}"` : ''}${tab === current ? ' aria-current="page"' : ''}>${tabIcon(tab.icone || tab.id)}<span class="top-tab-long">${escapeHtml(tab.label)}</span><span class="top-tab-short" aria-hidden="true">${escapeHtml(tab.curto || tab.label)}</span>${news ? `<span class="top-tab-badge" aria-label="${news} novidade(s)">${news}</span>` : ''}</button>`;
+        return `<button type="button" class="top-tab${tab === current && changed ? ' nw-glitch' : ''}${slot >= 0 ? ' top-tab-cel' : ''}" data-top-tab="${escapeHtml(tab.id)}" aria-label="${escapeHtml(tab.label)}${news ? `, ${news} novidade(s)` : ''}"${slot >= 0 ? ` style="--cel: ${slot}"` : ''}${tab === current ? ' aria-current="page"' : ''}>${tabIcon(tab.icone || tab.id)}<span class="top-tab-long">${escapeHtml(tab.label)}</span><span class="top-tab-short" aria-hidden="true">${escapeHtml(tab.curto || tab.label)}</span>${news ? `<span class="top-tab-badge" aria-label="${news} novidade(s)">${news}</span>` : ''}</button>`;
       }).join('')}<button type="button" class="top-tab top-tab-more" data-top-more aria-label="Menu: o menu inteiro">${tabIcon('menu')}<span class="top-tab-short">Menu</span></button>`;
     }
     if (topTabs.length) {
@@ -1323,7 +1323,8 @@
       input.value = notesValue();
       showTableStatus();
       input.oninput = () => saveTable({ notas: input.value });
-      document.getElementById('clear-notes').onclick = () => {
+      document.getElementById('clear-notes').onclick = async () => {
+        if (input.value.trim() && !(await wikiPopup.confirm({ title: 'Limpar o Bloco de mesa', message: 'Apaga tudo o que está escrito no Bloco de mesa. Não dá para desfazer.', ok: 'Limpar', danger: true }))) return;
         input.value = '';
         saveTable({ notas: '' });
         if (!tableUrl()) document.getElementById('note-status').textContent = 'Notas removidas deste navegador.';
@@ -2190,6 +2191,18 @@
     toTop.setAttribute('aria-label', 'Voltar ao topo');
     toTop.innerHTML = '<span aria-hidden="true"></span>';
     document.body.append(toTop);
+    // "Pular para o conteúdo": o primeiro foco da página (aparece só com o Tab) leva ao título da página aberta.
+    const skip = document.createElement('a');
+    skip.className = 'skip-link';
+    skip.href = '#content';
+    skip.textContent = 'Pular para o conteúdo';
+    document.body.prepend(skip);
+    skip.addEventListener('click', event => {
+      event.preventDefault();
+      const title = content.querySelector('h2.cyber-h');
+      if (title) title.focus();
+      else { content.setAttribute('tabindex', '-1'); content.focus(); }
+    });
     toTop.addEventListener('click', () => { window.scrollTo({ top: 0, behavior: 'smooth' }); search.focus({ preventScroll: true }); });
     window.addEventListener('scroll', () => { toTop.hidden = window.scrollY < window.innerHeight * 1.5; }, { passive: true });
 

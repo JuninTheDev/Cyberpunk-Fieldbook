@@ -32,7 +32,7 @@
     eyebrow: 'Mesa do mestre / só você vê', title: 'Notas e relógio da cidade',
     lede: 'O relógio de 2077, iniciativa, pistas, promessas e decisões para retomar na próxima sessão. Fica salvo no servidor, com o backup, separado para cada campanha. No fim da sessão, o bloco vira o rascunho do resumo para os jogadores.',
     html: `<div class="section"><h3>Relógio da cidade (2077)</h3><p>Avance uma fase a cada uma ou duas sessões. Cada fase muda a segurança e quem está distraído na cidade. Clique num segmento para marcá-lo; clique no último marcado para desmarcar.</p><div class="clock" id="clock-city"></div></div>
-      <div class="section"><h3>Bloco de mesa</h3><textarea id="session-note" class="note-area" placeholder="Cena atual, iniciativa, nomes, pistas, dívidas, consequências..."></textarea><p class="note-status" id="note-status">Salvo automaticamente neste navegador.</p><button class="action" id="clear-notes" type="button">Limpar notas</button> <button class="action" data-session-draft type="button" title="Cria uma sessão não publicada, com este bloco, em Visão dos jogadores → Sessões">Virar rascunho de sessão</button></div>`
+      <div class="section"><h3>Bloco de mesa</h3><textarea id="session-note" class="note-area" placeholder="Cena atual, iniciativa, nomes, pistas, dívidas, consequências..."></textarea><p class="note-status" id="note-status">Salvo automaticamente neste navegador.</p><button class="action" data-session-draft type="button" title="Cria uma sessão não publicada, com este bloco, em Visão dos jogadores → Sessões">Virar rascunho de sessão</button> <button class="action cc-ghost cc-ghost-danger note-clear" id="clear-notes" type="button">Limpar notas</button></div>`
   };
   const overviewPage = item => ({
     eyebrow: 'Campanha / visão geral', title: escapeHtml(item.nome),
@@ -362,19 +362,29 @@
     const templateButton = content.querySelector('[data-sn-template]');
     const [saved, template] = await Promise.all([readPageData(campaign, def.key), diaryTemplate(def.diarioFile, def.diario)]);
     if (!area.isConnected) return;
-    area.value = saved.notas || '';
+    // A cópia deste aparelho: guarda o que foi digitado até o servidor confirmar. Se o servidor caiu (ou a aba fechou
+    // antes de salvar), a cópia volta na próxima vez e é enviada de novo.
+    const localKey = `fieldbook-notas:${campaign}:${def.key}`;
+    const local = (() => { try { return JSON.parse(localStorage.getItem(localKey) || 'null'); } catch { return null; } })();
+    const keepLocal = text => { try { localStorage.setItem(localKey, JSON.stringify({ notas: text, quando: new Date().toISOString() })); } catch { /* sem espaço: fica só o servidor */ } };
+    const dropLocal = () => { try { localStorage.removeItem(localKey); } catch { /* nada a fazer */ } };
+    const recovered = local && typeof local.notas === 'string' && local.notas !== (saved.notas || '');
+    area.value = recovered ? local.notas : saved.notas || '';
     area.placeholder = template || 'O que aconteceu, as decisões do grupo, as pontas soltas…';
     status.textContent = saved.notas ? 'Salvo no servidor.' : '';
     templateButton.hidden = !template;
     let timer = null;
     const persist = () => {
       status.textContent = 'Salvando…';
+      keepLocal(area.value);
       clearTimeout(timer);
       timer = setTimeout(async () => {
         const answer = await savePageData(campaign, def.key, { notas: area.value });
-        status.textContent = answer.status === 200 ? `Salvo no servidor às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.` : (answer.data.erro || 'Não consegui salvar.');
+        if (answer.status === 200) dropLocal();
+        status.textContent = answer.status === 200 ? `Salvo no servidor às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.` : `${answer.data.erro || 'Não consegui salvar no servidor.'} Uma cópia ficou neste aparelho e vai de novo na próxima mudança.`;
       }, 800);
     };
+    if (recovered) { persist(); status.textContent = 'Voltou a cópia deste aparelho, que não tinha chegado ao servidor. Salvando…'; }
     area.oninput = persist;
     templateButton.onclick = () => { area.value = area.value.trim() ? `${area.value.trimEnd()}\n\n${template}` : template; area.focus(); persist(); };
   }
