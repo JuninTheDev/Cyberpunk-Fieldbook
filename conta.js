@@ -93,6 +93,12 @@
       if (toasted) fresh.filter(({ order }) => !toasted.has(orderKey(order))).forEach(({ doc, order }) => window.wikiPopup?.toast(`${doc.nome || 'Seu personagem'}: pedido ${ORDER_WORDS[order.status]}${order.erro ? ' (com um aviso do mestre)' : ''}. Veja na Loja.`, { tone: order.status === 'recusado' ? 'bad' : 'ok', ms: 7000 }));
       toasted = new Set(fresh.map(({ order }) => orderKey(order)));
     }
+    // O mestre: o número de pedidos esperando por ele aparece na Loja do menu (a fase 3 da reestruturação de UX).
+    if (me && me.papel === 'mestre' && campaign() && app.setBadges) {
+      const list = await api(`api/personagens?campanha=${encodeURIComponent(campaign().id)}`);
+      if (mine !== ticket) return;
+      app.setBadges({ loja: (list.data.personagens || []).reduce((sum, item) => sum + ((item.pedidos && item.pedidos.pendentes) || 0), 0) });
+    }
     render();
     announce();
   }
@@ -247,7 +253,7 @@
       markOrdersSeen(target || (selectedDoc() || {}).id);
     });
     // Pedidos resolvidos com a wiki aberta: confere a cada minuto (só o jogador, com a aba à vista).
-    setInterval(() => { if (me && me.papel === 'jogador' && document.visibilityState === 'visible') load(); }, 60 * 1000);
+    setInterval(() => { if (me && (me.papel === 'jogador' || me.papel === 'mestre') && document.visibilityState === 'visible') load(); }, 60 * 1000);
     state = { ...(app.status() || {}) };
     // A visão dos jogadores já leu api/eu antes de montar a wiki: desenha logo, e confere em seguida.
     if (window.playerIdentity !== undefined) me = window.playerIdentity;

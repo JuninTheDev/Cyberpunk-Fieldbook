@@ -257,7 +257,7 @@ module.exports = async ({ edge, r }) => {
         const aberto = await naLoja();
         const dd = `${hoje.slice(8, 10)}/${hoje.slice(5, 7)}`;
         return [fechado.supressor === '' && fechado.bipe && fechado.caras === 0 && !fechado.presente
-          && aberto.supressor === `SupressorNight Market até ${dd}` && aberto.caras === 0 && aberto.bipe, JSON.stringify({ fechado, aberto })];
+          && aberto.supressor === `SupressorCaroNight Market até ${dd}` && aberto.caras === 0 && aberto.bipe, JSON.stringify({ fechado, aberto })];
       } finally {
         await regras({ nightMarket: { itens: [], ate: '' } });
       }

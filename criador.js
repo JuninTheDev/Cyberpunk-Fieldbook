@@ -2216,13 +2216,28 @@
   };
 
   // cyber: o slot escolhido na aba Cyberware da ficha ({ tipo, base, nome }); a loja mostra só o que serve nele.
-  const shopState = { cat: 'armas', sub: '', busca: '', verTudo: false, painel: '', mostrar: 60, cyber: null };
+  // ordem, faixa, livro e cabe: ordenar e filtrar (a fase 3 da reestruturação de UX); saldo: o que o personagem pode
+  // gastar agora (cada loja diz antes de desenhar; null sem personagem).
+  const shopState = { cat: 'armas', sub: '', busca: '', verTudo: false, painel: '', mostrar: 60, cyber: null, ordem: '', faixa: '', livro: '', cabe: false, saldo: null };
   // Peças comuns às duas lojas, no visual do exemplo da Loja: os chips de categoria com a contagem, a busca, os chips de
   // grupo, a grade de cartões (nome, etiquetas, números, preço e o botão) e, ao lado, a gaveta com o dinheiro e o pedido.
   // Numa coluna estreita (o passo 5 do criador, o celular) a gaveta vai para cima e cada quadro dela abre e fecha pelo título.
   const fold = text => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const NARROW_SHOP = 960;
   const narrowShop = target => target.clientWidth > 0 && target.clientWidth < NARROW_SHOP;
+  // A janela mudou de largura e a Loja cruzou o limite (um celular girado, a janela arrastada): desenha de novo, para a
+  // gaveta ir para cima ou voltar para o lado. Um observador por alvo; o da Loja anterior sai.
+  function watchNarrow(target, draw) {
+    if (typeof ResizeObserver !== 'function') return;
+    if (target.shopResize) target.shopResize.disconnect();
+    let narrow = narrowShop(target);
+    target.shopResize = new ResizeObserver(() => {
+      if (!target.isConnected || !target.querySelector('.shop-layout')) return;
+      const now = narrowShop(target);
+      if (now !== narrow) { narrow = now; draw(); }
+    });
+    target.shopResize.observe(target);
+  }
   const PAGE = 60;
   // Os grupos se juntam pelo nome base: "Pistolas" mostra também as do Black Chrome (o cartão traz a etiqueta do livro).
   const subKey = sub => String(sub || '').replace(/ \((Black Chrome|Black Chrome Plus)\)$/, '');
@@ -2301,10 +2316,43 @@
     const filters = `<div class="cc-shop-filters">
       <div class="map-filter-list shop-rail">${shop.categorias.filter(category => counts[category.id]).map(category => chip('data-shop-cat', category.id, category.nome, category.id === shopState.cat && !terms.length, counts[category.id])).join('')}</div>
       <div class="cc-shop-row"><input type="search" class="shop-search" data-shop-busca placeholder="Buscar em todas as categorias" value="${esc(shopState.busca)}" aria-label="Buscar item"></div>
-      ${terms.length ? `<p class="shop-hint">Buscando em todas as categorias: ${visible.length} ${visible.length === 1 ? 'item' : 'itens'}.</p>`
+      ${terms.length ? `<p class="shop-hint">Buscando em todas as categorias: ${visible.length} ${visible.length === 1 ? 'item' : 'itens'}${visible.length ? ` (${shop.categorias.map(category => [category.nome, visible.filter(item => item.cat === category.id).length]).filter(([, n]) => n).map(([nome, n]) => `${esc(nome)} ${n}`).join(' · ')})` : ''}.</p>`
         : slot ? `<div class="map-filter-list shop-rail shop-subs"><button type="button" class="map-filter shop-chip active shop-slot" data-shop-slot aria-label="Tirar o filtro do slot">Para o slot: ${esc(slot.nome || slot.tipo)}<b>${visible.length}</b> <span aria-hidden="true">✕</span></button></div>`
         : subs.length > 1 ? `<div class="map-filter-list shop-rail shop-subs">${chip('data-shop-sub', '', 'Todos', !shopState.sub)}${subs.map(sub => chip('data-shop-sub', sub, esc(sub), sub === shopState.sub)).join('')}</div>` : ''}</div>`;
-    return { visible, shown: visible.slice(0, shopState.mostrar), filters };
+    const refined = refine(visible);
+    return { visible: refined, shown: refined.slice(0, shopState.mostrar), filters: filters + sortBar(visible) };
+  }
+  // Ordenar e filtrar (a fase 3 da reestruturação de UX). O livro do item: o do catálogo, o 2077 pelo pacote do
+  // Foundry, ou o RED. O dano médio ordena as armas.
+  const bookOf = item => item.livro || (item.foundry && /^cpr-2077\./.test(item.foundry.pack) ? '2077' : 'RED');
+  const damageOf = item => { const m = String((item.arma && item.arma.dano) || '').match(/(\d+)d(\d+)/); return m ? Number(m[1]) * (Number(m[2]) + 1) / 2 : 0; };
+  const ORDERS = { '': 'Relevância', preco: 'Preço: menor', 'preco-': 'Preço: maior', nome: 'Nome', dano: 'Dano', humanidade: 'Humanidade: menor' };
+  function refine(items) {
+    const list = items.filter(item => (!shopState.faixa || bandOf(item)[1] === shopState.faixa) && (!shopState.livro || bookOf(item) === shopState.livro)
+      && (!shopState.cabe || shopState.saldo === null || (Number(item.preco) || 0) <= shopState.saldo));
+    const by = { preco: (a, b) => a.preco - b.preco, 'preco-': (a, b) => b.preco - a.preco, nome: (a, b) => a.nome.localeCompare(b.nome, 'pt-BR'), dano: (a, b) => damageOf(b) - damageOf(a),
+      humanidade: (a, b) => ((a.cyber && Number(a.cyber.hl)) || 0) - ((b.cyber && Number(b.cyber.hl)) || 0) }[shopState.ordem];
+    return by ? list.slice().sort(by) : list;
+  }
+  function sortBar(items) {
+    const option = (value, label, current) => `<option value="${esc(value)}"${value === current ? ' selected' : ''}>${esc(label)}</option>`;
+    const orders = Object.entries(ORDERS).filter(([id]) => (id !== 'dano' || items.some(item => item.arma)) && (id !== 'humanidade' || items.some(item => item.cyber)));
+    if (!orders.some(([id]) => id === shopState.ordem)) shopState.ordem = '';
+    const books = [...new Set(items.map(bookOf))].sort();
+    return `<div class="shop-sortbar"><label>Ordenar <select data-shop-ordem>${orders.map(([id, label]) => option(id, label, shopState.ordem)).join('')}</select></label>
+      <label>Faixa <select data-shop-faixa>${option('', 'Todas', shopState.faixa)}${PRICE_BANDS.map(([, name]) => option(name, name, shopState.faixa)).join('')}</select></label>
+      ${books.length > 1 ? `<label>Livro <select data-shop-livro>${option('', 'Todos', shopState.livro)}${books.map(book => option(book, book, shopState.livro)).join('')}</select></label>` : ''}
+      ${shopState.saldo !== null ? `<label><input type="checkbox" data-shop-cabe${shopState.cabe ? ' checked' : ''}> Só o que cabe no saldo (${eb(Math.max(0, shopState.saldo))})</label>` : ''}</div>`;
+  }
+  // Os campos da barra de ordenar e filtrar (true = já tratou).
+  function shopCommonChange(event, draw) {
+    const field = event.target;
+    const key = field.matches('[data-shop-ordem]') ? 'ordem' : field.matches('[data-shop-faixa]') ? 'faixa' : field.matches('[data-shop-livro]') ? 'livro' : field.matches('[data-shop-cabe]') ? 'cabe' : '';
+    if (!key) return false;
+    shopState[key] = key === 'cabe' ? field.checked : field.value;
+    shopState.mostrar = PAGE;
+    draw();
+    return true;
   }
   const moreButton = (visible, shown) => (visible.length > shown.length ? `<p class="shop-more"><button type="button" class="action cc-ghost" data-shop-mais>Mostrar mais (${shown.length} de ${visible.length})</button></p>` : '');
 
@@ -2353,8 +2401,25 @@
   // Linha de baixo do nome: o grupo, o livro (se o grupo não diz) e, nas armas, a perícia; o resumo só quando não há números.
   const subLine = item => [item.sub, item.livro && !String(item.sub).includes(item.livro) ? item.livro : '', item.arma && item.arma.pericia ? skillPt(item.arma.pericia) : '',
     itemStats(item) ? '' : item.resumo].filter(Boolean).join(' · ');
-  const shopCard = (item, { open, badges = '', notes = '', foot = '', extraClass = '' }) => `<article class="cc-shop-item shop-card${item.desc ? ' cc-has-desc' : ''}${open ? ' cc-open' : ''}${extraClass}" data-shop-row="${item.id}">
-    <header class="cc-shop-info"><b>${esc(item.nome)}</b>${badges}</header>
+  // O cartão (a fase 3 da reestruturação de UX): o ícone neon do tipo (a mesma arte da mesa no Foundry 14), a faixa de
+  // preço do RED (a raridade) e, na Loja da campanha, o alcance (só avisa: o mestre decide).
+  const SHOP_ICONS = { armas: 'arma', municao: 'municao', armaduras: 'armadura', acessorios: 'upgrade', modificacoes: 'upgrade', equipamento: 'equipamento', netrunning: 'cyberdeck', cyberware: 'cyberware', moda: 'roupa', drogas: 'droga' };
+  const iconOf = item => (item.programa ? 'programa' : /ve[ií]culo/i.test(item.sub || '') ? 'veiculo' : SHOP_ICONS[item.cat] || 'equipamento');
+  const shopIcon = item => `<img class="shop-icon" src="foundry-sistema/icones/neon/${iconOf(item)}.svg" alt="" width="40" height="40" loading="lazy">`;
+  // As categorias de preço do RED (p. 385), pelo preço de cada compra.
+  const PRICE_BANDS = [[10, 'Barato', 'var(--mu)'], [20, 'Cotidiano', 'var(--mu)'], [50, 'Oneroso', 'var(--c)'], [100, 'Premium', 'var(--c)'], [500, 'Caro', 'var(--st-pendente)'], [1000, 'Muito caro', 'var(--st-pendente)'], [5000, 'Luxuoso', 'var(--st-erro)'], [Infinity, 'Super luxuoso', 'var(--st-erro)']];
+  const bandOf = item => PRICE_BANDS.find(([top]) => (Number(item.preco) || 0) <= top);
+  const shopBand = item => { const [, name, color] = bandOf(item); return `<span class="shop-band" style="--k3:${color}" title="Categoria de preço do RED">${name}</span>`; };
+  // O alcance (RED p. 385 e Kit p. 26): sem um Fixer ou um Night Market, só até Premium (100eb); acima, o fabricante
+  // vende pelo dobro. O Fixer chega lá (a Role); a vitrine aberta do Night Market também.
+  const reachOf = (item, doc) => {
+    if ((Number(item.preco) || 0) <= 100) return '';
+    if (doc && doc.role === 'fixer') return '<small class="shop-reach ok">Ao seu alcance (Fixer)</small>';
+    if (SV && SV.vitrineAberta(shopRules, shopNow()).includes(item.id)) return '<small class="shop-reach ok">No Night Market aberto</small>';
+    return `<small class="shop-reach" title="Sem um Fixer ou um Night Market, só se compra até Premium (100eb). Direto do fabricante, sai pelo dobro (Kit p. 26).">Precisa de Fixer ou Night Market (ou do fabricante: ${eb(item.preco * 2)})</small>`;
+  };
+  const shopCard = (item, { open, badges = '', notes = '', foot = '', extraClass = '', reach = '' }) => `<article class="cc-shop-item shop-card${item.desc ? ' cc-has-desc' : ''}${open ? ' cc-open' : ''}${extraClass}" data-shop-row="${item.id}">
+    <header class="cc-shop-info">${shopIcon(item)}<b>${esc(item.nome)}</b>${shopBand(item)}${badges}</header>${reach}
     ${itemTags(item) ? `<div class="shop-tags">${itemTags(item)}</div>` : ''}
     <small class="cc-shop-sub">${esc(subLine(item))}</small>${notes}
     ${itemStats(item)}
@@ -2420,6 +2485,7 @@
       const showHidden = gm && shopState.verTudo;
       const available = shop.itens.filter(item => showHidden || !hiddenReason(item));
       const hiddenCount = shop.itens.length - shop.itens.filter(item => !hiddenReason(item)).length;
+      shopState.saldo = cash ? cash.saldo : null;
       const { visible, shown, filters } = shopFilter(available);
       const owned = new Map();
       if (doc) for (const entry of inventory(doc)) owned.set(entry.id, (owned.get(entry.id) || 0) + entry.qtd);
@@ -2459,6 +2525,7 @@
       </div>`;
     };
     const draw = (reset = false) => keepingScroll(target, paint, reset);
+    watchNarrow(target, draw);
     const say = (text, bad = false) => { const el = target.querySelector('#cc-shop-msg'); if (el) { el.textContent = text; el.classList.toggle('cc-bad', bad); } };
     // O mestre libera ou esconde um item: grava as regras no servidor na hora.
     async function changeRules(change) {
@@ -2523,6 +2590,7 @@
       }
     };
     target.onchange = event => {
+      if (shopCommonChange(event, draw)) return;
       const field = event.target;
       const id = field.dataset.shopLocal || field.dataset.shopEm;
       if (!id) return;
@@ -2613,9 +2681,11 @@
     // O mestre que abre a loja com pedido esperando já cai na lista de pedidos.
     if (gm && !shopState.painel && (doc.pedidos || []).some(pedido => pedido.status === 'pendente')) shopState.painel = 'pedidos';
     const paint = () => {
+      const total = cart.reduce((sum, line) => sum + cartCost(line), 0);
+      const moneyNow = doc.mesa ? Number(doc.mesa.dinheiro) || 0 : naWiki && window.characterGame ? window.characterGame.valores(doc).dinheiro : null;
+      shopState.saldo = moneyNow === null ? null : moneyNow - committedMoney(doc, naWiki) - total;
       // O Night Market (o C72): a modificação Cara fora da vitrine aberta não aparece para o jogador; o mestre vê tudo.
       const { visible, shown, filters } = shopFilter(gm || !SV ? shop.itens : shop.itens.filter(item => !SV.foraDaVitrine(item, shopRules, shopNow())));
-      const total = cart.reduce((sum, line) => sum + cartCost(line), 0);
       const nightBadge = item => (!SV || !SV.ehModCara(item) ? ''
         : SV.vitrineAberta(shopRules, shopNow()).includes(item.id) ? badge(`Night Market até ${diaBr(shopRules.nightMarket.ate)}`, 'ok')
           : gm && SV.foraDaVitrine(item, shopRules, shopNow()) ? badge('fora do Night Market', 'wait') : '');
@@ -2650,13 +2720,24 @@
         const ammo = [...tableRows.filter(row => kindOf(row.item) === 'municao' && ammoFits(row, weapon)), ...lineRows.filter(row => kindOf(row.item) === 'municao' && ammoFits(row, weapon))];
         return `<label class="cc-mount-field">Munição <select data-pedido-municao="${index}"><option value="">descarregada</option>${ammo.map(row => `<option value="${esc(row.uid)}"${row.uid === line.municao ? ' selected' : ''}>${esc(row.nome)}${row.uid.startsWith('@') ? ' (deste pedido)' : ''}</option>`).join('')}</select></label>`;
       };
+      // O cyberware do pedido: a Humanidade de agora e a provável depois (a perda média de cada peça), e o EMP que vem com
+      // ela (a Humanidade ÷ 10, para baixo). Perto da ciberpsicose, em vermelho.
+      const humanityLine = () => {
+        const loss = cart.reduce((sum, line) => { const item = catalog.get(line.id); return sum + (item && item.cyber ? (Number(item.cyber.hl) || 0) * (item.lote > 1 ? 1 : line.qtd) : 0); }, 0);
+        if (!loss) return '';
+        const now = doc.mesa && doc.mesa.humanidade ? Number(doc.mesa.humanidade.atual) : null;
+        if (now === null || Number.isNaN(now)) return `<div class="shop-total"><span>Humanidade</span><span class="shop-humanity" data-pedido-humanidade>perda provável ~${loss}</span></div>`;
+        const after = now - loss;
+        return `<div class="shop-total"><span>Humanidade</span><span class="shop-humanity${after <= 20 ? ' cc-bad' : ''}" data-pedido-humanidade>${now} → ~${after} · EMP ${Math.max(0, Math.floor(now / 10))} → ${Math.max(0, Math.floor(after / 10))}${after <= 20 ? ' · perto da ciberpsicose' : ''}</span></div>`;
+      };
       const cartBox = cart.length ? `<ul class="cc-items cc-cart">${cart.map((line, index) => {
         const item = catalog.get(line.id) || {};
         return `<li><div class="shop-line"><span><b>${esc(item.nome || line.id)}</b> ×${line.qtd}<small>${esc(item.sub || '')}${item.lote > 1 ? ` · ${eb(item.preco)} por ${item.lote}` : ` · ${eb(item.preco || 0)} cada`}</small></span><b>${eb(cartCost(line))}</b></div>
-          ${item.cyber ? '<small class="cc-wait">O mestre instala pela ficha (Humanidade e instalação).</small>' : ''}
+          ${item.cyber ? `<small class="cc-wait">O mestre instala pela ficha: ${esc(INSTALL_PT[item.cyber.instalacao] || 'instalação')}, perda de ~${Number(item.cyber.hl) || 0} de Humanidade${item.cyber.rolagem && item.cyber.rolagem !== '0' ? ` (${esc(item.cyber.rolagem)})` : ''}.</small>` : ''}
           <div class="cc-mount-controls">${ammoSelect(line, index)}${placeSelect(line, index)}<span class="shop-stepper"><button type="button" data-pedido-menos="${index}" aria-label="Menos ${esc(item.nome || line.id)}">−</button><button type="button" data-pedido-mais="${index}" aria-label="Mais ${esc(item.nome || line.id)}">+</button></span><button type="button" class="action cc-ghost cc-ghost-danger" data-pedido-tirar="${index}">Tirar</button></div></li>`;
       }).join('')}</ul>
         <div class="shop-total"><span>Total</span><b>${eb(total)}</b></div>
+        ${humanityLine()}
         ${left !== null ? `<div class="shop-total shop-after"><span>${committed ? 'Livre após o pedido' : 'Saldo após o pedido'}</span><span class="${left < 0 ? 'cc-bad' : ''}">${eb(left)}</span></div>` : ''}
         <div class="cc-cart-send"><label>Recado para o mestre (opcional)<textarea data-pedido-nota rows="3" maxlength="300">${esc(target.dataset.nota || '')}</textarea></label>${gm ? `<label class="cc-presente"><input type="checkbox" data-pedido-presente${target.dataset.presente ? ' checked' : ''}> Presente do mestre: entra sem cobrar (a recompensa)</label>` : ''}<button type="button" class="action shop-send" data-pedido-enviar>${gift ? `Dar de presente · sem cobrar ${eb(total)}` : `Enviar pedido · ${eb(total)}`}</button><button type="button" class="action cc-ghost cc-ghost-danger" data-pedido-limpar>Limpar o pedido</button></div>`
         : '<p class="note-status">Nada no pedido ainda: use Adicionar nos cartões.</p>';
@@ -2686,6 +2767,7 @@
             open: openRows.has(item.id),
             extraClass: inCart.get(item.id) ? ' shop-in' : '',
             badges: (onSheet.get(item.id) ? badge(`na ficha ${onSheet.get(item.id)}`, 'ok') : '') + (inCart.get(item.id) ? badge(`no pedido ${inCart.get(item.id)}`, 'wait') : '') + nightBadge(item),
+            reach: reachOf(item, doc),
             foot: foot(item)
           })).join('') || '<p class="shop-empty">Nada encontrado.</p>'}</div>
           ${moreButton(visible, shown)}
@@ -2699,6 +2781,7 @@
       </div>`;
     };
     const draw = (reset = false) => keepingScroll(target, paint, reset);
+    watchNarrow(target, draw);
     const message = (text, bad = false) => { const el = target.querySelector('[data-pedido-msg]'); if (el) { el.textContent = text; el.classList.toggle('cc-bad', bad); } };
     async function act(path, body = {}) {
       const answer = await api(`api/personagens/${doc.id}/pedidos/${path}`, { method: 'POST', body });
@@ -2798,6 +2881,7 @@
       }
     }
     target.onchange = event => {
+      if (shopCommonChange(event, draw)) return;
       if (event.target.matches('[data-pedido-local]')) {
         const index = Number(event.target.dataset.pedidoLocal);
         cart[index].local = event.target.value;
@@ -2816,8 +2900,17 @@
   }
   const askRefusal = (nome, pedido) => wikiPopup.prompt({
     title: 'Recusar o pedido',
-    html: `<p>${esc(nome || 'Personagem')}: ${pedido.itens.map(item => `${esc(item.nome)}${item.qtd > 1 ? ` ×${item.qtd}` : ''}`).join(', ')} (${eb(pedido.total || 0)}).</p>`,
+    html: `<p>${esc(nome || 'Personagem')}: ${pedido.itens.map(item => `${esc(item.nome)}${item.qtd > 1 ? ` ×${item.qtd}` : ''}`).join(', ')} (${eb(pedido.total || 0)}).</p>
+      <div class="popup-motivos">${REFUSAL_REASONS.map(reason => `<button type="button" class="map-filter shop-chip" data-popup-motivo="${esc(reason)}">${esc(reason)}</button>`).join('')}</div>`,
     label: 'Motivo (opcional, o jogador vê)', placeholder: 'Ex.: não tem na loja da Afterlife', maxlength: 200, ok: 'Recusar', danger: true
+  });
+  // Os motivos rápidos da recusa: um toque preenche o campo (dá para mudar depois).
+  const REFUSAL_REASONS = ['Não tem em estoque', 'Precisa de um Fixer ou do Night Market', 'Fale comigo na sessão', 'Caro demais para agora'];
+  document.addEventListener('click', event => {
+    const reason = event.target.closest('[data-popup-motivo]');
+    if (!reason) return;
+    const field = reason.closest('dialog')?.querySelector('.popup-field input, .popup-field textarea');
+    if (field) { field.value = reason.dataset.popupMotivo; field.focus(); }
   });
 
   // ================= Loja do mestre (sem personagem escolhido) =================
@@ -2863,6 +2956,7 @@
     let view = 'todos';
     const paint = () => {
       const pool = shop.itens.filter(item => view === 'todos' || (view === 'venda') === !hiddenReason(item));
+      shopState.saldo = null;
       const { visible, shown, filters } = shopFilter(pool);
       const row = item => {
         const reason = hiddenReason(item);
@@ -2899,31 +2993,56 @@
       const block = event.target.closest('[data-shop-block]');
       if (block) return changeRules(rules => { rules.liberados = rules.liberados.filter(id => id !== block.dataset.shopBlock); rules.bloqueados.push(block.dataset.shopBlock); });
     };
-    target.onchange = null;
+    target.onchange = event => shopCommonChange(event, draw);
     target.oninput = event => shopSearchInput(event, target, draw);
     draw(true);
     return { redraw: () => draw() };
   }
 
   // Os pedidos esperando o mestre em todos os personagens da campanha, com Aprovar e Recusar.
+  // Cada pedido mostra o dinheiro do personagem antes e depois dele (os pedidos dele, na ordem em que chegaram), e quem
+  // tem dois ou mais esperando ganha "Aprovar todos". Embaixo, as últimas 30 decisões (a fase 3 da reestruturação de UX).
   async function renderGmOrders(target, list) {
-    const pending = list.filter(item => item.pedidos && (item.pedidos.pendentes || item.pedidos.aprovados));
-    const answers = await Promise.all(pending.map(item => api(`api/personagens/${item.id}/pedidos`).then(answer => ({ item, pedidos: (answer.data && answer.data.pedidos) || [] }))));
+    const answers = await Promise.all(list.map(item => api(`api/personagens/${item.id}/pedidos`).then(answer => ({ item, pedidos: (answer.data && answer.data.pedidos) || [] }))));
     const open = answers.flatMap(({ item, pedidos }) => pedidos.filter(pedido => pedido.status === 'pendente' || pedido.status === 'aprovado').map(pedido => ({ item, pedido })));
     open.sort((a, b) => (a.pedido.status === b.pedido.status ? String(a.pedido.criado).localeCompare(String(b.pedido.criado)) : a.pedido.status === 'pendente' ? -1 : 1));
-    // O aviso do teto (o C100): a ficha inteira só de quem tem uma modificação de ataque no pedido aberto.
-    const docs = new Map(await Promise.all([...new Set(open.filter(entry => temModDeAtaque(entry.pedido)).map(entry => entry.item.id))]
+    // A ficha de quem tem pedido aberto: o dinheiro (o da mesa do Foundry ou o da mesa da wiki) e o aviso do teto (o C100).
+    const docs = new Map(await Promise.all([...new Set(open.map(entry => entry.item.id))]
       .map(id => api(`api/personagens/${id}`).then(answer => [id, (answer.data && answer.data.personagem) || null]))));
-    const teto = ({ item, pedido }) => { const avisos = tetoDoPedido(docs.get(item.id), pedido); return avisos.length ? `<p class="cc-bad" data-gm-teto>${esc(avisos.join(' '))}</p>` : ''; };
+    const moneyOf = doc => (!doc ? null : doc.mesa ? Number(doc.mesa.dinheiro) || 0 : doc.jogo && window.characterGame ? window.characterGame.valores(doc).dinheiro : null);
+    const balance = new Map();
+    for (const id of docs.keys()) {
+      let running = moneyOf(docs.get(id));
+      if (running === null) continue;
+      for (const entry of open.filter(other => other.item.id === id).sort((a, b) => String(a.pedido.criado).localeCompare(String(b.pedido.criado)))) {
+        const after = running - (entry.pedido.presente ? 0 : Number(entry.pedido.total) || 0);
+        balance.set(entry.pedido.id, [running, after]);
+        running = after;
+      }
+    }
+    const saldo = ({ pedido }) => { const pair = balance.get(pedido.id); return pair ? `<p class="shop-order-saldo" data-gm-saldo>Dinheiro <b>${eb(pair[0])}</b> → depois deste <b class="${pair[1] < 0 ? 'cc-bad' : ''}">${eb(pair[1])}</b>${pair[1] < 0 ? ' · não tem o bastante' : ''}</p>` : ''; };
+    const teto = ({ item, pedido }) => { const avisos = temModDeAtaque(pedido) ? tetoDoPedido(docs.get(item.id), pedido) : []; return avisos.length ? `<p class="cc-bad" data-gm-teto>${esc(avisos.join(' '))}</p>` : ''; };
     const count = open.filter(entry => entry.pedido.status === 'pendente').length;
-    const card = ({ item, pedido }) => `<div class="shop-order" style="--k:${(ORDER_CHIP[pedido.status] || [])[1] || 'var(--y)'}"><header><span>${esc(item.nome || 'Sem nome')}${item.donoNome ? ` <small>de ${esc(item.donoNome)}</small>` : ''}</span>${statusChip(pedido.status)}</header>
+    const waitingBy = id => open.filter(entry => entry.item.id === id && entry.pedido.status === 'pendente').length;
+    const allButton = new Set();
+    // Quem fica no negativo se tudo for aprovado: o "Aprovar todos" pergunta antes.
+    const lastAfter = id => { const pending = open.filter(entry => entry.item.id === id && entry.pedido.status === 'pendente' && balance.has(entry.pedido.id)); return pending.length ? balance.get(pending[pending.length - 1].pedido.id)[1] : null; };
+    const card = ({ item, pedido }) => {
+      const all = pedido.status === 'pendente' && waitingBy(item.id) > 1 && !allButton.has(item.id) ? (allButton.add(item.id), ` <button type="button" class="action cc-ghost" data-gm-aprovar-todos="${item.id}"${lastAfter(item.id) < 0 && lastAfter(item.id) !== null ? ` data-gm-falta="${eb(lastAfter(item.id))}"` : ''}>Aprovar os ${waitingBy(item.id)} de ${esc(item.nome || 'Sem nome')}</button>`) : '';
+      return `<div class="shop-order" style="--k:${(ORDER_CHIP[pedido.status] || [])[1] || 'var(--st-pendente)'}"><header><span>${esc(item.nome || 'Sem nome')}${item.donoNome ? ` <small>de ${esc(item.donoNome)}</small>` : ''}</span>${statusChip(pedido.status)}</header>
       <div class="shop-order-items">${pedido.itens.map(entry => `${esc(entry.nome)}${entry.qtd > 1 ? ` ×${entry.qtd}` : ''}`).join(' · ')} // ${pedido.presente ? `presente do mestre (${eb(pedido.valor || 0)}, sem cobrar)` : eb(pedido.total)}</div>
-      ${pedido.nota ? `<p>${esc(pedido.nota)}</p>` : ''}${pedido.erro ? `<p class="cc-bad">${esc(pedido.erro)}</p>` : ''}${teto({ item, pedido })}
+      ${saldo({ pedido })}${pedido.nota ? `<p>${esc(pedido.nota)}</p>` : ''}${pedido.erro ? `<p class="cc-bad">${esc(pedido.erro)}</p>` : ''}${teto({ item, pedido })}
       <div class="shop-order-actions">${pedido.status === 'pendente' || pedido.erro ? `<button type="button" class="action" data-gm-aprovar="${item.id}:${pedido.id}">${pedido.status === 'pendente' ? 'Aprovar' : 'Tentar de novo'}</button>` : '<small class="note-status">Esperando o Foundry entregar.</small>'}
         <button type="button" class="action cc-ghost cc-ghost-danger" data-gm-recusar="${item.id}:${pedido.id}">Recusar</button>
-        <button type="button" class="action cc-ghost" data-gm-abrir="${item.id}">Abrir a loja</button></div></div>`;
+        <button type="button" class="action cc-ghost" data-gm-abrir="${item.id}">Abrir a loja</button>${all}</div></div>`;
+    };
+    const decided = answers.flatMap(({ item, pedidos }) => pedidos.filter(pedido => ['entregue', 'recusado', 'cancelado'].includes(pedido.status) || (pedido.status === 'aprovado' && pedido.decidido)).map(pedido => ({ item, pedido })))
+      .sort((a, b) => String(b.pedido.decidido || b.pedido.entregue || b.pedido.criado).localeCompare(String(a.pedido.decidido || a.pedido.entregue || a.pedido.criado))).slice(0, 30);
+    const history = decided.length ? `<details class="shop-history" data-gm-historico><summary>Últimas decisões (${decided.length})</summary><ul>${decided.map(({ item, pedido }) => `<li><span><b>${esc(item.nome || 'Sem nome')}</b>: ${pedido.itens.map(entry => esc(entry.nome)).join(', ')} · ${pedido.presente ? 'presente' : eb(pedido.total)}${pedido.motivo ? ` · ${esc(pedido.motivo)}` : ''}</span><span>${statusChip(pedido.status)} <small>${when(pedido.decidido || pedido.entregue || pedido.criado)}</small></span></li>`).join('')}</ul></details>` : '';
     target.innerHTML = `<h4 class="shop-panel-title">Pedidos da campanha<span>${count} ${count === 1 ? 'pendente' : 'pendentes'}</span></h4>
-      ${open.length ? open.map(card).join('') : '<p class="note-status">Nenhum pedido esperando você.</p>'}<p class="cc-shop-msg" data-gm-msg role="status"></p>`;
+      ${open.length ? open.map(card).join('') : '<p class="note-status">Nenhum pedido esperando você.</p>'}<p class="cc-shop-msg" data-gm-msg role="status"></p>${history}`;
+    target.closest('.shop-gm')?.querySelector('[data-gm-count]')?.replaceChildren(count ? String(count) : '');
+    if (window.wikiApp && window.wikiApp.setBadges) window.wikiApp.setBadges({ loja: count });
     return open;
   }
 
@@ -3721,7 +3840,14 @@
   }
 
   async function setupGmShop(target, list, helpers, token) {
-    target.innerHTML = `<div class="shop-gm">
+    // Em abas (a fase 3 da reestruturação de UX): Pedidos (n) · Catálogo · Regras e Night Market. Abre nos Pedidos quando
+    // há algum esperando; senão, no Catálogo. Na tela larga (1800 px ou mais) os pedidos ficam sempre à vista, à direita.
+    target.innerHTML = `<div class="shop-gm" data-tab="catalogo">
+      <div class="shop-tabs" role="tablist" aria-label="Loja do mestre">
+        <button type="button" role="tab" data-gm-tab="pedidos" aria-selected="false">Pedidos<b class="shop-tab-count" data-gm-count></b></button>
+        <button type="button" role="tab" data-gm-tab="catalogo" aria-selected="true">Catálogo</button>
+        <button type="button" role="tab" data-gm-tab="regras" aria-selected="false">Regras${SV ? ' e Night Market' : ''}</button>
+      </div>
       <div class="shop-g2">
         <section class="shop-panel" data-gm-orders><h4 class="shop-panel-title">Pedidos da campanha</h4><p class="note-status">Carregando os pedidos…</p></section>
         <section class="shop-panel cc-rules-panel" data-cc-rules><h4 class="shop-panel-title">Regras da loja inicial<span>${esc((activeCampaign() || {}).name || 'campanha atual')}</span></h4>
@@ -3781,8 +3907,26 @@
       if (token !== renderToken) return [];
       return renderGmOrders(ordersBox, (fresh.data.personagens || []).filter(item => !item.publico));
     };
+    const gm = target.querySelector('.shop-gm');
+    const showTab = id => {
+      gm.dataset.tab = id;
+      for (const tab of gm.querySelectorAll('[data-gm-tab]')) tab.setAttribute('aria-selected', String(tab.dataset.gmTab === id));
+    };
+    gm.querySelector('.shop-tabs').onclick = event => { const tab = event.target.closest('[data-gm-tab]'); if (tab) showTab(tab.dataset.gmTab); };
     open = await renderGmOrders(ordersBox, list);
+    if (open.some(entry => entry.pedido.status === 'pendente')) showTab('pedidos');
     ordersBox.onclick = async event => {
+      const every = event.target.closest('[data-gm-aprovar-todos]');
+      if (every) {
+        const id = every.dataset.gmAprovarTodos;
+        if (every.dataset.gmFalta && !(await wikiPopup.confirm({ title: 'Aprovar todos', html: `<p>Com todos aprovados, o dinheiro fica em <b class="cc-bad">${esc(every.dataset.gmFalta)}</b>.</p><p class="note-status">Aprove um por um para escolher quais entram.</p>`, ok: 'Aprovar mesmo assim', danger: true }))) return;
+        for (const entry of open.filter(item => item.item.id === id && item.pedido.status === 'pendente')) {
+          const answer = await api(`api/personagens/${id}/pedidos/${entry.pedido.id}/aprovar`, { method: 'POST', body: {} });
+          if (answer.status !== 200) { const msg = ordersBox.querySelector('[data-gm-msg]'); if (msg) { msg.textContent = answer.data.erro || 'Não consegui aprovar todos.'; msg.classList.add('cc-bad'); } break; }
+        }
+        open = await refresh();
+        return;
+      }
       const pick = event.target.closest('[data-gm-aprovar], [data-gm-recusar], [data-gm-abrir]');
       if (!pick) return;
       if (pick.dataset.gmAbrir) return helpers.openPage('loja', { section: pick.dataset.gmAbrir });

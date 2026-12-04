@@ -674,22 +674,28 @@ module.exports = async ({ edge, servidores, r }) => {
     await abrir(edge, 'personagens', 1000);
     return [/Lin.*1 esperando você/.test(quadro) && /aprovado, esperando o Foundry entregar/.test(pedidos) && jaAberto && /1 para aprovar/.test(alerta), `${quadro.slice(0, 120)} · ${pedidos.slice(0, 120)} · abriu nos pedidos ${jaAberto} (${alerta})`];
   });
-  await r.passo('loja do mestre: pedidos, regras e catálogo à vista; baixar o teto para 500eb esconde os de 1.000eb', async () => {
+  // A loja do mestre em abas (a fase 3 da reestruturação de UX, 2026-12-04): Pedidos · Catálogo · Regras e Night Market;
+  // a aba Regras mostra as regras e esconde o catálogo, e a aba Catálogo mostra o item com a situação nova.
+  await r.passo('loja do mestre em abas (pedidos, catálogo, regras); baixar o teto para 500eb esconde os de 1.000eb', async () => {
     await abrir(edge, 'loja', 1500);
-    const quadros = await edge.evaluate(`({ regras: !document.querySelector('[data-cc-rules]').hidden && document.querySelector('[data-rule-teto]').offsetHeight > 0, pedidos: !!document.querySelector('[data-gm-orders]'), titulo: document.querySelector('#content h2').textContent })`);
+    await clicar('[data-gm-tab="regras"]', 200);
+    const quadros = await edge.evaluate(`({ abas: [...document.querySelectorAll('[data-gm-tab]')].map(b => b.firstChild.textContent.trim()).join(','), regras: !document.querySelector('[data-cc-rules]').hidden && document.querySelector('[data-rule-teto]').offsetHeight > 0, semCatalogo: document.querySelector('.shop-catalog-panel').offsetHeight === 0, pedidos: !!document.querySelector('[data-gm-orders]'), titulo: document.querySelector('#content h2').textContent })`);
     await edge.shot('loja-mestre');
     await edge.evaluate(`(() => { const t = document.querySelector('[data-rule-teto]'); t.value = '500'; })()`);
     await clicar('[data-rule-save]', 1500);
     const salvo = await texto('#cc-rules-msg');
+    await clicar('[data-gm-tab="catalogo"]', 200);
     await buscarNaLoja('medscanner');
     const situacao = await texto('[data-shop-row="core_gear:medscanner"] .shop-status');
+    const naTela = await edge.evaluate(`document.querySelector('[data-shop-row="core_gear:medscanner"]').offsetHeight > 0`);
+    await clicar('[data-gm-tab="regras"]', 200);
     await edge.evaluate(`(() => { const t = document.querySelector('[data-rule-teto]'); t.value = '1000'; })()`);
     await clicar('[data-rule-save]', 1500);
     const depois = await texto('[data-shop-row="core_gear:medscanner"] .shop-status');
     const teto = (await (await fetch(`${gm}/api/loja/regras`)).json()).regras.teto;
     await abrir(edge, 'personagens', 1200);
-    return [quadros.regras && quadros.pedidos && /mestre/i.test(quadros.titulo) && /Regras salvas/.test(salvo) && /acima de 500eb/i.test(situacao) && /Visível/i.test(depois) && teto === 1000,
-      `${JSON.stringify(quadros)} · ${salvo} · medscanner com 500: "${situacao}", com 1.000: "${depois}" · teto final ${teto}`];
+    return [/^Pedidos,Catálogo,Regras/.test(quadros.abas) && quadros.regras && quadros.semCatalogo && quadros.pedidos && /mestre/i.test(quadros.titulo) && /Regras salvas/.test(salvo) && naTela && /acima de 500eb/i.test(situacao) && /Visível/i.test(depois) && teto === 1000,
+      `${JSON.stringify(quadros)} · ${salvo} · medscanner com 500: "${situacao}" (na tela: ${naTela}), com 1.000: "${depois}" · teto final ${teto}`];
   });
   await r.passo('mestre cria um código pela tela', async () => {
     await digitar('#cc-account-name', 'Caio');

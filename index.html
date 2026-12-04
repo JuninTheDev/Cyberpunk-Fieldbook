@@ -221,7 +221,7 @@
       const block = document.createElement('div');
       block.className = 'home-desk';
       block.dataset.unitSkip = '';
-      block.innerHTML = `<div class="desk-cards">${card('next', 'Próxima sessão')}${card('table', 'Mesa')}${card('inbox', 'Caixa do NetWire')}</div>
+      block.innerHTML = `<div class="desk-cards">${card('waiting', 'Esperando você')}${card('next', 'Próxima sessão')}${card('table', 'Mesa')}${card('inbox', 'Caixa do NetWire')}</div>
         <div class="desk-grid">
           <div class="desk-col"><h3 class="desk-title">Relógios</h3>${clocks ? `<ul class="desk-clocks">${clocks}</ul>` : '<p class="note-status">Nenhum relógio na base da campanha.</p>'}<button class="action ghost" type="button" data-page="notes">Estado da campanha</button></div>
           <div class="desk-col"><h3 class="desk-title">Continuar de onde parou</h3>${recent.length ? `<ul class="desk-recent">${recent.slice(0, 5).map(item => `<li><a href="${escapeHtml(item.hash)}">${escapeHtml(item.title)}</a>${item.section ? `<small> › ${escapeHtml(item.section)}</small>` : ''}</li>`).join('')}</ul>` : '<p class="note-status">As páginas que você abrir aparecem aqui.</p>'}</div>
@@ -264,9 +264,22 @@
         const line = (count, one, many) => (count ? `<span>${count} ${count > 1 ? many : one}</span>` : '');
         fill('inbox', { big: total ? `${total} ${total > 1 ? 'itens pendentes' : 'item pendente'}` : 'Nada pendente', tone: total ? 'warn' : '', sub: total ? '' : 'Nenhum rascunho nem resposta esperando.', meta: `${line(drafts, 'rascunho', 'rascunhos')}${line(waiting, 'resposta esperando', 'respostas esperando')}`, actions: '<button class="nw-btn" type="button" data-page="caixa">Abrir caixa</button>' });
       }).catch(() => fill('inbox', { big: 'Sem a Caixa', sub: 'A Caixa vem do servidor.' }));
+      // Esperando você (a fase 3 da reestruturação de UX): os pedidos da Loja e os personagens para levar ao Foundry.
+      fill('waiting', { big: '…', actions: '<button class="nw-btn" type="button" data-page="loja">Abrir a Loja</button>' });
       // Os personagens dos jogadores nesta campanha, com o retrato, a Role e o HP (o da mesa, quando houver).
       fetch(`api/personagens?campanha=${encodeURIComponent(campaignId)}`, { cache: 'no-store' }).then(response => (response.ok ? response.json() : null)).then(data => {
         const list = (data && data.personagens) || [];
+        if (block.isConnected) {
+          const orders = list.reduce((sum, item) => sum + ((item.pedidos && item.pedidos.pendentes) || 0), 0);
+          const imports = list.filter(item => ['enviado', 'enviado-mudou', 'avisado', 'outra-mesa'].includes(item.estadoFoundry)).length;
+          const notes = list.filter(item => item.temAnotacoes).length;
+          const line = (count, one, many) => (count ? `<span>${count} ${count > 1 ? many : one}</span>` : '');
+          const total = orders + imports;
+          fill('waiting', { big: total ? `${total} ${total > 1 ? 'coisas esperando' : 'coisa esperando'}` : 'Nada esperando', tone: total ? 'warn' : '', sub: total ? '' : 'Nenhum pedido nem personagem para importar.',
+            meta: `${line(orders, 'pedido na Loja', 'pedidos na Loja')}${line(imports, 'personagem para o Foundry', 'personagens para o Foundry')}${line(notes, 'com anotações', 'com anotações')}`,
+            actions: `${orders ? '<button class="nw-btn nw-btn--primary" type="button" data-page="loja">Ver os pedidos</button>' : '<button class="nw-btn" type="button" data-page="loja">Abrir a Loja</button>'}${imports ? ' <button class="nw-btn" type="button" data-page="personagens">Personagens</button>' : ''}` });
+          app.setBadges({ loja: orders });
+        }
         const holder = block.querySelector('.desk-people');
         if (!list.length || !holder) return;
         const roleName = id => (window.playerAccount && window.playerAccount.roleName(id)) || id || '';
