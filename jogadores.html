@@ -6,16 +6,18 @@
   <meta name="theme-color" content="#191a1e">
   <title>Night City Fieldbook · Jogadores</title>
   <link rel="stylesheet" href="cyberpunk-css-main/cyberpunk-css-main/cyberpunk.css">
+  <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="wiki.css">
   <link rel="stylesheet" href="netwire.css">
   <script>
-    // O tema e a casca escolhidos no menu da conta (wikiApp.prefs "tema" e "casca"), antes de desenhar: sem piscar.
+    // O 2077 é o tema único (o Fieldbook e a casca clássica se aposentaram em 2026-12). O tamanho da leitura escolhido no
+    // menu da conta (wikiApp.prefs "leitura") entra antes de desenhar: sem piscar.
+    document.documentElement.dataset.tema = '2077';
     try {
       const dono = localStorage.getItem('night-city-dono') || 'aparelho';
-      // O 2077 é o padrão das duas wikis: só a escolha "fieldbook" (gravada) fica no amarelo.
-      if ((JSON.parse(localStorage.getItem(`night-city-pref-${dono}-tema`) || 'null') || '2077') === '2077') document.documentElement.dataset.tema = '2077';
-      if (JSON.parse(localStorage.getItem(`night-city-pref-${dono}-casca`) || 'null') === 'classica') document.documentElement.dataset.casca = 'classica';
-    } catch { /* sem armazenamento: fica o Fieldbook */ }
+      const leitura = JSON.parse(localStorage.getItem(`night-city-pref-${dono}-leitura`) || 'null');
+      if (leitura === 'compacto' || leitura === 'grande') document.documentElement.dataset.leitura = leitura;
+    } catch { /* sem armazenamento: fica o padrão */ }
   </script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icones/icone-192.png">

@@ -1,0 +1,40 @@
+/* Os tokens da wiki (a fase 2 da reestruturação de UX, 2026-12-04): a fonte única das cores de estado, da escala de
+   letra, do espaço, do corte, das camadas e dos tempos. Vem antes do wiki.css e do netwire.css, que usam estes nomes.
+   O teste tests/isolados/catraca-css.test.js segura o resto do CSS: as cores soltas, os !important e os tamanhos de
+   letra em px não voltam a crescer. */
+:root {
+  /* As cores de estado: fixas, não mudam com o tema. O preço e o "pendente" são amarelos, o aprovado e a informação são
+     ciano, o entregue e o ok são verdes, o erro e o recusado são vermelho-rosa (diferente do vermelho da interface do
+     2077) e o cancelado é cinza. A cor nunca fica sozinha: o texto diz o estado. */
+  --st-preco: #fed33f; --st-pendente: #fed33f; --st-aprovado: #2be4ea; --st-entregue: #2bfea0; --st-ok: #2bfea0;
+  --st-erro: #ff3b5c; --st-cancelado: #8b8f99; --st-info: #2be4ea;
+
+  /* A letra, em rem sobre a raiz (15 px no Confortável). O piso do texto corrido é 14 px; só os selos e os contadores
+     curtos descem a 12 px. A VT323 (pixel) fica nos rótulos curtos, nunca em frases. */
+  --fs-selo: .8rem;        /* 12 px: selos, contadores */
+  --fs-rotulo: .9333rem;   /* 14 px: rótulos, texto secundário */
+  --fs-texto: 1rem;        /* 15 px: o corpo */
+  --fs-destaque: 1.2rem;   /* 18 px */
+  --fs-titulo: 1.6rem;     /* 24 px */
+
+  /* O espaço, numa escala de 4 px. */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px; --sp-7: 48px;
+
+  /* O canto cortado do 2077: só no painel de fora. */
+  --corte: 1rem;
+
+  /* As camadas (z-index), de baixo para cima. */
+  --z-fixo: 50; --z-gaveta: 100; --z-menu: 300; --z-janela: 900; --z-aviso: 1000; --z-pular: 2000;
+
+  /* Os tempos das microinterações (e nenhum com prefers-reduced-motion). */
+  --t-toque: 90ms; --t-rapido: 150ms; --t-normal: 220ms; --curva: cubic-bezier(.2, .8, .2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --t-toque: 1ms; --t-rapido: 1ms; --t-normal: 1ms; }
+}
+
+/* O tamanho da leitura (o menu da conta): a raiz muda, e toda a letra (em rem) acompanha. O tamanho de letra do
+   navegador também vale: as porcentagens são sobre ele. */
+html { font-size: 93.75%; }
+:root[data-leitura="compacto"] { font-size: 87.5%; }
+:root[data-leitura="grande"] { font-size: 106.25%; }
