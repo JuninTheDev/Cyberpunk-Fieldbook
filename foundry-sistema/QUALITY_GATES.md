@@ -692,6 +692,10 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
   a conferência do mestre sobreviveu: o pedido falso (as balas de outro) era recusado por outro caminho. Cada proteção
   precisa de um caso que só ela pega (aqui, mais eurodólares do que o personagem tem). E, com duas trocas do mesmo par
   (a fechada e a nova), o teste acha a troca e a janela pelo id, não pela última da lista.
+- **A regra pura mata a mutação no G3, antes do G4** (ciclo 249, o C123): o script das mutações roda primeiro o teste
+  do G3 da regra e só chama o G4 focado se ele passa. A regra pura do Balcão (o limite, os motivos, o estorno) caiu em
+  segundos; o Foundry ficou para o que só ele vê (a aba, a chave, a janela). E a aba nova na barra lateral do Foundry
+  14 não pede código do Foundry: no init, a entrada em `Sidebar.TABS` (com o `gmOnly`) e a classe em `CONFIG.ui`.
 - **O updateSource muda no lugar** (ciclo 228): o documento novo traz, no campo que não veio nos dados, o próprio objeto
   do valor inicial do campo do Foundry (o mesmo para todos os documentos). O `updateSource` de um pedaço dele (o
   `{ ownership: { default } }` do contêiner) mudava o valor inicial, e todo ator criado depois na página herdava. Antes de

@@ -11682,6 +11682,55 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
   sobreviveram na primeira rodada e o teste ganhou o caso que só elas pegam: a oferta acima do saldo (o pedido falso
   era recusado por outro caminho) e o foco num botão (o Foundry 14 já devolve o foco aos campos com `name`).
 
+### Ciclo 249 (2026-12-04): C123, o Balcão do mestre e o registro (sessão KouArt)
+
+- **Pedido do usuário:** o mesmo do ciclo 245 ("faça o 1 e 2"); o quinto e último item, o Balcão do plano (seção 3.4, a
+  decisão 3 e `equipe/ux-mestre.md`).
+- **Entrega:** `scripts/trocas/regras-balcao.mjs` (as regras puras), `scripts/trocas/balcao.mjs` e `templates/balcao.hbs`
+  (a aba), e o `trocas/troca.mjs` com a fila, o registro e as ações do mestre; ligados no `sistema.mjs` (a aba no init, o
+  número no ready) e na API (`registroDasTrocas`, `naFila`, `modoDasTrocas` e as regras em `balcao`):
+  - **a aba Balcão** na barra lateral do Foundry, antes das Configurações, só do mestre (o `gmOnly` das abas do Foundry
+    14): a chave das trocas, a fila, as trocas em andamento (Abrir) e o registro. O aviso é o número na aba, nunca uma
+    janela no meio da cena;
+  - **a chave:** Livres (o padrão), Só com o mestre (todas vão para a fila) e Travadas (ninguém propõe nem fecha: "As
+    trocas estão fechadas agora: o mestre travou."). O Entregar e o Pagar ficam fora da chave (o mestre tem o Desfazer
+    do cartão);
+  - **a fila (a decisão 3):** livres, a troca fecha e espera o mestre quando um dos lados passa de 500eb (os eb mais o
+    preço do que vai, pelo preço do contêiner, com o que está instalado no item), leva cyberware ou um item de trama.
+    Ela fica pronta, com os itens presos, e a janela dos dois diz "◆ Esperando o mestre: Passa de 500eb.". Aprovar faz
+    a troca (o executor do C120, uma vez, com o recibo); Recusar reabre a troca com a frase do mestre, que os dois leem
+    na janela. O contrapropor com preço fica para o NPC (o C124): entre os jogadores, a frase da recusa faz esse papel;
+  - **o registro:** cada troca feita vira uma linha (a hora, os nomes, o que cada um deu, o recibo, se o mestre aprovou),
+    as últimas 200. **Estornar** (2 toques, o botão e a confirmação) desfaz a troca: o que chegou a cada lado volta para
+    quem deu, com "Troca desfeita pelo mestre (recibo …)" no extrato dos dois e o cartão no chat; uma vez só. Se algo já
+    não está inteiro com quem recebeu, o estorno é recusado com o motivo, e nada muda;
+  - **o item de trama:** a caixa "Item de trama (só passa pelo mestre)" na ficha do item, só para o mestre; o jogador
+    não põe nem tira a marca (o `preUpdateItem` recusa).
+- **Testes de referência:**
+  - **G3:** `tests/sistema/balcao.test.mjs` (5 testes): o valor da oferta (a munição pelo lote, o instalado), os motivos
+    da fila (o limite nos dois lados, o cyberware na árvore do item, a trama só com a marca do sistema, o limite pela
+    opção, Só com o mestre), a linha do registro, o estorno como troca (os itens que chegaram e os eb trocados de lado)
+    e as 200 linhas.
+  - **G4:** o passo do C123, depois do C122, com o mestre na aba do Balcão e dois navegadores de jogador:
+    - a aba só no navegador do mestre; Travadas pela chave recusa o propor;
+    - livres, 10 balas e 600eb pelo computador: os dois fecham e a troca espera na fila; a janela diz o motivo; as balas
+      presas; o número 1 na aba;
+    - Recusar com "Combinem de novo.": a troca reabre, sai da fila, volta às em andamento, e Kai lê o motivo; com
+      Travadas, o fechar dessa troca é recusado;
+    - Só com o mestre, 10 balas e 50eb: a fila; Aprovar faz a troca (o recibo, a linha do registro, "aprovada");
+    - Estornar: as balas, o computador e os eb voltam, com o extrato dos dois e o cartão; o segundo estorno é recusado;
+    - o mestre marca o computador como item de trama na ficha; o jogador de Kai não vê a caixa nem desmarca; a troca
+      com ele vai para a fila ("Leva um item de trama."); o jogador não aprova pelo console.
+- **Portões:** G1 304 arquivos e G2 limpos; G3 970/970; G4 371/371 (712 s). Uma rodada do G4 focado parou antes de
+  abrir o mundo (o log do Foundry vazio, nenhum processo sobrando); a seguinte passou.
+- **Mutações:** 23 de 23 caíram: 8 no G3 (o limite dez vezes maior, sem o cyberware, sem o item de trama, o valor sem o
+  instalado, Só com o mestre ignorado, o estorno com os eb trocados, a linha nunca aprovada e o registro sem podar) e
+  15 no G4 focado (propor e fechar com as trocas travadas, fechar sem a fila, o jogador aprova, a recusa
+  sem a frase, a recusada com a marca da fila, estornar duas vezes, o estorno sem marcar, o registro sem a linha, sem o
+  número na aba, a aba para todos, o jogador desmarca a trama, a caixa para o jogador, a janela sem o "esperando o
+  mestre", a chave que não grava). Os arquivos voltaram pelo md5. Antes delas, o teste ganhou dois casos que nada
+  cobria: o fechar com Travadas e a recusada voltando às em andamento.
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

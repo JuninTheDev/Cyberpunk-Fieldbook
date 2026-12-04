@@ -224,6 +224,8 @@ export class FichaItem extends HandlebarsApplicationMixin(ItemSheetV2) {
       // o defeito escondido (o nome só no navegador do mestre).
       raridade: tipo === 'upgrade' && item.getFlag(SISTEMA, 'oficina') ? RARIDADES[item.getFlag(SISTEMA, 'raridade')] ?? '' : '',
       daOficina: tipo === 'upgrade' && game.user.isGM && Boolean(item.getFlag(SISTEMA, 'oficina')),
+      // O item de trama (o C123): só o mestre marca; a troca entre os jogadores com ele espera no Balcão.
+      itemDeTrama: game.user.isGM && item.actor ? { campo: `flags.${SISTEMA}.trama`, marcado: Boolean(item.getFlag(SISTEMA, 'trama')) } : null,
       // A instalação pelo Tech (o C72): a regra, onde está e o botão; o jogador não escolhe o "Instalado em" da modificação.
       instalacaoMod: instalacaoDaFicha(item),
       semLugarDaMod: tipo === 'upgrade' && Boolean(item.modificacao) && !game.user.isGM,

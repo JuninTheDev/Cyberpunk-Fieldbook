@@ -1,0 +1,51 @@
+{{!-- O Balcão do mestre (o C123): a chave das trocas, a fila (Aprovar, Recusar), as trocas em andamento e o registro
+(Estornar). Uma aba da barra lateral, só do mestre. --}}
+<div class="balcao-conteudo">
+  <header class="chave">
+    <label>Trocas <select name="modo" data-tooltip="Livres: só vem para a fila acima de 500eb, com cyberware ou com item de trama. Só com o mestre: todas. Travadas: ninguém propõe nem fecha.">{{selectOptions modos selected=modo}}</select></label>
+  </header>
+
+  <section class="fila" aria-label="Fila do mestre">
+    <h3>Fila ({{fila.length}})</h3>
+    <ol>
+      {{#each fila}}
+      <li data-troca-id="{{id}}">
+        <p class="quem"><b>{{a.nome}}</b> ⇄ <b>{{b.nome}}</b> <small>{{ha}}</small></p>
+        <p>{{a.nome}} dá: {{a.deu}}</p>
+        <p>{{b.nome}} dá: {{b.deu}}</p>
+        <p class="motivos">{{motivos}}</p>
+        <div class="botoes">
+          <button type="button" class="principal" data-action="aprovar">Aprovar</button>
+          <button type="button" data-action="recusar">Recusar</button>
+        </div>
+      </li>
+      {{else}}<li class="vazio">Nada esperando o mestre.</li>{{/each}}
+    </ol>
+  </section>
+
+  {{#if andamento.length}}
+  <section class="andamento" aria-label="Trocas em andamento">
+    <h3>Em andamento</h3>
+    <ol>
+      {{#each andamento}}
+      <li data-troca-id="{{id}}"><span><b>{{a}}</b> ⇄ <b>{{b}}</b> <small>{{estado}}</small></span><button type="button" data-action="abrir">Abrir</button></li>
+      {{/each}}
+    </ol>
+  </section>
+  {{/if}}
+
+  <section class="registro" aria-label="Registro das trocas">
+    <h3>Registro</h3>
+    <ol>
+      {{#each registro}}
+      <li data-registro-id="{{id}}" class="{{#if estornada}}estornada{{/if}}">
+        <p class="quem"><small>{{hora}}</small> <b>{{a.nome}}</b> ⇄ <b>{{b.nome}}</b> <small>recibo {{numero}}</small></p>
+        <p>{{a.nome}} deu: {{a.deu}}</p>
+        <p>{{b.nome}} deu: {{b.deu}}</p>
+        <p class="selos">{{#if aprovada}}<small>aprovada pelo mestre</small>{{/if}}
+          {{#if estornada}}<small class="selo-estorno">ESTORNADA</small>{{else}}<button type="button" data-action="estornar">Estornar</button>{{/if}}</p>
+      </li>
+      {{else}}<li class="vazio">Nenhuma troca feita ainda.</li>{{/each}}
+    </ol>
+  </section>
+</div>

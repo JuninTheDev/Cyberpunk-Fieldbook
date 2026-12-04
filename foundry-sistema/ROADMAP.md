@@ -1079,8 +1079,10 @@ sempre o mestre ativo, pelo socket, tudo ou nada; sem ele, a troca espera.
   travas), fechar negócio com o resumo, os itens presos; o realce e a região status do que o outro mudou, sem mover o
   foco; os botões com 44 px e as colunas empilhadas no celular. Sem o mestre, espera; em combate, não começa; quem sai
   do mundo leva a troca.
-- [~] **C123. O Balcão do mestre e o registro:** em andamento (sessão KouArt, 2026-12-03). O registro das trocas, o
-  Estornar, a chave Livres/Só com o mestre/Travadas, a fila do que passa do limite.
+- [x] **C123. O Balcão do mestre e o registro:** feito no ciclo 249 (sessão KouArt, 2026-12-04). A aba Balcão na barra
+  lateral, só do mestre, com o número do que espera; a chave Livres/Só com o mestre/Travadas; a fila (acima de 500eb,
+  com cyberware ou com item de trama), com Aprovar e Recusar com a frase; o registro (as últimas 200) com o Estornar; a
+  marca de item de trama na ficha do item, só do mestre. O contrapropor com preço fica para o NPC (o C124).
 
 ## Fora do plano: o que só existe no CORE 0.93
 

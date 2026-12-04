@@ -8,14 +8,21 @@
 // do C120, uma vez, na fila das trocas. Sem o mestre, a troca espera (a decisão 6). O convite vale 60 s; a troca, até um
 // dos dois sair do mundo (a decisão 7). Em combate, não começa nem executa (a decisão 4). O outro vê só a oferta (a
 // decisão 8): o mestre guarda na troca o que se mostra de cada item (o nome, a imagem e o detalhe).
+//
+// O Balcão (o C123): a configuração guarda também o registro das trocas feitas (as últimas 200). A troca que passa do
+// limite, leva cyberware ou um item de trama, ou qualquer uma com a chave "Só com o mestre", fecha e espera na fila
+// (pronta, com os itens presos) até o mestre aprovar ou recusar (reabre com o motivo). "Travadas" não deixa propor nem
+// fechar. O "Estornar" do registro desfaz a troca feita, uma vez.
 import { SISTEMA } from '../config.mjs';
 import { CANAL, esc, souOMestreAtivo } from '../combate/apoio.mjs';
 import { EMPILHAVEIS } from '../compartilhado/regras-grade.mjs';
 import * as R from '../compartilhado/regras-troca.mjs';
+import * as B from './regras-balcao.mjs';
 import { atorPuro, estaEmCombate, executarTroca } from './executar.mjs';
 
 const TIPO = 'troca';
 export const CONFIGURACAO = 'trocas';
+export const CHAVE = 'modoDasTrocas';
 export const ESPERA_DO_CONVITE = 60000;
 const ESPERA_DA_RESPOSTA = 10000;
 const FINAIS_GUARDADAS = 20;
@@ -32,19 +39,31 @@ export const trocasDoAtor = atorId => todasAsTrocas().filter(troca => ativa(troc
 // Os itens presos agora (os dois travaram, pronta ou executando): "ator.item".
 export const itensPresosAgora = () => R.itensPresos(todasAsTrocas());
 
-// Guarda só as ativas e as últimas finais (a janela mostra o fim; o registro inteiro é o C123).
+// O registro das trocas feitas (a mais nova no fim) e a chave do Balcão.
+export const registroDasTrocas = () => foundry.utils.deepClone(game.settings.get(SISTEMA, CONFIGURACAO)?.registro ?? []);
+export const modoDasTrocas = () => (Object.hasOwn(B.MODOS, game.settings.get(SISTEMA, CHAVE)) ? game.settings.get(SISTEMA, CHAVE) : B.MODO_PADRAO);
+// As que esperam o mestre na fila do Balcão.
+export const naFila = () => todasAsTrocas().filter(troca => troca.estado === 'pronta' && troca.balcao);
+
+// Guarda só as ativas e as últimas finais (a janela mostra o fim; o que foi feito fica no registro).
 function podar(trocas) {
   const finais = trocas.filter(troca => !ativa(troca)).sort((x, y) => (y.atualizada ?? 0) - (x.atualizada ?? 0)).slice(0, FINAIS_GUARDADAS);
   return [...trocas.filter(ativa), ...finais];
 }
 
-// No mestre: as mudanças, uma depois da outra (a fila das trocas). A tarefa recebe a lista e devolve { trocas, resposta }.
+// Grava as trocas e o registro (o que não vier fica como está).
+function gravar({ trocas = null, registro = null }) {
+  if (!trocas && !registro) return null;
+  return game.settings.set(SISTEMA, CONFIGURACAO, { trocas: podar(trocas ?? todasAsTrocas()), registro: B.podarRegistro(registro ?? registroDasTrocas()) });
+}
+
+// No mestre: as mudanças, uma depois da outra (a fila das trocas). A tarefa recebe a lista e o registro e devolve
+// { trocas, registro, resposta }.
 let filaDoMestre = Promise.resolve();
 function naFilaDasTrocas(tarefa) {
   const atual = filaDoMestre.then(async () => {
-    const trocas = todasAsTrocas();
-    const { trocas: novas = null, resposta } = await tarefa(trocas);
-    if (novas) await game.settings.set(SISTEMA, CONFIGURACAO, { trocas: podar(novas) });
+    const { trocas = null, registro = null, resposta } = await tarefa(todasAsTrocas(), registroDasTrocas());
+    await gravar({ trocas, registro });
     return resposta;
   });
   filaDoMestre = atual.then(() => {}, () => {});
@@ -76,6 +95,7 @@ const ACOES = {
     if (!atorA || atorA.type !== 'personagem' || !donoDe(usuario, atorA.id)) return recusar('Proponha a troca do seu personagem.');
     if (!atorB || atorB.type !== 'personagem' || atorB.id === atorA.id || donoDe(usuario, atorB.id)) return recusar('Escolha o personagem de um colega.');
     if (!temDonoConectado(atorB)) return recusar(`Ninguém conectado joga com ${atorB.name}: a troca precisa dos dois.`);
+    if (modoDasTrocas() === 'travadas') return recusar(B.TRAVADAS);
     if (estaEmCombate(atorA) || estaEmCombate(atorB)) return recusar(R.MOTIVO_DO_COMBATE);
     const aberta = trocas.find(troca => ativa(troca) && R.ladoDoAtor(troca, atorA.id) && R.ladoDoAtor(troca, atorB.id));
     if (aberta) return { resposta: { ok: true, motivo: '', id: aberta.id } };
@@ -146,35 +166,82 @@ const ACOES = {
     if (motivo) return recusar(motivo);
     return { trocas: trocar(trocas, carimbar(nova)), resposta: { ok: true, motivo: '' } };
   },
-  // Fechar negócio na versão que a pessoa viu; com os dois fechados, o mestre executa, uma vez.
-  async fechar(trocas, { id, versao }, usuario) {
+  // Fechar negócio na versão que a pessoa viu; com os dois fechados, o mestre executa, uma vez. A que pede o mestre (o
+  // limite, o cyberware, o item de trama ou a chave "Só com o mestre") fica na fila do Balcão, pronta, com o motivo.
+  async fechar(trocas, { id, versao }, usuario, registro) {
     const troca = trocas.find(t => t.id === id);
     const lado = troca && ladoDoUsuario(troca, usuario);
     if (!lado) return recusar('Você não está nesta troca.');
+    if (modoDasTrocas() === 'travadas') return recusar(B.TRAVADAS);
     const { troca: nova, motivo } = R.fechar(troca, lado, Number(versao));
     if (motivo) return recusar(motivo);
     if (nova.estado !== 'pronta') return { trocas: trocar(trocas, carimbar(nova)), resposta: { ok: true, motivo: '' } };
-    return executar(trocas, nova);
+    const atores = { a: atorPuro(game.actors.get(nova.lados.a.ator)), b: atorPuro(game.actors.get(nova.lados.b.ator)) };
+    const motivos = B.motivosDoBalcao(nova, atores, { modo: modoDasTrocas(), sistema: SISTEMA });
+    if (motivos.length) {
+      const naFilaDoMestre = carimbar({ ...nova, balcao: { motivos, pedida: Date.now() } });
+      return { trocas: trocar(trocas, naFilaDoMestre), resposta: { ok: true, motivo: `A troca espera o mestre: ${motivos.join(' ')}`, balcao: true } };
+    }
+    return executar(trocas, registro, nova);
+  },
+  // O Balcão (só o mestre): aprovar a troca da fila (executa), recusar (reabre com o motivo, que chega aos dois) e
+  // estornar a troca feita (uma vez).
+  async aprovar(trocas, { id }, usuario, registro) {
+    if (!usuario?.isGM) return recusar('Só o mestre aprova.');
+    const troca = trocas.find(t => t.id === id);
+    if (troca?.estado !== 'pronta' || !troca.balcao) return recusar('Esta troca não está esperando o mestre.');
+    return executar(trocas, registro, troca);
+  },
+  async recusarNoBalcao(trocas, { id, frase = '' }, usuario) {
+    if (!usuario?.isGM) return recusar('Só o mestre recusa.');
+    const troca = trocas.find(t => t.id === id);
+    if (troca?.estado !== 'pronta' || !troca.balcao) return recusar('Esta troca não está esperando o mestre.');
+    const texto = String(frase ?? '').trim().slice(0, 200);
+    const { troca: reaberta } = R.reabrir(troca, texto ? `O mestre recusou: ${texto}` : 'O mestre recusou a troca.');
+    delete reaberta.balcao;
+    return { trocas: trocar(trocas, carimbar(reaberta)), resposta: { ok: true, motivo: '' } };
+  },
+  async estornar(trocas, { id }, usuario, registro) {
+    if (!usuario?.isGM) return recusar('Só o mestre estorna.');
+    const linha = registro.find(l => l.id === id);
+    if (!linha) return recusar('Esta troca não está no registro.');
+    if (linha.estornada) return recusar('Esta troca já foi estornada.');
+    const a = game.actors.get(linha.a.ator), b = game.actors.get(linha.b.ator);
+    if (!a || !b) return recusar('Um dos personagens desta troca não existe mais.');
+    const motivo = `Troca desfeita pelo mestre (recibo ${linha.numero})`;
+    const feito = await executarTroca(B.estornoComoTroca(linha, { id: foundry.utils.randomID(), criador: usuario.id, agora: Date.now() }), { a, b }, { motivos: { [a.id]: motivo, [b.id]: motivo }, travarNoCombate: false });
+    if (!feito.ok) return recusar(`Não foi possível estornar: ${feito.motivo}`);
+    await ChatMessage.implementation.create({
+      speaker: { alias: 'Troca desfeita' },
+      content: `<div class="${SISTEMA} cartao troca estorno"><p class="quem"><b>${esc(linha.a.nome)}</b> ⇄ <b>${esc(linha.b.nome)}</b> <small>recibo ${esc(linha.numero)}</small></p>`
+        + '<p>O mestre desfez a troca: o que cada um deu voltou para ele.</p></div>',
+      flags: { [SISTEMA]: { estorno: { id: linha.id } } }
+    });
+    return { registro: registro.map(l => (l.id === id ? { ...l, estornada: Date.now() } : l)), resposta: { ok: true, motivo: '' } };
   }
 };
 
-// A execução: marca "executando" (os itens ficam presos), executa pelo C120 e grava o fim. A conferência que falha
-// (o item mudou na mesa, o combate, o saldo) reabre a troca com o motivo; o executor que não desfaz tudo deixa "falhou".
-async function executar(trocas, pronta) {
+// A execução: marca "executando" (os itens ficam presos), executa pelo C120 e grava o fim e a linha do registro. A
+// conferência que falha (o item mudou na mesa, o combate, o saldo) reabre a troca com o motivo; o executor que não
+// desfaz tudo deixa "falhou".
+async function executar(trocas, registro, pronta) {
   const { troca: executando } = R.comecarExecucao(pronta);
-  await game.settings.set(SISTEMA, CONFIGURACAO, { trocas: podar(trocar(trocas, carimbar(executando))) });
+  await gravar({ trocas: trocar(trocas, carimbar(executando)) });
   const a = game.actors.get(executando.lados.a.ator), b = game.actors.get(executando.lados.b.ator);
   const feito = await executarTroca(executando, { a, b });
   let fim;
   if (feito.ok) fim = R.terminarExecucao(executando, { ok: true }).troca;
-  else if (feito.desfeita) fim = R.reabrir(executando, feito.motivo).troca;
+  else if (feito.desfeita) { fim = R.reabrir(executando, feito.motivo).troca; delete fim.balcao; }
   else fim = R.terminarExecucao(executando, { ok: false, motivo: feito.motivo }).troca;
-  if (feito.ok) await recibo(fim);
-  return { trocas: trocar(todasAsTrocas(), carimbar(fim)), resposta: { ok: feito.ok, motivo: feito.ok ? '' : feito.motivo } };
+  if (!feito.ok) return { trocas: trocar(todasAsTrocas(), carimbar(fim)), resposta: { ok: false, motivo: feito.motivo } };
+  await recibo(fim);
+  const linha = B.linhaDoRegistro(fim, { numero: numeroDoRecibo(fim), quando: Date.now(), criados: feito.criados, descrever: doLado });
+  return { trocas: trocar(todasAsTrocas(), carimbar(fim)), registro: [...registro, linha], resposta: { ok: true, motivo: '' } };
 }
 
 // O recibo no chat: "Negócio fechado", o número curto da troca e o que cada um deu.
 const doLado = lado => [...lado.oferta.itens.map(o => `${lado.vitrine?.[o.id]?.nome ?? o.nome ?? 'item'}${lado.vitrine?.[o.id]?.empilha ? ` ×${o.quantidade}` : ''}`), ...(lado.oferta.eb ? [`${lado.oferta.eb}eb`] : [])].join(', ') || 'nada';
+export { doLado as descreverLado };
 export const numeroDoRecibo = troca => troca.id.slice(0, 6).toUpperCase();
 async function recibo(troca) {
   const { a, b } = troca.lados;
@@ -200,7 +267,7 @@ function expirarConvite(id) {
 export function aplicarNoMestre(acao, dados, usuario) {
   if (!souOMestreAtivo()) return Promise.resolve({ ok: false, motivo: SEM_MESTRE });
   if (!Object.hasOwn(ACOES, acao) || !usuario) return Promise.resolve({ ok: false, motivo: 'Pedido desconhecido.' });
-  return naFilaDasTrocas(trocas => ACOES[acao](trocas, dados ?? {}, usuario));
+  return naFilaDasTrocas((trocas, registro) => ACOES[acao](trocas, dados ?? {}, usuario, registro));
 }
 
 // ---------------- O pedido (em qualquer cliente) ----------------
@@ -231,7 +298,13 @@ function presoParaOJogador(item, mudancas = null) {
   if (mudancas && !('system' in mudancas) && !('name' in mudancas)) return false;
   return itensPresosAgora().has(`${item.parent.id}.${item.id}`);
 }
+// A marca de trama (o C123) é do mestre: o jogador não a põe nem a tira.
+const mexeNaTrama = mudancas => Object.keys(mudancas?.flags?.[SISTEMA] ?? {}).some(chave => chave.replace(/^-=/, '') === 'trama');
 function aoMudarItem(item, mudancas) {
+  if (!game.user.isGM && mexeNaTrama(mudancas)) {
+    ui.notifications.warn('Só o mestre marca o item de trama.');
+    return false;
+  }
   if (!presoParaOJogador(item, mudancas)) return undefined;
   ui.notifications.warn(`${item.name} está numa troca travada: destrave a oferta para mexer nele.`);
   return false;
@@ -245,7 +318,9 @@ function aoApagarItem(item) {
 // ---------------- O registro ----------------
 // No init: a configuração (o onChange redesenha as janelas) e os itens presos.
 export function registrarTrocas({ aoMudarAsTrocas }) {
-  game.settings.register(SISTEMA, CONFIGURACAO, { scope: 'world', config: false, type: Object, default: { trocas: [] }, onChange: () => aoMudarAsTrocas() });
+  game.settings.register(SISTEMA, CONFIGURACAO, { scope: 'world', config: false, type: Object, default: { trocas: [], registro: [] }, onChange: () => aoMudarAsTrocas() });
+  // A chave do Balcão (o C123): Livres, Só com o mestre ou Travadas.
+  game.settings.register(SISTEMA, CHAVE, { scope: 'world', config: false, type: String, default: B.MODO_PADRAO, choices: B.MODOS, onChange: () => aoMudarAsTrocas() });
   Hooks.on('preUpdateItem', aoMudarItem);
   Hooks.on('preDeleteItem', aoApagarItem);
 }

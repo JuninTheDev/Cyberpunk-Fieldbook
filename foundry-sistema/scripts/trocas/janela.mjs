@@ -45,6 +45,7 @@ function textoDoEstado(troca, lado) {
   if (troca.estado === 'concluida') return `✓ Negócio fechado (recibo ${numeroDoRecibo(troca)}).`;
   if (troca.estado === 'cancelada') return `✕ ${troca.motivo || 'A troca foi cancelada.'}`;
   if (troca.estado === 'falhou') return `▲ ${troca.motivo}`;
+  if (troca.estado === 'pronta' && troca.balcao) return `◆ Esperando o mestre: ${troca.balcao.motivos.join(' ')}`;
   if (troca.estado === 'executando' || troca.estado === 'pronta') return 'Fechando o negócio…';
   if (troca.convite) return lado === 'b' ? `${troca.lados.a.nome} propõe uma troca com ${troca.lados.b.nome}.` : lado ? `Esperando ${outro} aceitar o convite (60 s).` : 'Convite em aberto.';
   const motivo = troca.motivo ? `▲ ${troca.motivo} ` : '';

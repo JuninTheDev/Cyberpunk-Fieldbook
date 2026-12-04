@@ -77,6 +77,7 @@ import * as trocas from './trocas/executar.mjs';
 import * as entregas from './trocas/entregar.mjs';
 import * as trocaDosDois from './trocas/troca.mjs';
 import * as janelaDaTroca from './trocas/janela.mjs';
+import * as balcao from './trocas/balcao.mjs';
 import * as regrasDaTroca from './compartilhado/regras-troca.mjs';
 
 Hooks.once('init', () => {
@@ -154,7 +155,7 @@ Hooks.once('init', () => {
   reguaDv.registrarReguaDv();
   // Os perigos do ambiente (o C38): os estados novos, o /perigo, o botão do HUD do token e os botões dos cartões.
   perigos.registrarPerigos();
-  game.system.api = { agarrao, escudoHumano, reputacao, artesMarciais, desarmado, avanco, neuroport, combate, drogas, estados, lesoes, macros, migracao, municoes, perigos: perigos.API, hospital: hospital.API, cryo: cryo.API, veiculos: direcao.API, regras, reguaDv, terapia, testar, executarComandoRed, rolarDano, wiki, abrirJanelaDaWiki, abrirExtrato, conteiner: { levarItem, pegarDoConteiner }, armasMontadas: { sincronizarArmaMontada }, blackChrome: { perceberArmadura }, trocas: { executarTroca: trocas.executarTroca, atorPuro: trocas.atorPuro, regras: regrasDaTroca, entregar: entregas.entregar, executarEntrega: entregas.executarEntrega, desfazerEntrega: entregas.desfazerEntrega, abrirEntregar: entregas.abrirEntregar, abrirPagar: entregas.abrirPagar, quemPodeReceber: entregas.quemPodeReceber, SEM_MESTRE: entregas.SEM_MESTRE, SEM_RESPOSTA: entregas.SEM_RESPOSTA, LEMBRETE_DO_COMBATE: entregas.LEMBRETE_DO_COMBATE, proporTroca: trocaDosDois.proporTroca, pedirNaTroca: trocaDosDois.pedir, aplicarNoMestre: trocaDosDois.aplicarNoMestre, trocaPorId: trocaDosDois.trocaPorId, todasAsTrocas: trocaDosDois.todasAsTrocas, itensPresosAgora: trocaDosDois.itensPresosAgora, abrirJanelaDaTroca: janelaDaTroca.abrirJanelaDaTroca, abrirProporTroca: janelaDaTroca.abrirProporTroca, SEM_MESTRE_NA_TROCA: trocaDosDois.SEM_MESTRE } };
+  game.system.api = { agarrao, escudoHumano, reputacao, artesMarciais, desarmado, avanco, neuroport, combate, drogas, estados, lesoes, macros, migracao, municoes, perigos: perigos.API, hospital: hospital.API, cryo: cryo.API, veiculos: direcao.API, regras, reguaDv, terapia, testar, executarComandoRed, rolarDano, wiki, abrirJanelaDaWiki, abrirExtrato, conteiner: { levarItem, pegarDoConteiner }, armasMontadas: { sincronizarArmaMontada }, blackChrome: { perceberArmadura }, trocas: { executarTroca: trocas.executarTroca, atorPuro: trocas.atorPuro, regras: regrasDaTroca, entregar: entregas.entregar, executarEntrega: entregas.executarEntrega, desfazerEntrega: entregas.desfazerEntrega, abrirEntregar: entregas.abrirEntregar, abrirPagar: entregas.abrirPagar, quemPodeReceber: entregas.quemPodeReceber, SEM_MESTRE: entregas.SEM_MESTRE, SEM_RESPOSTA: entregas.SEM_RESPOSTA, LEMBRETE_DO_COMBATE: entregas.LEMBRETE_DO_COMBATE, proporTroca: trocaDosDois.proporTroca, pedirNaTroca: trocaDosDois.pedir, aplicarNoMestre: trocaDosDois.aplicarNoMestre, trocaPorId: trocaDosDois.trocaPorId, todasAsTrocas: trocaDosDois.todasAsTrocas, itensPresosAgora: trocaDosDois.itensPresosAgora, abrirJanelaDaTroca: janelaDaTroca.abrirJanelaDaTroca, abrirProporTroca: janelaDaTroca.abrirProporTroca, SEM_MESTRE_NA_TROCA: trocaDosDois.SEM_MESTRE, registroDasTrocas: trocaDosDois.registroDasTrocas, naFila: trocaDosDois.naFila, modoDasTrocas: trocaDosDois.modoDasTrocas, balcao: balcao.REGRAS } };
   // A NET na mesa (o NET Architect dentro do sistema): o ponto de acesso nos Tiles, a conexão e a janela da NET.
   registrarNet();
   // Estabilizar e a cura natural (o C36): o dano novo tira a marca de estabilizado; a API para as macros e os testes.
@@ -192,7 +193,9 @@ Hooks.once('init', () => {
   // O Entregar e o Pagar (o C121): os botões do cartão e o arraste do item até o token do colega.
   entregas.registrarEntregas();
   // A troca dos dois lados (o C122): a configuração das trocas (que redesenha as janelas) e os itens presos.
-  trocaDosDois.registrarTrocas({ aoMudarAsTrocas: janelaDaTroca.aoMudarAsTrocas });
+  trocaDosDois.registrarTrocas({ aoMudarAsTrocas: () => { janelaDaTroca.aoMudarAsTrocas(); balcao.aoMudarOBalcao(); } });
+  // O Balcão do mestre (o C123): a aba na barra lateral, só do mestre.
+  balcao.registrarBalcao();
 });
 
 Hooks.once('setup', aplicarIconesDosEstados);
@@ -204,6 +207,7 @@ Hooks.once('ready', () => {
   instalacaoMod.registrarSocketDaInstalacao();
   entregas.registrarSocketDasEntregas();
   trocaDosDois.registrarSocketDasTrocas();
+  balcao.atualizarContagem();
   agarrao.registrarAgarrao();
   artesMarciais.registrarArtesMarciais();
   neuroport.registrarNeuroport();
