@@ -8,7 +8,7 @@
 @font-face { font-family: 'Share Tech Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('../fontes/share-tech-mono-400.woff2') format('woff2'); }
 
 /* A paleta vale também no <html> quando o tema do sistema vai para o resto do Foundry (tema-foundry.css). */
-.cpr-fieldbook.ficha-personagem, .cpr-fieldbook.ficha-item, .cpr-fieldbook.extrato, .cpr-fieldbook.janela-rolagem, .cpr-fieldbook.janela-defesa, .cpr-fieldbook.net-config, .cpr-fieldbook.janela-net, .cpr-fieldbook.navegador, .cpr-fieldbook.navegador-compendios, .chat-message.cprf-mensagem, html[data-cprf-tema-foundry] {
+.cpr-fieldbook.ficha-personagem, .cpr-fieldbook.ficha-item, .cpr-fieldbook.extrato, .cpr-fieldbook.janela-rolagem, .cpr-fieldbook.janela-defesa, .cpr-fieldbook.net-config, .cpr-fieldbook.janela-net, .cpr-fieldbook.navegador, .cpr-fieldbook.navegador-compendios, .cpr-fieldbook.janela-troca, .chat-message.cprf-mensagem, html[data-cprf-tema-foundry] {
   --cp-fundo: #0b0b10; --cp-painel: #14141c; --cp-poco: #0d0d14; --cp-linha: #23232f;
   --cp-texto: #e8e6d9; --cp-fraco: #8a8d99;
   --cp-amarelo: #fcee09; --cp-ciano: #02d7f2; --cp-vermelho: #ff2a4a;
@@ -349,6 +349,39 @@ do capanga é um botão do mesmo jeito, que rola. */
 .cpr-fieldbook.cartao.entrega .lembrete, .cpr-fieldbook.cartao.entrega .discreto { color: var(--cp-fraco); font-size: 12px; }
 .cpr-fieldbook.entregar .atalhos { display: flex; gap: 6px; }
 .cpr-fieldbook.entregar .atalhos button { flex: 1; min-height: 44px; }
+/* A janela da troca (o C122): o seu lado em amarelo, o do outro em ciano; o que o outro mudou fica realçado; os botões
+   com 44 px; no celular as colunas viram uma lista só e a barra dos botões fica embaixo. */
+.cpr-fieldbook.janela-troca .window-content { padding: 12px 14px; background: var(--cp-fundo); color: var(--cp-texto); }
+.cpr-fieldbook.janela-troca .troca-conteudo { display: flex; flex-direction: column; gap: 10px; min-height: 100%; }
+.cpr-fieldbook.janela-troca .estado-da-troca { margin: 0; font-family: var(--cp-dados); letter-spacing: 0.1em; text-transform: uppercase; }
+.cpr-fieldbook.janela-troca .estado-da-troca.travada { color: var(--cp-ciano); }
+.cpr-fieldbook.janela-troca .estado-da-troca.fechado { color: var(--cp-amarelo); }
+.cpr-fieldbook.janela-troca .estado-da-troca.fim { color: var(--cp-fraco); }
+.cpr-fieldbook.janela-troca .aviso { color: var(--cp-vermelho); }
+.cpr-fieldbook.janela-troca .visualmente-escondido { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.cpr-fieldbook.janela-troca .lados { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cpr-fieldbook.janela-troca .lado { padding: 8px 10px; background: var(--cp-painel); border-top: 2px solid var(--cp-ciano); }
+.cpr-fieldbook.janela-troca .lado.meu { border-top-color: var(--cp-amarelo); }
+.cpr-fieldbook.janela-troca .lado h3 { margin: 0 0 6px; border: 0; color: var(--cp-ciano); font-family: var(--cp-titulo); }
+.cpr-fieldbook.janela-troca .lado.meu h3 { color: var(--cp-amarelo); }
+.cpr-fieldbook.janela-troca ol { margin: 0; padding: 0; list-style: none; }
+.cpr-fieldbook.janela-troca li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--cp-linha); }
+.cpr-fieldbook.janela-troca li img { width: 28px; height: 28px; border: 0; object-fit: contain; }
+.cpr-fieldbook.janela-troca li .nome { flex: 1; min-width: 8em; }
+.cpr-fieldbook.janela-troca li small { color: var(--cp-fraco); }
+.cpr-fieldbook.janela-troca li.mudou { background: color-mix(in srgb, var(--cp-ciano) 15%, transparent); }
+.cpr-fieldbook.janela-troca li .selo { color: var(--cp-ciano); font-family: var(--cp-dados); }
+.cpr-fieldbook.janela-troca li.fora { opacity: 0.6; }
+.cpr-fieldbook.janela-troca li input[type=number] { width: 5em; }
+.cpr-fieldbook.janela-troca button { min-height: 44px; min-width: 44px; }
+.cpr-fieldbook.janela-troca .eb input { width: 7em; }
+.cpr-fieldbook.janela-troca .trava { margin: 6px 0 0; color: var(--cp-fraco); font-family: var(--cp-dados); font-size: 12px; }
+.cpr-fieldbook.janela-troca .inventario { padding: 8px 10px; background: var(--cp-poco); }
+.cpr-fieldbook.janela-troca .inventario h3 { margin: 0 0 6px; border: 0; font-family: var(--cp-titulo); }
+.cpr-fieldbook.janela-troca .botoes { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 8px; background: var(--cp-fundo); }
+.cpr-fieldbook.janela-troca .botoes button { flex: 1; }
+.cpr-fieldbook.janela-troca .botoes button.principal { border-color: var(--cp-amarelo); color: var(--cp-amarelo); }
+@media (max-width: 600px) { .cpr-fieldbook.janela-troca .lados { grid-template-columns: 1fr; } }
 /* A estrela dos favoritos (o C20): apagada até marcar; marcada, em amarelo. */
 .cpr-fieldbook.ficha-personagem .estrela { flex: none; color: var(--cp-fraco); opacity: 0.45; font-size: 11px; cursor: pointer; }
 .cpr-fieldbook.ficha-personagem ol.itens button.estrela { border-color: transparent; }

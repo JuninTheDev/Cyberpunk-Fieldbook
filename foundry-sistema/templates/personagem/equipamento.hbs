@@ -7,7 +7,7 @@ branco do tipo dela (o C32), e o nome dela a recolhe e expande (o C34). --}}
       <section class="painel corte dinheiro">
         <div class="titulo">EURODÓLARES<span>SALDO</span></div>
         <p class="numero-grande"><b>{{sistema.dinheiro}}</b><small>eb</small></p>
-        <div class="botoes-resumo"><button type="button" class="acao" data-action="abrirExtrato" data-campo="dinheiro" data-tooltip="Somar, subtrair ou definir, com o motivo; e o histórico inteiro">EXTRATO</button>{{#if podeEntregar}}<button type="button" class="acao" data-action="pagarA" data-tooltip="Pagar a um colega: os eb saem do seu saldo e entram no dele, com o extrato dos dois">PAGAR</button>{{/if}}</div>
+        <div class="botoes-resumo"><button type="button" class="acao" data-action="abrirExtrato" data-campo="dinheiro" data-tooltip="Somar, subtrair ou definir, com o motivo; e o histórico inteiro">EXTRATO</button>{{#if podeEntregar}}<button type="button" class="acao" data-action="pagarA" data-tooltip="Pagar a um colega: os eb saem do seu saldo e entram no dele, com o extrato dos dois">PAGAR</button><button type="button" class="acao" data-action="proporTroca" data-tooltip="Propor uma troca a um colega conectado: os dois põem os itens e os eurodólares, travam e fecham o negócio">TROCAR</button>{{/if}}</div>
         <ol class="itens extrato-recente">
           {{#each extratoRecente}}
           <li class="{{classe}}">

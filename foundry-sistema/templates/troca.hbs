@@ -1,0 +1,71 @@
+{{!-- A janela da troca (o C122; o plano, seções 3.2 e 4): o seu lado em amarelo, o do outro em ciano; os estados com
+forma e texto (◇ ABERTA, ◆ TRAVADA, ✓ FECHOU); a região status anuncia o que o outro mudou, sem mover o foco. No celular,
+as colunas viram uma lista só e a barra dos botões fica embaixo. --}}
+<div class="troca-conteudo">
+  {{#if semTroca}}
+  <p class="aviso">Esta troca não existe mais.</p>
+  {{else}}
+  <p class="estado-da-troca {{classeDoEstado}}" data-foco="estado">{{textoDoEstado}}</p>
+  {{#if semMestre}}<p class="aviso">Nenhum mestre conectado: a troca espera o mestre.</p>{{/if}}
+  <p class="status visualmente-escondido" role="status" aria-live="polite">{{status}}</p>
+
+  <div class="lados">
+    {{#each colunas}}
+    <section class="lado {{#if meu}}meu{{else}}dele{{/if}}" aria-label="{{titulo}}">
+      <h3>{{titulo}}</h3>
+      <ol class="oferta">
+        {{#each itens}}
+        <li data-item-id="{{id}}"{{#if mudou}} class="mudou"{{/if}}>
+          {{#if img}}<img src="{{img}}" alt="">{{/if}}
+          <span class="nome">{{nome}}{{#if empilha}} <b>×{{quantidade}}</b>{{/if}}</span>
+          {{#if detalhe}}<small>{{detalhe}}</small>{{/if}}
+          {{#if mudou}}<small class="selo">mudou agora</small>{{/if}}
+          {{#if ../meu}}{{#if @root.podeMexer}}<button type="button" class="tirar" data-action="tirarDaOferta" data-foco="tirar-{{id}}" aria-label="Tirar {{nome}} da oferta">✕</button>{{/if}}{{/if}}
+        </li>
+        {{else}}<li class="vazio">Nenhum item.</li>{{/each}}
+      </ol>
+      <p class="eb">
+        {{#if meu}}{{#if @root.podeMexer}}<label>Eurodólares <input type="number" name="eb" min="0" max="{{../saldo}}" step="1" value="{{eb}}" data-foco="eb"> eb <small>(você tem {{../saldo}})</small></label>
+        {{else}}Eurodólares: <b>{{eb}}</b> eb{{/if}}{{else}}Eurodólares: <b>{{eb}}</b> eb{{/if}}
+      </p>
+      <p class="trava">{{trava}}</p>
+    </section>
+    {{/each}}
+  </div>
+
+  {{#if inventario.length}}
+  <section class="inventario">
+    <h3>Seu inventário</h3>
+    <ol>
+      {{#each inventario}}
+      <li data-item-id="{{id}}" class="{{#if naOferta}}na-troca{{/if}}{{#if motivo}} fora{{/if}}">
+        {{#if img}}<img src="{{img}}" alt="">{{/if}}
+        <span class="nome">{{nome}}{{#if empilha}} <small>(tem {{pilha}})</small>{{/if}}</span>
+        {{#if motivo}}<small class="motivo">{{motivo}}</small>
+        {{else if naOferta}}<small class="selo">na troca</small>
+        {{else if @root.podeMexer}}
+          {{#if empilha}}<input type="number" name="q-{{id}}" min="1" max="{{pilha}}" step="1" value="{{pilha}}" aria-label="Quantos de {{nome}}" data-foco="q-{{id}}">{{/if}}
+          <button type="button" data-action="porNaOferta" data-foco="por-{{id}}">Pôr na oferta</button>
+        {{/if}}
+      </li>
+      {{/each}}
+    </ol>
+  </section>
+  {{/if}}
+
+  <footer class="botoes">
+    {{#if convidado}}
+    <button type="button" data-action="sair" data-foco="sair">Recusar</button>
+    <button type="button" class="principal" data-action="aceitar" data-foco="aceitar">Aceitar a troca</button>
+    {{else if ativa}}
+    {{#if participa}}<button type="button" data-action="sair" data-foco="sair">Sair da troca</button>{{/if}}
+    {{#if participa}}{{#unless convite}}
+      {{#if eutravei}}<button type="button" data-action="destravar" data-foco="travar"{{#unless aberta}} disabled{{/unless}}>Destravar minha oferta</button>
+      {{else}}<button type="button" data-action="travar" data-foco="travar"{{#unless podeMexer}} disabled{{/unless}}>Travar minha oferta</button>{{/if}}
+      <button type="button" class="principal" data-action="fechar" data-foco="fechar"{{#unless podeFechar}} disabled{{/unless}}>Fechar negócio</button>
+    {{/unless}}{{/if}}
+    {{#if mestre}}{{#unless participa}}<button type="button" data-action="sair" data-foco="sair">Cancelar a troca</button>{{/unless}}{{/if}}
+    {{/if}}
+  </footer>
+  {{/if}}
+</div>

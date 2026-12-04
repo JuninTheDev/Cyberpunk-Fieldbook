@@ -11624,6 +11624,64 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
   cancelamento do pedido sem resposta saiu: o "cancelar" chega ao mestre sempre depois do pedido (a ordem do socket), e
   a conferência vinha antes de qualquer espera, então nunca cancelava nada.
 
+### Ciclo 248 (2026-12-03): C122, a janela da troca (sessão KouArt)
+
+- **Pedido do usuário:** o mesmo do ciclo 245 ("faça o 1 e 2"); o quarto item, o jeito 2 do plano (seções 3.2, 4, 5 e 7).
+- **Entrega:** `scripts/trocas/troca.mjs` (o estado, o socket, as ações e a execução), `scripts/trocas/janela.mjs` e
+  `templates/troca.hbs` (a janela), ligados no `sistema.mjs` (a configuração e os itens presos no init, o socket no
+  ready) e na API (`game.system.api.trocas`: `proporTroca`, `pedirNaTroca`, `aplicarNoMestre`, `trocaPorId`,
+  `todasAsTrocas`, `itensPresosAgora`, `abrirJanelaDaTroca`, `abrirProporTroca` e o texto `SEM_MESTRE_NA_TROCA`):
+  - **o estado:** a configuração do mundo `trocas`, que só o mestre ativo escreve, uma mudança depois da outra (a fila
+    das trocas); o `onChange` redesenha as janelas em todos os clientes. Guarda as ativas e as últimas 20 terminadas
+    (o registro inteiro é o C123);
+  - **o TROCAR** junto do PAGAR na aba Equipamento: escolhe o colega com o dono conectado e manda o convite (60 s); a
+    janela abre sozinha para o convidado, com Aceitar e Recusar. A troca precisa dos dois conectados; em combate, não
+    começa (a decisão 4). Entre os mesmos dois, a troca aberta é reaproveitada;
+  - **as ações, no mestre ativo** (o usuário vem do remetente, o C56; cada um só mexe no lado do personagem de que é
+    dono): aceitar (só o convidado), sair, oferta (o mestre confere pelo C119 e guarda o nome, a imagem e o detalhe de
+    cada item: o outro vê só a oferta, a decisão 8), travar (o mestre confere de novo os dois lados), destravar e
+    fechar. Qualquer mudança de oferta sobe a versão e solta as duas travas; travar e fechar valem só para a versão de
+    agora. Com os dois fechados, o mestre executa pelo executor do C120, uma vez, e põe o recibo no chat ("Negócio
+    fechado", o número curto e o que cada um deu); a conferência que falha reabre a troca com o motivo;
+  - **os itens presos:** com os dois travados (ou executando), o jogador não muda o que a troca leva (o `system` e o
+    nome) nem apaga o item; as flags (o lugar na grade) mudam;
+  - **sem o mestre,** a troca espera, com o aviso (a decisão 6); **quem sai do mundo** (sem outro dono conectado) leva a
+    troca: o mestre cancela, e cancela também a que ficou "executando" quando ele saiu (a decisão 7);
+  - **a janela:** o seu lado em amarelo, o do outro em ciano; o estado com forma e texto (◇ ABERTA, ◆ TRAVADA, ✓ FECHOU);
+    o seu inventário com "Pôr na oferta" (com a quantidade da pilha) e o motivo do que não pode ir; o campo dos eb; o
+    Fechar negócio só com as duas travas, com o resumo em texto antes. O que o outro mudou fica realçado ("mudou
+    agora") e a região status anuncia ("Vex mudou a oferta: pôs …; As travas saíram."), sem mover o foco: o redesenho
+    devolve o foco e o número que se digitava. Os botões com 44 px; no celular, as colunas viram uma lista só e a barra
+    dos botões fica embaixo.
+- **Testes de referência:**
+  - **G3:** o teste do C56 ganhou o `trocas/troca.mjs` (o usuário do remetente; a resposta para quem pediu, só do mestre
+    ativo).
+  - **G4:** o passo do C122, depois do C121, com dois navegadores de jogador (o do Vex e um segundo, do dono de Kai,
+    aberto no passo):
+    - antes de o dono de Kai entrar, o propor é recusado ("Ninguém conectado");
+    - o TROCAR na ficha de Vex lista Kai; a janela espera o aceite; Vex não aceita o próprio convite;
+    - a janela de Kai abre sozinha com o convite; Aceitar;
+    - Kai põe o computador e fica com o foco no campo dos eb; Vex põe 10 balas: Kai vê o item realçado, o status "pôs
+      Heavy Pistol (Basic) ×10" e não perde o foco; Vex põe 50eb: o status diz os eurodólares, sem o realce;
+    - os dois travam (o Fechar negócio desligado com uma trava só); Vex destrava e muda para 60eb: a versão sobe, as
+      duas travas saem e Kai lê "As travas saíram."; travam de novo;
+    - preso: Vex não muda a quantidade nem apaga as balas (dois avisos); a flag muda;
+    - pelo console: o fechar com a versão velha, o fechar sem o mestre e a oferta de Kai com as balas de Vex, recusados;
+    - os dois fecham pelo resumo; o mestre troca uma vez (Vex com 20 balas e o computador, Kai com 10 balas; 240eb e
+      160eb) e um recibo só; o fechar repetido é recusado; nada fica preso;
+    - em combate, o propor é recusado com o motivo;
+    - uma troca nova, aceita (a janela da anterior continua aberta, com o "Negócio fechado"); o dono de Kai sai do
+      mundo: o mestre cancela a troca, "C122 Kai saiu do mundo.".
+- **Portões:** G1 301 arquivos e G2 limpos; G3 965/965; G4 370/370 (719 s). No G4 focado, uma rodada abriu o Foundry com a
+  API vazia, como no ciclo 247, e a seguinte passou.
+- **Mutações:** 20 de 20 caíram, no G4 focado (o propor sem o dono de Kai conectado, o propor em combate, qualquer lado
+  aceita, a oferta no lado errado, a oferta sem a conferência, sem a vitrine, o fechar sem a versão, sem o recibo, o item
+  preso que muda, o preso que trava também as flags, o pedido sem o mestre, quem saiu sem cancelar, sem ouvir quem
+  desconecta, o status sem o que o outro pôs, o foco que não volta, a janela que não abre sozinha, o travar com a versão
+  velha, o Fechar ligado com uma trava, sem o aviso das travas, o realce de tudo). Os arquivos voltaram pelo md5. Duas
+  sobreviveram na primeira rodada e o teste ganhou o caso que só elas pegam: a oferta acima do saldo (o pedido falso
+  era recusado por outro caminho) e o foco num botão (o Foundry 14 já devolve o foco aos campos com `name`).
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

@@ -1,0 +1,289 @@
+// A troca dos dois lados (o C122; o plano em foundry-sistema/trocas-plano/PLANO.md, seções 3.2, 5 e 7): o estado, o
+// socket e a execução. A janela fica em trocas/janela.mjs.
+//
+// O estado vive numa configuração do mundo (`trocas`), que só o mestre ativo escreve; o onChange redesenha as janelas
+// em todos os clientes. O jogador pede pelo socket, e o mestre confere quem pediu pelo remetente (o C56): cada um só
+// mexe no lado do personagem de que é dono. A versão sobe a cada mudança de oferta e solta as duas travas; travar e
+// fechar valem só para a versão de agora (as regras puras do C119). Com os dois fechados, o mestre executa pelo executor
+// do C120, uma vez, na fila das trocas. Sem o mestre, a troca espera (a decisão 6). O convite vale 60 s; a troca, até um
+// dos dois sair do mundo (a decisão 7). Em combate, não começa nem executa (a decisão 4). O outro vê só a oferta (a
+// decisão 8): o mestre guarda na troca o que se mostra de cada item (o nome, a imagem e o detalhe).
+import { SISTEMA } from '../config.mjs';
+import { CANAL, esc, souOMestreAtivo } from '../combate/apoio.mjs';
+import { EMPILHAVEIS } from '../compartilhado/regras-grade.mjs';
+import * as R from '../compartilhado/regras-troca.mjs';
+import { atorPuro, estaEmCombate, executarTroca } from './executar.mjs';
+
+const TIPO = 'troca';
+export const CONFIGURACAO = 'trocas';
+export const ESPERA_DO_CONVITE = 60000;
+const ESPERA_DA_RESPOSTA = 10000;
+const FINAIS_GUARDADAS = 20;
+export const SEM_MESTRE = 'Nenhum mestre conectado: a troca espera o mestre (o Foundry não deixa mexer na ficha do outro).';
+
+// ---------------- O estado ----------------
+export const todasAsTrocas = () => foundry.utils.deepClone(game.settings.get(SISTEMA, CONFIGURACAO)?.trocas ?? []);
+export const trocaPorId = id => todasAsTrocas().find(troca => troca.id === id) ?? null;
+export const ativa = troca => troca && !R.FINAIS.includes(troca.estado);
+
+// As trocas de um ator (as que não terminaram).
+export const trocasDoAtor = atorId => todasAsTrocas().filter(troca => ativa(troca) && R.ladoDoAtor(troca, atorId));
+
+// Os itens presos agora (os dois travaram, pronta ou executando): "ator.item".
+export const itensPresosAgora = () => R.itensPresos(todasAsTrocas());
+
+// Guarda só as ativas e as últimas finais (a janela mostra o fim; o registro inteiro é o C123).
+function podar(trocas) {
+  const finais = trocas.filter(troca => !ativa(troca)).sort((x, y) => (y.atualizada ?? 0) - (x.atualizada ?? 0)).slice(0, FINAIS_GUARDADAS);
+  return [...trocas.filter(ativa), ...finais];
+}
+
+// No mestre: as mudanças, uma depois da outra (a fila das trocas). A tarefa recebe a lista e devolve { trocas, resposta }.
+let filaDoMestre = Promise.resolve();
+function naFilaDasTrocas(tarefa) {
+  const atual = filaDoMestre.then(async () => {
+    const trocas = todasAsTrocas();
+    const { trocas: novas = null, resposta } = await tarefa(trocas);
+    if (novas) await game.settings.set(SISTEMA, CONFIGURACAO, { trocas: podar(novas) });
+    return resposta;
+  });
+  filaDoMestre = atual.then(() => {}, () => {});
+  return atual;
+}
+const trocar = (trocas, nova) => trocas.map(troca => (troca.id === nova.id ? nova : troca));
+const carimbar = troca => ({ ...troca, atualizada: Date.now() });
+
+// ---------------- O que se mostra de cada item ----------------
+function vitrineDoItem(item, itens) {
+  const s = item.system ?? {};
+  const partes = [];
+  if (s.pente?.max) partes.push(`pente ${s.pente.value}/${s.pente.max}`);
+  const instalados = R.arvoreDoItem(item, itens).slice(1).map(parte => parte.name);
+  if (instalados.length) partes.push(`com ${instalados.join(', ')}`);
+  return { nome: item.name, img: item.img ?? '', tipo: item.type, empilha: EMPILHAVEIS.includes(item.type), detalhe: partes.join('; ') };
+}
+
+// ---------------- As ações (no mestre ativo) ----------------
+const donoDe = (usuario, atorId) => Boolean(usuario && game.actors.get(atorId)?.testUserPermission(usuario, 'OWNER'));
+const ladoDoUsuario = (troca, usuario) => R.LADOS.find(lado => donoDe(usuario, troca.lados[lado].ator)) ?? null;
+const temDonoConectado = ator => game.users.some(usuario => usuario.active && !usuario.isGM && ator?.testUserPermission(usuario, 'OWNER'));
+const recusar = motivo => ({ resposta: { ok: false, motivo } });
+
+const ACOES = {
+  // Propor: de um personagem seu para o de um colega conectado (não seu). Abre como convite, por 60 s.
+  async propor(trocas, { a, b }, usuario) {
+    const atorA = game.actors.get(String(a ?? '')), atorB = game.actors.get(String(b ?? ''));
+    if (!atorA || atorA.type !== 'personagem' || !donoDe(usuario, atorA.id)) return recusar('Proponha a troca do seu personagem.');
+    if (!atorB || atorB.type !== 'personagem' || atorB.id === atorA.id || donoDe(usuario, atorB.id)) return recusar('Escolha o personagem de um colega.');
+    if (!temDonoConectado(atorB)) return recusar(`Ninguém conectado joga com ${atorB.name}: a troca precisa dos dois.`);
+    if (estaEmCombate(atorA) || estaEmCombate(atorB)) return recusar(R.MOTIVO_DO_COMBATE);
+    const aberta = trocas.find(troca => ativa(troca) && R.ladoDoAtor(troca, atorA.id) && R.ladoDoAtor(troca, atorB.id));
+    if (aberta) return { resposta: { ok: true, motivo: '', id: aberta.id } };
+    const agora = Date.now();
+    const troca = { ...R.novaTroca({ id: foundry.utils.randomID(), a: { id: atorA.id, nome: atorA.name }, b: { id: atorB.id, nome: atorB.name }, criador: usuario.id, agora }), convite: true };
+    for (const lado of R.LADOS) troca.lados[lado].vitrine = {};
+    setTimeout(() => expirarConvite(troca.id), ESPERA_DO_CONVITE);
+    return { trocas: [...trocas, troca], resposta: { ok: true, motivo: '', id: troca.id } };
+  },
+  async aceitar(trocas, { id }, usuario) {
+    const troca = trocas.find(t => t.id === id);
+    if (!ativa(troca) || !troca.convite) return recusar('Este convite não vale mais.');
+    if (ladoDoUsuario(troca, usuario) !== 'b') return recusar('Só quem foi convidado aceita.');
+    return { trocas: trocar(trocas, carimbar({ ...troca, convite: false })), resposta: { ok: true, motivo: '' } };
+  },
+  // Recusar o convite ou sair da troca: qualquer um dos dois (e o mestre).
+  async sair(trocas, { id }, usuario) {
+    const troca = trocas.find(t => t.id === id);
+    if (!ativa(troca)) return recusar('A troca já terminou.');
+    const lado = ladoDoUsuario(troca, usuario);
+    if (!lado && !usuario?.isGM) return recusar('Você não está nesta troca.');
+    const quem = lado ? troca.lados[lado].nome : 'O mestre';
+    const { troca: cancelada, motivo } = R.cancelar(troca, troca.convite && lado === 'b' ? `${quem} recusou o convite.` : `${quem} saiu da troca.`);
+    if (motivo) return recusar(motivo);
+    return { trocas: trocar(trocas, carimbar(cancelada)), resposta: { ok: true, motivo: '' } };
+  },
+  // A oferta do seu lado (os itens pelo id e a quantidade, e os eb). O mestre põe o nome, a assinatura e o que se mostra,
+  // e confere antes (a recusa volta com o motivo, e nada muda).
+  async oferta(trocas, { id, oferta }, usuario) {
+    const troca = trocas.find(t => t.id === id);
+    if (!ativa(troca) || troca.estado !== 'aberta') return recusar('A troca não está aberta.');
+    if (troca.convite) return recusar('Espere o convite ser aceito.');
+    const lado = ladoDoUsuario(troca, usuario);
+    if (!lado) return recusar('Você não está nesta troca.');
+    const ator = game.actors.get(troca.lados[lado].ator);
+    const puro = atorPuro(ator);
+    const itens = (Array.isArray(oferta?.itens) ? oferta.itens : []).slice(0, 50).map(o => {
+      const item = puro.itens.find(i => i.id === String(o?.id ?? ''));
+      return { id: String(o?.id ?? ''), quantidade: Number(o?.quantidade), ...(item ? { nome: item.name, assinatura: R.assinaturaDoItem(item, puro.itens) } : {}) };
+    });
+    const limpa = { itens, eb: Number(oferta?.eb ?? 0) };
+    const motivos = R.conferirOferta(puro, limpa, { emCombate: estaEmCombate(ator) });
+    if (motivos.length) return recusar(motivos.join(' '));
+    const { troca: nova, motivo } = R.mudarOferta(troca, lado, limpa);
+    if (motivo) return recusar(motivo);
+    nova.lados[lado].vitrine = Object.fromEntries(itens.map(o => [o.id, vitrineDoItem(puro.itens.find(i => i.id === o.id), puro.itens)]));
+    nova.motivo = '';
+    return { trocas: trocar(trocas, carimbar(nova)), resposta: { ok: true, motivo: '' } };
+  },
+  // Travar a oferta da versão que a pessoa viu (o mestre confere de novo os dois lados antes).
+  async travar(trocas, { id, versao }, usuario) {
+    const troca = trocas.find(t => t.id === id);
+    const lado = troca && ladoDoUsuario(troca, usuario);
+    if (!lado) return recusar('Você não está nesta troca.');
+    if (troca.convite) return recusar('Espere o convite ser aceito.');
+    const a = game.actors.get(troca.lados.a.ator), b = game.actors.get(troca.lados.b.ator);
+    const motivos = R.conferirTroca(troca, { a: atorPuro(a), b: atorPuro(b) }, { emCombate: estaEmCombate(a) || estaEmCombate(b) });
+    if (motivos.length) return recusar(motivos.join(' '));
+    const { troca: nova, motivo } = R.travar(troca, lado, Number(versao));
+    if (motivo) return recusar(motivo);
+    return { trocas: trocar(trocas, carimbar(nova)), resposta: { ok: true, motivo: '' } };
+  },
+  async destravar(trocas, { id }, usuario) {
+    const troca = trocas.find(t => t.id === id);
+    const lado = troca && ladoDoUsuario(troca, usuario);
+    if (!lado) return recusar('Você não está nesta troca.');
+    const { troca: nova, motivo } = R.destravar(troca, lado);
+    if (motivo) return recusar(motivo);
+    return { trocas: trocar(trocas, carimbar(nova)), resposta: { ok: true, motivo: '' } };
+  },
+  // Fechar negócio na versão que a pessoa viu; com os dois fechados, o mestre executa, uma vez.
+  async fechar(trocas, { id, versao }, usuario) {
+    const troca = trocas.find(t => t.id === id);
+    const lado = troca && ladoDoUsuario(troca, usuario);
+    if (!lado) return recusar('Você não está nesta troca.');
+    const { troca: nova, motivo } = R.fechar(troca, lado, Number(versao));
+    if (motivo) return recusar(motivo);
+    if (nova.estado !== 'pronta') return { trocas: trocar(trocas, carimbar(nova)), resposta: { ok: true, motivo: '' } };
+    return executar(trocas, nova);
+  }
+};
+
+// A execução: marca "executando" (os itens ficam presos), executa pelo C120 e grava o fim. A conferência que falha
+// (o item mudou na mesa, o combate, o saldo) reabre a troca com o motivo; o executor que não desfaz tudo deixa "falhou".
+async function executar(trocas, pronta) {
+  const { troca: executando } = R.comecarExecucao(pronta);
+  await game.settings.set(SISTEMA, CONFIGURACAO, { trocas: podar(trocar(trocas, carimbar(executando))) });
+  const a = game.actors.get(executando.lados.a.ator), b = game.actors.get(executando.lados.b.ator);
+  const feito = await executarTroca(executando, { a, b });
+  let fim;
+  if (feito.ok) fim = R.terminarExecucao(executando, { ok: true }).troca;
+  else if (feito.desfeita) fim = R.reabrir(executando, feito.motivo).troca;
+  else fim = R.terminarExecucao(executando, { ok: false, motivo: feito.motivo }).troca;
+  if (feito.ok) await recibo(fim);
+  return { trocas: trocar(todasAsTrocas(), carimbar(fim)), resposta: { ok: feito.ok, motivo: feito.ok ? '' : feito.motivo } };
+}
+
+// O recibo no chat: "Negócio fechado", o número curto da troca e o que cada um deu.
+const doLado = lado => [...lado.oferta.itens.map(o => `${lado.vitrine?.[o.id]?.nome ?? o.nome ?? 'item'}${lado.vitrine?.[o.id]?.empilha ? ` ×${o.quantidade}` : ''}`), ...(lado.oferta.eb ? [`${lado.oferta.eb}eb`] : [])].join(', ') || 'nada';
+export const numeroDoRecibo = troca => troca.id.slice(0, 6).toUpperCase();
+async function recibo(troca) {
+  const { a, b } = troca.lados;
+  await ChatMessage.implementation.create({
+    speaker: { alias: 'Negócio fechado' },
+    content: `<div class="${SISTEMA} cartao troca"><p class="quem"><b>${esc(a.nome)}</b> ⇄ <b>${esc(b.nome)}</b> <small>recibo ${numeroDoRecibo(troca)}</small></p>`
+      + `<p><b>${esc(a.nome)}</b> deu: ${esc(doLado(a))}</p><p><b>${esc(b.nome)}</b> deu: ${esc(doLado(b))}</p></div>`,
+    flags: { [SISTEMA]: { troca: { id: troca.id, a: a.ator, b: b.ator } } }
+  });
+}
+
+// O convite sem resposta em 60 s sai.
+function expirarConvite(id) {
+  if (!souOMestreAtivo()) return null;
+  return naFilaDasTrocas(trocas => {
+    const troca = trocas.find(t => t.id === id);
+    if (!ativa(troca) || !troca.convite) return {};
+    return { trocas: trocar(trocas, carimbar(R.cancelar(troca, `${troca.lados.b.nome} não respondeu ao convite.`).troca)) };
+  });
+}
+
+// No mestre: aplica a ação de quem pediu (o usuário vem do remetente do socket, ou é o próprio mestre).
+export function aplicarNoMestre(acao, dados, usuario) {
+  if (!souOMestreAtivo()) return Promise.resolve({ ok: false, motivo: SEM_MESTRE });
+  if (!Object.hasOwn(ACOES, acao) || !usuario) return Promise.resolve({ ok: false, motivo: 'Pedido desconhecido.' });
+  return naFilaDasTrocas(trocas => ACOES[acao](trocas, dados ?? {}, usuario));
+}
+
+// ---------------- O pedido (em qualquer cliente) ----------------
+const esperando = new Map();
+export async function pedir(acao, dados = {}) {
+  if (souOMestreAtivo()) return aplicarNoMestre(acao, dados, game.user);
+  if (!game.users.activeGM) return { ok: false, motivo: SEM_MESTRE };
+  const pedido = foundry.utils.randomID();
+  return new Promise(resolve => {
+    const relogio = setTimeout(() => { esperando.delete(pedido); resolve({ ok: false, motivo: 'O mestre não respondeu: confira a troca de novo.' }); }, ESPERA_DA_RESPOSTA);
+    esperando.set(pedido, resposta => { clearTimeout(relogio); esperando.delete(pedido); resolve(resposta); });
+    game.socket.emit(CANAL, { tipo: TIPO, acao, pedido, dados });
+  });
+}
+
+// Propor a troca e devolver o id dela (ou null, com o aviso).
+export async function proporTroca(de, para) {
+  const resposta = await pedir('propor', { a: de?.id, b: para?.id });
+  if (!resposta.ok) { ui.notifications.warn(resposta.motivo); return null; }
+  return resposta.id;
+}
+
+// ---------------- Os itens presos ----------------
+// Preso (os dois travaram, pronta ou executando), o item não muda o que a troca leva nem sai da ficha, até a troca acabar
+// ou alguém destravar. O lugar na grade muda (a assinatura não o lê). O mestre sempre pode (e a execução roda nele).
+function presoParaOJogador(item, mudancas = null) {
+  if (game.user.isGM || !item?.parent || item.parent.documentName !== 'Actor') return false;
+  if (mudancas && !('system' in mudancas) && !('name' in mudancas)) return false;
+  return itensPresosAgora().has(`${item.parent.id}.${item.id}`);
+}
+function aoMudarItem(item, mudancas) {
+  if (!presoParaOJogador(item, mudancas)) return undefined;
+  ui.notifications.warn(`${item.name} está numa troca travada: destrave a oferta para mexer nele.`);
+  return false;
+}
+function aoApagarItem(item) {
+  if (!presoParaOJogador(item)) return undefined;
+  ui.notifications.warn(`${item.name} está numa troca travada: destrave a oferta antes de tirar.`);
+  return false;
+}
+
+// ---------------- O registro ----------------
+// No init: a configuração (o onChange redesenha as janelas) e os itens presos.
+export function registrarTrocas({ aoMudarAsTrocas }) {
+  game.settings.register(SISTEMA, CONFIGURACAO, { scope: 'world', config: false, type: Object, default: { trocas: [] }, onChange: () => aoMudarAsTrocas() });
+  Hooks.on('preUpdateItem', aoMudarItem);
+  Hooks.on('preDeleteItem', aoApagarItem);
+}
+
+// No ready: o socket, a saída de quem desconecta e a arrumação do mestre que chega.
+export function registrarSocketDasTrocas() {
+  game.socket.on(CANAL, (mensagem, remetente) => {
+    if (mensagem?.tipo !== TIPO || typeof mensagem.pedido !== 'string') return;
+    if (mensagem.acao === 'resposta') {
+      if (mensagem.usuario === game.user.id && remetente === game.users.activeGM?.id) esperando.get(mensagem.pedido)?.(mensagem.resposta);
+      return;
+    }
+    if (!souOMestreAtivo()) return;
+    const quem = game.users.get(remetente);
+    aplicarNoMestre(String(mensagem.acao), mensagem.dados, quem)
+      .catch(erro => { console.error(`${SISTEMA} | troca`, erro); return { ok: false, motivo: 'A troca falhou no mestre.' }; })
+      .then(resposta => game.socket.emit(CANAL, { tipo: TIPO, acao: 'resposta', pedido: mensagem.pedido, usuario: remetente, resposta }));
+  });
+  // Quem sai do mundo leva as trocas em que ninguém mais joga com o personagem dele (a decisão 7).
+  Hooks.on('userConnected', (usuario, conectado) => { if (!conectado) arrumar(); });
+  arrumar();
+}
+
+// O mestre ativo arruma: o convite vencido, a troca sem ninguém de um lado e a que ficou "executando" (o mestre saiu no
+// meio: falhou, e o motivo pede para conferir as fichas).
+function arrumar() {
+  if (!souOMestreAtivo()) return null;
+  return naFilaDasTrocas(trocas => {
+    let mudou = false;
+    const agora = Date.now();
+    const novas = trocas.map(troca => {
+      if (!ativa(troca)) return troca;
+      if (troca.estado === 'executando') { mudou = true; return carimbar(R.terminarExecucao(troca, { ok: false, motivo: 'O mestre saiu durante a troca: confira as duas fichas.' }).troca); }
+      if (troca.convite && agora - (troca.criada ?? 0) > ESPERA_DO_CONVITE) { mudou = true; return carimbar(R.cancelar(troca, `${troca.lados.b.nome} não respondeu ao convite.`).troca); }
+      const saiu = R.LADOS.find(lado => !temDonoConectado(game.actors.get(troca.lados[lado].ator)));
+      if (saiu) { mudou = true; return carimbar(R.cancelar(troca, `${troca.lados[saiu].nome} saiu do mundo.`).troca); }
+      return troca;
+    });
+    return mudou ? { trocas: novas } : {};
+  });
+}
