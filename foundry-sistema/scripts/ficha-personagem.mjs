@@ -19,6 +19,7 @@ import { contextoDaCura, descansar, estabilizar } from './estabilizar.mjs';
 import { contextoDaEstase, porEmEstase, sairDaEstase } from './cryo.mjs';
 import { levarItem } from './conteiner.mjs';
 import { abrirEntregar, abrirPagar } from './trocas/entregar.mjs';
+import { abrirProporTroca } from './trocas/janela.mjs';
 import { perguntarDivisao } from './pilhas.mjs';
 import { ligarGrade } from './compartilhado/grade-ui.mjs';
 import { conferirLugar } from './compartilhado/regras-grade.mjs';
@@ -187,6 +188,7 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
       dividirPilha: FichaPersonagem.#dividirPilha,
       entregarItem: FichaPersonagem.#entregarItem,
       pagarA: FichaPersonagem.#pagarA,
+      proporTroca: FichaPersonagem.#proporTroca,
       arrumarInventario: FichaPersonagem.#arrumarInventario,
       ablarArmadura: FichaPersonagem.#ablarArmadura,
       escolherArmaduraMonitorada: FichaPersonagem.#escolherArmaduraMonitorada,
@@ -886,6 +888,9 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
   // O Entregar e o Pagar a um colega (o C121): o pedido vai ao mestre.
   static #entregarItem(evento, alvo) { return this.isEditable ? abrirEntregar(this.#item(alvo)) : null; }
   static #pagarA() { return this.isEditable ? abrirPagar(this.actor) : null; }
+
+  /** TROCAR (o C122): escolhe o colega conectado e manda o convite; a janela abre quando ele aceita. */
+  static #proporTroca() { return this.isEditable ? abrirProporTroca(this.actor) : null; }
   static #arrumarInventario() { return this.isEditable ? arrumarAtor(this.actor) : null; }
   static #ablarArmadura(evento, alvo) { return this.isEditable ? this.actor.ablarArmaduras(alvo.dataset.local) : null; }
   static #mostrarSPNoToken(evento, alvo) { return this.isEditable ? this.actor.mostrarSPNoToken(alvo.dataset.local) : null; }

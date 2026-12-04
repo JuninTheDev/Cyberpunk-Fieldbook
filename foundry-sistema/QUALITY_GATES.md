@@ -686,6 +686,12 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
   resposta conferia o "cancelar" antes de qualquer espera, e o "cancelar" sempre chega depois do pedido (a ordem do
   socket), então nunca cancelava nada; saiu, e a resposta atrasada vira um aviso. Antes de escrever a proteção, pergunte
   em que ordem as mensagens chegam.
+- **A proteção que o Foundry já dá não testa a sua** (ciclo 248, o C122): a janela da troca devolve o foco depois do
+  redesenho, e o teste punha o foco no campo dos eb; a mutação que tirava a devolução sobreviveu, porque o Foundry 14 já
+  devolve o foco aos campos com `name`. O teste passou a pôr o foco num botão (sem `name`). No mesmo ciclo, a oferta sem
+  a conferência do mestre sobreviveu: o pedido falso (as balas de outro) era recusado por outro caminho. Cada proteção
+  precisa de um caso que só ela pega (aqui, mais eurodólares do que o personagem tem). E, com duas trocas do mesmo par
+  (a fechada e a nova), o teste acha a troca e a janela pelo id, não pela última da lista.
 - **O updateSource muda no lugar** (ciclo 228): o documento novo traz, no campo que não veio nos dados, o próprio objeto
   do valor inicial do campo do Foundry (o mesmo para todos os documentos). O `updateSource` de um pedaço dele (o
   `{ ownership: { default } }` do contêiner) mudava o valor inicial, e todo ator criado depois na página herdava. Antes de

@@ -39,7 +39,7 @@ test('C55: a área do explosivo, o supressivo sem alvo e os alvos marcados passa
 });
 
 test('C56: nenhum ouvinte do socket tira quem pediu da mensagem; todos usam o remetente do Foundry', () => {
-  const arquivos = ['combate/socket.mjs', 'netrun/socket.mjs', 'agarrao.mjs', 'artes-marciais.mjs', 'neuroport.mjs', 'tripulacao.mjs', 'vinculo-veiculo.mjs', 'pedido-teste.mjs', 'instalacao-mod.mjs', 'coreografia.mjs', 'trocas/entregar.mjs'];
+  const arquivos = ['combate/socket.mjs', 'netrun/socket.mjs', 'agarrao.mjs', 'artes-marciais.mjs', 'neuroport.mjs', 'tripulacao.mjs', 'vinculo-veiculo.mjs', 'pedido-teste.mjs', 'instalacao-mod.mjs', 'coreografia.mjs', 'trocas/entregar.mjs', 'trocas/troca.mjs'];
   for (const arquivo of arquivos) {
     const fonte = ler(`foundry-sistema/scripts/${arquivo}`);
     assert.match(fonte, /game\.socket\.on\(CANAL, (async )?\(mensagem, remetente\) =>/, `${arquivo}: o ouvinte recebe o remetente`);
@@ -70,4 +70,10 @@ test('C56: nenhum ouvinte do socket tira quem pediu da mensagem; todos usam o re
   assert.match(entregas, /!de\.testUserPermission\(quem, 'OWNER'\)/);
   assert.match(entregas, /usuario: remetente, \.\.\.resposta/);
   assert.match(entregas, /mensagem\.usuario === game\.user\.id && remetente === game\.users\.activeGM\?\.id/);
+  // A troca dos dois lados (o C122): o mestre ativo aplica a ação com o usuário do remetente; a resposta vai para quem
+  // pediu e só vale vinda do mestre ativo.
+  const trocas = ler('foundry-sistema/scripts/trocas/troca.mjs');
+  assert.match(trocas, /const quem = game\.users\.get\(remetente\);\s+aplicarNoMestre\(String\(mensagem\.acao\), mensagem\.dados, quem\)/);
+  assert.match(trocas, /usuario: remetente, resposta \}/);
+  assert.match(trocas, /mensagem\.usuario === game\.user\.id && remetente === game\.users\.activeGM\?\.id/);
 });

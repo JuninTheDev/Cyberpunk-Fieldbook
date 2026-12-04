@@ -24871,6 +24871,289 @@ module.exports = async ({ edge, servidores, r }) => {
       return [JSON.stringify(resultado) === JSON.stringify(esperado), JSON.stringify(resultado)];
     });
 
+    await r.passo('C122: a troca dos dois lados, com os dois jogadores conectados: o TROCAR propõe, o outro aceita na janela que abre sozinha; cada um põe a oferta (o outro vê o que mudou, sem perder o foco); a mudança depois das travas solta as duas; o item preso não muda; o fechar com a versão velha e o pedido sem o mestre são recusados; os dois fecham e o mestre troca uma vez (o recibo; o fechar repetido é recusado); a oferta pelo outro lado é recusada; em combate, não começa; quem sai do mundo cancela a troca', async () => {
+      const ids = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const jogador = game.users.getName('Jogador');
+        const dono = await User.implementation.create({ name: 'Jogador C122', role: CONST.USER_ROLES.PLAYER });
+        const vex = await Actor.implementation.create({ name: 'C122 Vex', type: 'personagem', ownership: { default: 2, [jogador.id]: 3 }, system: { dinheiro: 300 } });
+        const kai = await Actor.implementation.create({ name: 'C122 Kai', type: 'personagem', ownership: { default: 2, [dono.id]: 3 }, system: { dinheiro: 100 } });
+        await vex.createEmbeddedDocuments('Item', [pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 30 } })]);
+        await kai.createEmbeddedDocuments('Item', [pegar('core_gear:computer')]);
+        const daFicha = (ator, id) => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+        const pc = daFicha(kai, 'core_gear:computer');
+        return { dono: dono.id, vex: vex.id, kai: kai.id, balas: daFicha(vex, 'core_ammo:heavy-pistol-basic').id, pc: pc.id, nomeDoPc: pc.name };
+      })()`);
+      const noNavegador = (navegador, dono) => codigo => navegador.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async teste => { for (let i = 0; i < 100 && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const janela = classe => document.querySelector('.application.' + classe);
+        await esperar(() => game.actors.get('${ids.vex}') && game.actors.get('${ids.kai}') && game.actors.get(${JSON.stringify(dono)})?.isOwner);
+        const vex = game.actors.get('${ids.vex}'), kai = game.actors.get('${ids.kai}');
+        const api = game.system.api.trocas;
+        const troca = () => { const doPar = api.todasAsTrocas().filter(t => t.lados.a.ator === vex.id && t.lados.b.ator === kai.id); return doPar.find(t => !api.regras.FINAIS.includes(t.estado)) ?? doPar.sort((x, y) => (y.atualizada ?? 0) - (x.atualizada ?? 0))[0] ?? null; };
+        const avisos = [];
+        const avisar = ui.notifications.warn;
+        ui.notifications.warn = mensagem => { avisos.push(String(mensagem)); };
+        try { ${codigo} } catch (erro) {
+          // O erro diz onde parou: o começo do trecho, as janelas abertas e os avisos.
+          throw new Error(erro.message + ' | trecho: ' + ${JSON.stringify(codigo.trim().slice(0, 160))} + ' | janelas: ' + [...document.querySelectorAll('.application')].map(a => a.className).join('; ') + ' | avisos: ' + avisos.join('; '));
+        } finally { ui.notifications.warn = avisar; }
+      })()`);
+      const doMestre = codigo => edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async teste => { for (let i = 0; i < 100 && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const vex = game.actors.get('${ids.vex}'), kai = game.actors.get('${ids.kai}');
+        const api = game.system.api.trocas;
+        const troca = () => { const doPar = api.todasAsTrocas().filter(t => t.lados.a.ator === vex.id && t.lados.b.ator === kai.id); return doPar.find(t => !api.regras.FINAIS.includes(t.estado)) ?? doPar.sort((x, y) => (y.atualizada ?? 0) - (x.atualizada ?? 0))[0] ?? null; };
+        ${codigo}
+      })()`);
+      const deVex = noNavegador(jogador, ids.vex);
+      let outro = null, deKai = null, resultado;
+      try {
+        // 0. Antes de o dono de Kai entrar: a troca precisa dos dois conectados (o mestre recusa).
+        const semKai = await deVex(`
+          const id = await api.proporTroca(vex, kai);
+          return { id, avisos: avisos.map(a => a.startsWith('Ninguém conectado joga com C122 Kai')) };
+        `);
+        outro = await abrirEdge({ porta: 9464, saida: path.join(servidores.raiz, 'tests', '.saida'), prefixo: 'v14-c122-jogador-' });
+        await foundry14.capturarAvisos(outro);
+        await foundry14.entrarComo(outro, mesa.url, 'Jogador C122');
+        deKai = noNavegador(outro, ids.kai);
+        // 1. O TROCAR na ficha de Vex: o diálogo lista Kai (o dono conectado); a janela abre esperando o aceite.
+        const propor = await deVex(`
+          await esperar(() => game.users.get('${ids.dono}')?.active);
+          const ficha = vex.sheet;
+          await ficha.render({ force: true });
+          await esperar(() => ficha.element?.querySelector('[data-action="proporTroca"]'));
+          ficha.element.querySelector('[data-action="proporTroca"]').click();
+          await esperar(() => janela('propor-troca')?.querySelector('select[name="para"]'));
+          const dialogo = janela('propor-troca');
+          const opcoes = [...dialogo.querySelectorAll('select[name="para"] option')].map(o => o.value);
+          dialogo.querySelector('select[name="para"]').value = '${ids.kai}';
+          dialogo.querySelector('button[data-action="ok"]').click();
+          await esperar(() => troca() && janela('janela-troca')?.querySelector('.estado-da-troca'));
+          await ficha.close({ animate: false });
+          // Quem propôs não aceita o próprio convite (pelo console).
+          const aceitouSozinho = (await api.pedirNaTroca('aceitar', { id: troca().id })).ok;
+          return { kaiNaLista: opcoes.includes('${ids.kai}'), convite: troca()?.convite, aceitouSozinho, estado: janela('janela-troca')?.querySelector('.estado-da-troca')?.textContent.trim(), avisos };
+        `);
+        // 2. Kai: a janela abre sozinha com o convite; Aceitar.
+        const aceitar = await deKai(`
+          await esperar(() => janela('janela-troca')?.querySelector('[data-action="aceitar"]'));
+          const texto = janela('janela-troca').querySelector('.estado-da-troca').textContent.trim();
+          janela('janela-troca').querySelector('[data-action="aceitar"]').click();
+          await esperar(() => troca()?.convite === false && janela('janela-troca')?.querySelector('[data-action="travar"]'));
+          return { texto, aberta: troca()?.estado, inventario: [...janela('janela-troca').querySelectorAll('.inventario [data-item-id]')].map(li => li.dataset.itemId), avisos };
+        `);
+        // 3. Kai põe o computador; Vex põe 10 balas e 50eb. Kai, com o foco no campo dos eb, vê o que Vex mudou (o
+        // realce e a região status) e continua com o foco.
+        const ofertaDeKai = await deKai(`
+          janela('janela-troca').querySelector('.inventario li[data-item-id="${ids.pc}"] [data-action="porNaOferta"]').click();
+          await esperar(() => troca()?.lados.b.oferta.itens.length === 1);
+          await esperar(() => janela('janela-troca')?.querySelector('.lado.meu li[data-item-id="${ids.pc}"]'));
+          janela('janela-troca').querySelector('input[name="eb"]').focus();
+          return { itens: troca().lados.b.oferta.itens.map(o => [o.id, o.quantidade]), foco: document.activeElement?.dataset.foco ?? null, avisos };
+        `);
+        const ofertaDeVex = await deVex(`
+          await esperar(() => janela('janela-troca')?.querySelector('.inventario li[data-item-id="${ids.balas}"] input[name="q-${ids.balas}"]'));
+          const ja = janela('janela-troca');
+          const visto = Boolean(ja.querySelector('.lado.dele li[data-item-id="${ids.pc}"]'));
+          ja.querySelector('input[name="q-${ids.balas}"]').value = '10';
+          ja.querySelector('.inventario li[data-item-id="${ids.balas}"] [data-action="porNaOferta"]').click();
+          await esperar(() => troca()?.lados.a.oferta.itens.length === 1);
+          return { visto, oferta: troca().lados.a.oferta.itens.map(o => [o.id, o.quantidade]), avisos };
+        `);
+        const kaiVe = await deKai(`
+          await esperar(() => janela('janela-troca')?.querySelector('.lado.dele li[data-item-id="${ids.balas}"]'));
+          const ja = janela('janela-troca');
+          const foco = document.activeElement?.dataset.foco ?? null;
+          // Agora o foco num botão (sem "name": o Foundry só devolve o foco dos campos; o resto é da janela).
+          ja.querySelector('[data-foco="sair"]').focus();
+          return { item: ja.querySelector('.lado.dele li[data-item-id="${ids.balas}"] .nome')?.textContent.trim(), realce: ja.querySelector('.lado.dele li[data-item-id="${ids.balas}"]').classList.contains('mudou'),
+            status: ja.querySelector('[role="status"]')?.textContent.trim(), foco };
+        `);
+        const ebDeVex = await deVex(`
+          const campo = janela('janela-troca').querySelector('input[name="eb"]');
+          campo.value = '50';
+          campo.dispatchEvent(new Event('change', { bubbles: true }));
+          await esperar(() => troca()?.lados.a.oferta.eb === 50);
+          return { eb: troca().lados.a.oferta.eb, avisos };
+        `);
+        const kaiVeEb = await deKai(`
+          await esperar(() => janela('janela-troca')?.querySelector('.lado.dele .eb b')?.textContent === '50');
+          const ja = janela('janela-troca');
+          return { status: ja.querySelector('[role="status"]')?.textContent.trim(), realce: Boolean(ja.querySelector('.lado.dele li.mudou')), foco: document.activeElement?.dataset.foco ?? null };
+        `);
+        // 4. Os dois travam; Vex muda a oferta (60eb): a versão sobe e as duas travas saem; travam de novo.
+        const travar = async lado => (lado === 'a' ? deVex : deKai)(`
+          await esperar(() => janela('janela-troca')?.querySelector('[data-action="travar"]:not([disabled])'));
+          janela('janela-troca').querySelector('[data-action="travar"]').click();
+          await esperar(() => troca()?.lados.${lado}.travou === troca()?.versao && janela('janela-troca')?.querySelector('[data-action="destravar"]'));
+          // O Fechar negócio só liga com as duas travas.
+          return { versao: troca().versao, fecharDesligado: Boolean(janela('janela-troca').querySelector('[data-action="fechar"]')?.disabled), avisos };
+        `);
+        const travou = [await travar('a'), await travar('b')];
+        const soltou = await deVex(`
+          const antes = troca().versao;
+          await esperar(() => janela('janela-troca')?.querySelector('[data-action="destravar"]:not([disabled])'));
+          janela('janela-troca').querySelector('[data-action="destravar"]').click();
+          await esperar(() => troca()?.lados.a.travou !== troca()?.versao && janela('janela-troca')?.querySelector('input[name="eb"]'));
+          const campo = janela('janela-troca').querySelector('input[name="eb"]');
+          campo.value = '60';
+          campo.dispatchEvent(new Event('change', { bubbles: true }));
+          await esperar(() => troca()?.lados.a.oferta.eb === 60);
+          const t = troca();
+          return { subiu: t.versao > antes, travas: [t.lados.a.travou === t.versao, t.lados.b.travou === t.versao], avisos };
+        `);
+        const kaiViuSoltar = await deKai(`
+          await esperar(() => /60/.test(janela('janela-troca')?.querySelector('.lado.dele .eb')?.textContent ?? ''));
+          return { status: janela('janela-troca').querySelector('[role="status"]')?.textContent.trim(), trava: janela('janela-troca').querySelector('.lado.meu .trava')?.textContent.trim() };
+        `);
+        const travouDeNovo = [await travar('a'), await travar('b')];
+        // 5. Preso: Vex não muda nem apaga as balas que estão na troca travada.
+        const preso = await deVex(`
+          const balas = vex.items.get('${ids.balas}');
+          const mudou = await balas.update({ 'system.quantidade': 1 });
+          const apagou = await balas.delete();
+          // O que a troca não leva (as flags, como o lugar na grade) muda.
+          const flag = await balas.update({ ['flags.' + S + '.testeC122']: true });
+          await new Promise(r => setTimeout(r, 300));
+          return { mudou: Boolean(mudou), apagou: Boolean(apagou), flag: Boolean(flag), quantidade: vex.items.get('${ids.balas}')?.system.quantidade, avisos: avisos.length };
+        `);
+        // 6. Pelo console: o fechar com a versão velha e o pedido sem o mestre; a oferta de Kai com as balas de Vex.
+        const velha = await deVex(`
+          const r = await api.pedirNaTroca('fechar', { id: troca().id, versao: troca().versao - 1 });
+          return { ok: r.ok, motivo: r.motivo, fechou: troca().lados.a.fechou };
+        `);
+        const semMestre = await deVex(`
+          Object.defineProperty(game.users, 'activeGM', { get: () => null, configurable: true });
+          let r;
+          try { r = await api.pedirNaTroca('fechar', { id: troca().id, versao: troca().versao }); } finally { delete game.users.activeGM; }
+          return { ok: r.ok, motivo: r.motivo === api.SEM_MESTRE_NA_TROCA, fechou: troca().lados.a.fechou };
+        `);
+        const outroLado = await deKai(`
+          const antes = troca().versao;
+          const r = await api.pedirNaTroca('oferta', { id: troca().id, oferta: { itens: [{ id: '${ids.balas}', quantidade: 30 }], eb: 0 } });
+          // E mais eurodólares do que Kai tem (100): o mestre confere a oferta antes de mudar.
+          const caro = await api.pedirNaTroca('oferta', { id: troca().id, oferta: { itens: [{ id: '${ids.pc}', quantidade: 1 }], eb: 500 } });
+          return { ok: r.ok, caro: caro.ok, versao: troca().versao === antes, vex: troca().lados.a.oferta.itens.map(o => [o.id, o.quantidade]), kai: troca().lados.b.oferta.eb };
+        `);
+        // 7. Fechar negócio: o resumo, nos dois; o mestre troca uma vez e põe o recibo no chat.
+        const fechar = async lado => (lado === 'a' ? deVex : deKai)(`
+          await esperar(() => janela('janela-troca')?.querySelector('[data-action="fechar"]:not([disabled])'));
+          janela('janela-troca').querySelector('[data-action="fechar"]').click();
+          await esperar(() => janela('fechar-negocio')?.querySelector('button[data-action="yes"]'));
+          const resumo = janela('fechar-negocio').textContent.replace(/\\s+/g, ' ').trim();
+          janela('fechar-negocio').querySelector('button[data-action="yes"]').click();
+          await esperar(() => troca()?.lados.${lado}.fechou === troca()?.versao || troca()?.estado === 'concluida');
+          return { resumo, avisos };
+        `);
+        const fechouVex = await fechar('a');
+        const fechouKai = await fechar('b');
+        const feito = await doMestre(`
+          await esperar(() => troca()?.estado === 'concluida' && kai.items.some(i => i.type === 'municao') && vex.items.some(i => i.type === 'equipamento'));
+          const recibos = game.messages.contents.filter(m => m.getFlag(S, 'troca')?.id === troca().id);
+          return { estado: troca().estado, balas: [vex.items.get('${ids.balas}')?.system.quantidade, kai.items.find(i => i.type === 'municao')?.system.quantidade],
+            pc: [vex.items.filter(i => i.type === 'equipamento').length, kai.items.filter(i => i.type === 'equipamento').length], dinheiro: [vex.system.dinheiro, kai.system.dinheiro],
+            recibos: recibos.length, texto: recibos[0]?.content.replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim().replace(troca().id.slice(0, 6).toUpperCase(), 'N') };
+        `);
+        const repetido = await deVex(`
+          await esperar(() => /Negócio fechado/.test(janela('janela-troca')?.querySelector('.estado-da-troca')?.textContent ?? ''));
+          const r = await api.pedirNaTroca('fechar', { id: troca().id, versao: troca().versao });
+          await new Promise(r => setTimeout(r, 300));
+          return { ok: r.ok, recibos: game.messages.contents.filter(m => m.getFlag(S, 'troca')?.id === troca().id).length, dinheiro: [vex.system.dinheiro, kai.system.dinheiro],
+            solto: !api.itensPresosAgora().size || ![...api.itensPresosAgora()].some(chave => chave.startsWith(vex.id)) };
+        `);
+        // 8. Em combate (Vex num combate começado): a troca não começa.
+        await doMestre(`
+          const combate = await Combat.implementation.create({});
+          await combate.createEmbeddedDocuments('Combatant', [{ actorId: vex.id }]);
+          await combate.startCombat();
+          window.__c122 = combate.id;
+          return true;
+        `);
+        const emCombate = await deVex(`
+          await esperar(() => game.combats.some(c => c.started && c.combatants.some(d => d.actorId === vex.id)));
+          const id = await api.proporTroca(vex, kai);
+          return { id, avisos: avisos.map(a => a === api.regras.MOTIVO_DO_COMBATE) };
+        `);
+        await doMestre(`await game.combats.get(window.__c122 ?? '')?.delete(); delete window.__c122; return true;`);
+        // 9. Uma troca nova, aceita; Kai sai do mundo: o mestre cancela a troca.
+        const nova = await deVex(`
+          const anterior = troca().id;
+          const id = await api.proporTroca(vex, kai);
+          return { nova: Boolean(id) && id !== anterior, id };
+        `);
+        const aceitouANova = await deKai(`
+          // A janela da troca anterior (fechada) continua aberta: a nova abre ao lado, com o id dela.
+          const daNova = () => document.getElementById(S + '-troca-' + ${JSON.stringify(nova.id)});
+          await esperar(() => troca()?.id === ${JSON.stringify(nova.id)} && daNova()?.querySelector('[data-action="aceitar"]'));
+          const anterior = /Negócio fechado/.test(janela('janela-troca')?.querySelector('.estado-da-troca')?.textContent ?? '');
+          daNova().querySelector('[data-action="aceitar"]').click();
+          await esperar(() => troca()?.convite === false);
+          return { anterior };
+        `);
+        await outro.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
+        const saiu = await doMestre(`
+          await esperar(() => !game.users.get('${ids.dono}')?.active && troca()?.estado === 'cancelada');
+          const nova = () => api.trocaPorId(${JSON.stringify(nova.id)});
+          await esperar(() => nova()?.estado === 'cancelada');
+          return { estado: nova()?.estado, motivo: nova()?.motivo };
+        `);
+        resultado = { semKai, propor, aceitar, ofertaDeKai, ofertaDeVex, kaiVe, ebDeVex, kaiVeEb, travou: travou.map(t => [t.fecharDesligado, t.avisos]), soltou, kaiViuSoltar, travouDeNovo: travouDeNovo.map(t => [t.fecharDesligado, t.avisos]), preso, velha, semMestre, outroLado,
+          fechouVex, fechouKai: fechouKai.avisos, feito, repetido, emCombate, nova: nova.nova, aceitouANova, saiu };
+      } finally {
+        if (outro) {
+          await outro.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
+          edge.erros.push(...outro.erros.filter(erro => /cpr-fieldbook/.test(erro)).map(erro => 'jogador C122: ' + erro));
+          await outro.fechar();
+        }
+        await jogador.evaluate(`(async () => { for (const app of [...foundry.applications.instances.values()].filter(app => app.options.classes?.includes('janela-troca'))) await app.close({ animate: false }); return true; })()`).catch(() => {});
+        await edge.evaluate(`(async () => {
+          await game.combats.get(window.__c122 ?? '')?.delete();
+          delete window.__c122;
+          const S = game.system.id;
+          const { trocas } = game.settings.get(S, 'trocas');
+          await game.settings.set(S, 'trocas', { trocas: trocas.filter(t => ![t.lados.a.ator, t.lados.b.ator].includes('${ids.vex}')) });
+          for (const m of game.messages.contents.filter(m => m.getFlag(S, 'troca'))) await m.delete();
+          await game.actors.get('${ids.vex}')?.delete();
+          await game.actors.get('${ids.kai}')?.delete();
+          await game.users.get('${ids.dono}')?.delete();
+          return true;
+        })()`);
+      }
+      const esperado = {
+        semKai: { id: null, avisos: [true] },
+        propor: { kaiNaLista: true, convite: true, aceitouSozinho: false, estado: 'Esperando C122 Kai aceitar o convite (60 s).', avisos: [] },
+        aceitar: { texto: 'C122 Vex propõe uma troca com C122 Kai.', aberta: 'aberta', inventario: [ids.pc], avisos: [] },
+        ofertaDeKai: { itens: [[ids.pc, 1]], foco: 'eb', avisos: [] },
+        ofertaDeVex: { visto: true, oferta: [[ids.balas, 10]], avisos: [] },
+        kaiVe: { item: 'Heavy Pistol (Basic) ×10', realce: true, status: 'C122 Vex mudou a oferta: pôs Heavy Pistol (Basic) ×10.', foco: 'eb' },
+        ebDeVex: { eb: 50, avisos: [] },
+        kaiVeEb: { status: 'C122 Vex mudou a oferta: mudou os eurodólares para 50.', realce: false, foco: 'sair' },
+        travou: [[true, []], [false, []]],
+        soltou: { subiu: true, travas: [false, false], avisos: [] },
+        kaiViuSoltar: { status: 'C122 Vex mudou a oferta: mudou os eurodólares para 60. As travas saíram.', trava: '◇ ABERTA' },
+        travouDeNovo: [[true, []], [false, []]],
+        preso: { mudou: false, apagou: false, flag: true, quantidade: 30, avisos: 2 },
+        velha: { ok: false, motivo: 'A oferta mudou: confira de novo antes de fechar.', fechou: null },
+        semMestre: { ok: false, motivo: true, fechou: null },
+        outroLado: { ok: false, caro: false, versao: true, vex: [[ids.balas, 10]], kai: 0 },
+        fechouVex: { resumo: `Fechar negócio Você dá: Heavy Pistol (Basic) ×10, 60eb.Você recebe de C122 Kai: ${ids.nomeDoPc} ×1.Depois que os dois fecharem, o mestre faz a troca, e ela não se desfaz por um lado só. Fechar negócioVoltar`, avisos: [] },
+        fechouKai: [],
+        feito: { estado: 'concluida', balas: [20, 10], pc: [1, 0], dinheiro: [240, 160], recibos: 1, texto: `C122 Vex ⇄ C122 Kai recibo N C122 Vex deu: Heavy Pistol (Basic) ×10, 60eb C122 Kai deu: ${ids.nomeDoPc} ×1` },
+        repetido: { ok: false, recibos: 1, dinheiro: [240, 160], solto: true },
+        emCombate: { id: null, avisos: [true] },
+        nova: true,
+        aceitouANova: { anterior: true },
+        saiu: { estado: 'cancelada', motivo: 'C122 Kai saiu do mundo.' }
+      };
+      return [JSON.stringify(resultado) === JSON.stringify(esperado), JSON.stringify(resultado)];
+    });
+
     await r.passo('nenhum aviso de compatibilidade nem erro vindo do sistema, no navegador do mestre e no do jogador', async () => {
       const doMestre = await foundry14.avisosDoSistema(edge);
       const doJogador = jogador ? await foundry14.avisosDoSistema(jogador) : ['sem o navegador do jogador'];

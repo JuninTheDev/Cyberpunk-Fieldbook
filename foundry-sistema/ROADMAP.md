@@ -1073,8 +1073,12 @@ sempre o mestre ativo, pelo socket, tudo ou nada; sem ele, a troca espera.
   sem aceite; o pedido vai pelo socket ao mestre ativo, que confere o dono; o cartão no chat (ou só para o mestre, com o
   Discreto) com o Desfazer do mestre; sem o mestre, o aviso; em combate, vale com o lembrete. A cópia empilhável junta
   com a pilha igual de quem recebe. O `carregada` órfão do `levarItem` ficou nos achados de fora.
-- [~] **C122. A janela da troca:** em andamento (sessão KouArt, 2026-12-03). Os dois lados, travar a oferta (qualquer
-  mudança solta as duas travas), fechar negócio; o celular, o teclado e o leitor de tela.
+- [x] **C122. A janela da troca:** feito no ciclo 248 (sessão KouArt, 2026-12-04). O `trocas/troca.mjs` (o estado numa
+  configuração do mundo que só o mestre ativo escreve, as ações pelo socket, a execução pelo C120, uma vez, com o recibo)
+  e a `trocas/janela.mjs`: o TROCAR, o convite de 60 s, os dois lados, travar a oferta (qualquer mudança solta as duas
+  travas), fechar negócio com o resumo, os itens presos; o realce e a região status do que o outro mudou, sem mover o
+  foco; os botões com 44 px e as colunas empilhadas no celular. Sem o mestre, espera; em combate, não começa; quem sai
+  do mundo leva a troca.
 - [~] **C123. O Balcão do mestre e o registro:** em andamento (sessão KouArt, 2026-12-03). O registro das trocas, o
   Estornar, a chave Livres/Só com o mestre/Travadas, a fila do que passa do limite.
 
