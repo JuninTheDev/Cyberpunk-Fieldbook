@@ -11,7 +11,7 @@ contraproposta. --}}
     <ol>
       {{#each fila}}
       <li data-troca-id="{{id}}">
-        <p class="quem"><b>{{a.nome}}</b> ⇄ <b>{{b.nome}}</b> <small>{{ha}}</small></p>
+        <p class="quem"><b>{{a.nome}}</b> ⇄ <b>{{b.nome}}</b> <small>{{ha}}</small>{{#if wiki}} <small class="da-wiki">pela wiki</small>{{/if}}</p>
         <p>{{a.nome}} dá: {{a.deu}}</p>
         <p>{{b.nome}} dá: {{b.deu}}</p>
         <p class="motivos">{{motivos}}</p>

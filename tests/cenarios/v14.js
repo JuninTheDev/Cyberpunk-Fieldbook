@@ -25736,6 +25736,157 @@ module.exports = async ({ edge, servidores, r }) => {
       return [JSON.stringify(resultado) === JSON.stringify(esperado), JSON.stringify(resultado)];
     });
 
+    await r.passo('C126: a troca combinada na wiki, no Foundry: com as trocas travadas, espera; livres, o mestre ativo faz a pronta na hora (os itens, os eb, o extrato "pela wiki", o recibo e o registro) e responde à wiki (concluída, com o recibo); a acima de 500eb espera no Balcão (sem ninguém conectado, não cai; a janela da troca não abre para o jogador) e o Aprovar responde sozinho; Recusar termina a troca (não reabre) e a wiki lê o motivo; o item que sumiu e o personagem fora do mundo recusam; a confirmação perdida responde de novo sem trocar duas vezes; em combate, espera; o pedido repetido, o do jogador e o falso são recusados', async () => {
+      const arquivo = path.join(servidores.dados, 'personagens', 'trocas', 'trocas.json');
+      const ids = await edge.evaluate(`(async () => {
+        await game.settings.set('${S}', 'wikiUrl', ${JSON.stringify(wiki)});
+        const w = game.system.api.wiki;
+        const a = (await w.importarPersonagem(${JSON.stringify(nomad.id)}, '')).ator;
+        const b = (await w.importarPersonagem(${JSON.stringify(natural.id)}, '')).ator;
+        const cat = await w.carregarCatalogo();
+        const balas = foundry.utils.mergeObject(foundry.utils.deepClone(cat['core_ammo:heavy-pistol-basic']), { name: 'C126 Balas', system: { quantidade: 10 } });
+        const [criada] = await a.createEmbeddedDocuments('Item', [balas]);
+        // O jogador joga com o Estrada (a janela da troca dos dois lados abriria para ele).
+        await a.update({ 'system.dinheiro': 300, [\`ownership.\${game.users.getName('Jogador').id}\`]: 3 });
+        await b.update({ 'system.dinheiro': 700 });
+        const modo = game.settings.get('${S}', 'modoDasTrocas');
+        await game.settings.set('${S}', 'modoDasTrocas', 'travadas');
+        return { a: a.id, b: b.id, aNome: a.name, bNome: b.name, balas: criada.id, campanha: (await w.campanhaDoMundo())?.id ?? '', modo };
+      })()`);
+      let combate = false;
+      try {
+        const agora = new Date().toISOString();
+        const lado = (ator, nome, itens, eb) => ({ ator, nome, oferta: { itens, eb }, travou: 1, fechou: null });
+        const troca = (id, a, b) => ({ id, versao: 1, estado: 'pronta', criador: 'Teste', criada: agora, atualizada: agora, origem: 'wiki', recado: '', motivo: '', campanha: ids.campanha || nomad.campanha || '', lados: { a, b } });
+        const A = (itens, eb) => lado(nomad.id, 'Estrada', itens, eb), B = (itens, eb) => lado(natural.id, 'Natural', itens, eb);
+        const balas = quantidade => ({ id: ids.balas, quantidade, nome: 'C126 Balas' });
+        const trocas = [
+          troca('c126livre1', A([balas(4)], 50), B([], 20)),
+          troca('c126caro01', A([], 0), B([], 600)),
+          troca('c126caro02', A([balas(1)], 0), B([], 550)),
+          troca('c126sumiu1', A([{ id: 'naoexiste0000000', quantidade: 1, nome: 'Faca sumida' }], 0), B([], 5)),
+          troca('c126fora01', A([], 1), lado('fantasma000', 'Fantasma', [], 0))
+        ];
+        fs.mkdirSync(path.dirname(arquivo), { recursive: true });
+        fs.writeFileSync(arquivo, JSON.stringify({ trocas }));
+        const naWiki = async () => Object.fromEntries((await api('/api/trocas')).trocas.filter(t => t.id.startsWith('c126')).sort((x, y) => x.id.localeCompare(y.id)).map(t => [t.id, [t.estado, t.motivo, t.recibo ?? '']]));
+        const esperar = async (teste, ms = 8000) => { const fim = Date.now() + ms; let valor; while (Date.now() < fim && !(valor = await teste())) await edge.sleep(150); return valor; };
+        const noFoundry = () => edge.evaluate(`(() => {
+          const t = game.system.api.trocas;
+          const a = game.actors.get(${JSON.stringify(ids.a)}), b = game.actors.get(${JSON.stringify(ids.b)});
+          const pilha = ator => ator.items.filter(i => i.name === 'C126 Balas').reduce((soma, i) => soma + i.system.quantidade, 0);
+          return {
+            trocas: Object.fromEntries(t.todasAsTrocas().filter(x => x.id.startsWith('c126')).sort((x, y) => x.id.localeCompare(y.id)).map(x => [x.id, [x.estado, x.origem, Boolean(x.balcao)]])),
+            fila: t.naFila().filter(x => x.id.startsWith('c126')).map(x => x.id).sort(),
+            registro: t.registroDasTrocas().filter(l => l.id.startsWith('c126')).map(l => [l.id, l.numero, l.aprovada]),
+            balas: [pilha(a), pilha(b)], dinheiro: [a.system.dinheiro, b.system.dinheiro],
+            extrato: [a.system.extratos.dinheiro.at(-1)?.motivo, b.system.extratos.dinheiro.at(-1)?.motivo],
+            recibos: game.messages.contents.filter(m => m.getFlag('${S}', 'troca')?.id?.startsWith('c126')).map(m => m.getFlag('${S}', 'troca').id)
+          };
+        })()`);
+        const aplicar = () => edge.evaluate(`game.system.api.trocas.aplicarDaWiki()`);
+        // O personagem fora deste mundo: o mundo da campanha recusa; o mundo sem campanha espera (pode ser de outra mesa).
+        const fora = ids.campanha ? ['cancelada', 'A mesa recusou: Fantasma não está neste mundo.', ''] : ['pronta', '', ''];
+        const resultado = {};
+        // Travadas: nada entra no Foundry, e a wiki espera.
+        await aplicar();
+        resultado.travadas = { wiki: await naWiki(), foundry: (await noFoundry()).trocas };
+        // Livres: a livre na hora, o item sumido recusa, as caras na fila do Balcão.
+        await edge.evaluate(`game.settings.set('${S}', 'modoDasTrocas', 'livres').then(() => true)`);
+        await aplicar();
+        resultado.livres = { wiki: await naWiki(), foundry: await noFoundry() };
+        // O Balcão diz que as da fila vieram da wiki.
+        resultado.marca = await edge.evaluate(`(async () => {
+          await ui.balcao.render({ force: true });
+          return [...ui.balcao.element.querySelectorAll('.fila li')].filter(li => li.dataset.trocaId.startsWith('c126')).map(li => li.querySelector('.da-wiki')?.textContent ?? '');
+        })()`);
+        // A janela da troca não abre para o jogador (a troca se combinou na wiki).
+        await edge.sleep(500);
+        resultado.janela = await jogador.evaluate(`['c126caro01', 'c126caro02'].some(id => document.getElementById('${S}-troca-' + id))`);
+        // Sem ninguém conectado (quem sai do mundo arruma as trocas): a da wiki fica na fila.
+        await edge.evaluate(`(async () => { Hooks.callAll('userConnected', game.users.find(u => !u.isGM), false); await new Promise(f => setTimeout(f, 500)); return true; })()`);
+        resultado.saiu = (await noFoundry()).fila;
+        // Aprovar a primeira; recusar a segunda com a frase: a wiki fica sabendo sozinha (a mudança no Balcão).
+        resultado.aprovar = await edge.evaluate(`game.system.api.trocas.pedirNaTroca('aprovar', { id: 'c126caro01' }).then(r => r.ok)`);
+        resultado.recusar = await edge.evaluate(`game.system.api.trocas.pedirNaTroca('recusarNoBalcao', { id: 'c126caro02', frase: 'Hoje não.' }).then(r => r.ok)`);
+        await esperar(async () => { const w = await naWiki(); return w.c126caro01?.[0] === 'concluida' && w.c126caro02?.[0] === 'cancelada'; });
+        resultado.balcao = { wiki: await naWiki(), foundry: await noFoundry() };
+        // A confirmação perdida: a livre volta a pronta na wiki; a mesa responde de novo, sem trocar outra vez.
+        const lido = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
+        const perdida = lido.trocas.find(t => t.id === 'c126livre1');
+        perdida.estado = 'pronta';
+        delete perdida.recibo;
+        fs.writeFileSync(arquivo, JSON.stringify(lido));
+        await aplicar();
+        const depois = await noFoundry();
+        resultado.perdida = { wiki: (await naWiki()).c126livre1, balas: depois.balas, dinheiro: depois.dinheiro, registro: depois.registro.length, recibos: depois.recibos.length };
+        // Os pedidos: o repetido (já feito), o falso (não é da wiki), o sem o personagem e o do jogador.
+        resultado.pedidos = await edge.evaluate(`(async () => {
+          const t = game.system.api.trocas, R = t.regras;
+          const daWiki = (id, b) => R.trocaDaWikiNoFoundry({ id, lados: { a: { oferta: { itens: [], eb: 1 } }, b: { oferta: { itens: [], eb: 0 } } } }, { a: { id: ${JSON.stringify(ids.a)}, nome: 'A' }, b: { id: b, nome: 'B' } });
+          const pedir = async troca => { const r = await t.pedirNaTroca('daWiki', { troca }); return [r.ok, r.ja ?? r.motivo]; };
+          return {
+            repetida: await pedir(daWiki('c126livre1', ${JSON.stringify(ids.b)})),
+            falsa: await pedir({ ...daWiki('c126falsa1', ${JSON.stringify(ids.b)}), origem: '' }),
+            semAtor: await pedir(daWiki('c126semator', 'naoexiste')),
+            naoEntrou: !t.todasAsTrocas().some(x => x.id === 'c126falsa1' || x.id === 'c126semator')
+          };
+        })()`);
+        resultado.pedidos.doJogador = await jogador.evaluate(`game.system.api.trocas.pedirNaTroca('daWiki', { troca: { id: 'c126jogador', origem: 'wiki', estado: 'pronta' } }).then(r => [r.ok, r.motivo])`);
+        // Em combate (o Estrada num combate começado): a troca espera; sem o combate, é feita.
+        const comCombate = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
+        comCombate.trocas.push(troca('c126luta01', A([], 10), B([], 0)));
+        fs.writeFileSync(arquivo, JSON.stringify(comCombate));
+        combate = await edge.evaluate(`(async () => {
+          const c = await Combat.implementation.create({});
+          await c.createEmbeddedDocuments('Combatant', [{ actorId: ${JSON.stringify(ids.a)} }]);
+          await c.startCombat();
+          return c.id;
+        })()`);
+        await aplicar();
+        const naLuta = [(await naWiki()).c126luta01, Boolean((await noFoundry()).trocas.c126luta01)];
+        await edge.evaluate(`game.combats.get(${JSON.stringify(combate)}).delete().then(() => true)`);
+        combate = false;
+        await aplicar();
+        resultado.combate = { naLuta, depois: (await naWiki()).c126luta01, dinheiro: (await noFoundry()).dinheiro };
+        const esperado = {
+          travadas: { wiki: { c126caro01: ['pronta', '', ''], c126caro02: ['pronta', '', ''], c126fora01: fora, c126livre1: ['pronta', '', ''], c126sumiu1: ['pronta', '', ''] }, foundry: {} },
+          livres: {
+            wiki: { c126caro01: ['pronta', '', ''], c126caro02: ['pronta', '', ''], c126fora01: fora, c126livre1: ['concluida', '', 'C126LI'], c126sumiu1: ['cancelada', `A mesa recusou: Faca sumida não está mais com ${ids.aNome}.`, ''] },
+            foundry: {
+              trocas: { c126caro01: ['pronta', 'wiki', true], c126caro02: ['pronta', 'wiki', true], c126livre1: ['concluida', 'wiki', false], c126sumiu1: ['cancelada', 'wiki', false] },
+              fila: ['c126caro01', 'c126caro02'], registro: [['c126livre1', 'C126LI', false]], balas: [6, 4], dinheiro: [270, 730],
+              extrato: [`Troca com ${ids.bNome} (pela wiki)`, `Troca com ${ids.aNome} (pela wiki)`], recibos: ['c126livre1']
+            }
+          },
+          marca: ['pela wiki', 'pela wiki'],
+          janela: false,
+          saiu: ['c126caro01', 'c126caro02'],
+          aprovar: true, recusar: true,
+          balcao: {
+            wiki: { c126caro01: ['concluida', '', 'C126CA'], c126caro02: ['cancelada', 'A mesa recusou: O mestre recusou: Hoje não.', ''], c126fora01: fora, c126livre1: ['concluida', '', 'C126LI'], c126sumiu1: ['cancelada', `A mesa recusou: Faca sumida não está mais com ${ids.aNome}.`, ''] },
+            foundry: {
+              trocas: { c126caro01: ['concluida', 'wiki', true], c126caro02: ['cancelada', 'wiki', false], c126livre1: ['concluida', 'wiki', false], c126sumiu1: ['cancelada', 'wiki', false] },
+              fila: [], registro: [['c126livre1', 'C126LI', false], ['c126caro01', 'C126CA', true]], balas: [6, 4], dinheiro: [870, 130],
+              extrato: [`Troca com ${ids.bNome} (pela wiki)`, `Troca com ${ids.aNome} (pela wiki)`], recibos: ['c126livre1', 'c126caro01']
+            }
+          },
+          perdida: { wiki: ['concluida', '', 'C126LI'], balas: [6, 4], dinheiro: [870, 130], registro: 2, recibos: 2 },
+          pedidos: { repetida: [true, true], falsa: [false, 'Esta não é uma troca pronta da wiki.'], semAtor: [false, 'Faltam os personagens da troca.'], naoEntrou: true, doJogador: [false, 'Só o mestre faz a troca da wiki.'] },
+          combate: { naLuta: [['pronta', '', ''], false], depois: ['concluida', '', 'C126LU'], dinheiro: [860, 140] }
+        };
+        return [JSON.stringify(resultado) === JSON.stringify(esperado), JSON.stringify(resultado)];
+      } finally {
+        fs.rmSync(arquivo, { force: true });
+        await edge.evaluate(`(async () => {
+          if (${JSON.stringify(combate)}) await game.combats.get(${JSON.stringify(combate)})?.delete();
+          await game.settings.set('${S}', 'modoDasTrocas', ${JSON.stringify(ids.modo)});
+          for (const id of [${JSON.stringify(ids.a)}, ${JSON.stringify(ids.b)}]) await game.actors.get(id)?.delete();
+          return true;
+        })()`);
+      }
+    });
+
     await r.passo('nenhum aviso de compatibilidade nem erro vindo do sistema, no navegador do mestre e no do jogador', async () => {
       const doMestre = await foundry14.avisosDoSistema(edge);
       const doJogador = jogador ? await foundry14.avisosDoSistema(jogador) : ['sem o navegador do jogador'];

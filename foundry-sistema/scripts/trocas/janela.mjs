@@ -197,8 +197,8 @@ export function aoMudarAsTrocas() {
   for (const janela of abertas.values()) janela.render();
   if (game.user.isGM) return;
   for (const troca of todasAsTrocas()) {
-    // O negócio com a banca do NPC tem a janela dele (trocas/negociar.mjs).
-    if (!ativa(troca) || troca.loja || abertas.has(troca.id) || fechadasAMao.has(troca.id) || !meuLado(troca)) continue;
+    // O negócio com a banca do NPC tem a janela dele (trocas/negociar.mjs); a troca da wiki (o C126) se combinou na wiki.
+    if (!ativa(troca) || troca.loja || troca.origem === 'wiki' || abertas.has(troca.id) || fechadasAMao.has(troca.id) || !meuLado(troca)) continue;
     abrirJanelaDaTroca(troca.id);
   }
 }

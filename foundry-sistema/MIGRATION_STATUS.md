@@ -11837,6 +11837,61 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
   o desconto, o vendedor sem o resultado, a janela sem o Aceitar, o Pechinchar que não apaga, a contraproposta fora do
   andamento, a rolagem do vendedor que não fica). Os arquivos voltaram pelo md5.
 
+### Ciclo 252 (2026-12-04): C126, a fila das trocas na wiki (sessão KouArt)
+
+- **Pedido do usuário:** "Pode começar" (2026-12-04), para a troca pela wiki (a fase 4 do plano das trocas, a decisão
+  13), que mexe em arquivos da wiki: o `api-trocas.js` (novo), o `api-personagens.js` (as rotas) e o
+  `api-inventario.js` (a reserva). O `server.js` não muda.
+- **Entrega:**
+  - **o servidor da wiki** (`api-trocas.js`, as rotas `/api/trocas` no `api-personagens.js`): a troca entre as sessões
+    num arquivo só, `personagens/trocas/trocas.json` (o plano dizia `campanhas/<id>/trocas.json`; cada troca guarda a
+    campanha, e a lista filtra por ela: um arquivo, uma trava). O jogador propõe do personagem dele ao de um colega da
+    mesma campanha, os dois já importados no Foundry 14 (a ficha da mesa): os itens pelo id da ficha da mesa, a
+    quantidade, os eb e o recado. Quem propõe já aceita; o outro muda o lado dele (`PUT`, com a versão: a velha, 409) e
+    aceita; mudar solta o aceite do outro. Com os dois na mesma versão, a troca fica pronta. A oferta é conferida com a
+    ficha da mesa pela mesma regra do Foundry (`compartilhado/regras-troca.mjs`: o item que não existe, a pilha, o
+    cyberware instalado, o instalado em outro, a parte do corpo, o saldo), mais os eb prometidos e os itens já em outra
+    troca. Cada um vê só as ofertas (a decisão 8); o mestre vê todas e cancela qualquer uma; a proposta sem resposta sai
+    em 7 dias, e as que terminaram somem em 30. O item oferecido fica reservado: a fila do inventário (o C111) o recusa
+    ("está numa troca na wiki"). Com a mesa da campanha aberta, propor, mudar e aceitar são recusados ("troque pelo
+    Foundry"), e a pronta não se cancela pela wiki (o Foundry a faz ou o mestre a recusa no Balcão);
+  - **o Foundry** (`trocas/wiki-trocas.mjs`, a ação `daWiki` no `trocas/troca.mjs`): o mestre ativo, com o "Mandar a
+    ficha para a wiki", lê as prontas da campanha do mundo (`/api/trocas/pendentes`) a cada 15 s, faz cada uma com os
+    atores ligados, pelo mesmo id da wiki, como as outras: o Balcão (acima de 500eb, o cyberware, o item de trama, "Só
+    com o mestre"; a fila marca "pela wiki"), o executor, o extrato ("Troca com X (pela wiki)"), o recibo e o registro.
+    Responde à wiki pelo estado do Foundry: feita, com o número do recibo, ou recusada, com o motivo ("A mesa recusou:
+    …"); a confirmação perdida vai de novo, sem trocar duas vezes; o Aprovar e o Recusar do Balcão respondem sozinhos.
+    Espera com as trocas travadas e em combate. A troca da wiki não abre a janela dos dois lados, não cai quando ninguém
+    do lado está conectado e, recusada ou desfeita, termina (não reabre: quem combinou mexe de novo na wiki). O
+    personagem que não está no mundo da campanha recusa a troca; o mundo sem campanha espera (pode ser de outra mesa).
+  - **sem o aviso na hora:** o plano pedia o `event: troca` no SSE; a troca só fica pronta com a mesa fechada (o aceitar
+    é recusado com ela aberta), e então nenhum Foundry ouve. Quem a faz é a pergunta de quando o mundo abre. O aviso para
+    a ficha aberta na wiki fica com o C127, junto da tela que o usa.
+- **Defeito achado (do C124):** a execução desfeita (o executor que confere e recusa, sem mudar nada) do negócio da
+  banca ficava "executando": o `voltar` cancelava, e o `cancelar` não termina a troca em execução. Só o mestre que
+  entrava depois a arrumava ("falhou", "o mestre saiu durante a troca"). Agora a desfeita volta a pronta antes de
+  terminar (a da banca e a da wiki) ou de reabrir (a dos dois lados, como antes). O passo do C126 cobre (a "Faca
+  sumida").
+- **Testes de referência:**
+  - **G3:** `tests/sistema/trocas-wiki.test.mjs` (4 testes): a ficha da mesa como ator da troca (o tipo do Foundry pela
+    regra ou pelo tipo da wiki, a pilha, o instalado, os eb inteiros e sem sinal); a oferta conferida com ela (cada
+    recusa); os eb prometidos e os itens reservados (as finais e a própria não contam); a troca da wiki no Foundry (o
+    mesmo id, os atores ligados, pronta, de origem wiki, a conferência do C119).
+  - **o servidor:** `tests/isolados/trocas-api.test.js` (4 testes, novo): o fluxo inteiro (propor, a proposta repetida
+    e a vazia, mudar com a versão velha, aceitar, quem vê o quê, o item reservado na outra troca e no inventário, os eb
+    prometidos, as pendentes do mestre, feita e o feita repetido); recusar, retirar, o mestre cancelar com a frase, a
+    mesa que recusa e os 7 dias; a mesa aberta (propor, mudar e aceitar recusados; desistir vale; a pronta não se
+    cancela, nem pelo mestre); quem troca (o mestre não propõe, a proposta repetida, quem não está na mesa do 14, a outra campanha) e as pendentes de cada campanha.
+  - **G4:** o passo do C126, com o Estrada e o Natural importados: travadas, espera; livres, a de 4 balas e 50eb por 20eb
+    na hora (as balas, os eb, o extrato, o recibo C126LI, o registro, a wiki concluída); as de 600eb e 550eb no Balcão,
+    "pela wiki", sem a janela do jogador, sem cair quando o jogador sai; Aprovar e Recusar ("Hoje não.") respondem
+    sozinhos; a faca sumida e o personagem fora do mundo recusam; a confirmação perdida; o pedido repetido, o falso, o
+    sem ator e o do jogador; em combate, espera, e sem ele é feita.
+- **Portões:** G1 e G2 limpos; G3 987/987; os isolados da wiki que tocam o servidor (`api`, `trocas-api`,
+  `defeitos-api`, `loja-*`, `presente-do-mestre`, `validacao-estatica`, `cyberware-api`, `roles-api`,
+  `retratos-api`, `mapa-publico`) sem falha; G4 374/374 (715 s).
+- **Mutações:** 51 de 51 caíram: 9 no G3 (o tipo do Foundry, a pilha, o cyberware instalado, os eb negativos, as finais e a própria troca nas reservas, a origem, o estado e as travas da troca da wiki), 25 no isolado do servidor (a mesa aberta ao propor, mudar e cancelar a pronta, a proposta repetida e a vazia, os dois aceites, a versão velha, os eb prometidos, os itens reservados na troca e no inventário, o aceitou, o feita repetido, os 7 dias, as pendentes de outra campanha, o mestre propondo, o jogador vendo tudo, lendo as pendentes e respondendo, o personagem fora da mesa do 14 e o de outra campanha) e 17 no G4 focado (o pedido repetido, o do jogador, o falso e o sem ator; as travadas e o combate que não esperam; sem o Balcão; a da wiki que reabre; a desfeita que fica executando; o extrato; quem sai levando a da wiki; a janela do jogador; a marca no Balcão; o personagem fora do mundo; a espera que vira recusa; o Balcão e a recusa que não respondem; o recibo). Na primeira rodada, 5 do servidor sobreviveram (a proposta repetida, as pendentes de outra campanha, a outra campanha, o mestre propondo, o personagem fora da mesa do 14): o 4º teste isolado as cobre. Os arquivos voltaram pelo md5.
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

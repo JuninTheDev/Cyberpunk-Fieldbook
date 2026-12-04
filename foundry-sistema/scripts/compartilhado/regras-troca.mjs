@@ -340,3 +340,58 @@ export function retratoDosBens(estados) {
   }
   return { eb, itens };
 }
+
+// ---------------- A wiki (o C126) ----------------
+// A troca pela wiki entre as sessões: o servidor confere a oferta com a ficha da mesa que o Foundry 14 mandou (o
+// doc.mesa do personagem), sem a ficha inteira. Cada linha leva o id do item no Foundry, o nome, o tipo da wiki, a
+// quantidade, onde está instalado, o cyberware instalado e a regra da grade (com o tipo do Foundry e o tipo da arma). O
+// Foundry confere de novo com o item de verdade na hora de fazer.
+const TIPO_DO_FOUNDRY = {
+  weapon: 'arma', armor: 'armadura', ammo: 'municao', cyberware: 'cyberware', gear: 'equipamento', clothing: 'roupa', drug: 'droga',
+  cyberdeck: 'cyberdeck', program: 'programa', itemUpgrade: 'upgrade', vehicle: 'veiculo'
+};
+export function atorDaFichaDaMesa(mesa, { id = '', nome = '' } = {}) {
+  const linhas = Array.isArray(mesa?.itens) ? mesa.itens : [];
+  const itens = linhas.filter(linha => linha && linha.id).map(linha => {
+    const regra = linha.regra && typeof linha.regra === 'object' ? linha.regra : {};
+    return {
+      id: String(linha.id), name: String(linha.nome ?? ''), type: regra.type || TIPO_DO_FOUNDRY[linha.tipo] || String(linha.tipo ?? ''),
+      system: { tipo: regra.system?.tipo ?? '', quantidade: Number(linha.qtd) || 1, instaladoEm: String(linha.instaladoEm ?? ''), instalado: Boolean(linha.instalado ?? regra.system?.instalado) }
+    };
+  });
+  return { id, nome, dinheiro: Math.max(0, Math.trunc(Number(mesa?.dinheiro) || 0)), itens };
+}
+
+// Os eurodólares que um personagem já prometeu nas outras trocas da wiki ainda abertas (o que sobra para a nova).
+export function ebPrometidos(trocas, personagem, { menos = '' } = {}) {
+  let soma = 0;
+  for (const troca of trocas) {
+    if (troca.id === menos || FINAIS.includes(troca.estado)) continue;
+    const lado = ladoDoAtor(troca, personagem);
+    if (lado) soma += Number(troca.lados[lado].oferta.eb) || 0;
+  }
+  return soma;
+}
+
+// Os itens que um personagem já ofereceu nas outras trocas da wiki ainda abertas (reservados: não entram noutra, e a fila
+// do inventário não os mexe).
+export function itensReservados(trocas, personagem, { menos = '' } = {}) {
+  const reservados = new Set();
+  for (const troca of trocas) {
+    if (troca.id === menos || FINAIS.includes(troca.estado)) continue;
+    const lado = ladoDoAtor(troca, personagem);
+    if (lado) for (const item of troca.lados[lado].oferta.itens) reservados.add(item.id);
+  }
+  return reservados;
+}
+
+// A troca da wiki como o Foundry a faz: os atores ligados no lugar dos personagens, já pronta (os dois aceitaram a mesma
+// versão na wiki), com os itens e os eb de cada lado. A conferência é a do executor, com os itens de verdade.
+export function trocaDaWikiNoFoundry(daWiki, { a, b, criador = '', agora = 0 }) {
+  const troca = novaTroca({ id: daWiki.id, a, b, criador, agora });
+  for (const lado of LADOS) troca.lados[lado].oferta = ofertaLimpa(daWiki.lados?.[lado]?.oferta);
+  troca.estado = 'pronta';
+  troca.origem = 'wiki';
+  for (const lado of LADOS) { troca.lados[lado].travou = 0; troca.lados[lado].fechou = 0; }
+  return troca;
+}
