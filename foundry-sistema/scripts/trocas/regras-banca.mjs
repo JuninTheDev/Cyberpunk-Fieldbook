@@ -107,7 +107,7 @@ export function negocioComoTroca(conta, { id, comprador, loja, criador = '', ago
 }
 
 // Por que o negócio vai para a fila do mestre ([] se fecha sozinho): a chave "Só com o mestre", a banca com o mestre e o
-// item de trama (de qualquer lado). O limite e o cyberware da troca entre jogadores não valem na banca: o preço é o da
+// item de trama (de qualquer lado), e a pechincha (o C125). O limite e o cyberware da troca entre jogadores não valem na banca: o preço é o da
 // tabela.
 export function motivosDaBanca(troca, atores, { modo = 'livres', sistema = '' } = {}) {
   if (modo === 'mestre') return [SO_COM_O_MESTRE];
@@ -115,5 +115,56 @@ export function motivosDaBanca(troca, atores, { modo = 'livres', sistema = '' } 
   if (troca.loja?.jeito !== 'aberto') motivos.push(BANCA_COM_O_MESTRE);
   const trama = LADOS.some(lado => troca.lados[lado].oferta.itens.some(o => ehDeTrama(atores[lado]?.itens?.find(item => idDe(item) === o.id), sistema)));
   if (trama) motivos.push(DE_TRAMA);
+  if (troca.loja?.pechincha) motivos.push(motivoDaPechincha(troca.lados.a.nome, troca.loja.pechincha.total));
   return motivos;
+}
+
+// ---------------- A pechincha e a contraproposta (o C125) ----------------
+// "Pechinchar é do Fixer": COOL + Negociação + Operator + 1d10, um teste enfrentado contra o vendedor (a wiki,
+// system-rules.js; a rolagem é a da Role, regras.ROLAGENS_DE_ROLE). A pechincha sempre passa pelo mestre, que rola o
+// vendedor (ou decide na cena) e escolhe o preço: o ganho por Rank da tabela do Operator não está na wiki nem no CORE (a
+// decisão 9 fica com o usuário; a dúvida no MIGRATION_STATUS). Uma pechincha por negócio: a recusada ou a desistida não
+// se tenta de novo na mesma banca até um negócio fechar. O mestre também contrapropõe sem pechincha (o preço que a cena
+// combinou); quem negocia aceita ou desiste.
+export const SO_DO_FIXER = 'Pechinchar é do Fixer.';
+export const JA_PECHINCHOU = 'Você já pechinchou nesta banca: até um negócio fechar, o preço é o da tabela.';
+export const ROLAGEM_USADA = 'Esta rolagem já foi usada numa pechincha.';
+export const motivoDaPechincha = (nome, total) => `Pechincha: ${nome} rolou ${total}.`;
+
+// O teste enfrentado: quem pechincha precisa superar o vendedor; o empate é do vendedor (a wiki, "Teste resistido").
+export function resultadoDaPechincha(deQuem, doVendedor) {
+  if (!Number.isFinite(deQuem) || !Number.isFinite(doVendedor)) return null;
+  return deQuem > doVendedor ? 'venceu' : 'perdeu';
+}
+
+// O total com um desconto a favor de quem negocia, em pontos percentuais: quem paga, paga menos (para cima); a banca que
+// paga, paga mais (para baixo). Sempre inteiro.
+export function totalComDesconto(total, porcento) {
+  const p = Number(porcento);
+  if (!inteiro(total) || !inteiro(p) || p < 0 || p > 100) return total;
+  if (total > 0) return Math.ceil(Math.round(total * (100 - p)) / 100);
+  if (total < 0) return -Math.floor(Math.round(-total * (100 + p)) / 100);
+  return 0;
+}
+
+// Já pechinchou nesta banca? Desde o último negócio fechado entre os dois, algum teve pechincha (o negócio sem
+// pechincha no meio não apaga a que falhou).
+export function pechinchaRepetida(trocas, ator, loja) {
+  const negocios = trocas.filter(t => t.loja && t.lados.a.ator === ator && t.lados.b.ator === loja).sort((x, y) => (y.atualizada ?? 0) - (x.atualizada ?? 0));
+  for (const negocio of negocios) {
+    if (negocio.estado === 'concluida') return false;
+    if (negocio.loja.pechincha) return true;
+  }
+  return false;
+}
+
+// A contraproposta aceita: os eurodólares saem de quem deve pelo total novo (os itens ficam).
+export function contraComoTroca(troca, total) {
+  const nova = structuredClone(troca);
+  nova.lados.a.oferta.eb = Math.max(0, total);
+  nova.lados.b.oferta.eb = Math.max(0, -total);
+  nova.loja.tabela = troca.loja.total;
+  nova.loja.total = total;
+  delete nova.loja.contra;
+  return nova;
 }

@@ -25586,6 +25586,156 @@ module.exports = async ({ edge, servidores, r }) => {
       return [JSON.stringify(resultado) === JSON.stringify(esperado), JSON.stringify(resultado)];
     });
 
+    await r.passo('C125: a pechincha e a contraproposta: o Fixer pechincha pela janela Negociar (a rolagem vai junto, e o negócio espera o mestre até no balcão aberto); o mestre rola o vendedor no Balcão (venceu), contrapropõe 10% a menos com a fala; o jogador não contrapropõe; aceita, e o negócio fecha pelo preço novo; uma pechincha por negócio (a rolagem usada, a rolagem velha, a segunda pechincha); quem não é Fixer não pechincha', async () => {
+      const ids = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const jogador = game.users.getName('Jogador');
+        const vex = await Actor.implementation.create({ name: 'C125 Vex', type: 'personagem', ownership: { default: 0, [jogador.id]: 3 }, system: { dinheiro: 300, role: { nome: 'Fixer', rank: 4 } } });
+        const wakako = await Actor.implementation.create({ name: 'C125 Wakako', type: 'personagem', ownership: { default: 0 }, system: { dinheiro: 50 } });
+        const banca = await Actor.implementation.create({ name: 'C125 Banca', type: 'conteiner', ownership: { default: 2 }, system: { dinheiro: 100, comercio: { banca: true, vendedor: wakako.id, fala: '', jeito: 'aberto' } } });
+        await banca.createEmbeddedDocuments('Item', [pegar('core_weapons:heavy-pistol'), pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 50 } })]);
+        const daFicha = (ator, id) => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+        return { vex: vex.id, wakako: wakako.id, banca: banca.id, pistola: daFicha(banca, 'core_weapons:heavy-pistol').id, balas: daFicha(banca, 'core_ammo:heavy-pistol-basic').id };
+      })()`);
+      const noNavegador = navegador => codigo => navegador.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async teste => { for (let i = 0; i < 100 && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        await esperar(() => game.actors.get('${ids.vex}') && game.actors.get('${ids.banca}'));
+        const vex = game.actors.get('${ids.vex}'), banca = game.actors.get('${ids.banca}');
+        const api = game.system.api.trocas;
+        const negocio = () => api.todasAsTrocas().filter(t => t.loja && t.lados.b.ator === banca.id).sort((x, y) => (y.atualizada ?? 0) - (x.atualizada ?? 0))[0] ?? null;
+        const janela = () => document.getElementById(S + '-negociar-' + banca.id + '-' + vex.id);
+        const estado = () => janela()?.querySelector('.estado-do-negocio')?.textContent.trim() ?? '';
+        const balcao = () => ui.balcao?.element;
+        // Rolar sem a janela de rolagem: o Ctrl inverte o "Rolar direto" deste navegador (o do jogador vem ligado).
+        const direto = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: !game.settings.get(S, 'rolarDireto') }));
+        const pechinchas = () => game.messages.contents.filter(m => m.speaker?.actor === vex.id && m.getFlag(S, 'teste')?.rotulo === 'Pechinchar');
+        const avisos = [];
+        const avisar = ui.notifications.warn;
+        ui.notifications.warn = mensagem => { avisos.push(String(mensagem)); };
+        const errosDoConsole = [];
+        const errar = console.error;
+        console.error = (...partes) => { errosDoConsole.push(partes.map(p => p?.stack ?? p?.message ?? String(p)).join(' ')); errar(...partes); };
+        try { ${codigo} } catch (erro) {
+          throw new Error([erro.message, 'avisos: ' + avisos.join('; '), 'console: ' + errosDoConsole.join('; ').slice(0, 600), 'trecho: ' + ${JSON.stringify(codigo.trim().slice(0, 160))}].join(' | ').replace(/\\s+/g, ' '));
+        } finally { ui.notifications.warn = avisar; console.error = errar; }
+      })()`);
+      const doMestre = noNavegador(edge);
+      const deVex = noNavegador(jogador);
+      let resultado;
+      try {
+        // 1. O jogador (a Vex é Fixer): a janela Negociar tem o Pechinchar; leva a pistola (100eb) e pechincha sem a janela de rolagem (o d10 dá 9).
+        await fixar(jogador, [[9, 10]]);
+        const pechinchou = await deVex(`
+          await banca.sheet.render({ force: true });
+          await esperar(() => banca.sheet.element?.querySelector('select.parceiro'));
+          const escolha = banca.sheet.element.querySelector('select.parceiro');
+          escolha.value = vex.id;
+          escolha.dispatchEvent(new Event('change', { bubbles: true }));
+          await esperar(() => banca.sheet.element?.querySelector('[data-action="negociar"]'));
+          banca.sheet.element.querySelector('[data-action="negociar"]').click();
+          await esperar(() => janela()?.querySelector('.prateleira [data-item-id="${ids.pistola}"] [data-action="levar"]'));
+          janela().querySelector('.prateleira [data-item-id="${ids.pistola}"] [data-action="levar"]').click();
+          await esperar(() => janela()?.querySelector('.negocio .leva [data-item-id="${ids.pistola}"]') && !janela().querySelector('[data-action="pechinchar"]').disabled);
+          const rotulos = [...janela().querySelectorAll('.botoes button')].map(b => b.textContent.trim());
+          direto(janela().querySelector('[data-action="pechinchar"]'));
+          await esperar(() => /pensando/.test(estado()) && negocio()?.loja?.pechincha);
+          if (!negocio()?.loja?.pechincha) throw new Error('a pechincha não chegou: mensagens ' + pechinchas().length + ', janelas ' + [...foundry.applications.instances.values()].map(a => a.options.classes?.join('.')).join(', ') + ', Fixer ' + Boolean(vex.rolagemDeRole('pechinchar')) + ', estado ' + estado());
+          const mensagem = pechinchas().at(-1);
+          const p = negocio().loja.pechincha;
+          return { rotulos, estado: estado().replace(/rolou \\d+/, 'rolou N'), natural: mensagem?.rolls[0]?.dice[0]?.results[0]?.result, mesmo: p.mensagem === mensagem?.id && p.total === mensagem?.getFlag(S, 'teste').total,
+            fila: api.naFila().some(t => t.id === negocio().id), semFechar: !document.querySelector('.application.fechar-negocio') };
+        `);
+        // 2. O mestre, no Balcão: a tabela e a pechincha; rola o vendedor sem a janela (o d10 dá 3: a Vex vence); −10% dá 90; a fala; Contrapropor.
+        await fixar(edge, [[3, 10]]);
+        const contrapos = await doMestre(`
+          await ui.sidebar.changeTab('balcao', 'primary');
+          const id = negocio().id;
+          const item = () => balcao()?.querySelector('.fila [data-troca-id="' + id + '"]');
+          await esperar(() => item()?.querySelector('[data-action="rolarVendedor"]'));
+          const tabela = item().querySelector('.tabela').textContent.trim();
+          direto(item().querySelector('[data-action="rolarVendedor"]'));
+          await esperar(() => item()?.querySelector('.resultado'));
+          const p = negocio().loja.pechincha;
+          const doVendedor = game.messages.contents.filter(m => m.speaker?.actor === '${ids.wakako}').at(-1);
+          const resultado = item().querySelector('.resultado').textContent.trim();
+          item().querySelector('[data-action="desconto"][data-porcento="10"]').click();
+          const campo = item().querySelector('input[name="contra"]').value;
+          item().querySelector('input[name="frase"]').value = 'Pelo menos não chora.';
+          item().querySelector('[data-action="contrapropor"]').click();
+          await esperar(() => negocio()?.loja?.contra && balcao()?.querySelector('.andamento [data-troca-id="' + id + '"]'));
+          const andamento = balcao().querySelector('.andamento [data-troca-id="' + id + '"]');
+          return { tabela, resultado, vendedor: p.vendedor === doVendedor?.getFlag(S, 'teste')?.total, natural: doVendedor?.rolls[0]?.dice[0]?.results[0]?.result, venceu: p.resultado, campo,
+            contra: negocio().loja.contra, naFila: api.naFila().some(t => t.id === id), andamento: andamento.querySelector('small').textContent.trim(), semAbrir: !andamento.querySelector('[data-action="abrir"]') };
+        `);
+        // 3. O jogador lê a contraproposta, não contrapropõe nem rola o vendedor, e aceita.
+        const aceitou = await deVex(`
+          await esperar(() => /contrapropõe/.test(estado()) && janela()?.querySelector('[data-action="aceitarContra"]'));
+          const textos = [estado(), ...[...janela().querySelectorAll('.contraproposta p')].map(p => p.textContent.trim())];
+          const outro = await api.pedirNaTroca('contrapropor', { id: negocio().id, total: 1 });
+          const rolou = await api.pedirNaTroca('vendedorRolou', { id: negocio().id, total: 1 });
+          janela().querySelector('[data-action="aceitarContra"]').click();
+          await esperar(() => /Negócio fechado/.test(estado()));
+          return { textos, outro: [outro.ok, outro.motivo], rolou: [rolou.ok, rolou.motivo], arma: vex.items.some(i => i.type === 'arma'), dinheiro: [vex.system.dinheiro, banca.system.dinheiro],
+            tabela: negocio().loja.tabela, total: negocio().loja.total, registro: api.registroDasTrocas().some(l => l.id === negocio().id) };
+        `);
+        // 4. Uma pechincha por negócio: pechincha e desiste; a rolagem usada, a velha e a nova (já pechinchou) são recusadas; o botão fica apagado.
+        const umaVez = await deVex(`
+          const primeira = pechinchas().at(-1).id;
+          janela().querySelector('.prateleira [data-item-id="${ids.balas}"] [data-action="levar"]').click();
+          await esperar(() => janela()?.querySelector('.negocio .leva [data-item-id="${ids.balas}"]') && !janela().querySelector('[data-action="pechinchar"]').disabled);
+          direto(janela().querySelector('[data-action="pechinchar"]'));
+          await esperar(() => /pensando/.test(estado()) && janela()?.querySelector('[data-action="desistir"]'));
+          const usada = pechinchas().at(-1).id;
+          janela().querySelector('[data-action="desistir"]').click();
+          await esperar(() => negocio()?.estado === 'cancelada' && janela()?.querySelector('[data-action="pechinchar"]'));
+          const pedido = mensagem => api.pedirNaTroca('negociar', { loja: banca.id, ator: vex.id, leva: [{ id: '${ids.balas}', quantidade: 1 }], da: [], total: 1, pechincha: { mensagem } });
+          const r1 = await pedido(usada);
+          const r2 = await pedido(primeira);
+          const nova = await vex.rolarRole('pechinchar');
+          const r3 = await pedido(nova.mensagem.id);
+          const botao = janela().querySelector('[data-action="pechinchar"]');
+          return { usada: [r1.ok, r1.motivo === api.banca.ROLAGEM_USADA], velha: [r2.ok, r2.motivo], nova: [r3.ok, r3.motivo === api.banca.JA_PECHINCHOU], apagado: botao.disabled, dica: /já pechinchou/.test(botao.dataset.tooltip ?? '') };
+        `);
+        // 5. Quem não é Fixer não pechincha (o mestre pede pela Wakako, que tem dinheiro).
+        const naoFixer = await doMestre(`
+          const r = await api.pedirNaTroca('negociar', { loja: banca.id, ator: '${ids.wakako}', leva: [{ id: '${ids.balas}', quantidade: 1 }], da: [], total: 1, pechincha: { mensagem: 'x' } });
+          return [r.ok, r.motivo];
+        `);
+        resultado = { pechinchou, contrapos, aceitou, umaVez, naoFixer };
+      } finally {
+        await jogador.evaluate(`(async () => {
+          CONFIG.Dice.randomUniform = foundry.dice.MersenneTwister.random;
+          for (const app of [...foundry.applications.instances.values()].filter(app => app.options.classes?.includes('janela-negociar'))) await app.close({ animate: false });
+          await game.actors.get('${ids.banca}')?.sheet?.close({ animate: false });
+          return true;
+        })()`).catch(() => {});
+        await edge.evaluate(`(async () => {
+          CONFIG.Dice.randomUniform = foundry.dice.MersenneTwister.random;
+          const S = game.system.id;
+          const { trocas = [], registro = [] } = game.settings.get(S, 'trocas');
+          const deste = t => [t.lados?.a.ator, t.lados?.b.ator, t.a?.ator, t.b?.ator].some(id => ['${ids.vex}', '${ids.wakako}'].includes(id));
+          await game.settings.set(S, 'trocas', { trocas: trocas.filter(t => !deste(t)), registro: registro.filter(l => !deste(l)) });
+          for (const m of game.messages.contents.filter(m => m.getFlag(S, 'troca')?.a === '${ids.vex}' || ['${ids.vex}', '${ids.wakako}'].includes(m.speaker?.actor))) await m.delete();
+          for (const id of ['${ids.vex}', '${ids.wakako}', '${ids.banca}']) await game.actors.get(id)?.delete();
+          await ui.sidebar.changeTab('chat', 'primary');
+          return true;
+        })()`);
+      }
+      const esperado = {
+        pechinchou: { rotulos: ['Limpar', 'Pechinchar ▶', 'Fechar negócio'], estado: '◆ C125 Wakako está pensando… (o mestre decide: Pechincha: C125 Vex rolou N.)', natural: 9, mesmo: true, fila: true, semFechar: true },
+        contrapos: { tabela: 'Tabela: C125 Vex paga 100eb', resultado: 'C125 Vex venceu: o vendedor cede.', vendedor: true, natural: 3, venceu: 'venceu', campo: '90',
+          contra: { total: 90, frase: 'Pelo menos não chora.' }, naFila: false, andamento: 'contraproposta: 90eb', semAbrir: true },
+        aceitou: { textos: ['◆ C125 Wakako contrapropõe: Você paga 90eb.', 'Tabela: Você paga 100eb', 'Você paga 90eb · você fica com 210eb', '“Pelo menos não chora.”'],
+          outro: [false, 'Só o mestre contrapropõe.'], rolou: [false, 'Só o mestre rola o vendedor.'], arma: true, dinheiro: [210, 190], tabela: 100, total: 90, registro: true },
+        umaVez: { usada: [false, true], velha: [false, 'Role a pechincha pela janela Negociar.'], nova: [false, true], apagado: true, dica: true },
+        naoFixer: [false, 'Pechinchar é do Fixer.']
+      };
+      return [JSON.stringify(resultado) === JSON.stringify(esperado), JSON.stringify(resultado)];
+    });
+
     await r.passo('nenhum aviso de compatibilidade nem erro vindo do sistema, no navegador do mestre e no do jogador', async () => {
       const doMestre = await foundry14.avisosDoSistema(edge);
       const doJogador = jogador ? await foundry14.avisosDoSistema(jogador) : ['sem o navegador do jogador'];

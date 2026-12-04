@@ -395,6 +395,10 @@ do capanga é um botão do mesmo jeito, que rola. */
 .cpr-fieldbook.janela-negociar .estado-do-negocio.travada { color: var(--cp-ciano); }
 .cpr-fieldbook.janela-negociar .estado-do-negocio.fechado { color: var(--cp-amarelo); }
 .cpr-fieldbook.janela-negociar .estado-do-negocio.fim { color: var(--cp-fraco); }
+.cpr-fieldbook.janela-negociar .estado-do-negocio.contra { color: var(--cp-amarelo); }
+.cpr-fieldbook.janela-negociar .contraproposta p { margin: 2px 0; }
+.cpr-fieldbook.janela-negociar .contraproposta .tabela { color: var(--cp-fraco); }
+.cpr-fieldbook.janela-negociar .contraproposta .fala { font-style: italic; }
 .cpr-fieldbook.janela-negociar .aviso { color: var(--cp-vermelho); }
 .cpr-fieldbook.janela-negociar .colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .cpr-fieldbook.janela-negociar .esquerda { display: flex; flex-direction: column; gap: 10px; }
@@ -434,6 +438,12 @@ do capanga é um botão do mesmo jeito, que rola. */
 .cpr-fieldbook.balcao .principal { border-color: var(--cp-amarelo); color: var(--cp-amarelo); }
 .cpr-fieldbook.balcao .andamento li { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .cpr-fieldbook.balcao .registro li.estornada { opacity: 0.6; }
+.cpr-fieldbook.balcao .negocio-da-banca { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; padding: 4px 6px; border-left: 2px solid var(--cp-amarelo); }
+.cpr-fieldbook.balcao .negocio-da-banca .resultado { color: var(--cp-amarelo); }
+.cpr-fieldbook.balcao .negocio-da-banca .contra { display: flex; align-items: center; gap: 4px; }
+.cpr-fieldbook.balcao .negocio-da-banca .contra label { display: flex; flex: 1; align-items: center; gap: 4px; }
+.cpr-fieldbook.balcao .negocio-da-banca .contra input { width: 5em; }
+.cpr-fieldbook.balcao .negocio-da-banca .contra button { flex: 0 0 auto; width: auto; }
 .cpr-fieldbook.balcao .selo-estorno { color: var(--cp-vermelho); font-family: var(--cp-dados); }
 /* A estrela dos favoritos (o C20): apagada até marcar; marcada, em amarelo. */
 .cpr-fieldbook.ficha-personagem .estrela { flex: none; color: var(--cp-fraco); opacity: 0.45; font-size: 11px; cursor: pointer; }

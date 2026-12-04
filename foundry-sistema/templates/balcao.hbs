@@ -1,5 +1,6 @@
 {{!-- O Balcão do mestre (o C123): a chave das trocas, a fila (Aprovar, Recusar), as trocas em andamento e o registro
-(Estornar). Uma aba da barra lateral, só do mestre. --}}
+(Estornar). Uma aba da barra lateral, só do mestre. O negócio da banca (o C125): a tabela, a pechincha, o vendedor e a
+contraproposta. --}}
 <div class="balcao-conteudo">
   <header class="chave">
     <label>Trocas <select name="modo" data-tooltip="Livres: só vem para a fila acima de 500eb, com cyberware ou com item de trama. Só com o mestre: todas. Travadas: ninguém propõe nem fecha.">{{selectOptions modos selected=modo}}</select></label>
@@ -14,6 +15,23 @@
         <p>{{a.nome}} dá: {{a.deu}}</p>
         <p>{{b.nome}} dá: {{b.deu}}</p>
         <p class="motivos">{{motivos}}</p>
+        {{#if negocio}}
+        <div class="negocio-da-banca">
+          <p class="tabela">Tabela: {{negocio.tabela}}</p>
+          {{#if negocio.pechincha}}
+          <p class="pechincha">Pechincha: {{a.nome}} {{negocio.pechincha.total}}{{#if negocio.pechincha.vendedor includeZero=true}} · vendedor {{negocio.pechincha.vendedor}}{{/if}}</p>
+          {{#if negocio.pechincha.resultado}}<p class="resultado">{{negocio.pechincha.resultado}}</p>
+          {{else}}<button type="button" data-action="rolarVendedor">Rolar o vendedor</button>{{/if}}
+          {{/if}}
+          <div class="contra">
+            <label>Contraproposta <input type="number" name="contra" step="1" value="{{negocio.total}}"></label>
+            <button type="button" data-action="desconto" data-porcento="10">−10%</button>
+            <button type="button" data-action="desconto" data-porcento="20">−20%</button>
+          </div>
+          <input type="text" name="frase" maxlength="200" placeholder="A fala do vendedor (opcional)">
+          <button type="button" data-action="contrapropor">Contrapropor</button>
+        </div>
+        {{/if}}
         <div class="botoes">
           <button type="button" class="principal" data-action="aprovar">Aprovar</button>
           <button type="button" data-action="recusar">Recusar</button>
@@ -28,7 +46,7 @@
     <h3>Em andamento</h3>
     <ol>
       {{#each andamento}}
-      <li data-troca-id="{{id}}"><span><b>{{a}}</b> ⇄ <b>{{b}}</b> <small>{{estado}}</small></span><button type="button" data-action="abrir">Abrir</button></li>
+      <li data-troca-id="{{id}}"><span><b>{{a}}</b> ⇄ <b>{{b}}</b> <small>{{estado}}</small></span>{{#if abre}}<button type="button" data-action="abrir">Abrir</button>{{/if}}</li>
       {{/each}}
     </ol>
   </section>

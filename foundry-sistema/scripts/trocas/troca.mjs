@@ -18,6 +18,11 @@
 // banca), que o mestre monta pela conta de agora (trocas/regras-banca.mjs). A banca "com o mestre" e o item de trama
 // esperam na fila; o balcão aberto fecha sozinho. Recusado, desistido ou desfeito, o negócio termina (não reabre: a cesta
 // fica na janela de quem negocia). O estoque infinito dá sem perder.
+//
+// A pechincha e a contraproposta (o C125): o Fixer rola a pechincha (a mensagem do teste vai junto, e o mestre a confere:
+// de quem, de qual personagem, usada uma vez só) e o negócio vai para a fila, sempre. O mestre rola o vendedor e
+// contrapropõe um preço (ou aprova pela tabela, ou recusa); quem negocia aceita (o negócio fecha pelo preço novo) ou
+// desiste. A contraproposta sai da fila e espera o jogador.
 import { SISTEMA } from '../config.mjs';
 import { CANAL, esc, souOMestreAtivo } from '../combate/apoio.mjs';
 import { EMPILHAVEIS } from '../compartilhado/regras-grade.mjs';
@@ -49,7 +54,7 @@ export const itensPresosAgora = () => R.itensPresos(todasAsTrocas());
 export const registroDasTrocas = () => foundry.utils.deepClone(game.settings.get(SISTEMA, CONFIGURACAO)?.registro ?? []);
 export const modoDasTrocas = () => (Object.hasOwn(B.MODOS, game.settings.get(SISTEMA, CHAVE)) ? game.settings.get(SISTEMA, CHAVE) : B.MODO_PADRAO);
 // As que esperam o mestre na fila do Balcão.
-export const naFila = () => todasAsTrocas().filter(troca => troca.estado === 'pronta' && troca.balcao);
+export const naFila = () => todasAsTrocas().filter(troca => troca.estado === 'pronta' && troca.balcao && !troca.loja?.contra);
 
 // Guarda só as ativas e as últimas finais (a janela mostra o fim; o que foi feito fica no registro).
 function podar(trocas) {
@@ -203,7 +208,7 @@ const ACOES = {
   },
   // O negócio com a banca (o C124): um personagem seu, a banca aberta, o que leva e o que dá, e o total que a pessoa viu.
   // O mestre refaz a conta com as fichas de agora: o preço que ela viu é o que paga, ou nada fecha.
-  async negociar(trocas, { loja, ator, leva, da, total }, usuario, registro) {
+  async negociar(trocas, { loja, ator, leva, da, total, pechincha: rolou = null }, usuario, registro) {
     const comprador = game.actors.get(String(ator ?? '')), banca = game.actors.get(String(loja ?? ''));
     if (comprador?.type !== 'personagem' || !donoDe(usuario, comprador.id)) return recusar('Negocie com o seu personagem.');
     if (banca?.type !== 'conteiner' || !banca.system.comercio.banca || banca.system.permissoes.deGraca) return recusar('Esta banca está fechada.');
@@ -214,11 +219,25 @@ const ACOES = {
     const conta = N.contaDoNegocio({ leva: pedidos(leva), da: pedidos(da) }, { loja: puros.b, comprador: puros.a, nomeDoTipo });
     if (conta.motivos.length) return recusar(conta.motivos.join(' '));
     if (Number(total) !== conta.total) return recusar(N.PRECO_MUDOU);
+    // A pechincha (o C125): só o Fixer, com a rolagem dele, uma vez.
+    let pechincha = null;
+    if (rolou) {
+      if (!comprador.rolagemDeRole?.('pechinchar')) return recusar(N.SO_DO_FIXER);
+      const mensagem = game.messages.get(String(rolou.mensagem ?? ''));
+      const teste = mensagem?.getFlag(SISTEMA, 'teste');
+      // A última pechincha que esta pessoa rolou com este personagem (não se escolhe a melhor do chat).
+      const ultima = game.messages.contents.findLast(m => m.author?.id === usuario.id && m.speaker?.actor === comprador.id && m.getFlag(SISTEMA, 'teste')?.rotulo === 'Pechinchar');
+      if (!mensagem || mensagem.id !== ultima?.id || teste?.rotulo !== 'Pechinchar') return recusar('Role a pechincha pela janela Negociar.');
+      if (trocas.some(t => t.loja?.pechincha?.mensagem === mensagem.id)) return recusar(N.ROLAGEM_USADA);
+      if (N.pechinchaRepetida(trocas, comprador.id, banca.id)) return recusar(N.JA_PECHINCHOU);
+      pechincha = { mensagem: mensagem.id, total: Number(teste.total) };
+    }
     const vendedor = game.actors.get(banca.system.comercio.vendedor)?.name ?? '';
     const troca = N.negocioComoTroca(conta, {
       id: foundry.utils.randomID(), comprador: { id: comprador.id, nome: comprador.name }, loja: { id: banca.id, nome: vendedor || banca.name },
       criador: usuario.id, agora: Date.now(), jeito: banca.system.comercio.jeito, vendedor
     });
+    if (pechincha) troca.loja.pechincha = pechincha;
     for (const lado of R.LADOS) troca.lados[lado].vitrine = Object.fromEntries(troca.lados[lado].oferta.itens.map(o => [o.id, vitrineDoItem(puros[lado].itens.find(i => i.id === o.id), puros[lado].itens)]));
     const motivos = N.motivosDaBanca(troca, puros, { modo: modoDasTrocas(), sistema: SISTEMA });
     if (motivos.length) {
@@ -233,8 +252,36 @@ const ACOES = {
   async aprovar(trocas, { id }, usuario, registro) {
     if (!usuario?.isGM) return recusar('Só o mestre aprova.');
     const troca = trocas.find(t => t.id === id);
-    if (troca?.estado !== 'pronta' || !troca.balcao) return recusar('Esta troca não está esperando o mestre.');
+    if (troca?.estado !== 'pronta' || !troca.balcao || troca.loja?.contra) return recusar('Esta troca não está esperando o mestre.');
     return executar(trocas, registro, troca);
+  },
+  // O vendedor rolou contra a pechincha (o mestre rola no Balcão): o resultado fica no negócio.
+  async vendedorRolou(trocas, { id, total }, usuario) {
+    if (!usuario?.isGM) return recusar('Só o mestre rola o vendedor.');
+    const troca = trocas.find(t => t.id === id);
+    if (troca?.estado !== 'pronta' || !troca.loja?.pechincha) return recusar('Este negócio não tem pechincha.');
+    const vendedor = Number(total);
+    const nova = structuredClone(troca);
+    nova.loja.pechincha = { ...nova.loja.pechincha, vendedor, resultado: N.resultadoDaPechincha(nova.loja.pechincha.total, vendedor) };
+    return { trocas: trocar(trocas, carimbar(nova)), resposta: { ok: true, motivo: '', resultado: nova.loja.pechincha.resultado } };
+  },
+  // A contraproposta do mestre (um total inteiro: positivo, quem negocia paga; negativo, a banca paga) e a fala: sai da
+  // fila e espera quem negocia.
+  async contrapropor(trocas, { id, total, frase = '' }, usuario) {
+    if (!usuario?.isGM) return recusar('Só o mestre contrapropõe.');
+    const troca = trocas.find(t => t.id === id);
+    if (troca?.estado !== 'pronta' || !troca.balcao || !troca.loja || troca.loja.contra) return recusar('Este negócio não está esperando o mestre.');
+    if (!Number.isSafeInteger(Number(total))) return recusar('O preço precisa ser um número inteiro.');
+    const nova = structuredClone(troca);
+    nova.loja.contra = { total: Number(total), frase: String(frase ?? '').trim().slice(0, 200) };
+    return { trocas: trocar(trocas, carimbar(nova)), resposta: { ok: true, motivo: '' } };
+  },
+  // Quem negocia aceita a contraproposta: o negócio fecha pelo total novo (o executor confere o dinheiro dos dois).
+  async aceitarContra(trocas, { id }, usuario, registro) {
+    const troca = trocas.find(t => t.id === id);
+    if (troca?.estado !== 'pronta' || !troca.loja?.contra) return recusar('Não há contraproposta neste negócio.');
+    if (ladoDoUsuario(troca, usuario) !== 'a') return recusar('Só quem negocia aceita.');
+    return executar(trocas, registro, N.contraComoTroca(troca, troca.loja.contra.total));
   },
   async recusarNoBalcao(trocas, { id, frase = '' }, usuario) {
     if (!usuario?.isGM) return recusar('Só o mestre recusa.');

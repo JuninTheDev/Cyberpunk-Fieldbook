@@ -164,6 +164,15 @@ CORE 0.92.4 com os módulos (cpr-2077, Fluxo de Combate, NET Architect e Painel 
 
 ## Dúvidas de regra e discrepâncias
 
+- **C125, o ganho da pechincha (2026-12-04, sessão KouArt; a decisão 9 do plano das trocas):** a wiki diz quem pechincha
+  (o Fixer, `system-rules.js`) e como (COOL + Negociação + Operator + 1d10 contra o vendedor; o empate é do vendedor, o
+  "Teste resistido"), mas não quanto a vitória rende: o livro dá o ganho pelo Rank na tabela do Operator (RED p.
+  157–159), que não está na wiki nem no CORE. Até o usuário pôr a tabela na wiki, quem escolhe o desconto é o mestre (a
+  contraproposta, com os atalhos de 10% e 20%). Ficam também para o usuário: a pechincha por um colega Fixer presente
+  (o plano a propõe; hoje só o próprio Fixer pechincha pela janela dele), o teto da revenda com a pechincha (o plano
+  propõe `min(p + b, 100 − b)`; hoje o mestre escreve o preço) e a "base do vendedor" (10, 14 ou 18) para a loja sem
+  ficha (hoje o mestre escreve o total que rolou na mesa).
+
 - **C118, o presente do mestre pela loja da wiki (2026-11-30, sessão KouArt):** escolhidos os padrões mais simples; ficam
   para o usuário:
   - **um item por vez** no Dar do catálogo (com a quantidade); vários itens num presente só, pela loja do personagem (a
@@ -11780,6 +11789,53 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
   desistir sem o texto, abrir a banca sem a compra, o NEGOCIAR com a banca fechada, fechar sem o resumo, dois negócios
   na mesma banca, o jeito padrão aberto, o observador sem o NEGOCIAR). Antes delas, o teste ganhou três casos: a janela
   da troca que não abre, o segundo negócio e a saída de alguém do mundo. Os arquivos voltaram pelo md5.
+
+### Ciclo 251 (2026-12-04): C125, a pechincha e a contraproposta (sessão KouArt)
+
+- **Pedido do usuário:** o mesmo do ciclo 250 ("pode continuar, e quanto as decisões, pode seguir com as suas
+  recomendações"): o fim da fase 3 do plano das trocas, com a decisão 9 pela recomendação.
+- **Entrega:** as regras puras no `trocas/regras-banca.mjs` (o resultado do teste enfrentado, o total com desconto, a
+  pechincha repetida, a contraproposta como troca, o motivo da pechincha na fila), as ações `vendedorRolou`,
+  `contrapropor` e `aceitarContra` e a pechincha no `negociar` (`trocas/troca.mjs`), o Balcão
+  (`trocas/balcao.mjs` e `templates/balcao.hbs`) e a janela Negociar (`trocas/negociar.mjs` e
+  `templates/negociar.hbs`):
+  - **a pechincha (o jogador):** só o Fixer (a Role principal ou a segunda) vê o **Pechinchar ▶** na janela Negociar.
+    Ele rola a pechincha dele (COOL + Negociação + Operator + 1d10, com a janela de rolagem ou direto pelo Ctrl, com o
+    cartão público) e o negócio vai para o mestre, também no balcão aberto ("Pechincha: Vex rolou 17."). O mestre confere
+    a rolagem: a última pechincha que esta pessoa rolou com este personagem (não se escolhe a melhor do chat), usada uma
+    vez só;
+  - **uma pechincha por negócio (a decisão 9):** depois de uma, até um negócio fechar com a banca, o botão fica apagado
+    e o pedido é recusado ("Você já pechinchou nesta banca…"); o negócio sem pechincha no meio não apaga a que falhou;
+  - **o Balcão (o mestre):** o negócio da banca mostra a tabela ("Vex paga 100eb") e a pechincha; **Rolar o vendedor**
+    rola o vendedor da banca (o Fixer pela pechincha, os outros COOL + Negociação; sem ator, o mestre escreve o total) e
+    diz quem venceu (o empate é do vendedor). A contraproposta: o preço (os atalhos −10% e −20% pela tabela: quem paga,
+    paga menos, para cima; a banca que paga, paga mais, para baixo) e a fala, ou Aprovar pela tabela, ou Recusar. A
+    contraproposta sai da fila e fica em andamento, sem o Abrir;
+  - **a contraproposta (o jogador):** a janela mostra a tabela riscada, o preço novo com o saldo depois e a fala do
+    vendedor, com **Aceitar** (o negócio fecha pelo preço novo, pelo C120, e a tabela fica guardada no negócio) e
+    **Desistir**. Só o mestre rola o vendedor e contrapropõe.
+- **Testes de referência:**
+  - **G3:** `tests/sistema/banca.test.mjs` (5 testes novos): o teste enfrentado (o empate, o número que falta); o
+    desconto (os arredondamentos dos dois lados, o 0, o 100, a porcentagem inválida); a pechincha repetida (o negócio
+    fechado zera, o do meio não apaga, a outra banca e o outro personagem não contam); a contraproposta como troca (os eb
+    de quem deve, a tabela, a original intacta, a conservação); a pechincha na fila do balcão aberto. O
+    `tests/sistema/mesa.test.mjs` ganhou os dois fluxos novos que rolam (a pechincha e o vendedor), com o modo deles.
+  - **G4:** o passo do C125, com o mestre e o jogador e os dados fixos (a Vex tira 9, a Wakako 3): o Pechinchar na
+    janela, a pechincha na fila do balcão aberto com a rolagem certa; o Balcão (a tabela, Rolar o vendedor, "venceu", o
+    −10% dá 90, a fala, Contrapropor; fora da fila, em andamento sem o Abrir); a janela (o estado, a tabela riscada, o
+    preço novo e o saldo, a fala); o jogador não contrapropõe nem rola o vendedor; Aceitar (a arma, 210eb e 190eb, a
+    tabela e o total no negócio, o registro); a rolagem usada, a velha e a segunda pechincha recusadas, com o botão
+    apagado; quem não é Fixer não pechincha.
+- **Portões:** G1 307 arquivos e G2 limpos; G3 983/983; G4 373/373 (724 s). A primeira rodada do G4 focado achou um defeito do
+  teste: o navegador do jogador vem com o "Rolar direto" ligado (o passo "jogador: entra"), e o Ctrl abriu a janela de
+  rolagem; o passo agora clica pelo ajuste de cada navegador.
+- **Mutações:** 25 de 25 caíram: 9 no G3 (o empate de quem pechincha, o desconto para baixo, a banca que paga menos, só
+  o último negócio contando, o fechado que não zera, a contraproposta sem a tabela, a que muda a original, a pechincha
+  fechando sozinha no balcão aberto, a banca que deve sem pagar) e 16 no G4 focado (quem não é Fixer pechinchando, a
+  rolagem velha, a usada duas vezes, a segunda pechincha, a pechincha fora do negócio, o jogador contrapropondo, o
+  jogador rolando o vendedor, a contraproposta na fila, o aceitar pela tabela, a contraproposta sem a fala, o atalho sem
+  o desconto, o vendedor sem o resultado, a janela sem o Aceitar, o Pechinchar que não apaga, a contraproposta fora do
+  andamento, a rolagem do vendedor que não fica). Os arquivos voltaram pelo md5.
 
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 

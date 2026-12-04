@@ -3,6 +3,8 @@
 // numa frase ("Você paga 575eb" ou "Wakako te paga 120eb") e o saldo depois. A cesta fica nesta janela; o mestre refaz a
 // conta quando ela vai (trocas/troca.mjs, a ação negociar). O botão diz antes se fecha sozinho (o balcão aberto) ou se
 // vai para o mestre (a banca "com o mestre"). A janela não fala pelo NPC: a cena é falada, e a janela fecha o combinado.
+// O Fixer pechincha (o C125): o botão rola a pechincha dele e manda o negócio para o mestre, sempre; a contraproposta do
+// mestre volta aqui (a tabela riscada, o preço novo e a fala), com Aceitar e Desistir.
 import { caminho, SISTEMA } from '../config.mjs';
 import { esc } from '../combate/apoio.mjs';
 import { EMPILHAVEIS } from '../compartilhado/regras-grade.mjs';
@@ -10,7 +12,8 @@ import * as R from '../compartilhado/regras-troca.mjs';
 import { precoNaLista } from '../regras.mjs';
 import * as N from './regras-banca.mjs';
 import { atorPuro } from './executar.mjs';
-import { numeroDoRecibo, pedir, SEM_MESTRE, trocaPorId } from './troca.mjs';
+import { numeroDoRecibo, pedir, SEM_MESTRE, todasAsTrocas, trocaPorId } from './troca.mjs';
+import { comJanela } from '../painel/acoes.mjs';
 
 const { ApplicationV2, DialogV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const abertas = new Map();
@@ -25,7 +28,8 @@ export class JanelaNegociar extends HandlebarsApplicationMixin(ApplicationV2) {
     window: { resizable: true, icon: 'fa-solid fa-handshake' },
     actions: {
       levar: JanelaNegociar.#levar, tirarLevado: JanelaNegociar.#tirarLevado, dar: JanelaNegociar.#dar, tirarDado: JanelaNegociar.#tirarDado,
-      limpar: JanelaNegociar.#limpar, propor: JanelaNegociar.#propor, desistir: JanelaNegociar.#desistir
+      limpar: JanelaNegociar.#limpar, propor: JanelaNegociar.#propor, desistir: JanelaNegociar.#desistir,
+      pechinchar: JanelaNegociar.#pechinchar, aceitarContra: JanelaNegociar.#aceitarContra
     }
   };
 
@@ -85,8 +89,15 @@ export class JanelaNegociar extends HandlebarsApplicationMixin(ApplicationV2) {
     const dinheiro = Number(comprador.system.dinheiro) || 0;
     const vazio = !conta.leva.length && !conta.da.length;
     const motivos = vazio ? [] : conta.motivos;
+    const oferta = negocio?.estado === 'pronta' ? negocio.loja?.contra : null;
+    const contra = oferta ? {
+      tabela: N.fraseDoTotal(negocio.loja.total, { loja: nome }), frase: N.fraseDoTotal(oferta.total, { loja: nome }), fala: oferta.frase, depois: dinheiro - oferta.total
+    } : null;
+    const fixer = Boolean(comprador.rolagemDeRole?.('pechinchar'));
+    const jaPechinchou = fixer && N.pechinchaRepetida(todasAsTrocas(), comprador.id, banca.id);
     let estado = '', classe = '';
     if (!aberta) { estado = `✕ ${nome} fechou o balcão.`; classe = 'fim'; }
+    else if (contra) { estado = `◆ ${nome} contrapropõe: ${contra.frase}.`; classe = 'contra'; }
     else if (negocio?.estado === 'pronta' && negocio.balcao) { estado = `◆ ${nome} está pensando… (o mestre decide: ${negocio.balcao.motivos.join(' ')})`; classe = 'travada'; }
     else if (esperando) { estado = 'Fechando o negócio…'; classe = 'travada'; }
     else if (negocio?.estado === 'concluida') { estado = `✓ Negócio fechado (recibo ${numeroDoRecibo(negocio)}).`; classe = 'fechado'; }
@@ -96,7 +107,8 @@ export class JanelaNegociar extends HandlebarsApplicationMixin(ApplicationV2) {
       aberto: s.comercio.jeito === 'aberto', comprador: comprador.name, dinheiro, caixa: Number(s.dinheiro) || 0,
       prateleira, meus, conta, frase: N.fraseDoTotal(conta.total, { loja: nome }), depois: dinheiro - conta.total, motivos: motivos.join(' '),
       estado, classe, esperando, podeMexer: aberta && !esperando, semMestre: !game.users.activeGM,
-      podePropor: aberta && !esperando && !vazio && !motivos.length && Boolean(game.users.activeGM)
+      podePropor: aberta && !esperando && !vazio && !motivos.length && Boolean(game.users.activeGM),
+      contra, fixer, jaPechinchou
     });
   }
 
@@ -168,6 +180,28 @@ export class JanelaNegociar extends HandlebarsApplicationMixin(ApplicationV2) {
     if (resposta.id) this.negocioId = resposta.id;
     if (!resposta.ok) ui.notifications.warn(resposta.motivo);
     else if (!resposta.balcao) { this.leva.clear(); this.da.clear(); }
+    return this.render();
+  }
+
+  // Pechinchar (só o Fixer, uma vez por negócio): a rolagem dele (com a janela de rolagem, ou direto com o Ctrl) vai com
+  // o negócio, que espera o mestre mesmo no balcão aberto. O cartão é público: é um teste enfrentado.
+  static async #pechinchar(evento) {
+    const conta = this.#conta();
+    if (conta.motivos.length) { ui.notifications.warn(conta.motivos.join(' ')); return null; }
+    const teste = await this.comprador.rolarRole('pechinchar', { perguntar: comJanela(evento), modo: 'public' });
+    if (!teste?.mensagem) return null;
+    const lista = mapa => [...mapa].map(([id, quantidade]) => ({ id, quantidade }));
+    const resposta = await pedir('negociar', {
+      loja: this.banca.id, ator: this.comprador.id, leva: lista(this.leva), da: lista(this.da), total: conta.total, pechincha: { mensagem: teste.mensagem.id }
+    });
+    if (resposta.id) this.negocioId = resposta.id;
+    if (!resposta.ok) ui.notifications.warn(resposta.motivo);
+    return this.render();
+  }
+  // Aceitar a contraproposta: o negócio fecha pelo preço novo.
+  static async #aceitarContra() {
+    const resposta = await pedir('aceitarContra', { id: this.negocioId });
+    if (!resposta.ok) ui.notifications.warn(resposta.motivo);
     return this.render();
   }
 

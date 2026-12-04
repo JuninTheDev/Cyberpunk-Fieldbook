@@ -1095,7 +1095,13 @@ pechincha vencida é o mestre (a dúvida no MIGRATION_STATUS). A troca pela wiki
   o negócio com a diferença numa frase e o saldo depois. O mestre refaz a conta: o preço velho é recusado. "Com o
   mestre", o negócio espera no Balcão (Aprovar, Recusar com a frase: termina, e a cesta fica); o balcão aberto fecha
   sozinho, com o resumo. O estoque infinito dá sem perder; o caixa da banca acaba (a decisão 12).
-- [~] **C125. A pechincha e a contraproposta:** em andamento (sessão KouArt, 2026-12-04).
+- [x] **C125. A pechincha e a contraproposta:** feito no ciclo 251 (sessão KouArt, 2026-12-04). O Fixer pechincha pela
+  janela Negociar (COOL + Negociação + Operator + 1d10; a rolagem vai junto, e o negócio espera o mestre até no balcão
+  aberto); no Balcão, o mestre vê a tabela e a pechincha, rola o vendedor (o Fixer pela pechincha, os outros COOL +
+  Negociação; o empate é do vendedor) e contrapropõe um preço (os atalhos de 10% e 20%) com a fala, ou aprova pela
+  tabela, ou recusa. Quem negocia lê a contraproposta (a tabela riscada, o preço novo, a fala) e aceita ou desiste. Uma
+  pechincha por negócio: até um negócio fechar, a banca cobra a tabela. O ganho pelo Rank (a decisão 9) é do mestre até
+  a tabela do Operator estar na wiki (a dúvida no MIGRATION_STATUS).
 
 ## Fora do plano: o que só existe no CORE 0.93
 

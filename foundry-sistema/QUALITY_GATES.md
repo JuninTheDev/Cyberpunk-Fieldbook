@@ -701,6 +701,11 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
   NEGOCIAR da banca não abria a janela para o jogador observador; o teste, sem o aviso, só disse "a janela não abriu".
   O que a ficha oferece a quem só observa precisa ser religado no `_onRender`, e o passo do G4 cria o ator com a
   permissão que a mesa usa. O passo agora junta os avisos e os erros do console na mensagem da falha, numa linha só.
+- **O navegador do jogador rola direto** (ciclo 251, o C125): o passo "jogador: entra" liga o "Rolar direto" no
+  navegador do jogador (a esquiva e o dano dos passos do combate), e o Ctrl inverte: o Ctrl + clique que rola direto no
+  do mestre abre a janela de rolagem no do jogador, e o passo espera para sempre, sem aviso. O passo que rola sem a
+  janela clica pelo ajuste de cada navegador (`ctrlKey: !game.settings.get(S, 'rolarDireto')`), e a espera que falha
+  diz o que havia (as mensagens, as janelas abertas, a Role).
 - **O updateSource muda no lugar** (ciclo 228): o documento novo traz, no campo que não veio nos dados, o próprio objeto
   do valor inicial do campo do Foundry (o mesmo para todos os documentos). O `updateSource` de um pedaço dele (o
   `{ ownership: { default } }` do contêiner) mudava o valor inicial, e todo ator criado depois na página herdava. Antes de

@@ -299,7 +299,7 @@ completa) e do C125 (o comércio com o NPC). A wiki fica por último e pede o ok
 - [ ] **C124. A banca do NPC e a janela Negociar:** o `comercio` no contêiner-loja, "Abrir banca" com os modelos, a
   cesta, o item do jogador como parte do pagamento, o balcão aberto e o "com o mestre", a revenda padrão. G4: o carrinho
   com dois itens e um item dado; o mestre aprova; o estoque, o dinheiro e os dois extratos.
-- [ ] **C125. A pechincha:** o teste enfrentado do Fixer, o ganho pelo Rank (decisão 9), uma vez por negócio, o ajuste à
+- [x] **C125. A pechincha** (feito no ciclo 251; o ganho fica com o mestre, a dúvida no MIGRATION_STATUS): o teste enfrentado do Fixer, o ganho pelo Rank (decisão 9), uma vez por negócio, o ajuste à
   mão. G4 com os dados fixos.
 
 **Fase 4: a wiki (do usuário: confirmar antes de cada um)**

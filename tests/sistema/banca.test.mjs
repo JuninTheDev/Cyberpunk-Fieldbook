@@ -145,3 +145,85 @@ test('C124: a fila do mestre na banca: "com o mestre" espera; o balcão aberto f
   const troca = negocioComoTroca(contaDoNegocio(pistola, { loja: cara, comprador: wren({ dinheiro: 9000 }) }), { id: 'n', comprador: { id: 'wren', nome: 'Wren' }, loja: { id: 'wakako', nome: 'Wakako' }, jeito: 'aberto' });
   assert.deepEqual(motivosDaBanca(troca, { a: wren(), b: cara }, { modo: 'livres', sistema: S }), []);
 });
+
+// ---------------- C125: a pechincha e a contraproposta ----------------
+const { resultadoDaPechincha, totalComDesconto, pechinchaRepetida, contraComoTroca, motivoDaPechincha } = banca;
+
+test('C125: a pechincha é um teste enfrentado: quem pechincha precisa superar o vendedor (o empate é do vendedor)', () => {
+  assert.equal(resultadoDaPechincha(18, 12), 'venceu');
+  assert.equal(resultadoDaPechincha(12, 12), 'perdeu');
+  assert.equal(resultadoDaPechincha(9, 15), 'perdeu');
+  assert.equal(resultadoDaPechincha(Number.NaN, 12), null);
+  assert.equal(resultadoDaPechincha(14, undefined), null);
+});
+
+test('C125: o desconto favorece quem negocia: paga menos (arredonda para cima) ou recebe mais (para baixo), sempre inteiro', () => {
+  assert.equal(totalComDesconto(100, 10), 90);
+  assert.equal(totalComDesconto(115, 10), 104);
+  assert.equal(totalComDesconto(95, 20), 76);
+  assert.equal(totalComDesconto(-10, 10), -11);
+  assert.equal(totalComDesconto(-60, 20), -72);
+  assert.equal(totalComDesconto(-15, 10), -16);
+  assert.equal(totalComDesconto(0, 20), 0);
+  assert.equal(totalComDesconto(100, 0), 100);
+  assert.equal(totalComDesconto(100, 100), 0);
+  for (const ruim of [-5, 101, 2.5, 'x', null]) assert.equal(totalComDesconto(100, ruim), 100);
+  assert.equal(totalComDesconto(12.5, 10), 12.5);
+});
+
+test('C125: uma pechincha por negócio: depois de uma, até um negócio fechar, a banca cobra a tabela (o negócio sem pechincha no meio não apaga)', () => {
+  const negocio = (id, estado, atualizada, pechincha = null, a = 'wren', b = 'wakako') => ({ id, estado, atualizada, lados: { a: { ator: a }, b: { ator: b } }, loja: { total: 10, ...(pechincha ? { pechincha } : {}) } });
+  const p = { mensagem: 'm', total: 14 };
+  assert.equal(pechinchaRepetida([], 'wren', 'wakako'), false);
+  assert.equal(pechinchaRepetida([negocio('1', 'concluida', 1)], 'wren', 'wakako'), false);
+  assert.equal(pechinchaRepetida([negocio('1', 'cancelada', 1, p)], 'wren', 'wakako'), true);
+  assert.equal(pechinchaRepetida([negocio('1', 'pronta', 1, p)], 'wren', 'wakako'), true);
+  assert.equal(pechinchaRepetida([negocio('1', 'cancelada', 1, p), negocio('2', 'cancelada', 2)], 'wren', 'wakako'), true);
+  assert.equal(pechinchaRepetida([negocio('2', 'cancelada', 2), negocio('1', 'cancelada', 1, p)], 'wren', 'wakako'), true);
+  assert.equal(pechinchaRepetida([negocio('1', 'cancelada', 1, p), negocio('2', 'concluida', 2)], 'wren', 'wakako'), false);
+  assert.equal(pechinchaRepetida([negocio('1', 'concluida', 3, p)], 'wren', 'wakako'), false);
+  // Outra banca, outro personagem, a troca entre jogadores: não contam.
+  assert.equal(pechinchaRepetida([negocio('1', 'cancelada', 1, p, 'wren', 'outra')], 'wren', 'wakako'), false);
+  assert.equal(pechinchaRepetida([negocio('1', 'cancelada', 1, p, 'vex')], 'wren', 'wakako'), false);
+  assert.equal(pechinchaRepetida([{ id: '1', estado: 'cancelada', atualizada: 1, lados: { a: { ator: 'wren' }, b: { ator: 'wakako' } } }], 'wren', 'wakako'), false);
+});
+
+test('C125: a contraproposta aceita muda só os eurodólares (de quem deve, pelo total novo), guarda a tabela e não mexe na original', () => {
+  const c = conta({ leva: [{ id: 'pistola', quantidade: 1 }, { id: 'balas', quantidade: 25 }], da: [{ id: 'faca', quantidade: 1 }] });
+  const troca = { ...negocioComoTroca(c, { id: 'n1', comprador: { id: 'wren', nome: 'Wren' }, loja: { id: 'wakako', nome: 'Wakako' }, jeito: 'mestre' }), balcao: { motivos: [] } };
+  troca.loja.contra = { total: 104, frase: 'Fechado.' };
+  const aceita = contraComoTroca(troca, 104);
+  assert.equal(aceita.lados.a.oferta.eb, 104);
+  assert.equal(aceita.lados.b.oferta.eb, 0);
+  assert.equal(aceita.loja.total, 104);
+  assert.equal(aceita.loja.tabela, 115);
+  assert.equal(aceita.loja.contra, undefined);
+  assert.deepEqual(aceita.lados.a.oferta.itens, troca.lados.a.oferta.itens);
+  assert.deepEqual(aceita.lados.b.oferta.itens, troca.lados.b.oferta.itens);
+  assert.equal(aceita.id, 'n1');
+  assert.equal(aceita.estado, 'pronta');
+  assert.equal(troca.lados.a.oferta.eb, 115);
+  assert.deepEqual(troca.loja.contra, { total: 104, frase: 'Fechado.' });
+  // A banca que passa a pagar: o sinal troca de lado.
+  const vira = contraComoTroca(troca, -5);
+  assert.equal(vira.lados.a.oferta.eb, 0);
+  assert.equal(vira.lados.b.oferta.eb, 5);
+  // Feita, conserva os bens: Wren paga 104.
+  const estados = { wren: wren(), wakako: daWakako() };
+  let n = 0;
+  const feito = aplicarPlano(estados, planoDaTroca(aceita, { a: estados.wren, b: estados.wakako }, () => `novo${++n}`));
+  assert.equal(feito.ok, true);
+  assert.deepEqual(retratoDosBens(feito.estados), retratoDosBens(estados));
+  assert.equal(feito.estados.wren.dinheiro, 96);
+  assert.equal(feito.estados.wakako.dinheiro, 144);
+});
+
+test('C125: a pechincha sempre passa pelo mestre, até no balcão aberto, e o motivo diz quanto rolou', () => {
+  const atores = { a: wren(), b: daWakako() };
+  const troca = negocioComoTroca(conta({ leva: [{ id: 'pistola', quantidade: 1 }] }), { id: 'n', comprador: { id: 'wren', nome: 'Wren' }, loja: { id: 'wakako', nome: 'Wakako' }, jeito: 'aberto' });
+  troca.loja.pechincha = { mensagem: 'm', total: 17 };
+  assert.deepEqual(motivosDaBanca(troca, atores, { modo: 'livres', sistema: S }), ['Pechincha: Wren rolou 17.']);
+  troca.loja.jeito = 'mestre';
+  assert.deepEqual(motivosDaBanca(troca, atores, { modo: 'livres', sistema: S }), [BANCA_COM_O_MESTRE, motivoDaPechincha('Wren', 17)]);
+  assert.equal(motivoDaPechincha('Vex', 9), 'Pechincha: Vex rolou 9.');
+});

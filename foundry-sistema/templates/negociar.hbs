@@ -1,6 +1,7 @@
 {{!-- A janela Negociar (o C124; trocas/negociar.mjs): o NPC no topo (o retrato, a fala e o jeito da banca); à esquerda,
 a prateleira e os seus itens; à direita, o negócio, com a diferença numa frase e o botão que diz se fecha sozinho ou vai
-para o mestre. No celular, as colunas viram uma lista só e a barra do negócio fica embaixo. --}}
+para o mestre. No celular, as colunas viram uma lista só e a barra do negócio fica embaixo. O Fixer pechincha, e a
+contraproposta do mestre aparece no lugar do total (o C125). --}}
 <div class="negociar-conteudo">
   <header class="vendedor">
     <img class="retrato" src="{{retrato}}" alt="">
@@ -79,13 +80,23 @@ para o mestre. No celular, as colunas viram uma lista só e a barra do negócio 
         </li>
         {{else}}<li class="vazio">Nada: o "dar →" põe um item seu como parte do pagamento.</li>{{/each}}
       </ol>
+      {{#if contra}}
+      <div class="contraproposta" role="status">
+        <p class="tabela">Tabela: <s>{{contra.tabela}}</s></p>
+        <p class="total"><b>{{contra.frase}}</b> · você fica com {{contra.depois}}eb</p>
+        {{#if contra.fala}}<p class="fala">“{{contra.fala}}”</p>{{/if}}
+      </div>
+      {{else}}
       <p class="total"><b>{{frase}}</b> · você fica com {{depois}}eb</p>
+      {{/if}}
       {{#if motivos}}<p class="aviso motivos">▲ {{motivos}}</p>{{/if}}
       <footer class="botoes">
         {{#if esperando}}
         <button type="button" data-action="desistir" data-foco="desistir">Desistir</button>
+        {{#if contra}}<button type="button" class="principal" data-action="aceitarContra" data-foco="aceitar">Aceitar</button>{{/if}}
         {{else}}
         <button type="button" data-action="limpar" data-foco="limpar" {{#unless podeMexer}}disabled{{/unless}}>Limpar</button>
+        {{#if fixer}}<button type="button" data-action="pechinchar" data-foco="pechinchar" {{#unless podePropor}}disabled{{/unless}}{{#if jaPechinchou}} disabled data-tooltip="Você já pechinchou nesta banca: até um negócio fechar, o preço é o da tabela."{{else}} data-tooltip="Rola a pechincha (COOL + Negociação + Operator) e o negócio vai para o mestre. Ctrl: rola direto."{{/if}}>Pechinchar ▶</button>{{/if}}
         <button type="button" class="principal" data-action="propor" data-foco="propor" {{#unless podePropor}}disabled{{/unless}}>{{#if aberto}}Fechar negócio{{else}}Propor ▶{{/if}}</button>
         {{/if}}
       </footer>
