@@ -278,6 +278,10 @@ test('a wiki reinicia quando muda o que o servidor carrega: o server.js, a API, 
   assert.equal(mudar('foundry-sistema/dados/catalogo.json'), 7);
   assert.equal(mudar('foundry-sistema/README.md'), 7);
   assert.equal(s.ler('dados/atualizacoes.log').match(/wiki reiniciada/g).length, 7);
+  // A lista do que os jogadores podem baixar (o arquivos-publicos.js) também fica na memória: um arquivo novo nela só
+  // passa depois de reiniciar (os ícones da Loja, na fase 3 da reestruturação de UX, ficaram em 403 até o reinício).
+  assert.equal(mudar('arquivos-publicos.js'), 8);
+  assert.equal(s.ler('dados/atualizacoes.log').match(/wiki reiniciada/g).length, 8);
 });
 
 test('a fase 2 da auditoria: o server.js com erro de sintaxe não reinicia a wiki; o atualizar.sh volta para a versão de antes e não tenta de novo a mesma', { skip: !BASH && 'sem o bash', timeout: 120000 }, t => {
