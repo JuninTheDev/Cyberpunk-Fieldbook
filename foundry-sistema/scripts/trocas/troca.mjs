@@ -23,6 +23,11 @@
 // de quem, de qual personagem, usada uma vez só) e o negócio vai para a fila, sempre. O mestre rola o vendedor e
 // contrapropõe um preço (ou aprova pela tabela, ou recusa); quem negocia aceita (o negócio fecha pelo preço novo) ou
 // desiste. A contraproposta sai da fila e espera o jogador.
+//
+// A troca da wiki (o C126): os dois combinaram na página da wiki, com a mesa fechada, e a troca chegou pronta (a fila do
+// trocas/wiki-trocas.mjs). O mestre ativo a faz como as outras (o Balcão, o executor, o recibo e o registro), pelo mesmo
+// id da wiki. Sem ninguém conectado de nenhum lado: ela não espera os donos. A conferência que falha ou o mestre que
+// recusa termina a troca (não reabre: quem combinou mexe de novo na wiki).
 import { SISTEMA } from '../config.mjs';
 import { CANAL, esc, souOMestreAtivo } from '../combate/apoio.mjs';
 import { EMPILHAVEIS } from '../compartilhado/regras-grade.mjs';
@@ -102,9 +107,11 @@ const recusar = motivo => ({ resposta: { ok: false, motivo } });
 const bancaPura = banca => ({ ...atorPuro(banca), permissoes: banca.system.permissoes, compra: banca.system.compra });
 const nomeDoTipo = tipo => game.i18n.localize(`TYPES.Item.${tipo}`).toLowerCase();
 const pedidos = lista => (Array.isArray(lista) ? lista.slice(0, 50).map(o => ({ id: String(o?.id ?? ''), quantidade: Number(o?.quantidade) })) : []);
-// O negócio da banca termina (a recusa, a desistência, a execução desfeita); a troca entre jogadores reabre.
+// O negócio da banca e a troca da wiki terminam (a recusa, a desistência, a execução desfeita); a troca entre jogadores
+// reabre. A execução desfeita (nada mudou) volta a pronta antes: o cancelar não termina a que está sendo feita.
 const voltar = (troca, motivo) => {
-  const fim = troca.loja ? R.cancelar(troca, motivo).troca : R.reabrir(troca, motivo).troca;
+  const antes = troca.estado === 'executando' ? { ...troca, estado: 'pronta' } : troca;
+  const fim = troca.loja || troca.origem === 'wiki' ? R.cancelar(antes, motivo).troca : R.reabrir(antes, motivo).troca;
   delete fim.balcao;
   return fim;
 };
@@ -247,6 +254,31 @@ const ACOES = {
     const feito = await executar([...trocas, carimbar(troca)], registro, troca);
     return { ...feito, resposta: { ...feito.resposta, id: troca.id } };
   },
+  // A troca da wiki (o C126), já pronta: o mestre põe o que se mostra de cada item e a faz, ou a põe na fila do Balcão.
+  // A que já está aqui (ou no registro) não entra de novo. Espera (nada muda) com as trocas travadas ou em combate.
+  async daWiki(trocas, { troca: daWiki }, usuario, registro) {
+    if (!usuario?.isGM) return recusar('Só o mestre faz a troca da wiki.');
+    const id = String(daWiki?.id ?? '');
+    if (!id || daWiki.origem !== 'wiki' || daWiki.estado !== 'pronta') return recusar('Esta não é uma troca pronta da wiki.');
+    if (trocas.some(t => t.id === id) || registro.some(linha => linha.id === id)) return { resposta: { ok: true, motivo: '', ja: true } };
+    const a = game.actors.get(daWiki.lados?.a?.ator), b = game.actors.get(daWiki.lados?.b?.ator);
+    if (a?.type !== 'personagem' || b?.type !== 'personagem' || a.id === b.id) return recusar('Faltam os personagens da troca.');
+    if (modoDasTrocas() === 'travadas') return { resposta: { ok: false, motivo: B.TRAVADAS, espera: true } };
+    if (estaEmCombate(a) || estaEmCombate(b)) return { resposta: { ok: false, motivo: R.MOTIVO_DO_COMBATE, espera: true } };
+    const puros = { a: atorPuro(a), b: atorPuro(b) };
+    const troca = structuredClone(daWiki);
+    for (const lado of R.LADOS) {
+      troca.lados[lado].nome = lado === 'a' ? a.name : b.name;
+      troca.lados[lado].vitrine = Object.fromEntries(troca.lados[lado].oferta.itens.filter(o => puros[lado].itens.some(i => i.id === o.id))
+        .map(o => [o.id, vitrineDoItem(puros[lado].itens.find(i => i.id === o.id), puros[lado].itens)]));
+    }
+    const motivos = B.motivosDoBalcao(troca, puros, { modo: modoDasTrocas(), sistema: SISTEMA });
+    if (motivos.length) {
+      const naFilaDoMestre = carimbar({ ...troca, balcao: { motivos, pedida: Date.now() } });
+      return { trocas: [...trocas, naFilaDoMestre], resposta: { ok: true, motivo: `A troca espera o mestre: ${motivos.join(' ')}`, balcao: true } };
+    }
+    return executar([...trocas, carimbar(troca)], registro, troca);
+  },
   // O Balcão (só o mestre): aprovar a troca da fila (executa), recusar (reabre com o motivo, que chega aos dois) e
   // estornar a troca feita (uma vez).
   async aprovar(trocas, { id }, usuario, registro) {
@@ -318,8 +350,10 @@ async function executar(trocas, registro, pronta) {
   const { troca: executando } = R.comecarExecucao(pronta);
   await gravar({ trocas: trocar(trocas, carimbar(executando)) });
   const a = game.actors.get(executando.lados.a.ator), b = game.actors.get(executando.lados.b.ator);
-  // Na banca: o extrato diz "Negócio com", e o estoque infinito dá sem perder.
-  const opcoes = executando.loja && a && b ? { motivos: { [a.id]: `Negócio com ${executando.lados.b.nome}`, [b.id]: `Negócio com ${a.name}` }, manter: b.system.permissoes?.estoqueInfinito ? [b.id] : [] } : {};
+  // Na banca: o extrato diz "Negócio com", e o estoque infinito dá sem perder. A da wiki diz de onde veio.
+  let opcoes = {};
+  if (executando.loja && a && b) opcoes = { motivos: { [a.id]: `Negócio com ${executando.lados.b.nome}`, [b.id]: `Negócio com ${a.name}` }, manter: b.system.permissoes?.estoqueInfinito ? [b.id] : [] };
+  else if (executando.origem === 'wiki' && a && b) opcoes = { motivos: { [a.id]: `Troca com ${b.name} (pela wiki)`, [b.id]: `Troca com ${a.name} (pela wiki)` } };
   const feito = await executarTroca(executando, { a, b }, opcoes);
   let fim;
   if (feito.ok) fim = R.terminarExecucao(executando, { ok: true }).troca;
@@ -447,7 +481,8 @@ function arrumar() {
       if (!ativa(troca)) return troca;
       if (troca.estado === 'executando') { mudou = true; return carimbar(R.terminarExecucao(troca, { ok: false, motivo: 'O mestre saiu durante a troca: confira as duas fichas.' }).troca); }
       if (troca.convite && agora - (troca.criada ?? 0) > ESPERA_DO_CONVITE) { mudou = true; return carimbar(R.cancelar(troca, `${troca.lados.b.nome} não respondeu ao convite.`).troca); }
-      // A banca não precisa de ninguém conectado: só quem negocia.
+      // A banca não precisa de ninguém conectado (só quem negocia), e a troca da wiki, de ninguém.
+      if (troca.origem === 'wiki') return troca;
       const saiu = R.LADOS.find(lado => !(troca.loja && lado === 'b') && !temDonoConectado(game.actors.get(troca.lados[lado].ator)));
       if (saiu) { mudou = true; return carimbar(R.cancelar(troca, `${troca.lados[saiu].nome} saiu do mundo.`).troca); }
       return troca;

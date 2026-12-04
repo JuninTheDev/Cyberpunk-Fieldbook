@@ -34,7 +34,7 @@ function cleanRequest(input = {}) {
   return pedido;
 }
 
-module.exports.createInventory = function createInventory({ charactersDir, writeJsonAtomic, lockOn, newId, isGameMaster, mesaAberta = async () => false }) {
+module.exports.createInventory = function createInventory({ charactersDir, writeJsonAtomic, lockOn, newId, isGameMaster, mesaAberta = async () => false, reservados = () => new Set() }) {
   const dir = path.join(charactersDir, 'inventario');
   const fileOf = id => path.join(dir, `${id}.json`);
   let rules = null;
@@ -105,6 +105,10 @@ module.exports.createInventory = function createInventory({ charactersDir, write
       const body = bodyOf(doc.mesa);
       const estado = r.projetar(itemsOf(doc.mesa), waiting, lugares, { body });
       const op = { id: newId(), seq: data.seq + 1, autor: texto(autor, 80), quando: new Date(now).toISOString(), ...cleanRequest(input), estado: 'pendente' };
+      // O item oferecido numa troca da wiki (o C126) fica como está até a troca acabar.
+      const naTroca = reservados(id);
+      const preso = [op.item, op.alvo].find(item => item && naTroca.has(item));
+      if (preso) return { status: 409, data: { erro: `${(itemsOf(doc.mesa).find(item => item.id === preso) || {}).name || 'Este item'} está numa troca na wiki: ele fica como está até a troca acabar.` } };
       // A pilha nova de uma divisão que ainda espera a mesa só existe na wiki: o Foundry não a conhece pelo id da operação.
       if (waiting.some(outra => outra.tipo === 'dividir' && (outra.id === op.item || outra.id === op.alvo))) return { status: 409, data: { erro: 'Espere a mesa criar a pilha nova.' } };
       // As travas (o C114): o combate que a mesa mandou e a mesa aberta (a sessão).

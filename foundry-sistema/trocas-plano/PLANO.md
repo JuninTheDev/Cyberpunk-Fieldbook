@@ -304,7 +304,7 @@ completa) e do C125 (o comércio com o NPC). A wiki fica por último e pede o ok
 
 **Fase 4: a wiki (do usuário: confirmar antes de cada um)**
 
-- [ ] **C126. A fila das trocas na wiki:** `api-trocas.js`, as rotas, o `event: troca`, o `wiki-trocas.mjs`; o
+- [x] **C126. A fila das trocas na wiki** (feito no ciclo 252; sem o `event: troca` para o Foundry, que não ouviria: a troca fica pronta com a mesa fechada): `api-trocas.js`, as rotas, o `event: troca`, o `wiki-trocas.mjs`; o
   `api-inventario.js` recusa operação em item preso. Isolado `tests/isolados/trocas-api.test.js` (o dono, quem não é
   dono, a versão velha 409, o outro só vê a oferta).
 - [ ] **C127. A troca na página da wiki:** a tela no `criador.js`, o celular, o painel do mestre junto dos pedidos.

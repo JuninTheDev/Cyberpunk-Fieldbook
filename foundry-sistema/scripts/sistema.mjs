@@ -66,6 +66,7 @@ import * as tokenDinamico from './token-dinamico.mjs';
 import { aoMudarTurno, redesenharFichas } from './turnos.mjs';
 import * as wiki from './wiki.mjs';
 import * as filaDaWiki from './wiki-inventario.mjs';
+import * as trocasDaWiki from './trocas/wiki-trocas.mjs';
 import * as vinculoVeiculo from './vinculo-veiculo.mjs';
 import * as tripulacao from './tripulacao.mjs';
 import { registrarAvisosDaWiki } from './wiki-avisos.mjs';
@@ -138,6 +139,8 @@ Hooks.once('init', () => {
 
   wiki.registrarWiki();
   filaDaWiki.registrarFilaDaWiki();
+  // As trocas combinadas na wiki (o C126): o mestre ativo as faz e responde.
+  trocasDaWiki.registrarTrocasDaWiki();
   registrarAvisosDaWiki({ listar: wiki.personagensDaWiki, abrir: abrirJanelaDaWiki });
   // O Black ICE próprio do netrunner: o token que o programa ativo põe na cena (no mestre ativo).
   registrarIceRezzado();
@@ -192,6 +195,7 @@ Hooks.once('init', () => {
   // Os efeitos na mesa (o C79): o diretor, que toca o evento do cartão do resultado em cada navegador.
   game.system.api.efeitos = coreografia.API;
   game.system.api.inventario = { ...inventarioGrade.API, aplicarDaWiki: filaDaWiki.aplicarDaWiki };
+  Object.assign(game.system.api.trocas, { aplicarDaWiki: trocasDaWiki.aplicarTrocasDaWiki, respostaDaMesa: trocasDaWiki.respostaDaMesa });
   // O Entregar e o Pagar (o C121): os botões do cartão e o arraste do item até o token do colega.
   entregas.registrarEntregas();
   // A troca dos dois lados (o C122): a configuração das trocas (que redesenha as janelas) e os itens presos.

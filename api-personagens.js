@@ -16,6 +16,7 @@ const { createCampaigns } = require('./api-campanhas');
 const { createAccountStores } = require('./api-contas');
 const { createNetwire } = require('./api-netwire');
 const { createInventory } = require('./api-inventario');
+const { createTrades } = require('./api-trocas');
 const characterRoles = require('./personagem-roles');
 const characterCyberware = require('./personagem-cyberware');
 const characterGame = require('./personagem-jogo');
@@ -254,7 +255,10 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
     const campanha = campaigns.byWorld(mesa.mundo);
     return !campanha || campanha.id === campaignOf(doc);
   };
-  const inventory = createInventory({ charactersDir, writeJsonAtomic, lockOn, newId, isGameMaster: request => who(request).papel === 'mestre', mesaAberta });
+  // As trocas pela wiki entre as sessões (o C126, api-trocas.js): o item oferecido fica reservado, e a fila do inventário o
+  // recusa.
+  const trades = createTrades({ charactersDir, writeJsonAtomic, lockOn, newId });
+  const inventory = createInventory({ charactersDir, writeJsonAtomic, lockOn, newId, isGameMaster: request => who(request).papel === 'mestre', mesaAberta, reservados: id => trades.reserved(id) });
   // O nome com que o jogador assina a resposta: o do personagem dele nesta campanha (o apelido, se tiver).
   const characterName = (identity, id, campaign) => {
     const doc = validId(id) ? readCharacter(id) : null;
@@ -851,6 +855,80 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
       return json(response, 200, { personagens }, headers);
     }
 
+    // As trocas pela wiki entre as sessões (o C126, api-trocas.js). O jogador: as dos personagens dele (propõe do dele ao
+    // de um colega da mesma campanha; muda o lado dele, aceita, retira ou recusa). O mestre: as da campanha (?campanha=),
+    // cancela qualquer uma, e o Foundry dele lê as prontas (/api/trocas/pendentes) e responde (feita ou recusada).
+    if (pathname === '/api/trocas' || pathname.startsWith('/api/trocas/')) {
+      const headers = cors(request, response);
+      if (method === 'OPTIONS') { response.writeHead(204, headers); return response.end(); }
+      const reply = (status, data) => json(response, status, data, headers);
+      if (identity.papel === 'visitante') return reply(401, { erro: 'Entre com o seu código.' });
+      const mestre = identity.papel === 'mestre';
+      // Os personagens do jogador (nas campanhas dele), pelo id.
+      const meus = mestre ? new Set() : new Set(allCharacters().filter(doc => doc.dono === identity.conta.id && inCampaign(identity, campaignOf(doc))).map(doc => doc.id));
+      const sair = (troca, lado) => ({ ...troca, campanha: idFor(identity, troca.campanha), meuLado: lado });
+      const [, , , tradeId, action, ...more] = pathname.split('/');
+      if (more.length) return reply(404, { erro: 'Rota desconhecida.' });
+      if (!tradeId) {
+        if (method === 'GET') {
+          const wanted = realId(query.get('campanha'));
+          if (wanted === '-') return reply(404, { erro: 'Campanha não encontrada.' });
+          const personagem = String(query.get('personagem') || '');
+          const filtro = mestre ? (personagem ? new Set([personagem]) : null) : personagem ? new Set(meus.has(personagem) ? [personagem] : []) : meus;
+          const lista = await trades.list({ personagens: filtro, campanha: wanted && wanted !== '-' ? wanted : '' });
+          return reply(200, { trocas: lista.map(troca => sair(trades.view(troca), mestre ? null : trades.sideOf(troca, meus))) });
+        }
+        if (method !== 'POST') return reply(405, { erro: 'Use GET ou POST.' });
+        if (mestre) return reply(403, { erro: 'Os jogadores propõem as trocas: o mestre vê e cancela.' });
+        const input = cleanValue(await readJson(request, 32 * 1024));
+        const de = validId(String(input.de || '')) ? readCharacter(String(input.de)) : null;
+        const para = validId(String(input.para || '')) ? readCharacter(String(input.para)) : null;
+        if (!de || !meus.has(de.id)) return reply(403, { erro: 'Proponha do seu personagem.' });
+        if (!para || !access(identity, para) || para.dono === identity.conta.id) return reply(404, { erro: 'Escolha o personagem de um colega da campanha.' });
+        if (campaignOf(para) !== campaignOf(de)) return reply(409, { erro: 'Os dois personagens precisam ser da mesma campanha.' });
+        for (const doc of [de, para]) if (!inventory.onTable(doc)) return reply(409, { erro: `${doc.nome || 'Este personagem'} ainda não está na mesa do Foundry 14: a troca pela wiki vem depois da importação.` });
+        const done = await trades.propose({ de, para, campanha: campaignOf(de), oferta: input.oferta, recado: input.recado, criador: identity.conta.nome, aberta: await mesaAberta(de) });
+        return reply(done.status, done.status === 201 ? { troca: sair(done.data.troca, 'a') } : done.data);
+      }
+      if (tradeId === 'pendentes') {
+        if (!mestre) return reply(403, { erro: 'Só o Foundry do mestre faz as trocas.' });
+        if (method !== 'GET' || action) return reply(405, { erro: 'Use GET.' });
+        const wanted = realId(query.get('campanha'));
+        if (wanted === '-') return reply(404, { erro: 'Campanha não encontrada.' });
+        const vinculo = id => { const doc = readCharacter(id); return doc ? { id: doc.id, nome: doc.nome || '', foundry14: doc.foundry14 || null, foundry: doc.foundry || null } : null; };
+        const lista = (await trades.pending(wanted)).map(troca => ({ ...trades.view(troca), personagens: { a: vinculo(troca.lados.a.ator), b: vinculo(troca.lados.b.ator) } }));
+        return reply(200, { trocas: lista });
+      }
+      const troca = await trades.find(tradeId);
+      const lado = troca ? trades.sideOf(troca, meus) : null;
+      if (!troca || (!mestre && !lado)) return reply(404, { erro: 'Troca não encontrada.' });
+      if (!action) {
+        if (method === 'GET') return reply(200, { troca: sair(trades.view(troca), lado) });
+        if (method !== 'PUT') return reply(405, { erro: 'Use GET ou PUT.' });
+        if (!lado) return reply(403, { erro: 'Só quem está na troca muda a oferta.' });
+        const input = cleanValue(await readJson(request, 32 * 1024));
+        const doc = readCharacter(troca.lados[lado].ator);
+        if (!doc || !inventory.onTable(doc)) return reply(409, { erro: `${troca.lados[lado].nome || 'Este personagem'} não está na mesa do Foundry 14.` });
+        const done = await trades.change({ id: troca.id, lado, doc, oferta: input.oferta, versao: input.versao, aberta: await mesaAberta(doc) });
+        return reply(done.status, done.data.troca ? { ...done.data, troca: sair(done.data.troca, lado) } : done.data);
+      }
+      if (method !== 'POST') return reply(405, { erro: 'Use POST.' });
+      const input = cleanValue(await readJson(request).catch(() => ({})));
+      let done;
+      if (action === 'aceitar') {
+        if (!lado) return reply(403, { erro: 'Só quem está na troca aceita.' });
+        const docs = { a: readCharacter(troca.lados.a.ator), b: readCharacter(troca.lados.b.ator) };
+        done = await trades.accept({ id: troca.id, lado, versao: input.versao, docs, aberta: await mesaAberta(docs[lado] || {}) });
+      } else if (action === 'cancelar') {
+        const aberta = troca.estado === 'pronta' && await mesaAberta(readCharacter(troca.lados.a.ator) || {});
+        done = await trades.cancel({ id: troca.id, lado, quem: lado ? troca.lados[lado].nome : '', motivo: input.motivo, aberta });
+      } else if (action === 'feita' || action === 'recusada') {
+        if (!mestre) return reply(403, { erro: 'Só o Foundry do mestre responde.' });
+        done = await trades.decide(troca.id, action, { motivo: input.motivo, recibo: input.recibo });
+      } else return reply(404, { erro: 'Rota desconhecida.' });
+      return reply(done.status, done.data.troca ? { ...done.data, troca: sair(done.data.troca, lado) } : done.data);
+    }
+
     if (pathname === '/api/personagens' || pathname.startsWith('/api/personagens/')) {
       const headers = cors(request, response);
       if (method === 'OPTIONS') { response.writeHead(204, headers); return response.end(); }
@@ -1395,7 +1473,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
   };
   return handle;
 };
-const ROUTES = /^\/api\/(eu|entrar|sair|sair-de-todos|contas|personagens|loja|campanhas|visao|night-city|agenda|netwire|inventario)(\/|$)/;
+const ROUTES = /^\/api\/(eu|entrar|sair|sair-de-todos|contas|personagens|loja|campanhas|visao|night-city|agenda|netwire|inventario|trocas)(\/|$)/;
 module.exports.ROUTES = ROUTES;
 module.exports.ipDoCliente = ipDoCliente;
 module.exports.limiteDeTentativas = limiteDeTentativas;

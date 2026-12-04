@@ -706,6 +706,12 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
   do mestre abre a janela de rolagem no do jogador, e o passo espera para sempre, sem aviso. O passo que rola sem a
   janela clica pelo ajuste de cada navegador (`ctrlKey: !game.settings.get(S, 'rolarDireto')`), e a espera que falha
   diz o que havia (as mensagens, as janelas abertas, a Role).
+- **Cada fim da máquina de estados tem um passo** (ciclo 252, o C126): o negócio da banca (o C124) desfeito pelo
+  executor (a conferência que recusa, sem mudar nada) ficava "executando", porque o `cancelar` não termina a troca em
+  execução; nenhum passo levava o negócio por esse caminho, só pelos de recusa do mestre e de sucesso. O passo do C126
+  pôs um item que sumiu da ficha e achou. Numa troca com estados, o teste leva a troca a cada estado final por cada
+  caminho que chega a ele (o sucesso, a recusa de quem decide, a conferência que falha, a desistência), e confere o
+  estado gravado, não só a resposta.
 - **O updateSource muda no lugar** (ciclo 228): o documento novo traz, no campo que não veio nos dados, o próprio objeto
   do valor inicial do campo do Foundry (o mesmo para todos os documentos). O `updateSource` de um pedaço dele (o
   `{ ownership: { default } }` do contêiner) mudava o valor inicial, e todo ator criado depois na página herdava. Antes de

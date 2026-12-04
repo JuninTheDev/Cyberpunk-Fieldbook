@@ -1106,7 +1106,14 @@ pechincha vencida é o mestre (a dúvida no MIGRATION_STATUS). A troca pela wiki
 Depois (2026-12-04), o usuário disse "Pode começar" para a troca pela wiki (a fase 4 do plano, a decisão 13): a proposta
 entre as sessões, guardada pela wiki e feita pelo mestre ativo quando o mundo abre. Mexe em arquivos da wiki com o ok
 dele.
-- [~] **C126. A fila das trocas na wiki:** em andamento (sessão KouArt, 2026-12-04).
+- [x] **C126. A fila das trocas na wiki:** feito no ciclo 252 (sessão KouArt, 2026-12-04). O servidor da wiki guarda a
+  troca entre as sessões (`api-trocas.js`, as rotas `/api/trocas`): o jogador propõe do personagem dele ao de um colega
+  da mesma campanha (os itens da ficha da mesa, os eb e o recado), o outro muda o lado dele e aceita; a mudança solta o
+  aceite do outro (a versão); com os dois na mesma versão, a troca fica pronta. Cada um vê só as ofertas; o item
+  oferecido fica reservado (outra troca e a fila do inventário o recusam) e os eb, prometidos; a proposta sem resposta sai
+  em 7 dias. Com a mesa da campanha aberta, nada se propõe, muda ou aceita pela wiki (a pronta também não se cancela). O
+  mestre ativo faz as prontas quando o mundo abre (`trocas/wiki-trocas.mjs`, a ação `daWiki`): pelo Balcão, o executor,
+  o recibo e o registro, e responde à wiki (feita, com o recibo, ou recusada, com o motivo). A tela da wiki é o C127.
 - [~] **C127. A troca na página da wiki:** em andamento (sessão KouArt, 2026-12-04).
 
 ## Fora do plano: o que só existe no CORE 0.93

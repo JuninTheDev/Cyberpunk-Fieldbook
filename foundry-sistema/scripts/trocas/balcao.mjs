@@ -45,7 +45,7 @@ export class Balcao extends HandlebarsApplicationMixin(foundry.applications.side
   async _prepareContext(opcoes) {
     const contexto = await super._prepareContext(opcoes);
     const lado = (troca, l) => ({ nome: troca.lados[l].nome, deu: descreverLado(troca.lados[l]) });
-    const fila = naFila().map(troca => ({ id: troca.id, a: lado(troca, 'a'), b: lado(troca, 'b'), motivos: troca.balcao.motivos.join(' '), ha: haQuanto(troca.balcao.pedida), negocio: negocio(troca) }));
+    const fila = naFila().map(troca => ({ id: troca.id, a: lado(troca, 'a'), b: lado(troca, 'b'), motivos: troca.balcao.motivos.join(' '), ha: haQuanto(troca.balcao.pedida), negocio: negocio(troca), wiki: troca.origem === 'wiki' }));
     const andamento = todasAsTrocas().filter(troca => ativa(troca) && (!troca.balcao || troca.loja?.contra))
       .map(troca => ({ id: troca.id, a: troca.lados.a.nome, b: troca.lados.b.nome, estado: troca.loja?.contra ? `contraproposta: ${troca.loja.contra.total}eb` : troca.convite ? 'convite' : troca.estado, abre: !troca.loja }));
     const registro = registroDasTrocas().reverse().map(linha => ({ ...linha, hora: hora(linha.quando) }));
