@@ -2201,14 +2201,14 @@ body.map-immersive.sidebar-open aside .side-status { justify-items: stretch; mar
 .cc-trocas-holder .cc-trocas, [data-cc-trades-gm] .cc-trocas-gm, .cc-troca-form .cc-troca-escolhas { margin: 0; padding: 0; list-style: none; }
 .cc-trocas-holder .cc-troca { margin: 10px 0; padding: 10px 12px; border: 1px solid #2c3434; background: rgb(255 255 255 / 2%); }
 .cc-troca-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; }
-.cc-troca-estado { font: 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.cc-troca-estado { font: 0.9333rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
 .cc-troca-pronta .cc-troca-estado, .cc-troca-executando .cc-troca-estado { color: var(--st-aprovado); }
 .cc-troca-concluida .cc-troca-estado { color: var(--st-entregue); }
 .cc-troca-cancelada .cc-troca-estado, .cc-troca-falhou .cc-troca-estado { color: var(--st-cancelado); }
 .cc-troca-recado { margin: 6px 0 0; color: var(--muted); font-style: italic; }
 .cc-troca-lados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
 .cc-troca-lado { padding: 6px 10px; border-left: 3px solid var(--line); }
-.cc-troca-lado h4 { margin: 0 0 4px; font: 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.cc-troca-lado h4 { margin: 0 0 4px; font: 0.9333rem var(--mono); letter-spacing: .1em; text-transform: uppercase; }
 .cc-troca-meu, .cc-troca-a { border-left-color: var(--yellow); }
 .cc-troca-outro, .cc-troca-b { border-left-color: var(--cyan); }
 .cc-troca .cc-troca-oferta { margin: 0; padding: 0; list-style: none; }
@@ -2235,7 +2235,7 @@ body.map-immersive.sidebar-open aside .side-status { justify-items: stretch; mar
 .cc-troca-qtd { display: inline-flex; align-items: center; gap: 4px; }
 .cc-troca-qtd .action { margin-top: 0; min-width: 36px; min-height: 36px; padding: 0 8px; }
 .cc-troca-qtd input { width: 4.5em; min-height: 36px; padding: 4px; border: 1px solid var(--line); background: var(--bg); color: var(--text); text-align: center; }
-.cc-troca-presos { margin: 6px 0; color: var(--muted); font-size: 13px; }
+.cc-troca-presos { margin: 6px 0; color: var(--muted); font-size: 0.9333rem; }
 .cc-trocas-gm li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; padding: 8px 0; border-bottom: 1px solid #2c3434; }
 .cc-trocas-gm li > span { flex: 1 1 320px; min-width: 0; }
 .cc-trocas-gm small { display: block; }
