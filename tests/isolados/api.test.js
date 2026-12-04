@@ -400,7 +400,10 @@ test('a fase 3 da auditoria: as páginas saem com a CSP só avisando (os scripts
   const csp = pagina.headers['content-security-policy-report-only'];
   assert.ok(csp, 'só avisando: o cabeçalho que não bloqueia');
   assert.equal(pagina.headers['content-security-policy'], undefined, 'ainda não bloqueia');
-  for (const parte of ["default-src 'self'", "object-src 'none'", "frame-ancestors 'none'", "img-src 'self' data: blob:", 'report-uri /api/csp']) assert.ok(csp.includes(parte), parte);
+  // frame-ancestors 'self': só a própria wiki põe uma página dela numa moldura (os painéis do modo sessão, a fase 5 da
+  // reestruturação de UX, 2026-12-04); outro site, não. Nenhuma outra origem entra.
+  for (const parte of ["default-src 'self'", "object-src 'none'", "frame-ancestors 'self'", "img-src 'self' data: blob:", 'report-uri /api/csp']) assert.ok(csp.includes(parte), parte);
+  assert.doesNotMatch(csp, /frame-ancestors[^;]*(\*|https?:)/, 'nenhuma outra origem põe a wiki numa moldura');
   const html = fs.readFileSync(path.join(__dirname, '..', '..', 'jogadores.html'), 'utf8');
   const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   assert.ok(inline.length >= 1);

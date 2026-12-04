@@ -13,6 +13,8 @@
     // O 2077 é o tema único (o Fieldbook e a casca clássica se aposentaram em 2026-12). O tamanho da leitura escolhido no
     // menu da conta (wikiApp.prefs "leitura") entra antes de desenhar: sem piscar.
     document.documentElement.dataset.tema = '2077';
+    // Um painel do modo sessão (a página dentro de uma moldura da própria wiki): sem o topo e a barra lateral.
+    if (window.self !== window.top && /[?&]painel=/.test(location.search)) document.documentElement.dataset.painel = '';
     try {
       const dono = localStorage.getItem('night-city-dono') || 'aparelho';
       const leitura = JSON.parse(localStorage.getItem(`night-city-pref-${dono}-leitura`) || 'null');
@@ -121,6 +123,7 @@
           { id: 'playerView', label: 'Visão dos jogadores', icon: 'PV' }
         ]},
         { group: 'Bastidores', pages: [
+          { id: 'sessao', label: 'Modo sessão', icon: 'M' },
           { id: 'notes', label: 'Estado da campanha', icon: 'N' },
           { id: 'agenda', label: 'Agenda das mesas', icon: 'AG' },
           { id: 'campanhas', label: 'Campanhas', icon: 'CP' }
@@ -390,6 +393,8 @@
         gmNotes,
         pageSetup: { playerView: () => window.playerManager && window.playerManager.setup(), caixa: content => window.netwire && window.netwire.setupGm(content), home: setupHomeDesk, sources: setupSources, ...built.pageSetup, ...extras.pageSetup },
         homePage: 'home',
+        // O modo sessão (wiki-app.js, a tecla M): os painéis com as páginas que se usam durante a sessão.
+        modoSessao: true,
         // A Caixa do NetWire (netwire.js): as mensagens dentro do jogo, para revisar, agendar e responder.
         netwire: 'mestre',
         // As abas do topo (a casca NetWire), pelos nomes dos grupos: valem para o Protocolo Morana e para as campanhas

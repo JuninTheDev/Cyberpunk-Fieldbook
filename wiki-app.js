@@ -148,7 +148,7 @@
     home: 'painel', ficha: 'painel', personagem: 'painel', agenda: 'painel', campanhas: 'painel', notes: 'painel', inicio: 'painel', pvHome: 'painel',
     loja: 'catalogo', personagens: 'catalogo', weapons2077: 'catalogo', cyberware2077: 'catalogo', cyberware: 'catalogo', gear: 'catalogo', modsArmas: 'catalogo',
     quickhacks: 'catalogo', netArsenal: 'catalogo', npcs: 'catalogo', bcArmas: 'catalogo', bcCyberware: 'catalogo', bcModa: 'catalogo', bcEquipamento: 'catalogo', bcVeiculos: 'catalogo',
-    screen: 'referencia'
+    screen: 'referencia', sessao: 'tela'
   }, config.larguras || {});
 
   const systemSections = [
@@ -219,6 +219,12 @@
     systemSections.forEach(group => group.pages.forEach(page => { if (page.id === id) page.label = label; }));
     if (pageContent[id]) pageContent[id] = { ...pageContent[id], title: label };
   });
+  // O modo sessão, na wiki do mestre (config.modoSessao; a fase 5 da reestruturação de UX): a página dos painéis
+  // (setupSessionMode) e a tecla M. Dentro de um painel (?painel, a moldura), a página não empilha histórico.
+  const EMBED = document.documentElement.hasAttribute('data-painel');
+  if (config.modoSessao) {
+    pageContent.sessao = { eyebrow: 'Bastidores / durante a sessão', title: 'Modo sessão', lede: 'As páginas da sessão lado a lado: o roteiro ou o Narrar, os NPCs, o Escudo, o Estado da campanha e a Loja. Cada painel troca pela lista no alto dele; a tecla <kbd>M</kbd> abre e fecha este modo.', html: '<div class="sessao" data-sessao></div>' };
+  }
   // Índice A–Z: montado na hora a partir do índice de busca (setupIndex).
   pageContent.indice = {
     eyebrow: 'Na mesa / tudo que tem cartão', title: 'Índice A–Z',
@@ -255,8 +261,11 @@
     const content = document.getElementById('content');
     const search = document.getElementById('search');
     let currentPage = 'home';
+    let pageBeforeSession = '';
     let currentWorkspace = storage.get('workspace') || 'campaigns';
-    let activeCampaignId = storage.get('active-campaign') || (campaigns[0] || {}).id;
+    // Um painel do modo sessão abre na campanha de quem o abriu (?painel=<campanha>) e não muda a escolhida no aparelho.
+    const frameCampaign = EMBED ? new URLSearchParams(location.search).get('painel') : '';
+    let activeCampaignId = (campaigns.some(item => item.id === frameCampaign) && frameCampaign) || storage.get('active-campaign') || (campaigns[0] || {}).id;
     let campaignMapCategory = 'all';
     let campaignMapAct = 'all';
     let campaignMapView = { x: 0, y: 0, width: 5600, height: 5320 };
@@ -296,7 +305,7 @@
     function setCampaign(id) {
       if (!campaigns.some(item => item.id === id) || id === activeCampaignId) return false;
       activeCampaignId = id;
-      storage.set('active-campaign', id);
+      if (!EMBED) storage.set('active-campaign', id);
       // A mesa (relógios e bloco) é de cada campanha: lê a da nova.
       table = null;
       loadTable();
@@ -588,6 +597,8 @@
     // mode: 'push' (nova entrada no histórico), 'replace' (troca a atual) ou 'none' (não mexe).
     function writeHash(hash, mode) {
       if (mode === 'none') return;
+      // Num painel do modo sessão, trocar de página não empilha: o Voltar do navegador é o da página de fora.
+      if (EMBED && mode === 'push') mode = 'replace';
       routedHash = hash;
       if (location.hash === hash) return;
       try { history[mode === 'push' ? 'pushState' : 'replaceState'](null, '', hash); } catch { /* navegador sem history API */ }
@@ -653,7 +664,7 @@
       // Quem usa o leitor de tela ouve o título da página nova (o foco vai para ele), e não a página inteira (o #content
       // não é mais uma região "aria-live": a fase 3 da auditoria de 2026-11-16). Só na troca pelo menu, não na primeira.
       if (historyMode !== 'none' && !target) content.querySelector('h2.cyber-h')?.focus({ preventScroll: true });
-      const setup = { notes: setupNotes, campaignMap: setupCampaignMap, screen: setupScreen, skills: setupSkills, indice: setupIndex, ...(config.pageSetup || {}) }[id]
+      const setup = { notes: setupNotes, campaignMap: setupCampaignMap, screen: setupScreen, skills: setupSkills, indice: setupIndex, sessao: setupSessionMode, ...(config.pageSetup || {}) }[id]
         || (mapPages.includes(id) ? setupCampaignMap : null);
       if (setup) setup(content, { recentPages, clockState, openPage, escapeHtml, target });
       // Páginas com lógica própria (filtros, tabelas) trazem setup(content) no arquivo de dados.
@@ -949,6 +960,89 @@
         { regex: build(loose, 'giu'), lookup: text => loose.get(text.toLocaleLowerCase('pt-BR')) },
         { regex: build(exact, 'gu'), lookup: text => exact.get(text) }
       ].filter(matcher => matcher.regex);
+    }
+    // O modo sessão (a fase 5 da reestruturação de UX): até 5 painéis lado a lado, cada um com uma página que já existe,
+    // numa moldura (?painel: sem o topo e a barra lateral, e cada página no desenho estreito dela). Quantos aparecem vem da
+    // largura: 1 abaixo de 1200 px (com um trilho para trocar), 2 até 1919, 3 em 1920, 4 em 2560 e 5 a partir de 3000. A
+    // escolha de cada painel fica guardada por campanha, no aparelho.
+    const SESSION_PANELS = 5;
+    const sessionColumns = () => { const width = window.innerWidth; return width < 1200 ? 1 : width < 1920 ? 2 : width < 2560 ? 3 : width < 3000 ? 4 : 5; };
+    // O padrão: o Narrar (ou o roteiro) e os NPCs da última sessão do menu, o Escudo, o Estado da campanha e a Loja. Só
+    // páginas que a campanha tem no menu (available): o Estado da campanha é "notes" na Morana e "notas" nas outras.
+    function sessionDefaults(available) {
+      const groups = activeCampaign() ? activeCampaign().groups : [];
+      const sessions = groups.filter(group => /^(Sessões|Roteiros)/.test(group.group)).flatMap(group => group.pages);
+      const last = sessions[sessions.length - 1];
+      const tabs = last ? (last.tabs || []).map(tab => tab.id) : [];
+      const pick = pattern => tabs.find(id => pattern.test(id));
+      return [pick(/narrar$/i) || pick(/roteiro$/i) || (last && last.id), pick(/npcs$/i), 'screen', 'notes', 'notas', 'loja', homePage(), 'npcs', 'combat']
+        .filter((id, index, list) => id && available.has(id) && list.indexOf(id) === index);
+    }
+    function setupSessionMode(content) {
+      const holder = content.querySelector('[data-sessao]');
+      if (!holder) return;
+      const key = `sessao-${(activeCampaign() || {}).id || 'geral'}`;
+      // Guardada como JSON (o armazenamento do aparelho guarda texto).
+      let saved = [];
+      try { saved = JSON.parse(storage.get(key) || '[]'); } catch { /* guardado estragado: fica o padrão */ }
+      // Cada painel escolhe entre as páginas da paleta (as do menu desta campanha e as das Regras).
+      const options = paletteCommands().filter(item => item.kind === 'pagina' && item.id !== 'sessao' && pageContent[item.id]);
+      const available = new Set(options.map(item => item.id));
+      const chosen = (Array.isArray(saved) ? saved : []).filter((id, index, list) => available.has(id) && list.indexOf(id) === index).slice(0, SESSION_PANELS);
+      for (const id of sessionDefaults(available)) if (chosen.length < SESSION_PANELS && !chosen.includes(id)) chosen.push(id);
+      const label = id => (options.find(item => item.id === id) || {}).label || plain(navEntry(id).label);
+      const frameSrc = id => `${location.pathname}?painel=${encodeURIComponent((activeCampaign() || {}).id || '1')}#${encodeURIComponent(id)}`;
+      const panel = index => {
+        const id = chosen[index];
+        return `<section class="sessao-painel" data-sessao-painel="${index}">
+          <header class="sessao-painel-head"><select aria-label="Página do painel ${index + 1}" data-sessao-escolha="${index}">${options.map(item => `<option value="${item.id}"${item.id === id ? ' selected' : ''}>${escapeHtml(item.label)}${item.hint ? ` · ${escapeHtml(item.hint)}` : ''}</option>`).join('')}</select>
+            <button type="button" class="sessao-abrir" data-sessao-abrir="${index}" aria-label="Abrir este painel na página inteira" title="Abrir na página inteira">↗</button></header>
+          <iframe src="${frameSrc(id)}" title="${escapeHtml(label(id))}"></iframe></section>`;
+      };
+      let columns = 0;
+      let only = 0;
+      const draw = () => {
+        columns = sessionColumns();
+        const shown = columns === 1 ? [only] : chosen.slice(0, columns).map((_, index) => index);
+        holder.style.setProperty('--sessao-colunas', String(shown.length));
+        holder.innerHTML = `${columns === 1 ? `<nav class="sessao-trilho map-filter-list" aria-label="Painéis da sessão">${chosen.map((id, index) => `<button type="button" class="map-filter${index === only ? ' active' : ''}" data-sessao-ver="${index}" aria-pressed="${index === only}">${escapeHtml(label(id))}</button>`).join('')}</nav>` : ''}
+          <div class="sessao-grade">${shown.map(panel).join('')}</div>`;
+      };
+      draw();
+      holder.onchange = event => {
+        const select = event.target.closest('[data-sessao-escolha]');
+        if (!select) return;
+        const index = Number(select.dataset.sessaoEscolha);
+        // A página que já está noutro painel troca de lugar com a deste (nada aparece duas vezes).
+        const other = chosen.indexOf(select.value);
+        if (other >= 0 && other !== index) chosen[other] = chosen[index];
+        chosen[index] = select.value;
+        storage.set(key, JSON.stringify(chosen));
+        if (other >= 0 && other !== index) { draw(); return; }
+        const frame = holder.querySelector(`[data-sessao-painel="${index}"] iframe`);
+        if (frame) { frame.src = frameSrc(select.value); frame.title = label(select.value); }
+        const rail = holder.querySelector(`[data-sessao-ver="${index}"]`);
+        if (rail) rail.textContent = label(select.value);
+      };
+      holder.onclick = event => {
+        const show = event.target.closest('[data-sessao-ver]');
+        if (show) { only = Number(show.dataset.sessaoVer); draw(); return; }
+        const open = event.target.closest('[data-sessao-abrir]');
+        if (!open) return;
+        // A página do painel como está agora (o painel pode ter navegado), na página inteira.
+        const index = Number(open.dataset.sessaoAbrir);
+        let hash = '';
+        try { hash = holder.querySelector(`[data-sessao-painel="${index}"] iframe`).contentWindow.location.hash; } catch { /* a moldura ainda carregando */ }
+        let [id, section] = [chosen[index], ''];
+        try { [id, section] = decodeURIComponent(hash.slice(1)).split('/'); } catch { /* endereço malformado: o escolhido */ }
+        openPage(pageContent[id] ? id : chosen[index], section ? { section } : undefined);
+      };
+      // A janela mudou e o número de colunas também: desenha de novo (sai quando a página deixa de ser o modo sessão).
+      const onResize = () => {
+        if (!holder.isConnected) { window.removeEventListener('resize', onResize); return; }
+        if (sessionColumns() !== columns) draw();
+      };
+      window.addEventListener('resize', onResize);
     }
     // As tabelas no celular (a fase 4 da reestruturação de UX): com 4 colunas ou mais, cada linha vira um cartão, com o
     // nome da coluna antes de cada valor (data-rotulo, lido pelo CSS). A de alcance (a primeira coluna fixa) e as com
@@ -1969,6 +2063,13 @@
         }
         search.focus();
         search.select();
+      }
+      // M: o modo sessão (na wiki do mestre) e, de novo, a página de antes.
+      if (event.key.toLowerCase() === 'm' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey && pageContent.sessao && !EMBED) {
+        event.preventDefault();
+        if (currentPage === 'sessao') openPage(pageBeforeSession && pageContent[pageBeforeSession] ? pageBeforeSession : homePage());
+        else { pageBeforeSession = currentPage; openPage('sessao'); }
+        return;
       }
       // [ : barra lateral compacta (ou a gaveta, no celular). Esc fecha a gaveta.
       if (event.key === '[' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); toggleSidebar(); }

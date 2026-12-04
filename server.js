@@ -247,7 +247,7 @@ function scriptHashes(file, mtimeMs) {
 const cspFor = (file, mtimeMs) => [
   "default-src 'self'", `script-src 'self' ${scriptHashes(file, mtimeMs).join(' ')}`.trim(), "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self'", "media-src 'self' data: blob:", "worker-src 'self'",
-  "object-src 'none'", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", 'report-uri /api/csp'
+  "object-src 'none'", "frame-ancestors 'self'", "base-uri 'self'", "form-action 'self'", 'report-uri /api/csp'
 ].join('; ');
 // Com os dados (no servidor, o DADOS; no PC, a pasta de teste dos personagens, e não a do repositório).
 const cspFile = path.join(charactersDataDir, 'csp-avisos.log');

@@ -230,6 +230,58 @@ module.exports = async ({ edge, r }) => {
       return [ok, texto.slice(0, 200)];
     });
 
+    await r.passo('modo sessão: painéis lado a lado pela largura, cada um sem o topo; a troca de páginas fica guardada; M entra e sai', async () => {
+      const esperar = async (expressao, vezes = 40) => { for (let i = 0; i < vezes; i++) { if (await edge.evaluate(expressao).catch(() => false)) return true; await edge.sleep(250); } return false; };
+      const largura = (width, height = 1080) => edge.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      const escolhas = `[...document.querySelectorAll('[data-sessao-escolha]')].map(s => s.value)`;
+      await largura(1920);
+      await edge.ir(`${base}/#${roteiro}`, 1500);
+      await edge.evaluate(`localStorage.removeItem('night-city-sessao-${campanha.id}')`);
+      // M, de uma página da campanha (o Início seria o da Morana), abre o modo sessão; M de novo volta para ela.
+      await edge.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }))`);
+      await esperar(`document.querySelectorAll('.sessao-painel iframe').length > 0`);
+      // Os painéis carregam a página no modo moldura (sem o topo da wiki).
+      await esperar(`[...document.querySelectorAll('.sessao-painel iframe')].every(f => f.contentDocument?.querySelector('#content h2'))`, 60);
+      const em1920 = await edge.evaluate(`({
+        escolhas: ${escolhas},
+        moldura: [...document.querySelectorAll('.sessao-painel iframe')].map(f => f.contentDocument.documentElement.hasAttribute('data-painel') && getComputedStyle(f.contentDocument.querySelector('.topbar')).display === 'none'),
+        // Cada painel abre na campanha desta página, e o que ele abre não muda a campanha escolhida no aparelho.
+        campanhas: [...document.querySelectorAll('.sessao-painel iframe')].map(f => f.contentWindow.wikiApp.activeCampaign().id)
+      })`);
+      // Pôr no 1º painel a página do 3º: os dois trocam de lugar (nada aparece duas vezes) e a escolha fica no aparelho.
+      await edge.evaluate(`(() => { const s = document.querySelectorAll('[data-sessao-escolha]'); s[0].value = s[2].value; s[0].dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      await edge.sleep(300);
+      const trocado = await edge.evaluate(escolhas);
+      await edge.ir(`${base}/?de-novo#sessao`, 2000);
+      await esperar(`document.querySelectorAll('[data-sessao-escolha]').length > 0`);
+      const guardado = await edge.evaluate(escolhas);
+      await largura(3000);
+      await esperar(`document.querySelectorAll('.sessao-painel').length === 5`);
+      const em3000 = await edge.evaluate(`document.querySelectorAll('.sessao-painel').length`);
+      // Na tela estreita, um painel só e um trilho para trocar.
+      await largura(1000, 800);
+      await esperar(`document.querySelectorAll('[data-sessao-ver]').length > 0`);
+      await edge.evaluate(`document.querySelector('[data-sessao-ver="1"]').click()`);
+      const em1000 = await edge.evaluate(`({ paineis: document.querySelectorAll('.sessao-painel').length, trilho: document.querySelectorAll('[data-sessao-ver]').length, mostrado: document.querySelector('[data-sessao-escolha]').value })`);
+      const cabe = await semRolagemLateral(edge);
+      await edge.ir(`${base}/?outra#${narrarId}`, 1500);
+      await edge.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }))`);
+      await edge.sleep(300);
+      await edge.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }))`);
+      await edge.sleep(300);
+      const volta = await edge.evaluate(`wikiApp.currentPage()`);
+      const ativa = await edge.evaluate(`localStorage.getItem('night-city-active-campaign')`);
+      await edge.evaluate(`localStorage.removeItem('night-city-sessao-${campanha.id}')`);
+      await edge.send('Emulation.clearDeviceMetricsOverride');
+      const [a, b, c] = em1920.escolhas;
+      const ok = em1920.escolhas.length === 3 && new Set(em1920.escolhas).size === 3 && a === `roteiro-${campanha.id}-02-sem-marcas` && b === 'screen' && c === 'notas'
+        && em1920.campanhas.every(id => id === campanha.id) && ativa === campanha.id
+        && em1920.moldura.length === 3 && em1920.moldura.every(Boolean)
+        && trocado.join() === [c, b, a].join() && guardado.join() === trocado.join()
+        && em3000 === 5 && em1000.paineis === 1 && em1000.trilho === 5 && em1000.mostrado === b && cabe && volta === narrarId;
+      return [ok, `1920: ${JSON.stringify(em1920)} · trocado ${trocado.join()} · depois de recarregar ${guardado.join()} · 3000: ${em3000} · 1000: ${JSON.stringify(em1000)} cabe ${cabe} · M M volta a ${volta} · campanha ${ativa}`];
+    });
+
     await r.passo('no celular: sem rolagem lateral, a Mesa fechada até o botão, e os botões com pelo menos 40 px', async () => {
       await edge.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
       await edge.ir(`${base}/?recarregar#${narrarId}/entrada`, 600);

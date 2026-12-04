@@ -450,7 +450,13 @@
   function build(data, { morana, markdownDocs }) {
     const list = data && Array.isArray(data.campanhas) ? data.campanhas : null;
     const pages = { campanhas: managerPage, notas: notesPage, agenda: agendaPage };
-    const pageSetup = { campanhas: setupManager, notas: () => window.wikiApp.setupNotes(), agenda: setupAgenda };
+    // A página aberto direto pelo endereço (um painel do modo sessão, um link) monta antes de a wiki terminar de subir:
+    // espera o window.wikiApp (o "wiki:pronta") e só monta se ela ainda estiver na tela.
+    const whenReady = run => (...args) => {
+      if (window.wikiApp) return run(...args);
+      document.addEventListener('wiki:pronta', () => { if (!args[0] || args[0].isConnected) run(...args); }, { once: true });
+    };
+    const pageSetup = { campanhas: whenReady(setupManager), notas: whenReady(() => window.wikiApp.setupNotes()), agenda: whenReady(setupAgenda) };
     const docs = {};
     const known = new Set(Object.values(markdownDocs).map(doc => doc.file));
     const toPages = entries => entries.map(entry => { docs[entry.id] = entry.doc; return { id: entry.id, label: entry.label, icon: entry.icon }; });
@@ -492,7 +498,7 @@
         { group: 'Campanha', pages: [{ id: home, label: 'Resumo', icon: '00' }] },
         ...(scripts.length ? [{ group: 'Roteiros (só você vê)', pages: scripts }] : []),
         { group: 'Mensagens', pages: [{ id: 'caixa', label: 'Caixa do NetWire', icon: 'NW' }, { id: 'playerView', label: 'Visão dos jogadores', icon: 'PV' }] },
-        { group: 'Bastidores', pages: [{ id: 'notas', label: 'Estado da campanha', icon: 'N' }, { id: 'agenda', label: 'Agenda das mesas', icon: 'AG' }, { id: 'campanhas', label: 'Campanhas', icon: 'CP' }] },
+        { group: 'Bastidores', pages: [{ id: 'sessao', label: 'Modo sessão', icon: 'M' }, { id: 'notas', label: 'Estado da campanha', icon: 'N' }, { id: 'agenda', label: 'Agenda das mesas', icon: 'AG' }, { id: 'campanhas', label: 'Campanhas', icon: 'CP' }] },
         { group: 'Personagens dos jogadores', pages: [{ id: 'personagens', label: 'Personagens e códigos', icon: 'PC' }, { id: 'loja', label: 'Loja', icon: 'EB' }] },
         ...(own.length ? [{ group: 'Documentos', pages: own }] : []),
         ...sharedGroup
