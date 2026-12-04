@@ -380,10 +380,11 @@
 .nw-side { display: none; }
 @media (min-width: 1200px) {
   :root:not([data-casca="classica"]) body:not(.map-immersive) main:has(> .nw-side:not(:empty)) {
-    display: grid; grid-template-columns: minmax(0, 1fr) 280px; column-gap: 8px; align-items: start; padding-right: 24px;
+    display: grid; grid-template-columns: minmax(0, var(--w-pagina, 1260px)) var(--w-lado, 280px); justify-content: center; column-gap: var(--gap-lado, 8px); align-items: start; padding-right: 24px;
   }
-  /* A margem automática do .content, dentro da grade, encolheria a página até o tamanho do que tem dentro. */
-  :root:not([data-casca="classica"]) body:not(.map-immersive) main:has(> .nw-side:not(:empty)) > .content { width: 100%; min-width: 0; }
+  /* A página e a coluna ficam juntas, centradas como um bloco só (a coluna não vai mais para a borda da tela larga). A
+     margem automática do .content, dentro da grade, encolheria a página até o tamanho do que tem dentro. */
+  :root:not([data-casca="classica"]) body:not(.map-immersive) main:has(> .nw-side:not(:empty)) > .content { width: 100%; min-width: 0; margin: 0; }
   :root:not([data-casca="classica"]) body:not(.map-immersive) .nw-side:not(:empty) {
     position: sticky; top: calc(var(--topbar-h, 73px) + 24px); display: flex; flex-direction: column; gap: 12px;
     max-height: calc(100vh - var(--topbar-h, 73px) - 48px); margin-top: 24px; overflow-y: auto; scrollbar-width: thin;
@@ -707,3 +708,28 @@ body:has(#content .nw-entry) .content { width: 100%; max-width: none; margin: 0;
 :root:not([data-casca="classica"]) .page-tabs .page-tab[aria-current="page"] { border-bottom-color: var(--nw-secondary); background: none; color: var(--nw-secondary); box-shadow: 0 6px 10px -8px var(--nw-secondary); }
 /* Com abas, o traço do título sai (as abas já fazem a linha). */
 :root[data-tema="2077"]:not([data-casca="classica"]) .page-head:has(+ .page-tabs)::after { display: none; }
+
+/* ================= 12. Telas largas: a largura de cada tipo de página (pedido de 2026-12-04) ================= */
+/* Cada página diz o tipo dela no #content (data-largura, wiki-app.js): leitura (o padrão: sessões, documentos, regras),
+   painel (o Início, a Ficha, a Agenda, o Estado da campanha), catalogo (a Loja, Personagens, armas, cyberware, Black
+   Chrome) e referencia (o Escudo). Até 1799 px tudo fica em 1260 px, como antes; daí para cima os painéis, os catálogos e
+   o Escudo crescem, e a leitura fica onde está. A coluna da direita fica colada à página (§4), e as duas centradas.
+   As faixas são em px de CSS: com o zoom do Windows em 125%, um monitor de 3440 vira 2752 e cai na faixa de 2400. */
+:root { --w-pagina: 1260px; --w-lado: 280px; --gap-lado: 8px; }
+@media screen and (min-width: 1800px) {
+  :root { --gap-lado: 32px; }
+  main:has(> .content:is([data-largura="painel"], [data-largura="catalogo"], [data-largura="referencia"])) { --w-pagina: 1600px; }
+}
+@media screen and (min-width: 2400px) {
+  :root { --w-lado: 320px; --gap-lado: 40px; }
+  main:has(> .content:is([data-largura="painel"], [data-largura="catalogo"], [data-largura="referencia"])) { --w-pagina: 2200px; }
+  /* A barra lateral cabe os nomes longos numa linha só ("Sessão 02: A manhã depois"), e a busca mostra o que diz. */
+  :root[data-tema="2077"]:not([data-casca="classica"]) body:not(.sidebar-compact) .shell { grid-template-columns: 272px minmax(0, 1fr); }
+  :root:not([data-casca="classica"]) .topbar .search-wrap { flex: 0 1 320px; }
+}
+@media screen and (min-width: 3000px) {
+  main:has(> .content:is([data-largura="catalogo"], [data-largura="referencia"])) { --w-pagina: 2800px; }
+}
+@media screen {
+  :root:not([data-casca="classica"]) body:not(.map-immersive) .content { max-width: var(--w-pagina); }
+}

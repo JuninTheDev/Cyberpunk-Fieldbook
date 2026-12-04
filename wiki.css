@@ -2164,3 +2164,33 @@ body.map-immersive.sidebar-open aside .side-status { justify-items: stretch; mar
   .cc-inventario[data-grupo="bolsos"] .grade-bloco[data-grupo="bolsos"], .cc-inventario[data-grupo="mochila"] .grade-bloco[data-grupo="mochila"],
   .cc-inventario[data-grupo="esconderijo"] .grade-bloco[data-grupo="esconderijo"], .cc-inventario[data-grupo="veiculos"] .grade-bloco[data-grupo="veiculos"] { display: block; }
 }
+
+/* ================= Telas largas (2026-12-04): a medida do texto e as grades que crescem com a página ================= */
+/* A largura de cada tipo de página fica no netwire.css (§12). Aqui, o que vem dentro dela. */
+/* A medida de leitura, em todas as larguras: o parágrafo e a lista corrida ficam em ~80 caracteres (o Elenco chegava a
+   177 por linha em 1920). As tabelas, as grades e as listas com classe (cartões, carrinho) usam a largura toda. */
+:is(.md-doc, .section) > :is(p, ul:not([class]), ol:not([class]), blockquote) { max-width: 66ch; }
+/* A caixa de Pedidos da Loja do mestre deixa de esticar até a altura das Regras. */
+.shop-g2 { align-items: start; }
+@media screen and (min-width: 1200px) {
+  /* O pedido do jogador acompanha a rolagem do catálogo (antes, subia junto e sumia). */
+  .shop-layout:not(.shop-narrow) > .shop-drawer { position: sticky; top: calc(var(--topbar-h, 73px) + 12px); align-self: start; max-height: calc(100vh - var(--topbar-h, 73px) - 24px); overflow-y: auto; scrollbar-width: thin; }
+}
+@media screen and (min-width: 1800px) {
+  /* O Escudo ganha colunas com a página, sem cartões mais finos que 360 px. */
+  .content[data-largura="referencia"] .quick-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); }
+  .shop-layout:not(.shop-solo):not(.shop-narrow) { grid-template-columns: minmax(0, 1fr) 380px; }
+  /* Nos catálogos de cartões (armas, cyberware, Black Chrome), as seções de regra do topo ficam lado a lado, e as que têm
+     a grade de cartões ou uma tabela usam a largura toda. */
+  .content[data-largura="catalogo"]:has(> .section .entry-grid) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 600px), 1fr)); column-gap: 14px; align-items: start; }
+  .content[data-largura="catalogo"]:has(> .section .entry-grid) > :is(:not(.section), .section:has(.entry-grid, table)) { grid-column: 1 / -1; }
+}
+@media screen and (min-width: 2400px) {
+  /* Os catálogos: de 3 para 5 a 7 colunas de cartões; a Loja do jogador idem, com cartões de 280 px. */
+  .content[data-largura="catalogo"] .entry-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); }
+  .content[data-largura="catalogo"] .cc-shop-list.shop-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+  /* A Loja do mestre: o catálogo à esquerda e os Pedidos e as Regras numa coluna fixa à direita, sempre à vista. */
+  .shop-gm { grid-template-columns: minmax(0, 1fr) minmax(420px, 26%); align-items: start; }
+  .shop-gm > .shop-catalog-panel { grid-column: 1; grid-row: 1; }
+  .shop-gm > .shop-g2 { grid-column: 2; grid-row: 1; grid-template-columns: minmax(0, 1fr); position: sticky; top: calc(var(--topbar-h, 73px) + 16px); max-height: calc(100vh - var(--topbar-h, 73px) - 32px); overflow-y: auto; scrollbar-width: thin; }
+}
