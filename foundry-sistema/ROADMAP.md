@@ -1051,7 +1051,7 @@ pede, por uma fila no servidor; no conflito, a mesa ganha; nada some ("Para orga
   deixou comigo o preço da mochila M e da G e os tamanhos: "Vc decide", "por tamanho q vc acha condinzente"): a M (50eb,
   5×5) e a G (100eb, 6×6) no catálogo e na loja, a regra da casa; a Grapple Gun 2×1.
 
-## As trocas entre os jogadores e os NPCs (C119 a C125)
+## As trocas entre os jogadores e os NPCs (C119 a C127)
 
 Pedido do usuário (2026-12-03): "crie um sistema de trocas entre os jogadores e NPCs", planejado antes por uma equipe de
 11 (6 de UX). O plano inteiro está em `foundry-sistema/trocas-plano/PLANO.md`, com os anexos da equipe em `equipe/`. O
@@ -1102,6 +1102,12 @@ pechincha vencida é o mestre (a dúvida no MIGRATION_STATUS). A troca pela wiki
   tabela, ou recusa. Quem negocia lê a contraproposta (a tabela riscada, o preço novo, a fala) e aceita ou desiste. Uma
   pechincha por negócio: até um negócio fechar, a banca cobra a tabela. O ganho pelo Rank (a decisão 9) é do mestre até
   a tabela do Operator estar na wiki (a dúvida no MIGRATION_STATUS).
+
+Depois (2026-12-04), o usuário disse "Pode começar" para a troca pela wiki (a fase 4 do plano, a decisão 13): a proposta
+entre as sessões, guardada pela wiki e feita pelo mestre ativo quando o mundo abre. Mexe em arquivos da wiki com o ok
+dele.
+- [~] **C126. A fila das trocas na wiki:** em andamento (sessão KouArt, 2026-12-04).
+- [~] **C127. A troca na página da wiki:** em andamento (sessão KouArt, 2026-12-04).
 
 ## Fora do plano: o que só existe no CORE 0.93
 
