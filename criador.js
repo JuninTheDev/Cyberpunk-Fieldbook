@@ -1954,7 +1954,7 @@
     else if (status) status.innerHTML = `Arraste para mudar de lugar (ou toque no item e depois no lugar; no teclado, Enter pega, as setas andam e Enter solta); R gira; Shift + clique divide a pilha; soltar uma pilha na outra junta. Apagar, dar, usar e recarregar são na mesa.${grade.emCombate ? ' <b class="cc-bad">Em combate na mesa.</b>' : ''}`;
     // O selo: a mesa aberta ou fechada (quando a wiki sabe) e o que espera a mesa.
     const mesa = estado.status === 200 ? estado.data.mesa : null;
-    const selo = criacao ? '' : [mesa && mesa.aberta ? '<b class="cc-ok">Na mesa agora</b>: o mestre aplica em instantes.' : mesa ? '<b>A mesa está fechada</b>: o que você mexer entra quando o mundo abrir.' : '', pendentes.length ? `<b class="cc-bad" data-cc-grade-pendentes>Pendente (${pendentes.length})</b>` : ''].filter(Boolean).join(' · ');
+    const selo = criacao ? '' : [mesa && mesa.aberta ? '<b class="cc-ok">Na mesa agora</b>: o mestre aplica em instantes.' : mesa ? '<b>A mesa está fechada</b>: o que você mexer entra quando o mundo abrir.' : '', pendentes.length ? `<b class="cc-wait" data-cc-grade-pendentes>Pendente (${pendentes.length})</b>` : ''].filter(Boolean).join(' · ');
     const seloEl = root.querySelector('[data-cc-grade-selo]');
     if (seloEl) seloEl.innerHTML = selo;
     // As recusas das últimas 24 h, da mais nova; a que chegou com a página aberta, também num aviso.
@@ -2443,7 +2443,7 @@
       const wallet = cash ? `<section class="shop-box shop-wallet-box"><div class="cc-wallet shop-wallet"><span class="wl-main"><small>Dinheiro: </small><b class="${cash.saldo < 0 ? 'cc-bad' : ''}">${eb(cash.saldo)}</b><small> de ${eb(cash.inicial)}</small></span>${cash.moda ? `<span class="wl-sub" title="Só moda e fashionware; a sobra some">Moda: <b>${eb(cash.usadoModa)}</b> de ${eb(cash.moda)}</span>` : ''}${cash.moradia ? `<span class="wl-sub">Moradia (1º mês): <b>${eb(cash.moradia)}</b></span>` : ''}</div></section>` : '';
       target.innerHTML = `<div class="shop-layout${doc ? '' : ' shop-solo'}${narrowShop(target) ? ' shop-narrow' : ''}">
         <div class="shop-main">
-          ${readOnly && doc ? '<div class="callout">Este personagem já está no Foundry: a loja inicial fechou. Compras durante a sessão chegam numa próxima versão.</div>' : ''}
+          ${readOnly && doc ? '<div class="callout">Este personagem já está no Foundry: a loja inicial fechou. As compras agora são pedidos na Loja da campanha: o mestre aprova, e o Foundry entrega na ficha.</div>' : ''}
           ${kit.length ? `<div class="cc-kit shop-kit"><span><b>Kit sugerido</b> (Rato de Rua de ${esc(roleName(doc.role))}): ${eb(kitCost(kitMain))}${kitFashion.length ? ` + ${eb(kitCost(kitFashion))} de moda` : ''}. Depois dá para devolver item por item.</span><button class="action" type="button" data-shop-kit>Comprar o kit</button></div>` : ''}
           ${filters}
           ${hiddenCount && !showHidden ? `<p class="note-status shop-note">${hiddenCount} itens avançados ficam fora da loja de criação (acima de ${eb(shopRules.teto)}, ${shopRules.esconder.map(tag => SHOP_TAG_NAMES[tag]).join(', ') || 'nenhuma etiqueta'}${SV ? ', as modificações Caras, só no Night Market' : ''}). O mestre libera o que quiser.</p>` : ''}
@@ -2545,9 +2545,27 @@
   // escolheu). Cyberware chega sem instalar: o mestre instala pela ficha do Foundry, que cobra e rola a Humanidade.
   // O dinheiro e os itens de onde escolher vêm da ficha da mesa (doc.mesa).
   const ORDER_STATUS = { pendente: 'esperando o mestre', aprovado: 'aprovado, esperando o Foundry entregar', entregue: 'entregue', recusado: 'recusado', cancelado: 'cancelado' };
-  const ORDER_CHIP = { pendente: ['Pendente', 'var(--y)'], aprovado: ['Aprovado', 'var(--c)'], entregue: ['Entregue', 'var(--g)'], recusado: ['Recusado', 'var(--r)'], cancelado: ['Cancelado', 'var(--mu)'] };
-  const statusChip = status => { const [label, color] = ORDER_CHIP[status] || [status, 'var(--mu)']; return `<span class="shop-status" style="--k:${color}">${label}</span>`; };
-  const carts = new Map(); // o pedido em montagem, por personagem (fica enquanto a página estiver aberta)
+  // As cores de estado são fixas (wiki.css, --st-*): não mudam com o tema.
+  const ORDER_CHIP = { pendente: ['Pendente', 'var(--st-pendente)'], aprovado: ['Aprovado', 'var(--st-aprovado)'], entregue: ['Entregue', 'var(--st-entregue)'], recusado: ['Recusado', 'var(--st-erro)'], cancelado: ['Cancelado', 'var(--st-cancelado)'] };
+  const statusChip = status => { const [label, color] = ORDER_CHIP[status] || [status, 'var(--st-cancelado)']; return `<span class="shop-status" style="--k:${color}">${label}</span>`; };
+  // O pedido em montagem, por personagem. Fica guardado neste aparelho: recarregar a página ou fechar a aba do celular
+  // não perde o pedido. Só as linhas de itens que o catálogo ainda tem voltam.
+  const carts = new Map();
+  const CART_KEY = id => `fieldbook-pedido:${id}`;
+  const savedCart = id => {
+    try {
+      const lines = JSON.parse(localStorage.getItem(CART_KEY(id)) || '[]');
+      return Array.isArray(lines) ? lines.filter(line => line && catalog.get(line.id) && Number(line.qtd) > 0) : [];
+    } catch { return []; }
+  };
+  const saveCart = (id, cart) => {
+    try { if (cart.length) localStorage.setItem(CART_KEY(id), JSON.stringify(cart)); else localStorage.removeItem(CART_KEY(id)); } catch { /* sem espaço ou bloqueado: fica só na memória */ }
+  };
+  // O dinheiro já prometido: os pedidos esperando o mestre e os aprovados que ainda não chegaram na ficha (o presente
+  // do mestre não cobra). Na mesa da wiki, aprovar já entrega: só os pendentes contam.
+  const committedMoney = (doc, naWiki) => (doc.pedidos || [])
+    .filter(pedido => !pedido.presente && (pedido.status === 'pendente' || (!naWiki && pedido.status === 'aprovado')))
+    .reduce((sum, pedido) => sum + (Number(pedido.total) || 0), 0);
   let catalogByEn = null;
   const catalogEntryOf = name => {
     if (!catalogByEn) catalogByEn = new Map([...shop.itens].reverse().map(item => [item.en, item]));
@@ -2558,7 +2576,10 @@
   const ONE_PER_LINE = ['arma', 'armadura', 'deck', 'cyberBase', 'cyberOpcao'];
 
   function renderCampaignShop(target, doc, { gm = false } = {}) {
-    const cart = carts.get(doc.id) || [];
+    const restored = !carts.has(doc.id) ? savedCart(doc.id) : null;
+    // O aviso de que o pedido guardado voltou fica até o primeiro clique na loja.
+    let restoredNote = restored && restored.length ? `Seu pedido em montagem voltou: ${restored.length} ${restored.length === 1 ? 'linha' : 'linhas'}.` : '';
+    const cart = carts.get(doc.id) || restored || [];
     carts.set(doc.id, cart);
     const openRows = new Set();
     // Quem entrega: o Foundry (o personagem está nele) ou a wiki (só na mesa da wiki: o dinheiro e os itens são os da
@@ -2599,9 +2620,14 @@
         : SV.vitrineAberta(shopRules, shopNow()).includes(item.id) ? badge(`Night Market até ${diaBr(shopRules.nightMarket.ate)}`, 'ok')
           : gm && SV.foraDaVitrine(item, shopRules, shopNow()) ? badge('fora do Night Market', 'wait') : '');
       const money = doc.mesa ? Number(doc.mesa.dinheiro) || 0 : naWiki && window.characterGame ? window.characterGame.valores(doc).dinheiro : null;
+      // O livre desconta os pedidos já enviados (pendentes e aprovados a caminho): dois pedidos de 800 com 1.000eb não
+      // passam os dois.
+      const committed = committedMoney(doc, naWiki);
+      const free = money === null ? null : money - committed;
       // O presente do mestre (o C118) não cobra: o saldo depois dele é o mesmo, e o botão diz que é presente.
       const gift = gm && Boolean(target.dataset.presente);
-      const left = money === null ? null : money - (gift ? 0 : total);
+      const left = free === null ? null : free - (gift ? 0 : total);
+      saveCart(doc.id, cart);
       const inCart = new Map();
       for (const line of cart) inCart.set(line.id, (inCart.get(line.id) || 0) + line.qtd);
       // Onde cada linha do pedido pode ir: um item da ficha ou outra linha do pedido ("@N").
@@ -2631,8 +2657,8 @@
           <div class="cc-mount-controls">${ammoSelect(line, index)}${placeSelect(line, index)}<span class="shop-stepper"><button type="button" data-pedido-menos="${index}" aria-label="Menos ${esc(item.nome || line.id)}">−</button><button type="button" data-pedido-mais="${index}" aria-label="Mais ${esc(item.nome || line.id)}">+</button></span><button type="button" class="action cc-ghost cc-ghost-danger" data-pedido-tirar="${index}">Tirar</button></div></li>`;
       }).join('')}</ul>
         <div class="shop-total"><span>Total</span><b>${eb(total)}</b></div>
-        ${left !== null ? `<div class="shop-total shop-after"><span>Saldo após o pedido</span><span class="${left < 0 ? 'cc-bad' : ''}">${eb(left)}</span></div>` : ''}
-        <div class="cc-cart-send"><label>Recado para o mestre (opcional)<textarea data-pedido-nota rows="3" maxlength="300">${esc(target.dataset.nota || '')}</textarea></label>${gm ? `<label class="cc-presente"><input type="checkbox" data-pedido-presente${target.dataset.presente ? ' checked' : ''}> Presente do mestre: entra sem cobrar (a recompensa)</label>` : ''}<button type="button" class="action shop-send" data-pedido-enviar>${gift ? `Dar de presente · sem cobrar ${eb(total)}` : `Enviar pedido · ${eb(total)}`}</button></div>`
+        ${left !== null ? `<div class="shop-total shop-after"><span>${committed ? 'Livre após o pedido' : 'Saldo após o pedido'}</span><span class="${left < 0 ? 'cc-bad' : ''}">${eb(left)}</span></div>` : ''}
+        <div class="cc-cart-send"><label>Recado para o mestre (opcional)<textarea data-pedido-nota rows="3" maxlength="300">${esc(target.dataset.nota || '')}</textarea></label>${gm ? `<label class="cc-presente"><input type="checkbox" data-pedido-presente${target.dataset.presente ? ' checked' : ''}> Presente do mestre: entra sem cobrar (a recompensa)</label>` : ''}<button type="button" class="action shop-send" data-pedido-enviar>${gift ? `Dar de presente · sem cobrar ${eb(total)}` : `Enviar pedido · ${eb(total)}`}</button><button type="button" class="action cc-ghost cc-ghost-danger" data-pedido-limpar>Limpar o pedido</button></div>`
         : '<p class="note-status">Nada no pedido ainda: use Adicionar nos cartões.</p>';
       const orders = (doc.pedidos || []).slice().reverse();
       const waiting = orders.filter(pedido => pedido.status === 'pendente').length;
@@ -2665,9 +2691,9 @@
           ${moreButton(visible, shown)}
         </div>
         <div class="shop-drawer cc-shop-bar">
-          <section class="shop-box shop-wallet-box"><div class="cc-wallet shop-wallet"><span class="wl-main"><small>Dinheiro na mesa: </small><b>${money === null ? '—' : eb(money)}</b></span>${money === null ? '<span class="wl-sub">Chega quando o mestre abrir o mundo no Foundry.</span>' : ''}</div></section>
-          <p class="cc-shop-msg" data-pedido-msg role="status"></p>
-          ${drawerBox(target, 'pedido', `Seu pedido <b class="cc-count">${cart.length}</b>${total ? ` · <span class="${money !== null && total > money ? 'cc-bad' : ''}">${eb(total)}</span>` : ''}`, `<p class="note-status shop-howto">Cada pedido passa pelo mestre. Aprovado, ${quemEntrega} entrega: os itens entram na ficha, o dinheiro sai, a arma vem carregada e o acessório ou o programa vai onde você escolher. Cyberware chega sem instalar.</p>${cartBox}`, ' data-cc-cart')}
+          <section class="shop-box shop-wallet-box"><div class="cc-wallet shop-wallet"><span class="wl-main"><small>Dinheiro na mesa: </small><b>${money === null ? '—' : eb(money)}</b></span>${money === null ? '<span class="wl-sub">Chega quando o mestre abrir o mundo no Foundry.</span>' : ''}${money !== null && committed ? `<span class="wl-sub" data-pedido-livre title="Os pedidos enviados que ainda não chegaram na ficha">Comprometido: <b>${eb(committed)}</b> · Livre: <b class="${free < 0 ? 'cc-bad' : ''}">${eb(free)}</b></span>` : ''}</div></section>
+          <p class="cc-shop-msg" data-pedido-msg role="status">${restoredNote}</p>
+          ${drawerBox(target, 'pedido', `Seu pedido <b class="cc-count">${cart.length}</b>${total ? ` · <span class="${free !== null && total > free ? 'cc-bad' : ''}">${eb(total)}</span>` : ''}`, `<p class="note-status shop-howto">Cada pedido passa pelo mestre. Aprovado, ${quemEntrega} entrega: os itens entram na ficha, o dinheiro sai, a arma vem carregada e o acessório ou o programa vai onde você escolher. Cyberware chega sem instalar.</p>${cartBox}`, ' data-cc-cart')}
           ${drawerBox(target, 'pedidos', `Pedidos <b class="cc-count">${orders.length}</b>${alert}`, orders.length ? `<ul class="cc-items cc-orders">${orders.map(orderLine).join('')}</ul>` : '<p class="note-status">Nenhum pedido enviado ainda.</p>', ' data-cc-orders')}
         </div>
       </div>`;
@@ -2683,6 +2709,7 @@
       draw();
     }
     target.onclick = async event => {
+      restoredNote = '';
       if (shopCommonClick(event, target, draw, openRows)) return;
       const add = event.target.closest('[data-pedido-por]');
       if (add) {
@@ -2722,6 +2749,7 @@
         return draw();
       }
       if (event.target.closest('[data-pedido-tirar]')) { removeLine(index('tirar')); return draw(); }
+      if (event.target.closest('[data-pedido-limpar]')) { cart.length = 0; draw(); return message('Pedido limpo.'); }
       const presente = event.target.closest('[data-pedido-presente]');
       if (presente) { target.dataset.presente = presente.checked ? '1' : ''; return draw(); }
       if (event.target.closest('[data-pedido-enviar]')) {

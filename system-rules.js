@@ -451,7 +451,7 @@
   const pages = {
     screen: {
       eyebrow: 'Consulta rápida / na mesa', title: 'Escudo do mestre',
-      lede: 'As regras que mais aparecem numa sessão, numa tela só. Aperte <b>/</b> para buscar em qualquer página; os chips abaixo pulam direto para cada quadro.',
+      lede: 'As regras que mais aparecem numa sessão, numa tela só. Aperte <b>/</b> para buscar em qualquer página; o <b>Nesta página</b> pula direto para cada quadro.',
       html: `<div class="quick-grid">
         ${section('Qual é a DV?', '173', `<div class="dv-finder"><label class="map-control">Arma<select id="dv-weapon">${rangeDV.map(weapon => `<option value="${weapon.id}">${weapon.name}</option>`).join('')}</select></label><label class="map-control">Distância (m)<input id="dv-distance" type="number" min="0" max="800" step="1" value="10" inputmode="numeric"></label><div id="dv-result" class="dv-result" aria-live="polite"></div></div><div id="dv-row" class="dv-bands"></div><p id="dv-note" class="note-status dv-note"></p>`, 'quick-card wide')}
         ${section('Teste básico', '128–130', `${formula('STAT + Perícia + 1d10 &gt; DV')}${list(['Precisa <b>superar</b> a DV. Teste contra outra pessoa: empate = <b>defensor vence</b>.', '<b>10 natural:</b> +1d10 extra. <b>1 natural:</b> −1d10. Só uma vez; o dado extra não explode.', '<b>Sem a perícia:</b> STAT + 1d10.', '<b>LUCK:</b> antes de rolar, gaste pontos: +1 por ponto. Recarrega a cada sessão.', '<b>Complementar:</b> um bom teste relacionado dá +1 no próximo (não acumula).', '<b>Tempo extra:</b> levar 4× mais tempo dá +1.'])}`, 'quick-card')}

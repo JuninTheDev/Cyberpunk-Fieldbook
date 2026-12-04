@@ -294,7 +294,9 @@
 :root[data-tema="2077"] .popup-box { border: 2px solid #9c3230; background: #1e181e; clip-path: var(--nw-notch-path); }
 :root[data-tema="2077"] .popup-box::after { background: #9c3230; }
 :root[data-tema="2077"] .popup-title { color: #2be4ea; }
-:root[data-tema="2077"] :is(.toast, .pv-toast) { border-color: #fed33f; background: #1e181e; color: #fed33f; }
+:root[data-tema="2077"] :is(.toast, .pv-toast) { border-color: #5d2322; border-left: 3px solid var(--st-info); background: #1e181e; color: var(--tx); }
+:root[data-tema="2077"] .toast-ok { border-left-color: var(--st-ok); }
+:root[data-tema="2077"] .toast-bad { border-left-color: var(--st-erro); color: #ffd6dc; }
 
 
 /* ================= 3. A casca NetWire (sem <html data-casca="classica">) ================= */
@@ -733,3 +735,17 @@ body:has(#content .nw-entry) .content { width: 100%; max-width: none; margin: 0;
 @media screen {
   :root:not([data-casca="classica"]) body:not(.map-immersive) .content { max-width: var(--w-pagina); }
 }
+/* ================= 13. Consertos da fase 1 da reestruturação de UX (2026-12-04) ================= */
+/* "Pular para o conteúdo": o primeiro foco da página, escondido até o Tab. */
+.skip-link { position: fixed; top: 8px; left: 8px; z-index: 2000; padding: 10px 16px; background: var(--st-info); color: #0b0d0f; font: 700 15px var(--ui, sans-serif); text-decoration: none; transform: translateY(-160%); transition: transform .15s; }
+.skip-link:focus { transform: none; outline: 2px solid #fff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .skip-link { transition: none; } }
+/* O foco do teclado: um anel ciano em tudo o que não desenha o próprio foco. Onde o canto cortado (clip-path) cortaria o
+   anel, ele vai para dentro. */
+:focus-visible { outline: 2px solid var(--st-info); outline-offset: 2px; }
+:is(.nw-btn--lg, .nw-btn--xl, .nw-pad, .nw-field, .shop-card, .cc-card, .top-tab):focus-visible { outline-offset: -3px; }
+/* Personagens: o quadro com a grade de cartões perdia o padding (wiki.css) e ganhava a borda de volta (o 2077, §2): o
+   título encostava na borda. */
+:root[data-tema="2077"] .section.cc-box:has(> .cc-card-grid) { padding: 16px 18px calc(16px + .5rem); }
+/* O "Limpar notas" fica longe dos outros botões do Bloco de mesa. */
+.note-clear { margin-left: 18px; }
