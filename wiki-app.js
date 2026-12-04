@@ -128,6 +128,15 @@
 
   const mapPages = ['campaignMap', ...(config.mapPages || [])];
   const mapData = () => (config.mapData ? config.mapData() : window.campaignMapData);
+  // A largura de cada página nas telas largas (netwire.css §12 e o fim do wiki.css, "Telas largas"): os painéis crescem
+  // até 2200 px, os catálogos (a Loja e Personagens inclusive) e o Escudo até 2800 px, e as de leitura (o padrão:
+  // sessões, documentos, regras) ficam na medida de sempre. Uma página pode dizer a dela (page.largura, config.larguras).
+  const PAGE_WIDTHS = Object.assign({
+    home: 'painel', ficha: 'painel', personagem: 'painel', agenda: 'painel', campanhas: 'painel', notes: 'painel', inicio: 'painel', pvHome: 'painel',
+    loja: 'catalogo', personagens: 'catalogo', weapons2077: 'catalogo', cyberware2077: 'catalogo', cyberware: 'catalogo', gear: 'catalogo', modsArmas: 'catalogo',
+    quickhacks: 'catalogo', netArsenal: 'catalogo', npcs: 'catalogo', bcArmas: 'catalogo', bcCyberware: 'catalogo', bcModa: 'catalogo', bcEquipamento: 'catalogo', bcVeiculos: 'catalogo',
+    screen: 'referencia'
+  }, config.larguras || {});
 
   const systemSections = [
     { group: 'Na mesa', pages: [
@@ -610,6 +619,7 @@
       // A coluna da direita troca junto (o índice volta quando a página monta o dela).
       side.innerHTML = '';
       content.innerHTML = `<header class="page-head"><div class="page-title"><p class="eyebrow">${page.eyebrow || ''}</p><h2 class="cyber-h" tabindex="-1">${page.title}</h2></div>${pinnable(id) ? `<div class="page-actions">${pinButton(id)}<button type="button" class="pin-page" data-copy-link title="Copiar o endereço desta página (com a seção)">⧉ Copiar link</button></div>` : ''}</header>${tabs}<p class="lede">${page.lede}</p>${page.html}`;
+      content.dataset.largura = page.largura || PAGE_WIDTHS[id] || 'leitura';
       tocClicked = -1;
       // A página nova entra com um esmaecer curto (netwire.css; só a opacidade: as medidas da página não mudam).
       if (historyMode !== 'none') { content.classList.remove('nw-entra'); void content.offsetWidth; content.classList.add('nw-entra'); }
@@ -1787,7 +1797,8 @@
         return `${start ? '…' : ''}${html}${end < entry.characters.length ? '…' : ''}`;
       };
       const filterChip = (key, label) => counts[key] ? `<button type="button" class="search-filter${searchFilter === key ? ' active' : ''}" data-search-filter="${key}">${label} <span>${counts[key]}</span></button>` : '';
-      content.innerHTML = `<p class="eyebrow">Busca local / ${matches.length} trecho(s)</p><h2>Resultados</h2><p class="lede"><b>↑ ↓</b> escolhem, <b>Enter</b> abre já na seção certa, <b>Esc</b> volta para a página.</p>
+      content.dataset.largura = 'leitura';
+      content.innerHTML = `<p class="eyebrow">Busca local /${matches.length} trecho(s)</p><h2>Resultados</h2><p class="lede"><b>↑ ↓</b> escolhem, <b>Enter</b> abre já na seção certa, <b>Esc</b> volta para a página.</p>
         ${matches.length ? `<div class="search-filters">${filterChip('all', 'Tudo')}${filterChip('system', 'Regras')}${filterChip('campaigns', 'Campanha')}</div>` : ''}
         <div class="search-results">${shown.map((match, index) => `<button class="result${index === 0 ? ' selected' : ''}" data-page="${match.entry.id}"${match.entry.unit === null ? '' : ` data-unit="${match.entry.unit}"`} data-terms="${escapeHtml(JSON.stringify(allForms))}" type="button"><small>${escapeHtml(match.entry.pageTitle)}</small><strong>${escapeHtml(match.entry.title || match.entry.pageTitle)}</strong><p>${excerpt(match)}</p></button>`).join('') || '<div class="empty">Nenhuma entrada encontrada. Tente outro nome, em português ou inglês, ou menos palavras.</div>'}</div>
         ${filtered.length > shown.length ? `<button type="button" class="action search-more" data-search-more>Mostrar mais (${filtered.length - shown.length} restantes)</button>` : ''}`;
