@@ -88,7 +88,8 @@
   // Fieldbook (o amarelo de sempre) ou 2077 (o vermelho do menu do jogo, netwire.css), escolhido no menu da conta. Fica
   // na conta (prefs "tema"), igual no celular e no computador; o script do <head> já aplica a cópia do aparelho antes de
   // desenhar, para não piscar o outro tema.
-  const THEMES = { fieldbook: { nome: 'Fieldbook', cor: '#0b0d0f' }, 2077: { nome: '2077', cor: '#191a1e' } };
+  // O Fieldbook se aposentou na reestruturação de UX de 2026-12: o 2077 é o tema único (a escolha velha não vale mais).
+  const THEMES = { 2077: { nome: '2077', cor: '#191a1e' } };
   // O tema de quem ainda não escolheu (config.temaPadrao): o 2077, nas duas wikis (decisão de 2026-10-29); o Fieldbook
   // fica como variação. Só a escolha diferente do padrão fica gravada (o script do <head> de cada página sabe o padrão).
   const defaultTheme = THEMES[config.temaPadrao] ? config.temaPadrao : '2077';
@@ -108,20 +109,32 @@
       document.dispatchEvent(new CustomEvent('wiki:tema', { detail: { id } }));
     }
   };
-  // A casca: NetWire (as abas do topo e, no celular, a barra de baixo) ou a clássica (a barra lateral com as abas
-  // Campanhas e Sistema, como antes). Também na conta (prefs "casca"); o script do <head> aplica a cópia do aparelho.
+  // A casca: só a NetWire (as abas do topo e, no celular, a barra de baixo). A clássica (a barra lateral com as abas
+  // Campanhas e Sistema) se aposentou na reestruturação de UX de 2026-12: a escolha velha gravada não vale mais.
   const shell = {
-    get: () => (prefs.get('casca') === 'classica' ? 'classica' : 'netwire'),
+    get: () => 'netwire',
+    apply() { delete document.documentElement.dataset.casca; },
+    set() { shell.apply(); }
+  };
+  // O tamanho da leitura (o menu da conta, prefs "leitura"): Compacto, Confortável (o padrão) ou Grande. A letra da wiki
+  // é toda em rem: a raiz muda, e tudo acompanha (e o tamanho de letra do navegador também vale).
+  const READING = { compacto: 'Compacto', confortavel: 'Confortável', grande: 'Grande' };
+  const reading = {
+    list: () => Object.entries(READING).map(([id, nome]) => ({ id, nome })),
+    get: () => (READING[prefs.get('leitura')] ? prefs.get('leitura') : 'confortavel'),
     apply() {
-      if (shell.get() === 'classica') document.documentElement.dataset.casca = 'classica';
-      else delete document.documentElement.dataset.casca;
+      const id = reading.get();
+      if (id === 'confortavel') delete document.documentElement.dataset.leitura;
+      else document.documentElement.dataset.leitura = id;
     },
     set(id) {
-      prefs.set('casca', id === 'classica' ? 'classica' : null);
-      shell.apply();
-      document.dispatchEvent(new CustomEvent('wiki:casca', { detail: { id: shell.get() } }));
+      if (!READING[id]) return;
+      prefs.set('leitura', id === 'confortavel' ? null : id);
+      reading.apply();
     }
   };
+  reading.apply();
+  shell.apply();
   theme.apply();
   shell.apply();
   document.addEventListener('wiki:preferencias', () => { theme.apply(); shell.apply(); });
@@ -2240,7 +2253,7 @@
     // switchCampaign: troca a campanha ativa (pergunta antes, se a página pedir). setBadges: selos de novidade no menu.
     // status: o último /api/estado. hasPage: a página existe nesta wiki (a do mestre tem páginas que a dos jogadores não tem).
     // loadMarkdownDoc(id): o texto do .md de uma página, com o mesmo cache da busca (o "Citado em" da base da campanha).
-    window.wikiApp = { openPage, updatePages, escapeHtml, renderMarkdown, loadMarkdownDoc, setupMap: setupCampaignMap, setupNotes, currentPage: () => currentPage, activeCampaign, campaigns: () => campaigns, switchCampaign, setBadges, prefs, theme, shell, hasPage: id => Boolean(pageContent[id]), status: () => lastState, install, toggleSidebar, recentPages, clockState, rollTable, rollDice, showRoll, linkGlossary, sessionTime, downloadSession };
+    window.wikiApp = { openPage, updatePages, escapeHtml, renderMarkdown, loadMarkdownDoc, setupMap: setupCampaignMap, setupNotes, currentPage: () => currentPage, activeCampaign, campaigns: () => campaigns, switchCampaign, setBadges, prefs, theme, shell, reading, hasPage: id => Boolean(pageContent[id]), status: () => lastState, install, toggleSidebar, recentPages, clockState, rollTable, rollDice, showRoll, linkGlossary, sessionTime, downloadSession };
     // Quem depende da wiki montada (o menu da conta) começa aqui.
     document.dispatchEvent(new Event('wiki:pronta'));
 })();
