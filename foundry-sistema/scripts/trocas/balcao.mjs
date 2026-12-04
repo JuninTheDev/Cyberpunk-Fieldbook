@@ -62,7 +62,7 @@ export class Balcao extends HandlebarsApplicationMixin(foundry.applications.side
     if (!troca) return;
     const frase = await DialogV2.prompt({
       window: { title: 'Recusar a troca' }, classes: [SISTEMA, 'recusar-troca'], rejectClose: false,
-      content: `<p>${esc(troca.lados.a.nome)} ⇄ ${esc(troca.lados.b.nome)}: a troca reabre, e os dois leem o motivo.</p>`
+      content: `<p>${esc(troca.lados.a.nome)} ⇄ ${esc(troca.lados.b.nome)}: ${troca.loja ? 'o negócio termina, e quem negocia lê o motivo' : 'a troca reabre, e os dois leem o motivo'}.</p>`
         + '<label>Motivo (opcional) <input type="text" name="frase" maxlength="200" placeholder="Combinem de novo."></label>',
       ok: { label: 'Recusar', callback: (ev, botao) => botao.form.elements.frase.value }
     });

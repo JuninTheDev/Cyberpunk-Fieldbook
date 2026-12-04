@@ -206,11 +206,13 @@ export function entregaComoTroca({ id, de, para, itens = [], eb = 0, criador = '
 // A ordem de propósito: descarregar as armas (as balas voltam para quem deu), criar as cópias em quem recebe, acertar o
 // dinheiro, e só então tirar de quem deu. No meio, os dois lados têm o item, nunca nenhum. Os ids novos vêm de fora (o
 // Foundry gera com o randomID; o teste, com um contador), para rodar de novo sem criar em dobro.
-export function planoDaTroca(troca, atores, novoId) {
+// manter: os atores que dão sem perder (a banca de estoque infinito, o C124): o item vai e fica também com quem deu.
+export function planoDaTroca(troca, atores, novoId, { manter = [] } = {}) {
   const passos = [];
   const tirar = [];
   for (const lado of LADOS) {
     const de = atores[lado], para = atores[outroLado(lado)];
+    const mantem = manter.includes(de.id);
     for (const oferecido of troca.lados[lado].oferta.itens) {
       const item = de.itens.find(outro => idDe(outro) === oferecido.id);
       const pilha = quantidadeDoItem(item);
@@ -218,7 +220,7 @@ export function planoDaTroca(troca, atores, novoId) {
       const arvore = parte ? [item] : arvoreDoItem(item, de.itens);
       const s = item.system ?? {};
       const municao = item.type === 'arma' && s.carregada ? de.itens.find(outro => idDe(outro) === s.carregada) : null;
-      if (item.type === 'arma' && municao && Number(s.pente?.value) > 0) {
+      if (!mantem && item.type === 'arma' && municao && Number(s.pente?.value) > 0) {
         passos.push({ tipo: 'descarregar', ator: de.id, arma: idDe(item), municao: idDe(municao), balas: Number(s.pente.value) });
       }
       const ids = new Map(arvore.map(parteDaArvore => [idDe(parteDaArvore), novoId()]));
@@ -238,7 +240,7 @@ export function planoDaTroca(troca, atores, novoId) {
         return d;
       });
       passos.push({ tipo: 'criar', ator: para.id, de: de.id, itens });
-      tirar.push(parte
+      if (!mantem) tirar.push(parte
         ? { tipo: 'tirar', ator: de.id, item: idDe(item), quantidade: oferecido.quantidade }
         : { tipo: 'tirar', ator: de.id, item: idDe(item), apagar: arvore.map(idDe) });
     }

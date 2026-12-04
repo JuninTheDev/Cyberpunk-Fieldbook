@@ -696,6 +696,11 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
   do G3 da regra e só chama o G4 focado se ele passa. A regra pura do Balcão (o limite, os motivos, o estorno) caiu em
   segundos; o Foundry ficou para o que só ele vê (a aba, a chave, a janela). E a aba nova na barra lateral do Foundry
   14 não pede código do Foundry: no init, a entrada em `Sidebar.TABS` (com o `gmOnly`) e a classe em `CONFIG.ui`.
+- **A ficha não editável desabilita o formulário inteiro** (ciclo 250, o C124): no Foundry 14, a ficha de quem só
+  observa desabilita os botões e os selects dentro dela, e o clique no botão não chega à ação, sem aviso nem erro. O
+  NEGOCIAR da banca não abria a janela para o jogador observador; o teste, sem o aviso, só disse "a janela não abriu".
+  O que a ficha oferece a quem só observa precisa ser religado no `_onRender`, e o passo do G4 cria o ator com a
+  permissão que a mesa usa. O passo agora junta os avisos e os erros do console na mensagem da falha, numa linha só.
 - **O updateSource muda no lugar** (ciclo 228): o documento novo traz, no campo que não veio nos dados, o próprio objeto
   do valor inicial do campo do Foundry (o mesmo para todos os documentos). O `updateSource` de um pedaço dele (o
   `{ ownership: { default } }` do contêiner) mudava o valor inicial, e todo ator criado depois na página herdava. Antes de

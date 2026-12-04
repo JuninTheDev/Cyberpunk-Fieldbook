@@ -260,7 +260,15 @@ export class DadosConteiner extends foundry.abstract.TypeDataModel {
       })]))),
       notas: new fields.HTMLField({ required: true, blank: true, initial: '' }),
       // O tamanho da grade (o C109, parte 2; regras-grade.lugaresDoConteiner): de 1 a 20 quadrados de cada lado.
-      grade: new fields.SchemaField({ l: inteiro(10, { min: 1, max: 20 }), a: inteiro(8, { min: 1, max: 20 }) })
+      grade: new fields.SchemaField({ l: inteiro(10, { min: 1, max: 20 }), a: inteiro(8, { min: 1, max: 20 }) }),
+      // A banca do NPC (o C124; trocas/regras-banca.mjs): aberta, o jogador negocia pela janela Negociar. O vendedor (o
+      // ator do NPC: o nome e o retrato), a fala do topo e o jeito ("com o mestre", o padrão, ou o balcão aberto).
+      comercio: new fields.SchemaField({
+        banca: new fields.BooleanField({ initial: false }),
+        vendedor: texto(),
+        fala: texto(),
+        jeito: new fields.StringField({ required: true, blank: false, initial: 'mestre', choices: ['mestre', 'aberto'] })
+      })
     };
   }
 }

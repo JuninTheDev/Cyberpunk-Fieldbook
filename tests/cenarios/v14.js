@@ -25373,6 +25373,219 @@ module.exports = async ({ edge, servidores, r }) => {
       return [JSON.stringify(resultado) === JSON.stringify(esperado), JSON.stringify(resultado)];
     });
 
+    await r.passo('C124: a banca do NPC: o mestre abre a banca no contêiner (o vendedor, a fala, "com o mestre" e a compra a 50%); o jogador negocia pela janela Negociar (leva a pistola e 20 balas, dá a faca pela metade do preço, "Você paga 95eb") e propõe; o Balcão aprova (o estoque, o dinheiro e os dois extratos); o preço velho é recusado; Recusar com a frase termina o negócio e a cesta fica; Desistir; o balcão aberto fecha sozinho, e o estoque infinito não perde; a banca fechada recusa', async () => {
+      const ids = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const jogador = game.users.getName('Jogador');
+        const vex = await Actor.implementation.create({ name: 'C124 Vex', type: 'personagem', ownership: { default: 0, [jogador.id]: 3 }, system: { dinheiro: 300 } });
+        const wakako = await Actor.implementation.create({ name: 'C124 Wakako', type: 'personagem', ownership: { default: 0 } });
+        const banca = await Actor.implementation.create({ name: 'C124 Banca', type: 'conteiner', ownership: { default: 2 }, system: { dinheiro: 100 } });
+        await vex.createEmbeddedDocuments('Item', [pegar('core_weapons:light-melee')]);
+        await banca.createEmbeddedDocuments('Item', [pegar('core_weapons:heavy-pistol'), pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 50 } })]);
+        const daFicha = (ator, id) => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+        return { vex: vex.id, wakako: wakako.id, banca: banca.id, faca: daFicha(vex, 'core_weapons:light-melee').id, pistola: daFicha(banca, 'core_weapons:heavy-pistol').id, balas: daFicha(banca, 'core_ammo:heavy-pistol-basic').id };
+      })()`);
+      const noNavegador = navegador => codigo => navegador.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async teste => { for (let i = 0; i < 100 && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        await esperar(() => game.actors.get('${ids.vex}') && game.actors.get('${ids.banca}'));
+        const vex = game.actors.get('${ids.vex}'), banca = game.actors.get('${ids.banca}');
+        const api = game.system.api.trocas;
+        const negocios = () => api.todasAsTrocas().filter(t => t.loja && t.lados.b.ator === banca.id).sort((x, y) => (y.atualizada ?? 0) - (x.atualizada ?? 0));
+        const negocio = () => negocios()[0] ?? null;
+        const janela = () => document.getElementById(S + '-negociar-' + banca.id + '-' + vex.id);
+        const estado = () => janela()?.querySelector('.estado-do-negocio')?.textContent.trim() ?? '';
+        const naPrateleira = id => janela()?.querySelector('.prateleira [data-item-id="' + id + '"]');
+        const balcao = () => ui.balcao?.element;
+        const avisos = [];
+        const avisar = ui.notifications.warn;
+        ui.notifications.warn = mensagem => { avisos.push(String(mensagem)); };
+        // Os erros do console (a janela que não desenha) entram na mensagem da falha, numa linha só.
+        const errosDoConsole = [];
+        const errar = console.error;
+        console.error = (...partes) => { errosDoConsole.push(partes.map(p => p?.stack ?? p?.message ?? String(p)).join(' ')); errar(...partes); };
+        try { ${codigo} } catch (erro) {
+          throw new Error([erro.message, 'avisos: ' + avisos.join('; '), 'console: ' + errosDoConsole.join('; ').slice(0, 600), 'trecho: ' + ${JSON.stringify(codigo.trim().slice(0, 160))}].join(' | ').replace(/\\s+/g, ' '));
+        } finally { ui.notifications.warn = avisar; console.error = errar; }
+      })()`);
+      const doMestre = noNavegador(edge);
+      const deVex = noNavegador(jogador);
+      // O jogador abre a ficha da banca, escolhe a Vex em "Trocar com" e toca NEGOCIAR.
+      const abrirAJanela = `
+        await banca.sheet.render({ force: true });
+        await esperar(() => banca.sheet.element?.querySelector('select.parceiro'));
+        const escolha = banca.sheet.element.querySelector('select.parceiro');
+        escolha.value = vex.id;
+        escolha.dispatchEvent(new Event('change', { bubbles: true }));
+        await esperar(() => banca.sheet.element?.querySelector('[data-action="negociar"]'));
+        if (!banca.sheet.element?.querySelector('[data-action="negociar"]')) throw new Error('sem o NEGOCIAR na ficha: aberta ' + Boolean(banca.sheet.element) + ', banca ' + JSON.stringify(banca.system.comercio));
+        banca.sheet.element.querySelector('[data-action="negociar"]').click();
+        await esperar(() => janela()?.querySelector('.prateleira li[data-item-id]'));
+        if (!janela()) throw new Error('a janela Negociar não abriu: ' + [...foundry.applications.instances.keys()].join(','));
+      `;
+      // Pôr na cesta pela prateleira (com a quantidade) e pelo "dar →".
+      const levar = (id, quantidade = null) => `
+        ${quantidade ? `naPrateleira('${id}').querySelector('input[name="l-${id}"]').value = ${quantidade};` : ''}
+        naPrateleira('${id}').querySelector('[data-action="levar"]').click();
+        await esperar(() => janela()?.querySelector('.negocio .leva [data-item-id="${id}"]'));
+      `;
+      let resultado;
+      try {
+        // 1. O mestre abre a banca pela ficha: o vendedor, a fala, "com o mestre" e o modelo Fixer (tudo a 50%).
+        const abrir = await doMestre(`
+          await banca.sheet.render({ force: true });
+          await esperar(() => banca.sheet.element?.querySelector('[data-action="abrirBanca"]'));
+          banca.sheet.element.querySelector('[data-action="abrirBanca"]').click();
+          await esperar(() => document.querySelector('.application.abrir-banca select[name="vendedor"]'));
+          const dialogo = document.querySelector('.application.abrir-banca');
+          dialogo.querySelector('select[name="vendedor"]').value = '${ids.wakako}';
+          dialogo.querySelector('input[name="fala"]').value = 'Não faço fiado, choom.';
+          const jeitos = [...dialogo.querySelector('select[name="jeito"]').options].map(o => o.value + ':' + o.selected);
+          dialogo.querySelector('button[data-action="ok"]').click();
+          await esperar(() => banca.system.comercio.banca && banca.sheet.element?.querySelector('[data-action="fecharBanca"]'));
+          const s = banca.system;
+          await banca.sheet.close({ animate: false });
+          return { comercio: s.comercio, jeitos, compra: Object.values(s.compra).every(regra => regra.compra && regra.porcentagem === 50) };
+        `);
+        // 2. O jogador: a janela Negociar, com o NPC no topo; leva a pistola e 20 balas e dá a faca; o botão diz "Propor".
+        const montar = await deVex(`
+          ${abrirAJanela}
+          const topo = [janela().querySelector('.vendedor h2').textContent.trim(), janela().querySelector('.fala').textContent.trim(), janela().querySelector('.jeito').textContent.trim()];
+          ${levar(ids.pistola)}
+          ${levar(ids.balas, 20)}
+          janela().querySelector('.seus [data-item-id="${ids.faca}"] [data-action="dar"]').click();
+          await esperar(() => janela()?.querySelector('.negocio .da [data-item-id="${ids.faca}"]'));
+          const total = janela().querySelector('.total').textContent.trim();
+          const botao = janela().querySelector('[data-action="propor"]');
+          const rotulo = botao.textContent.trim(), ativo = !botao.disabled;
+          botao.click();
+          await esperar(() => /pensando/.test(estado()) && janela()?.querySelector('[data-action="desistir"]'));
+          // O negócio não abre a janela da troca entre jogadores; e um segundo negócio na mesma banca espera o primeiro.
+          await new Promise(r => setTimeout(r, 500));
+          const outro = await api.pedirNaTroca('negociar', { loja: banca.id, ator: vex.id, leva: [{ id: '${ids.balas}', quantidade: 1 }], da: [], total: 1 });
+          return { titulo: janela().querySelector('.window-title')?.textContent.trim(), topo, total, rotulo, ativo, estado: estado(), motivos: negocio()?.balcao?.motivos,
+            semJanelaDaTroca: !document.querySelector('.application.janela-troca'), outro: [outro.ok, /já tem um negócio esperando/.test(outro.motivo)] };
+        `);
+        // 3. O mestre aprova no Balcão: a pistola e as balas vão para a Vex, a faca para a banca; os eb e os dois extratos.
+        const aprovar = await doMestre(`
+          await ui.sidebar.changeTab('balcao', 'primary');
+          const id = negocio().id;
+          // Alguém sai do mundo: o mestre arruma as trocas, e o negócio da banca (que não tem dono conectado) continua.
+          Hooks.callAll('userConnected', game.users.getName('Jogador'), false);
+          await new Promise(r => setTimeout(r, 1000));
+          const continua = negocio()?.estado === 'pronta';
+          await esperar(() => balcao()?.querySelector('.fila [data-troca-id="' + id + '"] [data-action="aprovar"]'));
+          const motivos = balcao().querySelector('.fila [data-troca-id="' + id + '"] .motivos').textContent.trim();
+          balcao().querySelector('.fila [data-troca-id="' + id + '"] [data-action="aprovar"]').click();
+          await esperar(() => negocio()?.estado === 'concluida' && vex.items.some(i => i.type === 'municao'));
+          const tipos = ator => ator.items.map(i => i.type + ':' + (i.system.quantidade ?? 1)).sort();
+          return { continua, motivos, vex: tipos(vex), banca: tipos(banca), dinheiro: [vex.system.dinheiro, banca.system.dinheiro],
+            extratos: [vex.system.extratos.dinheiro.at(-1)?.motivo, banca.system.extratos.dinheiro.at(-1)?.motivo],
+            registro: api.registroDasTrocas().some(l => l.id === id && l.aprovada), recibo: game.messages.contents.some(m => m.getFlag(S, 'troca')?.id === id) };
+        `);
+        const fechado = await deVex(`
+          await esperar(() => /Negócio fechado/.test(estado()) && !janela()?.querySelector('.negocio .leva [data-item-id]'));
+          return { estado: estado().replace(/recibo \\w+/, 'recibo N'), vazio: !janela().querySelector('.negocio .leva [data-item-id]') && !janela().querySelector('.negocio .da [data-item-id]') };
+        `);
+        // 4. O preço velho (a conta que a pessoa viu não é a de agora) e o item que não está na banca são recusados.
+        const velho = await deVex(`
+          const r1 = await api.pedirNaTroca('negociar', { loja: banca.id, ator: vex.id, leva: [{ id: '${ids.balas}', quantidade: 10 }], da: [], total: 5 });
+          const r2 = await api.pedirNaTroca('negociar', { loja: banca.id, ator: vex.id, leva: [{ id: '${ids.pistola}', quantidade: 1 }], da: [], total: 100 });
+          return [r1.ok, r1.motivo === api.banca.PRECO_MUDOU, r2.ok, /já não está com/.test(r2.motivo)];
+        `);
+        // 5. Recusar com a frase: o negócio termina, a janela diz por quê, e a cesta continua montada.
+        const recusa = await deVex(`
+          ${levar(ids.balas, 10)}
+          janela().querySelector('[data-action="propor"]').click();
+          await esperar(() => /pensando/.test(estado()));
+          return negocio().id;
+        `);
+        const recusou = await doMestre(`
+          await ui.sidebar.changeTab('balcao', 'primary');
+          const id = 'RECUSA';
+          await esperar(() => balcao()?.querySelector('.fila [data-troca-id="' + id + '"] [data-action="recusar"]'));
+          balcao().querySelector('.fila [data-troca-id="' + id + '"] [data-action="recusar"]').click();
+          await esperar(() => document.querySelector('.application.recusar-troca input[name="frase"]'));
+          const dialogo = document.querySelector('.application.recusar-troca');
+          dialogo.querySelector('input[name="frase"]').value = 'Volta com mais grana.';
+          dialogo.querySelector('button[data-action="ok"]').click();
+          await esperar(() => negocio()?.estado === 'cancelada');
+          return [negocio().estado, negocio().motivo];
+        `.replace('RECUSA', recusa));
+        const leu = await deVex(`
+          await esperar(() => /Volta com mais grana/.test(estado()));
+          return { estado: estado(), cesta: janela().querySelectorAll('.negocio .leva [data-item-id]').length, balas: vex.items.find(i => i.type === 'municao')?.system.quantidade };
+        `);
+        // 6. Desistir: o negócio que espera o mestre sai, e nada muda.
+        const desistir = await deVex(`
+          janela().querySelector('[data-action="propor"]').click();
+          await esperar(() => janela()?.querySelector('[data-action="desistir"]'));
+          janela().querySelector('[data-action="desistir"]').click();
+          await esperar(() => negocio()?.estado === 'cancelada' && /desistiu/.test(estado()));
+          return { estado: estado(), dinheiro: vex.system.dinheiro };
+        `);
+        // 7. O balcão aberto, com o estoque infinito: "Fechar negócio" com o resumo; fecha sozinho, sem a fila, e a banca não perde.
+        await doMestre(`await banca.update({ 'system.comercio.jeito': 'aberto', 'system.permissoes.estoqueInfinito': true }); return true;`);
+        const aberto = await deVex(`
+          await esperar(() => janela()?.querySelector('[data-action="propor"]')?.textContent.trim() === 'Fechar negócio');
+          const rotulo = janela().querySelector('[data-action="propor"]').textContent.trim();
+          janela().querySelector('[data-action="propor"]').click();
+          await esperar(() => document.querySelector('.application.fechar-negocio button[data-action="yes"]'));
+          const resumo = [...document.querySelectorAll('.application.fechar-negocio .dialog-content p')].map(p => p.textContent.trim()).join(' ');
+          document.querySelector('.application.fechar-negocio button[data-action="yes"]').click();
+          await esperar(() => /Negócio fechado/.test(estado()));
+          return { rotulo, resumo, balas: vex.items.find(i => i.type === 'municao')?.system.quantidade, naBanca: banca.items.get('${ids.balas}')?.system.quantidade, dinheiro: [vex.system.dinheiro, banca.system.dinheiro], fila: api.naFila().length };
+        `);
+        // 8. A banca fechada: a janela diz, o pedido é recusado, e o NEGOCIAR some da ficha.
+        await doMestre(`
+          await banca.sheet.render({ force: true });
+          await esperar(() => banca.sheet.element?.querySelector('[data-action="fecharBanca"]'));
+          banca.sheet.element.querySelector('[data-action="fecharBanca"]').click();
+          await esperar(() => !banca.system.comercio.banca);
+          await banca.sheet.close({ animate: false });
+          return true;
+        `);
+        const fechada = await deVex(`
+          await esperar(() => /fechou o balcão/.test(estado()) && !banca.sheet.element?.querySelector('[data-action="negociar"]'));
+          const r = await api.pedirNaTroca('negociar', { loja: banca.id, ator: vex.id, leva: [{ id: '${ids.balas}', quantidade: 1 }], da: [], total: 1 });
+          return { estado: estado(), semBotao: !banca.sheet.element.querySelector('[data-action="negociar"]'), pedido: [r.ok, r.motivo] };
+        `);
+        resultado = { abrir, montar, aprovar, fechado, velho, recusou, leu, desistir, aberto, fechada };
+      } finally {
+        await jogador.evaluate(`(async () => {
+          for (const app of [...foundry.applications.instances.values()].filter(app => app.options.classes?.includes('janela-negociar'))) await app.close({ animate: false });
+          await game.actors.get('${ids.banca}')?.sheet?.close({ animate: false });
+          return true;
+        })()`).catch(() => {});
+        await edge.evaluate(`(async () => {
+          const S = game.system.id;
+          const { trocas = [], registro = [] } = game.settings.get(S, 'trocas');
+          const deste = t => [t.lados?.a.ator, t.lados?.b.ator, t.a?.ator, t.b?.ator].includes('${ids.vex}');
+          await game.settings.set(S, 'trocas', { trocas: trocas.filter(t => !deste(t)), registro: registro.filter(l => !deste(l)) });
+          for (const m of game.messages.contents.filter(m => m.getFlag(S, 'troca')?.a === '${ids.vex}')) await m.delete();
+          for (const id of ['${ids.vex}', '${ids.wakako}', '${ids.banca}']) await game.actors.get(id)?.delete();
+          await ui.sidebar.changeTab('chat', 'primary');
+          return true;
+        })()`);
+      }
+      const esperado = {
+        abrir: { comercio: { banca: true, vendedor: ids.wakako, fala: 'Não faço fiado, choom.', jeito: 'mestre' }, jeitos: ['mestre:true', 'aberto:false'], compra: true },
+        montar: { titulo: 'Negociar com C124 Wakako', topo: ['C124 Wakako', '“Não faço fiado, choom.”', 'Com o mestre · o mestre fecha'], total: 'Você paga 95eb · você fica com 205eb', rotulo: 'Propor ▶', ativo: true,
+          estado: '◆ C124 Wakako está pensando… (o mestre decide: A banca negocia com o mestre.)', motivos: ['A banca negocia com o mestre.'], semJanelaDaTroca: true, outro: [false, true] },
+        aprovar: { continua: true, motivos: 'A banca negocia com o mestre.', vex: ['arma:1', 'municao:20'], banca: ['arma:1', 'municao:30'], dinheiro: [205, 195], extratos: ['Negócio com C124 Wakako', 'Negócio com C124 Vex'], registro: true, recibo: true },
+        fechado: { estado: '✓ Negócio fechado (recibo N).', vazio: true },
+        velho: [false, true, false, true],
+        recusou: ['cancelada', 'O mestre recusou: Volta com mais grana.'],
+        leu: { estado: '✕ O mestre recusou: Volta com mais grana.', cesta: 1, balas: 20 },
+        desistir: { estado: '✕ C124 Vex desistiu do negócio.', dinheiro: 205 },
+        aberto: { rotulo: 'Fechar negócio', resumo: 'Você leva: 10× Heavy Pistol (Basic). Você dá: nada. Você paga 10eb.', balas: 30, naBanca: 30, dinheiro: [195, 205], fila: 0 },
+        fechada: { estado: '✕ C124 Wakako fechou o balcão.', semBotao: true, pedido: [false, 'Esta banca está fechada.'] }
+      };
+      return [JSON.stringify(resultado) === JSON.stringify(esperado), JSON.stringify(resultado)];
+    });
+
     await r.passo('nenhum aviso de compatibilidade nem erro vindo do sistema, no navegador do mestre e no do jogador', async () => {
       const doMestre = await foundry14.avisosDoSistema(edge);
       const doJogador = jogador ? await foundry14.avisosDoSistema(jogador) : ['sem o navegador do jogador'];

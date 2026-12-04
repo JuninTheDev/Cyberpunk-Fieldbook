@@ -11731,6 +11731,56 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
   mestre", a chave que não grava). Os arquivos voltaram pelo md5. Antes delas, o teste ganhou dois casos que nada
   cobria: o fechar com Travadas e a recusada voltando às em andamento.
 
+### Ciclo 250 (2026-12-04): C124, a banca do NPC e a janela Negociar (sessão KouArt)
+
+- **Pedido do usuário:** "pode continuar, e quanto as decisões, pode seguir com as suas recomendações" (2026-12-04): a
+  fase 3 do plano das trocas (o NPC), com as decisões 9 a 12 pela recomendação.
+- **Entrega:** `scripts/trocas/regras-banca.mjs` (as regras puras), `scripts/trocas/negociar.mjs` e
+  `templates/negociar.hbs` (a janela), o `comercio` no `DadosConteiner` (a banca, o vendedor, a fala, o jeito), a ação
+  `negociar` no `trocas/troca.mjs`, o `manter` no plano e no executor (o estoque infinito), e a ficha do contêiner com o
+  "Abrir banca" e o NEGOCIAR; na API, `abrirNegociar` e as regras em `banca`:
+  - **abrir a banca (o mestre, na ficha da loja):** o vendedor (um personagem ou capanga: o nome e o retrato na
+    janela), a fala, o jeito e o modelo: Fixer (compra de tudo), Ripperdoc (cyberware e drogas), Armeiro (armas,
+    munição, armaduras e upgrades), todos a **50%** (a decisão 10), ou manter a compra. O jeito padrão é **"com o
+    mestre"** (a decisão 11). A loja nova continua comprando a 100% (o CORE): os 50% vêm da banca. "Fechar a banca"
+    desliga;
+  - **a janela Negociar (o jogador):** o NEGOCIAR na ficha da banca abre a janela para quem está em "Trocar com": o NPC
+    no topo (o retrato, a fala, o jeito), a prateleira (o preço da loja, o que está instalado no item), os seus itens
+    com o valor ("vale 25eb (50%)") ou o motivo de a banca não comprar, e o negócio: o que leva, o que dá, "Você paga
+    95eb" ou "Wakako te paga 120eb", e o saldo depois. O botão diz antes o que acontece: "Propor ▶" ou "Fechar negócio".
+    Quem só observa a banca (a ficha não editável desabilita o formulário) também escolhe o personagem e negocia;
+  - **a conta:** a do Comprar e a do Vender da ficha do contêiner (o `custoDaCompra` e o `ofertaDaLoja`), somadas, a
+    munição pelo lote. O mestre a refaz com as fichas de agora: o total que a pessoa viu é o que ela paga, ou nada fecha
+    ("O preço mudou…"). Falta dinheiro, ou o caixa da banca não paga (a decisão 12): o motivo, e o botão fica apagado;
+  - **o negócio é uma troca pronta** (o lado a é quem compra, o b é a banca), executada pelo C120, tudo ou nada, com o
+    recibo, a linha do registro do Balcão (e o Estornar) e "Negócio com …" no extrato dos dois. Com o mestre, espera no
+    Balcão ("◆ Wakako está pensando…"); Recusar com a frase termina o negócio, e a cesta fica na janela para mudar;
+    Desistir tira da fila. O balcão aberto fecha sozinho, depois do resumo (o item de trama e a chave "Só com o mestre"
+    ainda passam pelo mestre; o limite de 500eb e o cyberware da troca entre jogadores, não). Um negócio por vez em
+    cada banca; a banca fechada recusa; o estoque infinito dá sem perder;
+  - **a banca não precisa de dono conectado:** quem sai do mundo não leva o negócio que espera o mestre. O negócio não
+    abre a janela da troca entre jogadores.
+- **Testes de referência:**
+  - **G3:** `tests/sistema/banca.test.mjs` (8 testes): os modelos a 50% e o jeito padrão; a conta (o lote da munição, a
+    porcentagem para baixo); as recusas (o que a banca não compra, o cyberware instalado, o item que sumiu, o repetido, a
+    quantidade, o instalado em outro); o dinheiro dos dois lados; a frase sem sinal; o negócio como troca e a
+    conservação; o estoque infinito (o `manter`); a fila (com o mestre, o balcão aberto, a trama, a chave, sem o limite).
+  - **G4:** o passo do C124, com o mestre e o jogador: o "Abrir banca" pelo diálogo; a janela (o título, o topo, "Você
+    paga 95eb · você fica com 205eb", "Propor ▶"); a espera, sem a janela da troca, e o segundo negócio recusado; a
+    saída de alguém não cancela; Aprovar no Balcão (os itens, os eb, os dois extratos, o registro, o recibo); a cesta
+    vazia no "Negócio fechado"; o preço velho e o item que já foi recusados; Recusar com a frase (a cesta fica);
+    Desistir; o balcão aberto com o estoque infinito (o resumo, fecha sozinho, a banca não perde); a banca fechada.
+- **Portões:** G1 307 arquivos e G2 limpos; G3 978/978; G4 372/372 (724 s). A primeira rodada do G4 focado achou um
+  defeito: o jogador que só observa a banca tinha o NEGOCIAR desabilitado (a ficha não editável desabilita o formulário
+  inteiro); a ficha religa o NEGOCIAR e o "Trocar com".
+- **Mutações:** 23 de 23 caíram: 9 no G3 (a revenda sem a porcentagem, sem o "Faltam", sem o caixa da banca, o teto do
+  caixa dez vezes maior, o balcão aberto indo ao mestre, sem o item de trama, o modelo a 100%, o plano que não mantém) e
+  14 no G4 focado (o preço velho aceito, a banca fechada negociando, a recusa reabrindo, o extrato sem "Negócio com", o
+  executor sem o estoque infinito, a saída de alguém cancelando, a janela da troca abrindo, a cesta que não esvazia,
+  desistir sem o texto, abrir a banca sem a compra, o NEGOCIAR com a banca fechada, fechar sem o resumo, dois negócios
+  na mesma banca, o jeito padrão aberto, o observador sem o NEGOCIAR). Antes delas, o teste ganhou três casos: a janela
+  da troca que não abre, o segundo negócio e a saída de alguém do mundo. Os arquivos voltaram pelo md5.
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

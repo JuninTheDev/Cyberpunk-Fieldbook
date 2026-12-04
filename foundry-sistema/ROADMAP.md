@@ -1089,7 +1089,12 @@ NPC (a fase 3 do plano), com as decisões 9 a 12 pela recomendação. A 9 pede o
 Operator (RED p. 157–159), que não está na wiki nem no CORE: até o usuário pôr na wiki, quem escolhe o desconto da
 pechincha vencida é o mestre (a dúvida no MIGRATION_STATUS). A troca pela wiki (C126 e C127) continua para depois.
 
-- [~] **C124. A banca do NPC e a janela Negociar:** em andamento (sessão KouArt, 2026-12-04).
+- [x] **C124. A banca do NPC e a janela Negociar:** feito no ciclo 250 (sessão KouArt, 2026-12-04). O "Abrir banca" na
+  ficha do contêiner (o vendedor, a fala, o jeito "com o mestre" ou o balcão aberto, e o modelo, que compra a 50%: as
+  decisões 10 e 11); o NEGOCIAR (também para quem só observa a banca) e a janela Negociar: a prateleira, os seus itens,
+  o negócio com a diferença numa frase e o saldo depois. O mestre refaz a conta: o preço velho é recusado. "Com o
+  mestre", o negócio espera no Balcão (Aprovar, Recusar com a frase: termina, e a cesta fica); o balcão aberto fecha
+  sozinho, com o resumo. O estoque infinito dá sem perder; o caixa da banca acaba (a decisão 12).
 - [~] **C125. A pechincha e a contraproposta:** em andamento (sessão KouArt, 2026-12-04).
 
 ## Fora do plano: o que só existe no CORE 0.93

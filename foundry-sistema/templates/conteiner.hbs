@@ -24,6 +24,14 @@ botões. --}}
       {{#if compraDosJogadores}}<p class="dica vender">Para vender, arraste o item da sua ficha para cá: a loja oferece a porcentagem do preço de cada tipo.</p>{{/if}}
     </section>
 
+    {{#if banca}}
+    <section class="painel corte banca-aberta">
+      <div class="titulo">BANCA<span>{{banca.jeito}}</span></div>
+      {{#if banca.vendedor}}<p class="vendedor-da-banca">{{banca.vendedor}}</p>{{/if}}
+      <div class="botoes-resumo"><button type="button" class="acao principal" data-action="negociar" data-tooltip="Montar o negócio: o que levar, o que dar e quanto fica">NEGOCIAR</button></div>
+    </section>
+    {{/if}}
+
     <section class="painel corte dinheiro">
       <div class="titulo">EURODÓLARES<span>DO CONTÊINER</span></div>
       {{#if comDinheiro}}
@@ -51,6 +59,17 @@ botões. --}}
       <label class="permissao"><input type="checkbox" name="system.permissoes.{{chave}}" {{checked ligada}}> {{rotulo}}</label>
       {{/each}}
       {{#if configuraCompra}}<button type="button" class="acao configurar-compra" data-action="configurarCompra" data-tooltip="Que tipos a loja compra dos jogadores, e por quanto do preço">Configurar a compra</button>{{/if}}
+      {{#if podeTerBanca}}
+      {{#if sistema.comercio.banca}}
+      <p class="subtitulo">A banca:</p>
+      <label class="campo-conteiner">Vendedor <select name="system.comercio.vendedor"><option value="">—</option>{{selectOptions vendedores selected=sistema.comercio.vendedor}}</select></label>
+      <label class="campo-conteiner">Fala <input type="text" name="system.comercio.fala" value="{{sistema.comercio.fala}}"></label>
+      <label class="campo-conteiner">Jeito <select name="system.comercio.jeito">{{selectOptions jeitos selected=sistema.comercio.jeito}}</select></label>
+      <button type="button" class="acao fechar-banca" data-action="fecharBanca" data-tooltip="O jogador não negocia mais aqui">Fechar a banca</button>
+      {{else}}
+      <button type="button" class="acao abrir-banca" data-action="abrirBanca" data-tooltip="Ligar um NPC a esta loja: o jogador negocia pela janela Negociar">Abrir banca</button>
+      {{/if}}
+      {{/if}}
       {{#if dosJogadores.length}}
       <p class="subtitulo">Os jogadores podem:</p>
       {{#each dosJogadores}}

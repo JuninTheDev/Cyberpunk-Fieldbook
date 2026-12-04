@@ -13,11 +13,17 @@
 // limite, leva cyberware ou um item de trama, ou qualquer uma com a chave "Só com o mestre", fecha e espera na fila
 // (pronta, com os itens presos) até o mestre aprovar ou recusar (reabre com o motivo). "Travadas" não deixa propor nem
 // fechar. O "Estornar" do registro desfaz a troca feita, uma vez.
+//
+// A banca do NPC (o C124): o negócio com a banca é uma troca já pronta (o lado a é quem compra, o b é o contêiner da
+// banca), que o mestre monta pela conta de agora (trocas/regras-banca.mjs). A banca "com o mestre" e o item de trama
+// esperam na fila; o balcão aberto fecha sozinho. Recusado, desistido ou desfeito, o negócio termina (não reabre: a cesta
+// fica na janela de quem negocia). O estoque infinito dá sem perder.
 import { SISTEMA } from '../config.mjs';
 import { CANAL, esc, souOMestreAtivo } from '../combate/apoio.mjs';
 import { EMPILHAVEIS } from '../compartilhado/regras-grade.mjs';
 import * as R from '../compartilhado/regras-troca.mjs';
 import * as B from './regras-balcao.mjs';
+import * as N from './regras-banca.mjs';
 import { atorPuro, estaEmCombate, executarTroca } from './executar.mjs';
 
 const TIPO = 'troca';
@@ -87,6 +93,16 @@ const donoDe = (usuario, atorId) => Boolean(usuario && game.actors.get(atorId)?.
 const ladoDoUsuario = (troca, usuario) => R.LADOS.find(lado => donoDe(usuario, troca.lados[lado].ator)) ?? null;
 const temDonoConectado = ator => game.users.some(usuario => usuario.active && !usuario.isGM && ator?.testUserPermission(usuario, 'OWNER'));
 const recusar = motivo => ({ resposta: { ok: false, motivo } });
+// A banca como a regra pura a lê: o ator puro, com as permissões e a compra.
+const bancaPura = banca => ({ ...atorPuro(banca), permissoes: banca.system.permissoes, compra: banca.system.compra });
+const nomeDoTipo = tipo => game.i18n.localize(`TYPES.Item.${tipo}`).toLowerCase();
+const pedidos = lista => (Array.isArray(lista) ? lista.slice(0, 50).map(o => ({ id: String(o?.id ?? ''), quantidade: Number(o?.quantidade) })) : []);
+// O negócio da banca termina (a recusa, a desistência, a execução desfeita); a troca entre jogadores reabre.
+const voltar = (troca, motivo) => {
+  const fim = troca.loja ? R.cancelar(troca, motivo).troca : R.reabrir(troca, motivo).troca;
+  delete fim.balcao;
+  return fim;
+};
 
 const ACOES = {
   // Propor: de um personagem seu para o de um colega conectado (não seu). Abre como convite, por 60 s.
@@ -118,7 +134,8 @@ const ACOES = {
     const lado = ladoDoUsuario(troca, usuario);
     if (!lado && !usuario?.isGM) return recusar('Você não está nesta troca.');
     const quem = lado ? troca.lados[lado].nome : 'O mestre';
-    const { troca: cancelada, motivo } = R.cancelar(troca, troca.convite && lado === 'b' ? `${quem} recusou o convite.` : `${quem} saiu da troca.`);
+    const texto = troca.loja ? `${quem} desistiu do negócio.` : troca.convite && lado === 'b' ? `${quem} recusou o convite.` : `${quem} saiu da troca.`;
+    const { troca: cancelada, motivo } = R.cancelar(troca, texto);
     if (motivo) return recusar(motivo);
     return { trocas: trocar(trocas, carimbar(cancelada)), resposta: { ok: true, motivo: '' } };
   },
@@ -184,6 +201,33 @@ const ACOES = {
     }
     return executar(trocas, registro, nova);
   },
+  // O negócio com a banca (o C124): um personagem seu, a banca aberta, o que leva e o que dá, e o total que a pessoa viu.
+  // O mestre refaz a conta com as fichas de agora: o preço que ela viu é o que paga, ou nada fecha.
+  async negociar(trocas, { loja, ator, leva, da, total }, usuario, registro) {
+    const comprador = game.actors.get(String(ator ?? '')), banca = game.actors.get(String(loja ?? ''));
+    if (comprador?.type !== 'personagem' || !donoDe(usuario, comprador.id)) return recusar('Negocie com o seu personagem.');
+    if (banca?.type !== 'conteiner' || !banca.system.comercio.banca || banca.system.permissoes.deGraca) return recusar('Esta banca está fechada.');
+    if (modoDasTrocas() === 'travadas') return recusar(B.TRAVADAS);
+    if (estaEmCombate(comprador)) return recusar(R.MOTIVO_DO_COMBATE);
+    if (trocas.some(t => ativa(t) && t.loja && t.lados.a.ator === comprador.id && t.lados.b.ator === banca.id)) return recusar('Você já tem um negócio esperando nesta banca: espere o mestre ou desista dele.');
+    const puros = { a: atorPuro(comprador), b: bancaPura(banca) };
+    const conta = N.contaDoNegocio({ leva: pedidos(leva), da: pedidos(da) }, { loja: puros.b, comprador: puros.a, nomeDoTipo });
+    if (conta.motivos.length) return recusar(conta.motivos.join(' '));
+    if (Number(total) !== conta.total) return recusar(N.PRECO_MUDOU);
+    const vendedor = game.actors.get(banca.system.comercio.vendedor)?.name ?? '';
+    const troca = N.negocioComoTroca(conta, {
+      id: foundry.utils.randomID(), comprador: { id: comprador.id, nome: comprador.name }, loja: { id: banca.id, nome: vendedor || banca.name },
+      criador: usuario.id, agora: Date.now(), jeito: banca.system.comercio.jeito, vendedor
+    });
+    for (const lado of R.LADOS) troca.lados[lado].vitrine = Object.fromEntries(troca.lados[lado].oferta.itens.map(o => [o.id, vitrineDoItem(puros[lado].itens.find(i => i.id === o.id), puros[lado].itens)]));
+    const motivos = N.motivosDaBanca(troca, puros, { modo: modoDasTrocas(), sistema: SISTEMA });
+    if (motivos.length) {
+      const naFilaDoMestre = carimbar({ ...troca, balcao: { motivos, pedida: Date.now() } });
+      return { trocas: [...trocas, naFilaDoMestre], resposta: { ok: true, motivo: `O negócio espera o mestre: ${motivos.join(' ')}`, balcao: true, id: troca.id } };
+    }
+    const feito = await executar([...trocas, carimbar(troca)], registro, troca);
+    return { ...feito, resposta: { ...feito.resposta, id: troca.id } };
+  },
   // O Balcão (só o mestre): aprovar a troca da fila (executa), recusar (reabre com o motivo, que chega aos dois) e
   // estornar a troca feita (uma vez).
   async aprovar(trocas, { id }, usuario, registro) {
@@ -197,8 +241,7 @@ const ACOES = {
     const troca = trocas.find(t => t.id === id);
     if (troca?.estado !== 'pronta' || !troca.balcao) return recusar('Esta troca não está esperando o mestre.');
     const texto = String(frase ?? '').trim().slice(0, 200);
-    const { troca: reaberta } = R.reabrir(troca, texto ? `O mestre recusou: ${texto}` : 'O mestre recusou a troca.');
-    delete reaberta.balcao;
+    const reaberta = voltar(troca, texto ? `O mestre recusou: ${texto}` : `O mestre recusou ${troca.loja ? 'o negócio' : 'a troca'}.`);
     return { trocas: trocar(trocas, carimbar(reaberta)), resposta: { ok: true, motivo: '' } };
   },
   async estornar(trocas, { id }, usuario, registro) {
@@ -228,10 +271,12 @@ async function executar(trocas, registro, pronta) {
   const { troca: executando } = R.comecarExecucao(pronta);
   await gravar({ trocas: trocar(trocas, carimbar(executando)) });
   const a = game.actors.get(executando.lados.a.ator), b = game.actors.get(executando.lados.b.ator);
-  const feito = await executarTroca(executando, { a, b });
+  // Na banca: o extrato diz "Negócio com", e o estoque infinito dá sem perder.
+  const opcoes = executando.loja && a && b ? { motivos: { [a.id]: `Negócio com ${executando.lados.b.nome}`, [b.id]: `Negócio com ${a.name}` }, manter: b.system.permissoes?.estoqueInfinito ? [b.id] : [] } : {};
+  const feito = await executarTroca(executando, { a, b }, opcoes);
   let fim;
   if (feito.ok) fim = R.terminarExecucao(executando, { ok: true }).troca;
-  else if (feito.desfeita) { fim = R.reabrir(executando, feito.motivo).troca; delete fim.balcao; }
+  else if (feito.desfeita) fim = voltar(executando, feito.motivo);
   else fim = R.terminarExecucao(executando, { ok: false, motivo: feito.motivo }).troca;
   if (!feito.ok) return { trocas: trocar(todasAsTrocas(), carimbar(fim)), resposta: { ok: false, motivo: feito.motivo } };
   await recibo(fim);
@@ -355,7 +400,8 @@ function arrumar() {
       if (!ativa(troca)) return troca;
       if (troca.estado === 'executando') { mudou = true; return carimbar(R.terminarExecucao(troca, { ok: false, motivo: 'O mestre saiu durante a troca: confira as duas fichas.' }).troca); }
       if (troca.convite && agora - (troca.criada ?? 0) > ESPERA_DO_CONVITE) { mudou = true; return carimbar(R.cancelar(troca, `${troca.lados.b.nome} não respondeu ao convite.`).troca); }
-      const saiu = R.LADOS.find(lado => !temDonoConectado(game.actors.get(troca.lados[lado].ator)));
+      // A banca não precisa de ninguém conectado: só quem negocia.
+      const saiu = R.LADOS.find(lado => !(troca.loja && lado === 'b') && !temDonoConectado(game.actors.get(troca.lados[lado].ator)));
       if (saiu) { mudou = true; return carimbar(R.cancelar(troca, `${troca.lados[saiu].nome} saiu do mundo.`).troca); }
       return troca;
     });

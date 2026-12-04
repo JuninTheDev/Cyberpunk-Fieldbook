@@ -14,6 +14,8 @@ import { ligarGrade } from './compartilhado/grade-ui.mjs';
 import { conferirLugar, conteinerTemGrade, LADO_DO_CONTEINER } from './compartilhado/regras-grade.mjs';
 import { arrumarAtor, lugaresDe, moverNaGrade, receberNaGrade } from './inventario-grade.mjs';
 import { estadoDe, itemNaRegra } from './regras-grade-ator.mjs';
+import { compraDoModelo, JEITOS, MODELOS } from './trocas/regras-banca.mjs';
+import { abrirNegociar } from './trocas/negociar.mjs';
 
 const { HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -22,6 +24,9 @@ const { ActorSheetV2 } = foundry.applications.sheets;
 const MARCAVEIS = { personalizado: Object.keys(PERMISSOES_DO_CONTEINER), loja: ['estoqueInfinito'], saque: [], esconderijo: [] };
 // As do personalizado que são dos jogadores (o "Os jogadores podem" do CORE).
 const DOS_JOGADORES = ['criar', 'apagar', 'mudar', 'vender', 'mover'];
+
+// Quem pode ser o vendedor da banca: os personagens e os capangas, pelo nome.
+const vendedores = () => Object.fromEntries(game.actors.filter(ator => ['personagem', 'capanga'].includes(ator.type)).sort((x, y) => x.name.localeCompare(y.name)).map(ator => [ator.id, ator.name]));
 
 export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
   static DEFAULT_OPTIONS = {
@@ -38,7 +43,10 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
       abrirExtrato: FichaConteiner.#abrirExtrato,
       configurarCompra: FichaConteiner.#configurarCompra,
       dividirPilha: FichaConteiner.#dividirPilha,
-      arrumarInventario: FichaConteiner.#arrumarInventario
+      arrumarInventario: FichaConteiner.#arrumarInventario,
+      abrirBanca: FichaConteiner.#abrirBanca,
+      fecharBanca: FichaConteiner.#fecharBanca,
+      negociar: FichaConteiner.#negociar
     }
   };
 
@@ -89,7 +97,10 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
       compraDosJogadores: s.permissoes.vender, configuraCompra: mestre && s.permissoes.vender,
       // A grade (o C109, parte 2): o saque, o esconderijo e o personalizado; mexer nela, o mestre ou "Mudar os itens".
       comGrade: conteinerTemGrade(s.tipo), mexeNaGrade: mestre || s.permissoes.mudar, lado: LADO_DO_CONTEINER,
-      notasRicas: await foundry.applications.ux.TextEditor.implementation.enrichHTML(s.notas, { relativeTo: ator, secrets: ator.isOwner })
+      notasRicas: await foundry.applications.ux.TextEditor.implementation.enrichHTML(s.notas, { relativeTo: ator, secrets: ator.isOwner }),
+      // A banca do NPC (o C124): a loja que cobra pode virar banca; aberta, o jogador negocia pela janela Negociar.
+      podeTerBanca: mestre && !s.permissoes.deGraca, jeitos: JEITOS, vendedores: vendedores(),
+      banca: s.comercio.banca && !s.permissoes.deGraca ? { jeito: JEITOS[s.comercio.jeito] ?? '', vendedor: game.actors.get(s.comercio.vendedor)?.name ?? '' } : null
     });
   }
 
@@ -100,6 +111,8 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
       evento.stopPropagation();
       this.parceiro = evento.currentTarget.value;
     });
+    // Quem só observa (a ficha não editável desabilita o formulário) ainda escolhe com quem negociar e abre a banca.
+    for (const campo of this.element.querySelectorAll('select.parceiro, [data-action="negociar"]')) campo.disabled = false;
     this.#montarGrade();
   }
 
@@ -223,6 +236,30 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
     });
     return dados ? this.actor.update({ 'system.compra': dados }) : null;
   }
+
+  // "Abrir banca" (o C124): o vendedor (o NPC: o nome e o retrato na janela Negociar), a fala, o jeito ("com o mestre", o
+  // padrão, ou o balcão aberto) e um modelo, que diz o que a banca compra, a 50% (a decisão 10).
+  static async #abrirBanca() {
+    if (!game.user.isGM) return null;
+    const s = this.actor.system;
+    const opcoes = (lista, escolhido) => Object.entries(lista).map(([valor, rotulo]) => `<option value="${valor}" ${valor === escolhido ? 'selected' : ''}>${foundry.utils.escapeHTML(rotulo)}</option>`).join('');
+    const dados = await DialogV2.prompt({
+      window: { title: `Abrir banca: ${this.actor.name}` }, classes: [SISTEMA, 'abrir-banca'], rejectClose: false,
+      content: '<p>O jogador negocia com a banca pela janela Negociar: o estoque é este contêiner, e o dinheiro, o dele.</p>'
+        + `<label>Vendedor <select name="vendedor"><option value="">— (o nome do contêiner)</option>${opcoes(vendedores(), s.comercio.vendedor)}</select></label>`
+        + `<label>Fala <input type="text" name="fala" value="${foundry.utils.escapeHTML(s.comercio.fala)}" placeholder="Não faço fiado, choom."></label>`
+        + `<label>Jeito <select name="jeito">${opcoes(JEITOS, s.comercio.jeito)}</select></label>`
+        + `<label>Compra <select name="modelo">${opcoes(Object.fromEntries(Object.entries(MODELOS).map(([chave, modelo]) => [chave, modelo.rotulo])), 'fixer')}</select></label>`
+        + '<p class="dica">"Com o mestre": o jogador propõe e você aprova no Balcão. "Balcão aberto": fecha sozinho pelo preço da tabela.</p>',
+      ok: { label: 'Abrir banca', callback: (evento, botao) => ({ vendedor: botao.form.elements.vendedor.value, fala: botao.form.elements.fala.value.trim(), jeito: botao.form.elements.jeito.value, modelo: botao.form.elements.modelo.value }) }
+    });
+    if (!dados) return null;
+    const compra = compraDoModelo(dados.modelo);
+    return this.actor.update({ 'system.comercio': { banca: true, vendedor: dados.vendedor, fala: dados.fala, jeito: dados.jeito }, ...(compra ? { 'system.compra': compra } : {}) });
+  }
+  static #fecharBanca() { return game.user.isGM ? this.actor.update({ 'system.comercio.banca': false }) : null; }
+  // NEGOCIAR: a janela para quem está em "Trocar com" (ou o personagem do usuário).
+  static #negociar() { return abrirNegociar(this.actor, this.#parceiro); }
 
   // O extrato dos Eurodólares da loja: só o mestre (no CORE, o livro-caixa do contêiner é do mestre).
   static #abrirExtrato() { return game.user.isGM ? abrirExtrato(this.actor, 'dinheiro') : null; }

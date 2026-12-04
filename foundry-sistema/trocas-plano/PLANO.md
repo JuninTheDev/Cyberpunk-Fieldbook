@@ -320,6 +320,10 @@ fixer; o caixa da semana e a saturação; o pagamento e o "ver o estoque" pelo N
 Em 2026-12-03 o usuário disse "faça o 1 e 2" (o Entregar e Pagar e a troca: os itens C119 a C123). As decisões 1 a 8
 seguem a recomendação abaixo; ele pode mudar qualquer uma. As 9 a 13 ficam para quando o NPC e a wiki forem pedidos.
 
+Em 2026-12-04 ele disse "pode continuar, e quanto as decisões, pode seguir com as suas recomendações": o NPC (C124 e
+C125) com as decisões 9 a 12 pela recomendação. O ganho da pechincha (a 9) não está na wiki nem no CORE: até o usuário
+pôr a tabela do Operator na wiki, quem escolhe o desconto da pechincha é o mestre. A 13 (a wiki) continua aberta.
+
 Antes de começar (C119 a C123):
 
 | # | Decisão | Recomendação |

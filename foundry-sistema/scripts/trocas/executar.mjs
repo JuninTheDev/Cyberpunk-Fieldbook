@@ -109,14 +109,15 @@ async function desfazerPasso(atores, desfazer) {
 // recusada pela conferência, nada muda; falhou no meio, desfaz e diz por quê (desfeita); se nem o desfazer volta tudo,
 // desfeita: false e o motivo diz o que ficou.
 // travarNoCombate: a troca dos dois lados trava em combate; o Entregar vale (a decisão 4: o mestre decide se custa a Ação).
-export function executarTroca(troca, { a, b }, { motivos = null, travarNoCombate = true } = {}) {
+// manter: os atores que dão sem perder (a banca de estoque infinito, o C124).
+export function executarTroca(troca, { a, b }, { motivos = null, travarNoCombate = true, manter = [] } = {}) {
   if (!a || !b) return Promise.resolve({ ok: false, motivo: 'Faltam os personagens da troca.', desfeita: true });
   return naFilaDoInventario([a, b], async () => {
     const atores = { a: atorPuro(a), b: atorPuro(b) };
     const emCombate = travarNoCombate && (estaEmCombate(a) || estaEmCombate(b));
     const recusas = conferirTroca(troca, atores, { emCombate });
     if (recusas.length) return { ok: false, motivo: recusas.join(' '), desfeita: true };
-    const plano = planoDaTroca(troca, atores, () => foundry.utils.randomID());
+    const plano = planoDaTroca(troca, atores, () => foundry.utils.randomID(), { manter });
     const documentos = { [a.id]: a, [b.id]: b };
     const nomes = { a: a.name, b: b.name };
     const texto = motivos ?? Object.fromEntries(LADOS.map(lado => [troca.lados[lado].ator, `Troca com ${nomes[outroLado(lado)]}`]));

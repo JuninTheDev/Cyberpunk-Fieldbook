@@ -1,0 +1,94 @@
+{{!-- A janela Negociar (o C124; trocas/negociar.mjs): o NPC no topo (o retrato, a fala e o jeito da banca); à esquerda,
+a prateleira e os seus itens; à direita, o negócio, com a diferença numa frase e o botão que diz se fecha sozinho ou vai
+para o mestre. No celular, as colunas viram uma lista só e a barra do negócio fica embaixo. --}}
+<div class="negociar-conteudo">
+  <header class="vendedor">
+    <img class="retrato" src="{{retrato}}" alt="">
+    <div>
+      <h2>{{nome}}</h2>
+      {{#if fala}}<p class="fala">“{{fala}}”</p>{{/if}}
+      <p class="jeito">{{jeito}}{{#if aberto}} · fecha pela tabela{{else}} · o mestre fecha{{/if}}</p>
+    </div>
+  </header>
+  {{#if estado}}<p class="estado-do-negocio {{classe}}" role="status" data-foco="estado">{{estado}}</p>{{/if}}
+  {{#if semMestre}}<p class="aviso">Nenhum mestre conectado: o negócio espera o mestre.</p>{{/if}}
+
+  <div class="colunas">
+    <div class="esquerda">
+      <section class="prateleira" aria-label="Estoque de {{nome}}">
+        <h3>Estoque de {{nome}}</h3>
+        <ol>
+          {{#each prateleira}}
+          <li data-item-id="{{id}}" class="{{#if naCesta}}na-troca{{/if}}{{#if motivo}} fora{{/if}}">
+            {{#if img}}<img src="{{img}}" alt="">{{/if}}
+            <span class="nome">{{nome}}{{#if empilha}} <small>(tem {{pilha}})</small>{{/if}}{{#if instalados}} <small>com {{instalados}}</small>{{/if}}</span>
+            <small class="preco">{{preco}}</small>
+            {{#if motivo}}<small class="motivo">{{motivo}}</small>
+            {{else if naCesta}}<small class="selo">no negócio</small>
+            {{else if @root.podeMexer}}
+              {{#if empilha}}<input type="number" name="l-{{id}}" min="1" max="{{pilha}}" step="1" value="1" aria-label="Quantos de {{nome}}" data-foco="l-{{id}}">{{/if}}
+              <button type="button" data-action="levar" data-foco="levar-{{id}}" aria-label="Levar {{nome}}">+</button>
+            {{/if}}
+          </li>
+          {{else}}<li class="vazio">Nada à venda.</li>{{/each}}
+        </ol>
+      </section>
+      <section class="seus" aria-label="Seus itens">
+        <h3>Seus itens · {{comprador}} · {{dinheiro}}eb</h3>
+        <ol>
+          {{#each meus}}
+          <li data-item-id="{{id}}" class="{{#if naCesta}}na-troca{{/if}}{{#if motivo}} fora{{/if}}">
+            {{#if img}}<img src="{{img}}" alt="">{{/if}}
+            <span class="nome">{{nome}}{{#if empilha}} <small>(tem {{pilha}})</small>{{/if}}</span>
+            {{#if motivo}}<small class="motivo">{{motivo}}</small>
+            {{else if naCesta}}<small class="selo">no negócio</small>
+            {{else}}
+              <small class="preco">{{vale}}</small>
+              {{#if @root.podeMexer}}
+              {{#if empilha}}<input type="number" name="d-{{id}}" min="1" max="{{pilha}}" step="1" value="{{pilha}}" aria-label="Quantos de {{nome}}" data-foco="d-{{id}}">{{/if}}
+              <button type="button" data-action="dar" data-foco="dar-{{id}}" aria-label="Dar {{nome}}">dar →</button>
+              {{/if}}
+            {{/if}}
+          </li>
+          {{else}}<li class="vazio">Nenhum item.</li>{{/each}}
+        </ol>
+      </section>
+    </div>
+
+    <section class="negocio" aria-label="O negócio">
+      <h3>O negócio</h3>
+      <h4>Você leva</h4>
+      <ol class="leva">
+        {{#each conta.leva}}
+        <li data-item-id="{{id}}">
+          <span class="nome">{{nome}}</span>
+          {{#if @root.podeMexer}}<input type="number" min="1" step="1" value="{{quantidade}}" data-cesta="leva" data-id="{{id}}" aria-label="Quantos de {{nome}}" data-foco="cl-{{id}}">{{else}}<b>×{{quantidade}}</b>{{/if}}
+          <b class="valor">{{valor}}eb</b>
+          {{#if @root.podeMexer}}<button type="button" class="tirar" data-action="tirarLevado" data-foco="tl-{{id}}" aria-label="Tirar {{nome}} do negócio">−</button>{{/if}}
+        </li>
+        {{else}}<li class="vazio">Nada ainda: toque no + da prateleira.</li>{{/each}}
+      </ol>
+      <h4>Você dá</h4>
+      <ol class="da">
+        {{#each conta.da}}
+        <li data-item-id="{{id}}">
+          <span class="nome">{{nome}}</span>
+          {{#if @root.podeMexer}}<input type="number" min="1" step="1" value="{{quantidade}}" data-cesta="da" data-id="{{id}}" aria-label="Quantos de {{nome}}" data-foco="cd-{{id}}">{{else}}<b>×{{quantidade}}</b>{{/if}}
+          <b class="valor">vale {{valor}}eb</b>
+          {{#if @root.podeMexer}}<button type="button" class="tirar" data-action="tirarDado" data-foco="td-{{id}}" aria-label="Tirar {{nome}} do negócio">−</button>{{/if}}
+        </li>
+        {{else}}<li class="vazio">Nada: o "dar →" põe um item seu como parte do pagamento.</li>{{/each}}
+      </ol>
+      <p class="total"><b>{{frase}}</b> · você fica com {{depois}}eb</p>
+      {{#if motivos}}<p class="aviso motivos">▲ {{motivos}}</p>{{/if}}
+      <footer class="botoes">
+        {{#if esperando}}
+        <button type="button" data-action="desistir" data-foco="desistir">Desistir</button>
+        {{else}}
+        <button type="button" data-action="limpar" data-foco="limpar" {{#unless podeMexer}}disabled{{/unless}}>Limpar</button>
+        <button type="button" class="principal" data-action="propor" data-foco="propor" {{#unless podePropor}}disabled{{/unless}}>{{#if aberto}}Fechar negócio{{else}}Propor ▶{{/if}}</button>
+        {{/if}}
+      </footer>
+    </section>
+  </div>
+</div>
