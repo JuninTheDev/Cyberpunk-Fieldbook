@@ -1863,6 +1863,9 @@
     return {
       lede: `${esc(rolesLabel(doc, roleEntries))}. A ficha, as compras e as anotações${mesa ? ', com os números da mesa' : ''}.`,
       lado: `${identity}${vitals}`,
+      // A faixa fixa do celular (a fase 4 da reestruturação de UX): o HP, o SP, a Sorte e a Humanidade sempre à vista,
+      // acima das abas; no PC, os vitais já ficam na coluna do lado e ela não aparece.
+      faixa: `<div class="cc-strip-hp${hurt ? ' cc-bad' : ''}"><span>HP</span><b>${mesa || model.jogo || (doc.jogo && doc.jogo.hp) ? `${model.hp.atual}/${model.hp.max}` : model.hp.max}</b><i style="width:${hpPct}%"></i></div><div><span>SP</span><b>${spText('cabeca')} · ${spText('corpo')}</b></div><div><span>Sorte</span><b>${mesa || model.jogo ? `${model.sorte.atual}/${model.sorte.max}` : model.sorte.max}</b></div><div><span>Hum</span><b>${model.humanidade.atual}</b></div>`,
       resumo: `${about}${combat}${roleBox}
         <div class="section cc-box" data-toc="Moradia"><h3>Moradia e estilo de vida</h3>${homeBox}</div>
         <div class="section cc-box" data-toc="Lifepath"><h3>Lifepath</h3>${lpRows.length ? `<dl class="cc-lifepath">${lpRows.map(([label, text]) => `<dt>${label}</dt><dd>${esc(text)}</dd>`).join('')}</dl>` : '<p class="note-status">Ainda não preenchido.</p>'}</div>
@@ -2296,6 +2299,7 @@
     const current = SHEET_TABS.some(([key]) => key === saved) ? saved : 'resumo';
     const panel = (key, html) => `<div class="cc-sheet-panel" data-cc-panel="${key}" role="tabpanel"${key === current ? '' : ' hidden'}>${html}</div>`;
     root.innerHTML = `<p class="cc-toolbar"><button class="action ghost" type="button" data-cc-edit>Editar</button><button class="action ghost" type="button" data-cc-shop>Loja</button><button class="action ghost" type="button" data-cc-print>Imprimir ou salvar em PDF</button><button class="action ghost" type="button" data-cc-back>Personagens</button></p>
+      <div class="cc-vitals-strip" data-cc-part="faixa" role="group" aria-label="Vitais">${parts.faixa}</div>
       <div class="cc-sheet" data-cc-sheet-body data-cc-aba="${current}">
         <div class="cc-sheet-side" data-cc-part="lado">${parts.lado}</div>
         <div class="cc-sheet-main">
@@ -2349,7 +2353,7 @@
         // A grade que se mexe se redesenha no lugar (o drawInventory, logo abaixo), sem passar pela só de leitura: um arraste
         // naquele instante não se perde.
         const live = Boolean((root.querySelector('[data-cc-grade]') || {}).ccDesligar);
-        for (const key of ['lado', 'resumo', 'pericias', 'equipamento', 'inventario', 'arsenal', 'cyberware']) { const part = root.querySelector(`[data-cc-part="${key}"]`); if (part && !(key === 'inventario' && live)) part.innerHTML = redrawn[key]; }
+        for (const key of ['lado', 'faixa', 'resumo', 'pericias', 'equipamento', 'inventario', 'arsenal', 'cyberware']) { const part = root.querySelector(`[data-cc-part="${key}"]`); if (part && !(key === 'inventario' && live)) part.innerHTML = redrawn[key]; }
         wireCyber(root);
         const buying = root.querySelector('[data-cc-panel="compras"]');
         if (buying) buying.innerHTML = purchasesBox(doc);

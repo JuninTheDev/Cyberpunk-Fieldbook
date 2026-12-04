@@ -29,7 +29,7 @@
 
   // ---------------- Páginas comuns das campanhas novas ----------------
   const notesPage = {
-    eyebrow: 'Mesa do mestre / só você vê', title: 'Notas e relógio da cidade',
+    eyebrow: 'Bastidores / só você vê', title: 'Estado da campanha',
     lede: 'O relógio de 2077, iniciativa, pistas, promessas e decisões para retomar na próxima sessão. Fica salvo no servidor, com o backup, separado para cada campanha. No fim da sessão, o bloco vira o rascunho do resumo para os jogadores.',
     html: `<div class="section"><h3>Relógio da cidade (2077)</h3><p>Avance uma fase a cada uma ou duas sessões. Cada fase muda a segurança e quem está distraído na cidade. Clique num segmento para marcá-lo; clique no último marcado para desmarcar.</p><div class="clock" id="clock-city"></div></div>
       <div class="section"><h3>Bloco de mesa</h3><textarea id="session-note" class="note-area" placeholder="Cena atual, iniciativa, nomes, pistas, dívidas, consequências..."></textarea><p class="note-status" id="note-status">Salvo automaticamente neste navegador.</p><button class="action" data-session-draft type="button" title="Cria uma sessão não publicada, com este bloco, em Visão dos jogadores → Sessões">Virar rascunho de sessão</button> <button class="action cc-ghost cc-ghost-danger note-clear" id="clear-notes" type="button">Limpar notas</button></div>`
@@ -491,7 +491,8 @@
       return { id: item.id, name: item.nome, color: item.cor, groups: [
         { group: 'Campanha', pages: [{ id: home, label: 'Resumo', icon: '00' }] },
         ...(scripts.length ? [{ group: 'Roteiros (só você vê)', pages: scripts }] : []),
-        { group: 'Mesa', pages: [{ id: 'notas', label: 'Notas e relógio da cidade', icon: 'N' }, { id: 'caixa', label: 'Caixa do NetWire', icon: 'NW' }, { id: 'playerView', label: 'Visão dos jogadores', icon: 'PV' }, { id: 'agenda', label: 'Agenda das mesas', icon: 'AG' }, { id: 'campanhas', label: 'Campanhas', icon: 'CP' }] },
+        { group: 'Mensagens', pages: [{ id: 'caixa', label: 'Caixa do NetWire', icon: 'NW' }, { id: 'playerView', label: 'Visão dos jogadores', icon: 'PV' }] },
+        { group: 'Bastidores', pages: [{ id: 'notas', label: 'Estado da campanha', icon: 'N' }, { id: 'agenda', label: 'Agenda das mesas', icon: 'AG' }, { id: 'campanhas', label: 'Campanhas', icon: 'CP' }] },
         { group: 'Personagens dos jogadores', pages: [{ id: 'personagens', label: 'Personagens e códigos', icon: 'PC' }, { id: 'loja', label: 'Loja', icon: 'EB' }] },
         ...(own.length ? [{ group: 'Documentos', pages: own }] : []),
         ...sharedGroup

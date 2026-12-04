@@ -299,6 +299,22 @@ function serveServiceWorker(request, response) {
   response.end(request.method === 'HEAD' ? undefined : body);
 }
 
+// ---------------- O cache longo dos scripts e do CSS (a fase 4 da reestruturação de UX, 2026-12-04) ----------------
+// As páginas saem com "?v=<versão>" em cada script e CSS local que elas carregam (a versão é o tamanho e a hora do
+// arquivo, como no ETag). Pedido com a versão certa fica no navegador por um ano, sem perguntar de novo ("immutable"):
+// uma publicação que muda o arquivo muda a versão na página, e a página nunca fica em cache. O do mestre continua
+// "private" (nunca no cache do túnel). O service worker guarda pelo caminho, sem o "?v=": a lista dele não muda.
+const assetVersion = stats => `${stats.size.toString(36)}-${Math.round(stats.mtimeMs).toString(36)}`;
+const ASSET_REF = /(<(?:script|link)\b[^>]*?\b(?:src|href)=")([\w\-./]+?\.(?:js|css))(")/g;
+function versionedHtml(source) {
+  return source.replace(ASSET_REF, (match, before, ref, after) => {
+    if (ref.startsWith('//')) return match;
+    const file = path.resolve(root, `./${ref.replace(/^\/+/, '')}`);
+    if (!file.startsWith(`${root}${path.sep}`)) return match;
+    try { return `${before}${ref}?v=${assetVersion(fs.statSync(file))}${after}`; } catch { return match; }
+  });
+}
+
 const sendJson = (response, status, data, headers = {}) => send(response, status, JSON.stringify(data), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store', ...headers });
 
 // Entrar e sair como mestre (a tela é o mestre.html).
@@ -444,10 +460,32 @@ http.createServer((request, response) => {
     // O restante público continua conferido a cada abertura, com 304 quando o arquivo não mudou.
     const image = ['.webp', '.jpg', '.jpeg', '.png', '.svg'].includes(extension);
     const versionedTile = publicMapTile.test(servedPath) && url.search === '?v=20261025';
+    const versionedAsset = (extension === '.js' || extension === '.css') && url.search === `?v=${assetVersion(stats)}`;
     const cacheControl = versionedTile ? 'public, max-age=31536000, immutable'
+      : versionedAsset ? `${playerFile ? 'public' : 'private'}, max-age=31536000, immutable`
       : extension === '.json' || (!playerFile && !image) ? 'private, no-store' : playerFile ? 'no-cache' : 'private, no-cache';
     const etag = `W/"${stats.size.toString(36)}-${Math.round(stats.mtimeMs).toString(36)}"`;
     const cacheable = cacheControl !== 'private, no-store';
+    // As páginas: com a versão em cada script e CSS (o cache longo, acima). O ETag vem do que sai, e não do arquivo: a
+    // página muda quando um script dela muda.
+    if (extension === '.html') {
+      fs.readFile(filePath, 'utf8', (readError, source) => {
+        if (readError) return send(response, 404, 'Not found');
+        if (response.destroyed) return;
+        const body = Buffer.from(versionedHtml(source), 'utf8');
+        const pageTag = `W/"${crypto.createHash('sha256').update(body).digest('hex').slice(0, 16)}"`;
+        if (cacheable && request.headers['if-none-match'] === pageTag) {
+          response.writeHead(304, { ...SERVER_VERSION, ETag: pageTag, 'Cache-Control': cacheControl });
+          return response.end();
+        }
+        response.writeHead(200, {
+          ...SERVER_VERSION, 'Content-Length': body.length, 'Content-Type': contentTypes[extension], 'Cache-Control': cacheControl,
+          ...(cacheable ? { ETag: pageTag } : {}), 'Content-Security-Policy-Report-Only': cspFor(filePath, stats.mtimeMs)
+        });
+        response.end(request.method === 'HEAD' ? undefined : body);
+      });
+      return;
+    }
     if (cacheable && request.headers['if-none-match'] === etag) {
       response.writeHead(304, { ...SERVER_VERSION, ETag: etag, 'Cache-Control': cacheControl });
       return response.end();

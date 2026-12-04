@@ -152,7 +152,8 @@
   }, config.larguras || {});
 
   const systemSections = [
-    { group: 'Na mesa', pages: [
+    // "Consulta rápida": "Na mesa" dizia o mesmo que o grupo do mestre e o Foundry (a fase 4 da reestruturação de UX).
+    { group: 'Consulta rápida', pages: [
       { id: 'screen', label: 'Escudo do mestre', icon: 'GM' },
       { id: 'skills', label: 'Perícias por STAT', icon: 'SK' },
       { id: 'npcs', label: 'Fichas de NPC', icon: 'NPC' },
@@ -212,6 +213,12 @@
     pageContent[id] = { eyebrow: doc.eyebrow, title: doc.title, lede: doc.lede, html: `<div class="md-doc" id="md-doc">Carregando ${doc.file}…</div>` };
   });
   applyGmNotes(config.gmNotes || []);
+  // Um nome próprio para uma página de regra nesta wiki (config.rotulos: { id: 'Nome' }): no menu, no título e na busca.
+  // Os jogadores leem o Escudo do mestre como "Tabelas rápidas".
+  Object.entries(config.rotulos || {}).forEach(([id, label]) => {
+    systemSections.forEach(group => group.pages.forEach(page => { if (page.id === id) page.label = label; }));
+    if (pageContent[id]) pageContent[id] = { ...pageContent[id], title: label };
+  });
   // Índice A–Z: montado na hora a partir do índice de busca (setupIndex).
   pageContent.indice = {
     eyebrow: 'Na mesa / tudo que tem cartão', title: 'Índice A–Z',
@@ -427,6 +434,7 @@
       sessoes: '<rect x="3" y="5" width="18" height="16" rx="1"/><path d="M3 10h18M8 3v4M16 3v4"/>',
       mensagens: '<path d="M4 5h16v11H9l-5 4z"/>',
       mesa: '<path d="M7 8h10a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.8A3 3 0 0 1 3 13v-1a4 4 0 0 1 4-4z"/><path d="M8 10v3M6.5 11.5h3M15.5 11h.01M17.5 12.5h.01"/>',
+      bastidores: '<rect x="5" y="4" width="14" height="17" rx="1"/><path d="M9 3h6v3H9zM8 10h8M8 14h8M8 18h5"/>',
       personagens: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 5a3 3 0 0 1 0 6M18 14a6 6 0 0 1 3 6"/>',
       personagem: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
       mapa: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
@@ -651,6 +659,7 @@
       // Páginas com lógica própria (filtros, tabelas) trazem setup(content) no arquivo de dados.
       if (typeof page.setup === 'function') page.setup(content, { openPage, storage, escapeHtml, target, rollTable, rollDice, showRoll, linkGlossary });
       linkGlossary(content);
+      cardTables(content);
       if (markdownDocs[id]) {
         window.scrollTo({ top: 0 });
         showMarkdownDoc(id, target);
@@ -941,6 +950,18 @@
         { regex: build(exact, 'gu'), lookup: text => exact.get(text) }
       ].filter(matcher => matcher.regex);
     }
+    // As tabelas no celular (a fase 4 da reestruturação de UX): com 4 colunas ou mais, cada linha vira um cartão, com o
+    // nome da coluna antes de cada valor (data-rotulo, lido pelo CSS). A de alcance (a primeira coluna fixa) e as com
+    // células juntas (colspan, rowspan) ficam como estão.
+    function cardTables(root) {
+      if (!root) return;
+      root.querySelectorAll('.table-wrap > table:not(.range-table):not(.tabela-cartao)').forEach(table => {
+        const heads = [...table.querySelectorAll('thead th')].map(th => th.textContent.trim());
+        if (heads.length < 4 || table.querySelector('[colspan], [rowspan]')) return;
+        table.classList.add('tabela-cartao');
+        table.querySelectorAll('tbody tr').forEach(row => [...row.children].forEach((cell, index) => { if (heads[index]) cell.dataset.rotulo = heads[index]; }));
+      });
+    }
     function linkGlossary(root) {
       if (!glossary || glossarySkipPages.has(currentPage) || !root) return;
       glossaryMatchers = glossaryMatchers || buildGlossaryMatchers();
@@ -985,6 +1006,47 @@
         node.replaceWith(fragment);
       });
     }
+
+    // O glossário abre com um toque (a fase 4 da reestruturação de UX): o termo vira um cartão pequeno ao lado dele, com a
+    // definição, "Abrir a regra" e "Ver no glossário". O title continua para o mouse; Ctrl/Cmd+clique abre o glossário.
+    let glossCard = null;
+    function closeGlossCard() { if (glossCard) { glossCard.remove(); glossCard = null; } }
+    function openGlossCard(link) {
+      const term = glossary && glossary.terms.find(item => `#glossary/${item.id}` === link.getAttribute('href'));
+      if (!term) return false;
+      closeGlossCard();
+      glossCard = document.createElement('div');
+      glossCard.className = 'gloss-card';
+      glossCard.setAttribute('role', 'dialog');
+      glossCard.setAttribute('aria-label', `Glossário: ${term.termo}`);
+      glossCard.innerHTML = `<p class="gloss-card-head"><b>${escapeHtml(term.termo)}</b>${term.en ? ` <small>${escapeHtml(term.en)}</small>` : ''}<button type="button" class="gloss-card-close" aria-label="Fechar">×</button></p>
+        <p class="gloss-card-def">${term.def}</p>
+        <p class="gloss-card-actions">${pageContent[term.pagina] ? '<button type="button" class="action" data-gloss-rule>Abrir a regra</button>' : ''}<button type="button" class="action ghost" data-gloss-all>Ver no glossário</button></p>`;
+      document.body.append(glossCard);
+      const box = link.getBoundingClientRect();
+      const width = Math.min(360, window.innerWidth - 24);
+      glossCard.style.width = `${width}px`;
+      glossCard.style.left = `${Math.max(12, Math.min(box.left, window.innerWidth - width - 12)) + window.scrollX}px`;
+      const below = box.bottom + 8 + glossCard.offsetHeight < window.innerHeight;
+      glossCard.style.top = `${(below ? box.bottom + 8 : Math.max(8, box.top - 8 - glossCard.offsetHeight)) + window.scrollY}px`;
+      glossCard.onclick = event => {
+        if (event.target.closest('.gloss-card-close')) { closeGlossCard(); link.focus(); return; }
+        if (event.target.closest('[data-gloss-rule]')) { closeGlossCard(); openPage(term.pagina, term.secao ? { section: slug(term.secao) } : undefined); return; }
+        if (event.target.closest('[data-gloss-all]')) { closeGlossCard(); openPage('glossary', { section: term.id }); }
+      };
+      glossCard.querySelector('[data-gloss-rule], [data-gloss-all]').focus({ preventScroll: true });
+      return true;
+    }
+    document.addEventListener('click', event => {
+      const link = event.target.closest('a.gloss');
+      if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+        if (openGlossCard(link)) event.preventDefault();
+        return;
+      }
+      if (glossCard && !event.target.closest('.gloss-card')) closeGlossCard();
+    });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && glossCard) closeGlossCard(); });
+    document.addEventListener('wiki:pagina', closeGlossCard);
 
     // terms: lista de trechos já normalizados (foldForSearch), ou um texto solto.
     function highlightTerm(elements, terms) {
@@ -1281,6 +1343,7 @@
         if (currentPage !== id || !container) return;
         container.innerHTML = renderMarkdown(stripDocTitle(text));
         linkGlossary(container);
+        cardTables(container);
         buildToc();
         // Quem quiser acrescentar algo ao documento (os botões dos handouts, na wiki do mestre) faz isto agora, antes da
         // rolagem até a seção pedida.
@@ -1767,6 +1830,14 @@
     let searchLimit = 60;
     let lastQuery = '';
 
+    // Uma busca só (a fase 4 da reestruturação de UX): a busca do topo também acha as páginas pelo nome, como a paleta
+    // do Ctrl+K, que no celular não existe. Elas vêm antes dos trechos, numa linha de chips.
+    function pageHits(query) {
+      const folded = foldForSearch(query.trim());
+      if (folded.length < 2) return '';
+      const hits = paletteCommands().filter(item => item.kind === 'pagina' && foldForSearch(item.label).includes(folded)).slice(0, 6);
+      return hits.length ? `<div class="search-pages" data-search-pages><span class="shop-label">Páginas</span>${hits.map(item => `<button type="button" class="map-filter shop-chip" data-page="${item.id}">${escapeHtml(item.label)}${item.hint ? ` <small>${escapeHtml(item.hint)}</small>` : ''}</button>`).join('')}</div>` : '';
+    }
     function searchPages(query) {
       const terms = queryTerms(query);
       if (!terms.length) { reopenCurrent(); return; }
@@ -1813,7 +1884,7 @@
       const filterChip = (key, label) => counts[key] ? `<button type="button" class="search-filter${searchFilter === key ? ' active' : ''}" data-search-filter="${key}">${label} <span>${counts[key]}</span></button>` : '';
       content.dataset.largura = 'leitura';
       content.innerHTML = `<p class="eyebrow">Busca local /${matches.length} trecho(s)</p><h2>Resultados</h2><p class="lede"><b>↑ ↓</b> escolhem, <b>Enter</b> abre já na seção certa, <b>Esc</b> volta para a página.</p>
-        ${matches.length ? `<div class="search-filters">${filterChip('all', 'Tudo')}${filterChip('system', 'Regras')}${filterChip('campaigns', 'Campanha')}</div>` : ''}
+        ${pageHits(query)}${matches.length ? `<div class="search-filters">${filterChip('all', 'Tudo')}${filterChip('system', 'Regras')}${filterChip('campaigns', 'Campanha')}</div>` : ''}
         <div class="search-results">${shown.map((match, index) => `<button class="result${index === 0 ? ' selected' : ''}" data-page="${match.entry.id}"${match.entry.unit === null ? '' : ` data-unit="${match.entry.unit}"`} data-terms="${escapeHtml(JSON.stringify(allForms))}" type="button"><small>${escapeHtml(match.entry.pageTitle)}</small><strong>${escapeHtml(match.entry.title || match.entry.pageTitle)}</strong><p>${excerpt(match)}</p></button>`).join('') || '<div class="empty">Nenhuma entrada encontrada. Tente outro nome, em português ou inglês, ou menos palavras.</div>'}</div>
         ${filtered.length > shown.length ? `<button type="button" class="action search-more" data-search-more>Mostrar mais (${filtered.length - shown.length} restantes)</button>` : ''}`;
       document.querySelectorAll('.nav-item').forEach(button => button.classList.remove('active'));
@@ -1883,7 +1954,10 @@
       const ctrlK = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !event.altKey;
       if (ctrlK && !document.body.classList.contains('map-immersive')) { event.preventDefault(); openPalette(); return; }
       if (/^[1-9]$/.test(event.key) && !typing && !event.ctrlKey && !event.metaKey && !event.altKey && !palette.open) {
-        const tab = topNav && [...topNav.querySelectorAll('[data-top-tab]')][Number(event.key) - 1];
+        // O número é o lugar da aba na lista inteira, e não entre as que aparecem: numa campanha sem sessões, o 4 continua
+        // sendo Mensagens (a fase 4 da reestruturação de UX).
+        const wanted = topTabs[Number(event.key) - 1];
+        const tab = topNav && wanted && topNav.querySelector('[data-top-tab="' + wanted.id + '"]');
         if (tab) { event.preventDefault(); tab.click(); }
         return;
       }
@@ -1925,20 +1999,18 @@
       : `<svg class="nw-palette-icon" viewBox="0 0 24 24" aria-hidden="true">${PALETTE_ICONS[item.icon || item.kind] || PALETTE_ICONS.pagina}</svg>`);
     const paletteWhere = {};
     function paletteCommands() {
-      const list = topTabs.filter(tab => tabPages(tab).length).map((tab, index) => ({ kind: 'aba', icon: tab.icone || tab.id, label: `Aba ${tab.label}`, key: String(index + 1), run: () => topNav.querySelector(`[data-top-tab="${tab.id}"]`)?.click() }));
+      const list = topTabs.filter(tab => tabPages(tab).length).map(tab => ({ kind: 'aba', icon: tab.icone || tab.id, label: `Aba ${tab.label}`, key: String(topTabs.indexOf(tab) + 1), run: () => topNav.querySelector(`[data-top-tab="${tab.id}"]`)?.click() }));
       const seen = new Set();
       const add = (id, where) => {
         if (seen.has(id) || !pageContent[id] || id === 'criador') return;
         seen.add(id);
         paletteWhere[id] = plain(where);
-        list.push({ kind: 'pagina', label: plain(navEntry(id).label), hint: plain(where), run: () => openPage(id) });
+        list.push({ kind: 'pagina', id, label: plain(navEntry(id).label), hint: plain(where), run: () => openPage(id) });
       };
       (activeCampaign() ? activeCampaign().groups : []).forEach(group => group.pages.forEach(page => { add(page.id, group.group); (page.tabs || []).forEach(tab => add(tab.id, page.label)); }));
       systemSections.forEach(group => group.pages.forEach(page => add(page.id, group.group)));
-      theme.list().forEach(item => list.push({ kind: 'acao', label: `Tema ${item.nome}`, hint: theme.get() === item.id ? 'em uso' : 'aparência', run: () => theme.set(item.id) }));
-      list.push(shell.get() === 'classica'
-        ? { kind: 'acao', label: 'Menu no topo (NetWire)', hint: 'aparência', run: () => shell.set('netwire') }
-        : { kind: 'acao', label: 'Menu clássico (barra lateral)', hint: 'aparência', run: () => shell.set('classica') });
+      // O tamanho da leitura (o tema e a casca clássica se aposentaram na fase 2 da reestruturação de UX).
+      reading.list().forEach(item => list.push({ kind: 'acao', label: `Leitura ${item.nome}`, hint: reading.get() === item.id ? 'em uso' : 'tamanho da letra', run: () => reading.set(item.id) }));
       return list;
     }
     // As seções cujo título tem o que foi digitado (do índice da busca), com 2 letras ou mais.

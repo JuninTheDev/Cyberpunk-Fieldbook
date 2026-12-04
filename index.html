@@ -34,7 +34,7 @@
       </div>
       <div class="search-wrap">
         <span class="search-glyph" aria-hidden="true">⌕</span>
-        <input id="search" type="search" placeholder="Buscar   ( / )" autocomplete="off" aria-label="Buscar na wiki: regra, NPC, local, pista">
+        <input id="search" type="search" placeholder="Buscar" autocomplete="off" aria-label="Buscar na wiki: regra, NPC, local, pista">
       </div>
       <div class="top-meta">PROTOCOLO MORANA / ARQUIVO LOCAL</div>
     </header>
@@ -100,22 +100,28 @@
             { id: 'campaignMap', label: 'Mapa' }, { id: 'lugares', label: 'Lugares e peças' }, { id: 'docGuia', label: 'Guia de 2077' }
           ] }
         ]},
+        // As abas de cada sessão, sempre na mesma ordem (a fase 4 da reestruturação de UX): Roteiro · NPCs · Handouts · e,
+        // por último, as notas (Notas na que vai ser jogada, O que aconteceu nas jogadas). A entrada do menu abre a de sempre.
         { group: 'Sessões', pages: [
           { id: 'docSessaoZero', label: 'Sessão zero', icon: 'S0', className: 'session-item' },
           // A Sessão 01 já foi jogada: o que aconteceu (as notas e o registro do diário), os handouts entregues e as fichas.
-          { id: 'sessao01Notas', label: 'Sessão 01: A Maleta', icon: 'S1', className: 'session-item', tabs: [{ id: 'sessao01Notas', label: 'O que aconteceu' }, { id: 'sessao01Handouts', label: 'Handouts' }, { id: 'sessao01Npcs', label: 'NPCs' }] },
+          { id: 'sessao01Notas', label: 'Sessão 01: A Maleta', icon: 'S1', className: 'session-item', tabs: [{ id: 'sessao01Npcs', label: 'NPCs' }, { id: 'sessao01Handouts', label: 'Handouts' }, { id: 'sessao01Notas', label: 'O que aconteceu' }] },
           // A Sessão 02 já foi jogada: o que aconteceu, o roteiro (só no servidor), os handouts e as fichas. Nenhum handout
           // foi entregue: o H-06 a H-10 continuam trama futura, no roteiro dela, e a aba Handouts lê de lá.
-          { id: 'sessao02Notas', label: 'Sessão 02: A manhã depois', icon: 'S2', className: 'session-item', tabs: [{ id: 'sessao02Notas', label: 'O que aconteceu' }, { id: 'sessao02Roteiro', label: 'Roteiro' }, { id: 'sessao02Handouts', label: 'Handouts' }, { id: 'sessao02Npcs', label: 'NPCs' }] },
+          { id: 'sessao02Notas', label: 'Sessão 02: A manhã depois', icon: 'S2', className: 'session-item', tabs: [{ id: 'sessao02Roteiro', label: 'Roteiro' }, { id: 'sessao02Npcs', label: 'NPCs' }, { id: 'sessao02Handouts', label: 'Handouts' }, { id: 'sessao02Notas', label: 'O que aconteceu' }] },
           // A Sessão 03 ainda não foi jogada: o roteiro (só no servidor, fora do git público), o handout novo dela (H-11,
           // também no roteiro), as fichas e as notas da mesa.
-          { id: 'sessao03Roteiro', label: 'Sessão 03: Turno da noite', icon: 'S3', className: 'session-item', tabs: [{ id: 'sessao03Roteiro', label: 'Roteiro' }, { id: 'sessao03Handouts', label: 'Handouts' }, { id: 'sessao03Npcs', label: 'NPCs' }, { id: 'sessao03Notas', label: 'Notas' }] },
+          { id: 'sessao03Roteiro', label: 'Sessão 03: Turno da noite', icon: 'S3', className: 'session-item', tabs: [{ id: 'sessao03Roteiro', label: 'Roteiro' }, { id: 'sessao03Npcs', label: 'NPCs' }, { id: 'sessao03Handouts', label: 'Handouts' }, { id: 'sessao03Notas', label: 'Notas' }] },
           { id: 'docHandouts', label: 'Handouts e textos', icon: 'H', className: 'session-item' }
         ]},
-        { group: 'Mesa', pages: [
-          { id: 'notes', label: 'Estado da campanha', icon: 'N' },
+        // Um grupo por aba do topo (a fase 4 da reestruturação de UX): "Mesa" é só o Foundry; as ferramentas do mestre são
+        // os Bastidores, e o que fala com os jogadores fica em Mensagens.
+        { group: 'Mensagens', pages: [
           { id: 'caixa', label: 'Caixa do NetWire', icon: 'NW' },
-          { id: 'playerView', label: 'Visão dos jogadores', icon: 'PV' },
+          { id: 'playerView', label: 'Visão dos jogadores', icon: 'PV' }
+        ]},
+        { group: 'Bastidores', pages: [
+          { id: 'notes', label: 'Estado da campanha', icon: 'N' },
           { id: 'agenda', label: 'Agenda das mesas', icon: 'AG' },
           { id: 'campanhas', label: 'Campanhas', icon: 'CP' }
         ]},
@@ -339,7 +345,7 @@
     // Monta a wiki com as campanhas do servidor. Sem servidor (arquivo aberto com dois cliques), só o Protocolo Morana.
     // O Estado da campanha: os relógios, as peças, as pessoas, os lugares e os segredos da base (campanha-base.js) e o bloco de mesa.
     const notesPage = () => ({
-      eyebrow: 'Mesa do mestre / só você vê', title: 'Estado da campanha',
+      eyebrow: 'Bastidores / só você vê', title: 'Estado da campanha',
       lede: 'O que mudou na mesa: os relógios, com quem estão as peças de Morana, a situação de cada pessoa e de cada lugar e os segredos que o grupo já descobriu. Fica salvo no servidor, com o backup, igual no PC e no tablet, e aparece nas páginas da base e nos cartões dos nomes. No fim da sessão, o bloco vira o rascunho do resumo para os jogadores (Virar rascunho de sessão).',
       html: `${window.campaignBase.paginaEstado()}<div class="section" data-toc="Bloco de mesa"><h3>Bloco de mesa</h3><textarea id="session-note" class="note-area" placeholder="Cena atual, iniciativa, nomes, pistas, dívidas, consequências..."></textarea><p class="note-status" id="note-status">Salvo automaticamente neste navegador.</p><button class="action" data-session-draft type="button" title="Cria uma sessão não publicada, com este bloco, em Visão dos jogadores → Sessões">Virar rascunho de sessão</button> <button class="action" data-page="docDiario" type="button">Abrir diário da campanha</button> <button class="action cc-ghost cc-ghost-danger note-clear" id="clear-notes" type="button">Limpar notas</button></div>`
     });
@@ -387,14 +393,15 @@
         // A Caixa do NetWire (netwire.js): as mensagens dentro do jogo, para revisar, agendar e responder.
         netwire: 'mestre',
         // As abas do topo (a casca NetWire), pelos nomes dos grupos: valem para o Protocolo Morana e para as campanhas
-        // criadas na página Campanhas (campanhas-painel.js). Mensagens, por enquanto, é a Visão dos jogadores. No celular, a
-        // barra de baixo leva as abas com "celular" (Sessões, Personagens e Sistema ficam no Menu).
+        // criadas na página Campanhas (campanhas-painel.js). Cada aba é um grupo da barra lateral. No celular, a barra de
+        // baixo leva o que se usa durante a sessão (Início, Sessões, Mensagens e Bastidores); Campanha, Personagens e
+        // Sistema ficam no Menu.
         topTabs: [
           { id: 'inicio', label: 'Início', inicio: true, celular: 1 },
-          { id: 'campanha', label: 'Campanha', celular: 2, grupos: ['Campanha ativa', 'Campanha', 'Documentos', 'Outros documentos', 'Night City (todas as campanhas)'] },
-          { id: 'sessoes', label: 'Sessões', grupos: ['Sessões'] },
-          { id: 'mensagens', label: 'Mensagens', curto: 'Msgs', celular: 3, paginas: ['caixa', 'playerView'] },
-          { id: 'mesa', label: 'Mesa', celular: 4, grupos: ['Mesa'] },
+          { id: 'campanha', label: 'Campanha', grupos: ['Campanha ativa', 'Campanha', 'Documentos', 'Outros documentos', 'Night City (todas as campanhas)'] },
+          { id: 'sessoes', label: 'Sessões', celular: 2, grupos: ['Sessões', 'Roteiros (só você vê)'] },
+          { id: 'mensagens', label: 'Mensagens', curto: 'Msgs', celular: 3, grupos: ['Mensagens'] },
+          { id: 'bastidores', label: 'Bastidores', curto: 'Bastid.', celular: 4, grupos: ['Bastidores'] },
           { id: 'personagens', label: 'Personagens', curto: 'PCs', grupos: ['Personagens dos jogadores'] },
           { id: 'sistema', label: 'Sistema', area: 'system', pagina: 'screen' }
         ],

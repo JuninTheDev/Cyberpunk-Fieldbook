@@ -15,7 +15,7 @@ module.exports = async ({ edge, servidores, r }) => {
     await r.passo('barra lateral do Protocolo Morana: só as entradas; os documentos viraram abas', async () => {
       // Os documentos de documentos/night-city/ (de todas as campanhas, como a missão The Jacket) ficam num grupo próprio.
       const itens = (await edge.evaluate(`[...document.querySelectorAll('#navigation .nav-item')].map(b => b.dataset.page)`)).filter(id => !id.startsWith('doc-night-city-'));
-      const esperados = ['home', 'docDiario', 'people', 'campaignMap', 'docSessaoZero', 'sessao01Notas', 'sessao02Notas', 'sessao03Roteiro', 'docHandouts', 'notes', 'caixa', 'playerView', 'agenda', 'campanhas', 'personagens', 'loja'];
+      const esperados = ['home', 'docDiario', 'people', 'campaignMap', 'docSessaoZero', 'sessao01Notas', 'sessao02Notas', 'sessao03Roteiro', 'docHandouts', 'caixa', 'playerView', 'notes', 'agenda', 'campanhas', 'personagens', 'loja'];
       const viraramAba = ['docBase', 'elencoFichas', 'lugares', 'docGuia', 'sessao01Handouts', 'sessao01Npcs', 'sessao02Roteiro', 'sessao02Handouts', 'sessao02Npcs', 'sessao03Handouts', 'sessao03Npcs', 'sessao03Notas'];
       const faltam = esperados.filter(id => !itens.includes(id));
       const sobram = viraramAba.filter(id => itens.includes(id));
@@ -31,7 +31,7 @@ module.exports = async ({ edge, servidores, r }) => {
         atual: document.querySelector('#content .page-tab[aria-current="page"]')?.dataset.page,
         menu: document.querySelector('#navigation .nav-item.active')?.dataset.page
       })`);
-      const ok = campanha.atual === 'docDiario' && campanha.menu === 'docDiario' && estado.abas.join() === 'O que aconteceu,Handouts,NPCs' && estado.atual === 'sessao01Notas' && estado.menu === 'sessao01Notas';
+      const ok = campanha.atual === 'docDiario' && campanha.menu === 'docDiario' && estado.abas.join() === 'NPCs,Handouts,O que aconteceu' && estado.atual === 'sessao01Notas' && estado.menu === 'sessao01Notas';
       return [ok, `${JSON.stringify(campanha)} · ${JSON.stringify(estado)}`];
     });
 

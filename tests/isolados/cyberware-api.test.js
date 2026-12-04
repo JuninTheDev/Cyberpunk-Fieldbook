@@ -129,7 +129,8 @@ test('helper de locais é servido também ao visitante e está nos dois document
   assert.equal((await wiki.pedir('/personagem-cyberware.js')).status, 200);
   for (const pagina of ['/index.html', '/jogadores.html']) {
     const resposta = await wiki.pedir(pagina, { cookie: mestre });
-    assert.match(resposta.text, /src="personagem-cyberware\.js"/);
+    // O servidor põe a versão do arquivo no endereço (o cache longo da fase 4 da reestruturação de UX, 2026-12-04).
+    assert.match(resposta.text, /src="personagem-cyberware\.js\?v=[0-9a-z]+-[0-9a-z]+"/);
   }
 });
 

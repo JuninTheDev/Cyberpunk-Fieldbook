@@ -813,3 +813,37 @@ body:has(#content .nw-entry) .content { width: 100%; max-width: none; margin: 0;
 /* O pedido do jogador: a Humanidade do cyberware antes e depois. */
 .shop-humanity { display: block; margin-top: 4px; color: var(--st-pendente); font: 600 var(--fs-rotulo)/1.35 var(--ui); }
 .shop-humanity.cc-bad { color: var(--st-erro); }
+
+/* ================= 16. Navegação e páginas (a fase 4 da reestruturação de UX, 2026-12-04) ================= */
+/* A busca do topo também acha as páginas pelo nome: uma linha de chips antes dos trechos. */
+.search-pages { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 4px 0 14px; }
+.search-pages .shop-chip small { margin-left: 6px; color: var(--mu); font: 500 var(--fs-selo) var(--ui); text-transform: none; letter-spacing: 0; }
+/* O cartão do glossário: abre com um toque no termo, ao lado dele. */
+.gloss-card { position: absolute; z-index: 60; padding: 12px 14px; border: 1px solid var(--c); background: var(--p); color: var(--tx); box-shadow: 0 12px 32px rgb(0 0 0 / 55%); font: 400 var(--fs-texto)/1.5 var(--ui); }
+.gloss-card p { margin: 0; }
+.gloss-card-head { display: flex; gap: 8px; align-items: baseline; margin-bottom: 6px; }
+.gloss-card-head b { color: var(--c); font: 700 1.0667rem var(--ui); }
+.gloss-card-head small { color: var(--mu); }
+.gloss-card-close { margin-left: auto; min-width: 32px; min-height: 32px; border: 0; background: none; color: var(--mu); cursor: pointer; font-size: 1.3333rem; line-height: 1; }
+.gloss-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* As tabelas: o zebrado de volta, e no celular a linha das tabelas largas vira um cartão, com o nome da coluna antes. */
+.table-wrap tbody tr:nth-child(even) { background: rgb(255 255 255 / 3%); }
+@media screen and (max-width: 640px) {
+  .tabela-cartao thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tabela-cartao, .tabela-cartao tbody, .tabela-cartao tr { display: block; width: 100%; }
+  .tabela-cartao tr { padding: 8px 12px; border-bottom: 1px solid var(--l); }
+  .tabela-cartao td { display: grid; grid-template-columns: minmax(84px, 36%) minmax(0, 1fr); gap: 10px; padding: 3px 0; border: 0; }
+  .tabela-cartao td::before { content: attr(data-rotulo); color: var(--mu); font: 400 var(--fs-rotulo) var(--lbl); letter-spacing: .06em; text-transform: uppercase; }
+  .tabela-cartao td:first-child { display: block; padding-bottom: 6px; color: var(--tx); font-weight: 700; }
+  .tabela-cartao td:first-child::before { content: none; }
+}
+/* A ficha no celular: a faixa fixa dos vitais (o HP com a barra), logo abaixo do topo. No PC, os vitais ficam do lado. */
+.cc-vitals-strip { display: none; }
+@media screen and (max-width: 760px) {
+  .cc-vitals-strip { position: sticky; z-index: 3; top: var(--topbar-h, 66px); display: grid; grid-template-columns: 1.3fr 1.2fr 1fr .8fr; gap: 1px; margin: 0 0 12px; border: 1px solid var(--l); background: var(--l); }
+  .cc-vitals-strip > div { position: relative; display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; background: var(--p); overflow: hidden; }
+  .cc-vitals-strip span { color: var(--mu); font: 400 var(--fs-selo) var(--lbl); letter-spacing: .08em; text-transform: uppercase; }
+  .cc-vitals-strip b { color: var(--tx); font: 700 1.0667rem var(--ui); white-space: nowrap; }
+  .cc-strip-hp b { color: var(--st-erro); }
+  .cc-strip-hp i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--st-erro); }
+}

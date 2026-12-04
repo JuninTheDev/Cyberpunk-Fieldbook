@@ -5,7 +5,7 @@ module.exports = async ({ edge, servidores, r }) => {
   await edge.ir(`${servidores.local}/`);
   const links = secao => edge.evaluate(`[...[...document.querySelectorAll('#content .section')].find(s => s.dataset.toc === ${JSON.stringify(secao)}).querySelectorAll('a.gloss')].map(a => a.textContent + '→' + a.getAttribute('href'))`);
 
-  await r.passo('página Glossário no menu "Na mesa", com todos os termos', async () => {
+  await r.passo('página Glossário no menu "Consulta rápida", com todos os termos', async () => {
     await edge.evaluate(`document.querySelector('#tab-system').click()`);
     const temNoMenu = await edge.evaluate(`!!document.querySelector('.nav-item[data-page="glossary"]')`);
     await abrir(edge, 'glossary');
@@ -44,14 +44,19 @@ module.exports = async ({ edge, servidores, r }) => {
     return [/: /.test(titulo) && titulo.length > 20, titulo.slice(0, 90)];
   });
   await edge.shot('combate');
-  await r.passo('clicar no termo abre o glossário nele; Voltar volta ao Combate', async () => {
+  // Um toque no termo abre o cartão dele (a definição e os dois caminhos), sem sair do Combate; o "Ver no glossário" do
+  // cartão abre o glossário no termo (a fase 4 da reestruturação de UX, 2026-12-04).
+  await r.passo('tocar no termo abre o cartão; "Ver no glossário" abre o glossário nele; Voltar volta ao Combate', async () => {
     await edge.evaluate(`[...document.querySelectorAll('#content a.gloss')].find(a => a.getAttribute('href') === '#glossary/lesao-critica').click()`);
+    await edge.sleep(300);
+    const cartao = await edge.evaluate(`(() => { const c = document.querySelector('.gloss-card'); return c ? [c.querySelector('b').textContent, !!c.querySelector('[data-gloss-rule]'), wikiApp.currentPage()].join(' | ') : 'sem cartão'; })()`);
+    await edge.evaluate(`document.querySelector('.gloss-card [data-gloss-all]').click()`);
     await edge.sleep(800);
     const parou = await ondeParou(edge);
     await edge.evaluate('history.back()');
     await edge.sleep(800);
     const voltou = await edge.evaluate('wikiApp.currentPage()');
-    return [parou.pagina === 'glossary' && parou.foco === 'Lesão crítica' && voltou === 'combat', `${parou.pagina} | foco "${parou.foco}" | voltou para ${voltou}`];
+    return [cartao === 'Lesão crítica | true | combat' && parou.pagina === 'glossary' && parou.foco === 'Lesão crítica' && voltou === 'combat', `${cartao} → ${parou.pagina} | foco "${parou.foco}" | voltou para ${voltou}`];
   });
   await r.passo('"Ver a regra" abre a seção da regra', async () => {
     await edge.ir(`${servidores.local}/#glossary/lesao-critica`, 1200);

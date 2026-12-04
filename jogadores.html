@@ -34,7 +34,7 @@
       </div>
       <div class="search-wrap">
         <span class="search-glyph" aria-hidden="true">⌕</span>
-        <input id="search" type="search" placeholder="Buscar   ( / )" autocomplete="off" aria-label="Buscar na wiki: regra, pessoa, lugar">
+        <input id="search" type="search" placeholder="Buscar" autocomplete="off" aria-label="Buscar na wiki: regra, pessoa, lugar">
       </div>
       <div class="top-meta">NIGHT CITY 2077 / VISÃO DOS JOGADORES</div>
     </header>
@@ -150,6 +150,8 @@
         pageContent: { pvMensagens: messagesPage, pvHome: waiting('Resumo'), pvSessions: waiting('Sessões'), pvPeople: waiting('Pessoas'), pvArquivo: waiting('Arquivo'), pvMap: waiting('Mapa'), pvNews: waiting('Notícias e handouts'), pvNightCity: waiting('Notícias de Night City'), pvGuia: playerGuide },
         mapPages: ['pvMap'],
         // As abas do topo (a casca NetWire): o menu do jogo. Mensagens, por enquanto, são as notícias e os handouts.
+        // O Escudo do mestre, para os jogadores, é a página das tabelas de consulta (a fase 4 da reestruturação de UX).
+        rotulos: { screen: 'Tabelas rápidas' },
         topTabs: [
           { id: 'inicio', label: 'Início', inicio: true, paginas: ['pvGuia'] },
           { id: 'personagem', label: 'Personagem', curto: 'Ficha', paginas: ['ficha', 'personagens', 'loja', 'criador'] },
