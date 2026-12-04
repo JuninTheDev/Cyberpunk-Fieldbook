@@ -17,6 +17,8 @@
     '/cyberpunk-css-main/cyberpunk-css-main/cyberpunk.css',
     // A grade do inventário na ficha (o C110): a mesma tela e a mesma regra do sistema do Foundry 14.
     '/foundry-sistema/scripts/compartilhado/grade-ui.mjs', '/foundry-sistema/scripts/compartilhado/regras-grade.mjs', '/foundry-sistema/styles/grade.css',
+    // A troca pela wiki na ficha (o C127): o que entra numa oferta é a regra do sistema (ela importa a regras-grade).
+    '/foundry-sistema/scripts/compartilhado/regras-troca.mjs',
     // A wiki instalada no celular: o manifesto e os ícones.
     '/manifest.webmanifest', '/icones/icone-192.png', '/icones/icone-512.png'
   ],

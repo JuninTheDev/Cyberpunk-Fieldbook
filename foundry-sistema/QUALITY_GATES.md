@@ -706,6 +706,14 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
   do mestre abre a janela de rolagem no do jogador, e o passo espera para sempre, sem aviso. O passo que rola sem a
   janela clica pelo ajuste de cada navegador (`ctrlKey: !game.settings.get(S, 'rolarDireto')`), e a espera que falha
   diz o que havia (as mensagens, as janelas abertas, a Role).
+- **O que a wiki importa do sistema passa pela lista dos arquivos servidos** (ciclo 253, o C127): a aba Trocas importa a
+  `compartilhado/regras-troca.mjs`, e o servidor só serve o que está no `arquivos-publicos.js`. O import falhou em
+  silêncio (o 404 vira o `null` do carregador), a aba avisou "recarregue a página", e só o cenário com o navegador
+  pegou: o isolado chama a regra direto do disco. Um módulo novo do sistema na página vai para a lista, e a mutação que
+  o tira da lista fica no conjunto.
+- **A tela nova se olha na foto** (ciclo 253): as listas e os cartões da aba Trocas herdaram o recuo e o padding das
+  regras gerais do tema 2077 (`ul`, `li`), mais fortes que uma classe só; os passos passavam. O `edge.shot` do celular
+  e do computador, rolado até a parte nova, mostrou. Na regra da tela nova, a classe vem com a do contêiner.
 - **Cada fim da máquina de estados tem um passo** (ciclo 252, o C126): o negócio da banca (o C124) desfeito pelo
   executor (a conferência que recusa, sem mudar nada) ficava "executando", porque o `cancelar` não termina a troca em
   execução; nenhum passo levava o negócio por esse caminho, só pelos de recusa do mestre e de sucesso. O passo do C126

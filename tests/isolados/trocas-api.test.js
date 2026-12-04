@@ -227,3 +227,66 @@ test('C126: quem troca pela wiki: o mestre não propõe; a proposta repetida mud
   assert.deepEqual((await pedir(`/api/trocas/pendentes?campanha=${base}`, mestre)).json.trocas.map(troca => troca.id), [id]);
   assert.deepEqual((await pedir(`/api/trocas/pendentes?campanha=${outra}`, mestre)).json.trocas, []);
 });
+
+// A ficha aberta (o SSE de /api/personagens/:id/eventos): os nomes dos avisos que chegam. fechar() solta a conexão.
+function ouvirFicha(servidor, id, cookie) {
+  const { EventEmitter } = require('node:events');
+  const avisos = [];
+  const request = Object.assign(new EventEmitter(), { url: `/api/personagens/${id}/eventos`, method: 'GET', headers: { cookie }, socket: { remoteAddress: '127.0.0.1' } });
+  const response = {
+    headersSent: false,
+    writeHead(status) { this.status = status; this.headersSent = true; return this; },
+    write(texto) { for (const [, nome] of String(texto).matchAll(/^event: (\w+)$/gm)) avisos.push(nome); return true; },
+    end() {}
+  };
+  servidor.atender(request, response);
+  assert.equal(response.status, 200);
+  return { avisos, fechar: () => request.emit('close') };
+}
+
+test('C127: a aba Trocas: os colegas da campanha na mesa do 14 (só o nome); a ficha aberta dos dois lados ouve cada mudança da troca, e a de fora não', async t => {
+  const { servidor, mestre, ana, bia, caio, ricky, kai, ze, pedir } = await mesaDeTres(t);
+  // Os colegas do Ricky: os personagens dos outros jogadores da campanha que estão na mesa, em ordem de nome. Fica de fora o
+  // que não foi importado, o outro personagem da própria Ana e o da outra campanha.
+  await pedir('/api/personagens', caio.cookie, 'POST', { nome: 'Novato' });
+  await naMesa(servidor, mestre, ana, 'Reserva', { dinheiro: 0, itens: [['agent-reserva', 'core_gear:agent']] });
+  const outra = (await pedir('/api/campanhas', mestre, 'POST', { nome: 'Outra mesa' })).json.campanha.id;
+  const eva = await criarJogador(servidor, mestre, 'Eva', [outra]);
+  await naMesa(servidor, mestre, eva, 'Evinha', { dinheiro: 10, itens: [['agent-eva', 'core_gear:agent']] });
+  let r = await pedir(`/api/trocas/colegas?personagem=${ricky}`, ana.cookie);
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.json, { colegas: [{ id: kai, nome: 'Kai' }, { id: ze, nome: 'Zé' }], naMesa: true });
+  assert.ok(!/dinheiro|itens|mesa"/.test(r.text), r.text);
+  // O mestre vê os de qualquer personagem; o jogador, só os do dele; o visitante, nada.
+  assert.deepEqual((await pedir(`/api/trocas/colegas?personagem=${kai}`, mestre)).json.colegas.map(colega => colega.nome), ['Reserva', 'Ricky', 'Zé']);
+  assert.equal((await pedir(`/api/trocas/colegas?personagem=${ricky}`, bia.cookie)).status, 404);
+  assert.equal((await pedir(`/api/trocas/colegas?personagem=../x`, ana.cookie)).status, 404);
+  assert.equal((await pedir(`/api/trocas/colegas?personagem=${ricky}`)).status, 401);
+  assert.equal((await pedir(`/api/trocas/colegas?personagem=${ricky}`, ana.cookie, 'POST', {})).status, 405);
+  // O personagem que ainda não está na mesa: a lista vem, com naMesa falso (a aba avisa que a troca espera a importação).
+  const solto = (await pedir('/api/personagens', ana.cookie, 'POST', { nome: 'Solto' })).json.personagem.id;
+  assert.equal((await pedir(`/api/trocas/colegas?personagem=${solto}`, ana.cookie)).json.naMesa, false);
+
+  // A ficha aberta: a de cada lado ouve a troca; a do Zé, não. O que falha (409) não avisa.
+  const fichas = { ricky: ouvirFicha(servidor, ricky, ana.cookie), kai: ouvirFicha(servidor, kai, bia.cookie), ze: ouvirFicha(servidor, ze, caio.cookie) };
+  t.after(() => Object.values(fichas).forEach(ficha => ficha.fechar()));
+  const contar = () => Object.fromEntries(Object.entries(fichas).map(([nome, ficha]) => [nome, ficha.avisos.filter(aviso => aviso === 'troca').length]));
+  r = await pedir('/api/trocas', ana.cookie, 'POST', { de: ricky, para: kai, oferta: { eb: 5 } });
+  assert.equal(r.status, 201, r.text);
+  const id = r.json.troca.id;
+  assert.deepEqual(contar(), { ricky: 1, kai: 1, ze: 0 });
+  assert.equal((await pedir(`/api/trocas/${id}`, bia.cookie, 'PUT', { oferta: { eb: 1 }, versao: 7 })).status, 409);
+  assert.deepEqual(contar(), { ricky: 1, kai: 1, ze: 0 });
+  assert.equal((await pedir(`/api/trocas/${id}`, bia.cookie, 'PUT', { oferta: { eb: 1 }, versao: 0 })).status, 200);
+  assert.deepEqual(contar(), { ricky: 2, kai: 2, ze: 0 });
+  assert.equal((await pedir(`/api/trocas/${id}/aceitar`, ana.cookie, 'POST', { versao: 1 })).status, 200);
+  assert.deepEqual(contar(), { ricky: 3, kai: 3, ze: 0 });
+  // A pronta: o Foundry do mestre responde, e as duas fichas ficam sabendo.
+  assert.equal((await pedir(`/api/trocas/${id}/feita`, mestre, 'POST', { recibo: 'T-1' })).status, 200);
+  assert.deepEqual(contar(), { ricky: 4, kai: 4, ze: 0 });
+  // Recusar também avisa.
+  r = await pedir('/api/trocas', caio.cookie, 'POST', { de: ze, para: kai, oferta: { eb: 1 } });
+  assert.deepEqual(contar(), { ricky: 4, kai: 5, ze: 1 });
+  assert.equal((await pedir(`/api/trocas/${r.json.troca.id}/cancelar`, bia.cookie, 'POST', { motivo: 'Agora não.' })).status, 200);
+  assert.deepEqual(contar(), { ricky: 4, kai: 6, ze: 2 });
+});

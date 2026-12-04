@@ -790,6 +790,32 @@
   let renderToken = 0;
 
   // ================= Página: Personagens =================
+  // As trocas da campanha em andamento, para o mestre (o C127), junto dos pedidos: quem troca o quê, quem já aceitou, e
+  // Cancelar (com a frase, que os dois jogadores veem). A pronta espera o Foundry dele: o Balcão confere quando o mundo abrir.
+  async function drawGmTrades(holder) {
+    if (!holder) return;
+    const answer = await api(`api/trocas${campaignQuery()}`);
+    if (!holder.isConnected) return;
+    const ativas = answer.status === 200 ? (answer.data.trocas || []).filter(troca => ['aberta', 'pronta'].includes(troca.estado)) : [];
+    holder.ccTrocas = ativas;
+    const prontas = ativas.filter(troca => troca.estado === 'pronta').length;
+    const linha = troca => `<li class="cc-troca-gm" data-cc-troca="${esc(troca.id)}"><span><b>${esc(troca.lados.a.nome)} ⇄ ${esc(troca.lados.b.nome)}</b> <span class="cc-troca-estado">${TRADE_STATE[troca.estado]}</span><small class="note-status">${['a', 'b'].map(l => `${esc(troca.lados[l].nome)} dá: ${esc(offerParts(troca.lados[l].oferta).join(', ') || 'nada')}`).join(' · ')}${troca.recado ? ` · “${esc(troca.recado)}”` : ''}</small><small class="note-status">${esc(tradeSentence(troca))}</small></span><button class="action ghost cc-danger" type="button" data-cc-troca-gm-cancelar>Cancelar</button></li>`;
+    holder.innerHTML = ativas.length ? box(`Trocas da campanha<span class="ref">${ativas.length} em andamento</span>`, `<ul class="cc-trocas-gm">${ativas.map(linha).join('')}</ul><p class="note-status">Os jogadores combinam a troca na ficha, entre as sessões.${prontas ? ` ${prontas === 1 ? 'A pronta espera' : `As ${prontas} prontas esperam`} o seu Foundry: o mundo da campanha faz a troca quando abrir, e o Balcão segura o que precisa de você.` : ''}</p>`, ' data-cc-trades-gm-box') : '';
+  }
+  async function gmTradeClick(event, holder) {
+    const button = event.target.closest('[data-cc-troca-gm-cancelar]');
+    if (!holder || !button || !holder.contains(button)) return false;
+    const troca = (holder.ccTrocas || []).find(item => item.id === button.closest('[data-cc-troca]').dataset.ccTroca);
+    if (!troca) return true;
+    const frase = await wikiPopup.prompt({ title: 'Cancelar a troca', html: `<p>${esc(troca.lados.a.nome)} ⇄ ${esc(troca.lados.b.nome)}. A troca termina, e o que estava na oferta fica livre. Os dois jogadores ficam sabendo, com a frase.</p>`, label: 'Uma frase (opcional)', maxlength: 200, ok: 'Cancelar a troca', cancel: 'Voltar', danger: true });
+    if (frase === null) return true;
+    const answer = await api(`api/trocas/${encodeURIComponent(troca.id)}/cancelar`, { method: 'POST', body: { motivo: frase } });
+    if (answer.status !== 200) wikiPopup.toast(answer.data.erro || 'Não consegui cancelar.', { tone: 'bad' });
+    else wikiPopup.toast('Troca cancelada.', { tone: 'ok' });
+    await drawGmTrades(holder);
+    return true;
+  }
+
   async function setupList(content, helpers) {
     esc = helpers.escapeHtml;
     const token = ++renderToken;
@@ -840,15 +866,17 @@
     // Para o mestre preparar a sessão: as anotações que os jogadores escreveram nas fichas, as mais novas primeiro.
     const withNotes = papel === 'mestre' ? mine.filter(item => item.temAnotacoes).sort((x, y) => String(y.anotacoesEm || '').localeCompare(String(x.anotacoesEm || ''))) : [];
     const notesBoxGm = withNotes.length ? box('Anotações dos jogadores', `<ul class="cc-notes-list">${withNotes.map(item => `<li><b>${esc(item.nome || 'Sem nome')}</b><small class="note-status">${item.donoNome ? `de ${esc(item.donoNome)} · ` : ''}${when(item.anotacoesEm)}</small><span>${esc(item.anotacoesTrecho)}${item.anotacoesTrecho.length >= 220 ? '…' : ''}</span><button class="action" type="button" data-cc-open="ficha" data-id="${item.id}">Abrir a ficha</button></li>`).join('')}</ul>`, ' data-cc-notes-gm') : '';
-    root.innerHTML = `${waitingBox}${ordersBox}${notesBoxGm}${who ? box(papel === 'jogador' ? 'Sem campanha' : 'Quem é você', who) : ''}
+    root.innerHTML = `${waitingBox}${ordersBox}${papel === 'mestre' ? '<div data-cc-trades-gm></div>' : ''}${notesBoxGm}${who ? box(papel === 'jogador' ? 'Sem campanha' : 'Quem é você', who) : ''}
       ${canCreate ? box(papel === 'mestre' ? (campaign && campaignsOfMe.length > 1 ? `Personagens de ${campaignName}` : 'Todos os personagens') : 'Meus personagens', `${mine.length ? '' : '<p class="note-status">Nenhum personagem ainda.</p>'}<div class="cc-card-grid">${mine.map(card).join('')}${newCard}</div>`) : ''}
       ${others.length ? box('O grupo', `<div class="cc-card-grid">${others.map(publicCard).join('')}</div>`) : ''}
       ${papel === 'mestre' ? box(campaign && campaignsOfMe.length > 1 ? `Códigos dos jogadores de ${campaignName}` : 'Códigos dos jogadores', '<div id="cc-accounts">Carregando…</div>') : ''}`;
     if (papel === 'mestre') renderAccounts(root.querySelector('#cc-accounts'), campaign, campaignsOfMe);
+    if (papel === 'mestre') drawGmTrades(root.querySelector('[data-cc-trades-gm]'));
 
     root.onclick = async event => {
       const open = event.target.closest('[data-cc-open]');
       if (open) return helpers.openPage(open.dataset.ccOpen, { section: open.dataset.id });
+      if (await gmTradeClick(event, root.querySelector('[data-cc-trades-gm]'))) return;
       const use = event.target.closest('[data-cc-select]');
       if (use && window.playerAccount) return window.playerAccount.select(use.dataset.ccSelect);
       if (event.target.closest('[data-cc-new]')) {
@@ -1979,7 +2007,7 @@
   }
 
   // As abas da coluna principal da ficha (a última escolhida fica lembrada neste aparelho).
-  const SHEET_TABS = [['resumo', 'Resumo'], ['pericias', 'Perícias'], ['equipamento', 'Equipamento'], ['arsenal', 'Arsenal'], ['cyberware', 'Cyberware'], ['inventario', 'Inventário'], ['compras', 'Compras'], ['anotacoes', 'Anotações']];
+  const SHEET_TABS = [['resumo', 'Resumo'], ['pericias', 'Perícias'], ['equipamento', 'Equipamento'], ['arsenal', 'Arsenal'], ['cyberware', 'Cyberware'], ['inventario', 'Inventário'], ['compras', 'Compras'], ['trocas', 'Trocas'], ['anotacoes', 'Anotações']];
 
   // O quadro de anotações da ficha: só o dono e o mestre leem (pistas, contatos, dívidas, o que o NPC prometeu).
   const notesBox = (doc, papel) => box('Anotações', `<p class="note-status">Pistas, contatos, dívidas, o que o NPC prometeu. ${papel === 'mestre' ? 'O jogador escreve aqui; você também pode.' : 'Só você e o mestre leem.'} Fica salvo sozinho, em qualquer aparelho.</p><textarea class="note-area cc-notes" data-cc-notes rows="8" placeholder="Ex.: Brakk quer 500eb até sexta. A senha do depósito é 4471.">${esc((doc.anotacoes || {}).texto || '')}</textarea><p class="note-status" data-cc-notes-status>${doc.anotacoes && doc.anotacoes.atualizado ? `Salvo em ${when(doc.anotacoes.atualizado)}${doc.anotacoes.por ? ` (${esc(doc.anotacoes.por)})` : ''}.` : ''}</p>`, ' data-cc-notes-box data-toc="Anotações"');
@@ -1998,6 +2026,242 @@
     holder.innerHTML = versions.length
       ? `<ul class="cc-history">${versions.map(item => `<li><b>v${esc(item.versao)}</b> · ${esc(when(item.guardada))} · ${esc(item.nome || 'sem nome')}${item.role ? ` (${esc(roleName(item.role))})` : ''} · <span class="note-status">${esc(changes(item))}</span> ${item.diferencas.length ? `<button class="action" type="button" data-cc-restore="${esc(item.id)}" data-cc-restore-v="${esc(item.versao)}">Restaurar</button>` : ''}</li>`).join('')}</ul>`
       : '<p class="note-status">Nenhuma versão guardada ainda: a primeira entra no próximo salvamento.</p>';
+  }
+
+  // ================= As trocas pela wiki (o C127; o servidor é o api-trocas.js, o C126) =================
+  // Entre as sessões, com a mesa fechada: o jogador propõe do personagem dele a um colega da campanha que está na mesa do
+  // Foundry 14; cada um muda o próprio lado (mudar aceita o seu lado e solta o do outro); com os dois de acordo na mesma
+  // versão, a troca fica pronta, e o Foundry do mestre a faz quando o mundo abrir (o Balcão confere). Ninguém vê o
+  // inventário do outro, só a oferta (o plano, trocas-plano/equipe/ux-celular-acesso-textos.md). O estado tem forma e
+  // texto, não só cor (◇ falta aceitar, ◆ aceitou): o amarelo é o seu lado; o ciano, o do outro. O que entra na oferta
+  // segue a regra do sistema (compartilhado/regras-troca.mjs, a mesma do Foundry e do servidor).
+  let regrasTroca = null;
+  let trocaCarregando = null;
+  const loadTradeRules = () => trocaCarregando || (trocaCarregando = import(new URL('foundry-sistema/scripts/compartilhado/regras-troca.mjs', document.baseURI).href)
+    .then(regra => { regrasTroca = regra; return regra; }, () => { trocaCarregando = null; return null; }));
+  const TRADE_ACTIVE = ['aberta', 'pronta', 'executando'];
+  const TRADE_STATE = { aberta: '◇ Aberta', pronta: '◆ Pronta', executando: '◆ Na mesa', concluida: '▣ Feita', cancelada: '✕ Cancelada', falhou: '✕ Não fechou' };
+  const otherSide = lado => (lado === 'a' ? 'b' : 'a');
+  const offerParts = oferta => [...oferta.itens.map(item => `${item.nome}${item.quantidade > 1 ? ` ×${item.quantidade}` : ''}`), ...(oferta.eb ? [eb(oferta.eb)] : [])];
+  const offerList = oferta => { const parts = offerParts(oferta); return parts.length ? `<ul class="cc-troca-oferta">${parts.map(part => `<li>${esc(part)}</li>`).join('')}</ul>` : '<p class="note-status cc-troca-vazia">Nada.</p>'; };
+  // A frase do estado, do ponto de vista de quem vê (o mestre vê os dois nomes).
+  function tradeSentence(troca) {
+    const eu = troca.meuLado;
+    if (troca.estado === 'aberta') {
+      if (!eu) { const quem = ['a', 'b'].filter(l => troca.lados[l].aceitou).map(l => troca.lados[l].nome); return quem.length ? `${quem.join(' e ')} aceitou esta versão; falta o outro.` : 'Ninguém aceitou esta versão ainda.'; }
+      const outro = troca.lados[otherSide(eu)];
+      if (troca.lados[eu].aceitou) return `Você aceitou. Falta ${outro.nome} aceitar ou mudar a oferta.`;
+      if (outro.aceitou) return `${outro.nome} aceitou esta versão. Aceite para fechar, ou mude a sua oferta.`;
+      return 'Ninguém aceitou esta versão ainda.';
+    }
+    if (troca.estado === 'pronta') return 'Os dois aceitaram. A troca acontece quando o mestre abrir a mesa no Foundry 14 (ele confere no Balcão).';
+    if (troca.estado === 'executando') return 'O Foundry está fazendo a troca.';
+    if (troca.estado === 'concluida') return `Feita na mesa${troca.recibo ? ` (recibo ${troca.recibo})` : ''}: os itens e os eurodólares já estão nas fichas.`;
+    return troca.motivo || 'A troca não fechou.';
+  }
+  // O cartão de uma troca: as duas ofertas ("Você dá" e "Você recebe"; para o mestre, "Fulano dá"), quem aceitou, a frase e
+  // os botões. aberta: a mesa da campanha está aberta (a pronta é do Foundry; mudar e aceitar, também).
+  function tradeCard(troca, aberta) {
+    const eu = troca.meuLado;
+    const ordem = eu ? [eu, otherSide(eu)] : ['a', 'b'];
+    const titulo = eu ? `Troca com ${troca.lados[otherSide(eu)].nome}` : `${troca.lados.a.nome} ⇄ ${troca.lados.b.nome}`;
+    const lado = (l, i) => {
+      const parte = troca.lados[l];
+      const rotulo = eu ? (i === 0 ? 'Você dá' : 'Você recebe') : `${parte.nome} dá`;
+      const quem = eu && i === 0 ? 'Você' : parte.nome;
+      const marca = troca.estado === 'aberta' ? `<small class="cc-troca-marca${parte.aceitou ? ' cc-troca-aceitou' : ''}">${parte.aceitou ? `◆ ${esc(quem)} aceitou` : `◇ ${esc(quem)} ainda não aceitou`}</small>` : '';
+      return `<section class="cc-troca-lado ${eu ? (i === 0 ? 'cc-troca-meu' : 'cc-troca-outro') : `cc-troca-${l}`}" aria-label="${esc(rotulo)}"><h4>${esc(rotulo)}</h4>${offerList(parte.oferta)}${marca}</section>`;
+    };
+    const acoes = [];
+    if (eu && troca.estado === 'aberta' && !aberta) {
+      acoes.push('<button class="action ghost" type="button" data-cc-troca-acao="mudar">Mudar a minha oferta</button>');
+      if (!troca.lados[eu].aceitou) acoes.push('<button class="action" type="button" data-cc-troca-acao="aceitar">Aceitar</button>');
+    }
+    if (troca.estado === 'aberta' || (troca.estado === 'pronta' && !aberta)) {
+      acoes.push(`<button class="action ghost cc-danger" type="button" data-cc-troca-acao="cancelar">${!eu ? 'Cancelar' : troca.estado === 'pronta' ? 'Desistir' : eu === 'a' ? 'Retirar a proposta' : 'Recusar'}</button>`);
+    }
+    return `<li class="cc-troca cc-troca-${esc(troca.estado)}" data-cc-troca="${esc(troca.id)}">
+      <div class="cc-troca-head"><b>${esc(titulo)}</b><span class="cc-troca-estado">${TRADE_STATE[troca.estado] || esc(troca.estado)}</span></div>
+      ${troca.recado ? `<p class="cc-troca-recado">“${esc(troca.recado)}”</p>` : ''}
+      <div class="cc-troca-lados">${ordem.map(lado).join('')}</div>
+      <p class="note-status cc-troca-frase">${esc(tradeSentence(troca))} <small>${esc(when(troca.atualizada))}</small></p>
+      ${acoes.length ? `<p class="cc-troca-acoes">${acoes.join('')}</p>` : ''}
+    </li>`;
+  }
+  // O formulário da proposta (troca: null) ou da mudança do seu lado: os itens da ficha da mesa que entram na troca (a
+  // pilha com − e +; o resto, com o motivo, recolhido), os eurodólares e, na proposta, com quem e o recado. reservados:
+  // os itens do seu lado noutra troca em andamento.
+  function tradeForm(doc, { troca = null, colegas = [], reservados = new Set() } = {}) {
+    const r = regrasTroca;
+    const ator = r.atorDaFichaDaMesa(doc.mesa, { id: doc.id, nome: doc.nome || '' });
+    const eu = troca ? troca.meuLado : 'a';
+    const atual = troca ? troca.lados[eu].oferta : { itens: [], eb: 0 };
+    const escolhidos = new Map(atual.itens.map(item => [item.id, item.quantidade]));
+    const linhas = ator.itens
+      .map(item => ({ item, pilha: r.quantidadeDoItem(item), motivo: r.motivoDoItem(item, ator.itens) || (reservados.has(item.id) ? `${item.name}: já está noutra troca.` : '') }))
+      .sort((x, y) => x.item.name.localeCompare(y.item.name, 'pt-BR'));
+    const livres = linhas.filter(linha => !linha.motivo);
+    const presos = linhas.filter(linha => linha.motivo);
+    const linha = ({ item, pilha }) => `<li class="cc-troca-escolha"><label><input type="checkbox" name="item" value="${esc(item.id)}"${escolhidos.has(item.id) ? ' checked' : ''}> <span>${esc(item.name)}${pilha > 1 ? ` <small>(tem ${pilha})</small>` : ''}</span></label>${pilha > 1 ? `<span class="cc-troca-qtd"><button type="button" class="action ghost" data-cc-troca-mais="-1" aria-label="Um a menos">−</button><input type="number" inputmode="numeric" min="1" max="${pilha}" step="1" value="${escolhidos.get(item.id) || pilha}" data-cc-troca-qtd="${esc(item.id)}" aria-label="Quantos ${esc(item.name)}"><button type="button" class="action ghost" data-cc-troca-mais="1" aria-label="Um a mais">+</button></span>` : ''}</li>`;
+    const com = troca ? troca.lados[otherSide(eu)].nome : '';
+    return `<form class="cc-troca-form" data-cc-troca-form="${troca ? esc(troca.id) : ''}" data-versao="${troca ? troca.versao : ''}">
+      <h4>${troca ? `Mudar a sua oferta na troca com ${esc(com)}` : 'Propor troca'}</h4>
+      ${troca ? `<p class="note-status">${esc(com)} dá: ${esc(offerParts(troca.lados[otherSide(eu)].oferta).join(', ') || 'nada')}.</p>` : `<label class="cc-troca-campo">Com quem <select name="para" required>${colegas.map(colega => `<option value="${esc(colega.id)}">${esc(colega.nome)}</option>`).join('')}</select></label>`}
+      <fieldset class="cc-troca-da"><legend>Você dá</legend>
+        ${livres.length ? `<ul class="cc-troca-escolhas">${livres.map(linha).join('')}</ul>` : '<p class="note-status">Nada na ficha da mesa entra numa troca.</p>'}
+        ${presos.length ? `<details class="cc-troca-presos"><summary>Não entram na troca (${presos.length})</summary><ul>${presos.map(preso => `<li>${esc(preso.motivo)}</li>`).join('')}</ul></details>` : ''}
+        <label class="cc-troca-campo">Eurodólares <input type="number" inputmode="numeric" name="eb" min="0" max="${ator.dinheiro}" step="1" value="${atual.eb || 0}"> <small>de ${eb(ator.dinheiro)} na ficha da mesa</small></label>
+      </fieldset>
+      ${troca ? '' : '<label class="cc-troca-campo">Recado <textarea name="recado" rows="2" maxlength="300" placeholder="O que você quer em troca? Ex.: a escopeta com a munição."></textarea></label>'}
+      <p class="note-status">${troca ? 'Mudar aceita o seu lado e solta o do outro: ele confere de novo.' : 'O outro jogador põe a oferta dele na resposta. Mandar a proposta já aceita o seu lado.'}</p>
+      <p class="cc-msg cc-bad" role="alert" data-cc-troca-erro></p>
+      <p class="cc-troca-acoes"><button class="action ghost" type="button" data-cc-troca-fechar>Cancelar</button><button class="action" type="submit">${troca ? 'Mudar e aceitar' : 'Mandar a proposta'}</button></p>
+    </form>`;
+  }
+  const tradesBox = () => box('Trocas', '<div class="cc-trocas-holder" data-cc-trocas>Carregando…</div>', ' data-cc-trocas-box data-toc="Trocas"');
+  // Desenha (e redesenha, no aviso do servidor) a aba: os avisos, o botão ou o formulário aberto (que fica como está: só
+  // avisa se a troca mudou enquanto a pessoa editava), as trocas em andamento e as terminadas.
+  async function drawTrades(root, doc, id, papel) {
+    const holder = root.querySelector('[data-cc-trocas]');
+    if (!holder) return;
+    const jogador = papel === 'jogador';
+    const [lista, colegas, estado] = await Promise.all([
+      api(`api/trocas?personagem=${encodeURIComponent(id)}`),
+      jogador ? api(`api/trocas/colegas?personagem=${encodeURIComponent(id)}`) : null,
+      api('api/estado'),
+      jogador ? loadTradeRules() : null
+    ]);
+    if (!holder.isConnected) return;
+    if (!holder.querySelector('[data-cc-trocas-lista]')) holder.innerHTML = '<div data-cc-trocas-aviso></div><div data-cc-trocas-nova></div><p class="note-status cc-troca-msg" role="status" aria-live="polite" data-cc-trocas-msg></p><ul class="cc-trocas" data-cc-trocas-lista></ul><div data-cc-trocas-velhas></div>';
+    const aviso = holder.querySelector('[data-cc-trocas-aviso]');
+    if (lista.status !== 200) { aviso.innerHTML = `<p class="cc-msg cc-bad">${esc(lista.data.erro || 'Não consegui ler as trocas.')}</p>`; return; }
+    const trocas = (lista.data.trocas || []).slice().sort((x, y) => String(y.atualizada).localeCompare(String(x.atualizada)));
+    const aberta = Boolean(estado.status === 200 && estado.data.mesa && estado.data.mesa.aberta);
+    const naMesa = !jogador || Boolean(colegas && colegas.status === 200 && colegas.data.naMesa);
+    const amigos = jogador && colegas && colegas.status === 200 ? colegas.data.colegas || [] : [];
+    holder.ccTrocas = { trocas, colegas: amigos };
+    const avisos = [];
+    if (jogador && !regrasTroca) avisos.push('Não consegui carregar a regra da troca: recarregue a página.');
+    if (aberta) avisos.push('A mesa está aberta: troque pelo Foundry 14 (o botão Trocar, na ficha do personagem). A troca pela wiki é entre as sessões.');
+    else if (jogador && !naMesa) avisos.push(`A troca pela wiki começa depois que o mestre importar ${doc.nome || 'este personagem'} no Foundry 14.`);
+    else if (jogador && !amigos.length) avisos.push('Nenhum colega da campanha está na mesa do Foundry 14 ainda.');
+    aviso.innerHTML = avisos.map(texto => `<p class="callout cc-troca-aviso">${esc(texto)}</p>`).join('');
+    const nova = holder.querySelector('[data-cc-trocas-nova]');
+    const pode = jogador && Boolean(regrasTroca) && naMesa && !aberta && Boolean(doc.mesa);
+    const form = nova.querySelector('[data-cc-troca-form]');
+    if (form) {
+      const editada = form.dataset.ccTrocaForm ? trocas.find(troca => troca.id === form.dataset.ccTrocaForm) : null;
+      if (!pode || (form.dataset.ccTrocaForm && (!editada || editada.estado !== 'aberta'))) nova.innerHTML = '';
+      else if (editada && String(editada.versao) !== form.dataset.versao && !form.querySelector('[data-cc-troca-mudou]')) {
+        form.querySelector('h4').insertAdjacentHTML('afterend', '<p class="cc-msg cc-wait" data-cc-troca-mudou>A troca mudou enquanto você editava: confira a oferta do outro lado (embaixo) antes de mandar.</p>');
+      }
+    }
+    if (!nova.querySelector('[data-cc-troca-form]')) nova.innerHTML = pode && amigos.length ? '<p><button class="action" type="button" data-cc-troca-acao="nova">Propor troca</button></p>' : '';
+    const ativas = trocas.filter(troca => TRADE_ACTIVE.includes(troca.estado));
+    const velhas = trocas.filter(troca => !TRADE_ACTIVE.includes(troca.estado));
+    holder.querySelector('[data-cc-trocas-lista]').innerHTML = ativas.length ? ativas.map(troca => tradeCard(troca, aberta)).join('') : '<li class="note-status">Nenhuma troca em andamento.</li>';
+    const old = holder.querySelector('[data-cc-trocas-velhas]');
+    const wasOpen = Boolean(old.querySelector('details[open]'));
+    old.innerHTML = velhas.length ? `<details class="cc-trocas-velhas"${wasOpen ? ' open' : ''}><summary>Terminadas (${velhas.length})</summary><ul class="cc-trocas">${velhas.map(troca => tradeCard(troca, aberta)).join('')}</ul></details>` : '';
+  }
+  const tradeSay = (holder, texto, ruim = false) => {
+    const msg = holder.querySelector('[data-cc-trocas-msg]');
+    if (!msg) return;
+    msg.textContent = texto;
+    msg.classList.toggle('cc-bad', ruim);
+  };
+  // Os cliques da aba (devolve true quando eram dela): propor, mudar, aceitar, retirar ou recusar (com a frase, opcional),
+  // o − e o + da pilha e fechar o formulário.
+  async function tradeClick(event, root, doc, id, papel) {
+    const holder = root.querySelector('[data-cc-trocas]');
+    const button = event.target.closest('[data-cc-troca-acao], [data-cc-troca-fechar], [data-cc-troca-mais]');
+    if (!holder || !button || !holder.contains(button)) return false;
+    const nova = holder.querySelector('[data-cc-trocas-nova]');
+    const { trocas = [], colegas = [] } = holder.ccTrocas || {};
+    if (button.dataset.ccTrocaMais) {
+      const input = button.parentElement.querySelector('[data-cc-troca-qtd]');
+      input.value = String(Math.min(Number(input.max), Math.max(1, (Math.trunc(Number(input.value)) || 1) + Number(button.dataset.ccTrocaMais))));
+      const marcar = button.closest('li').querySelector('input[name="item"]');
+      if (marcar) marcar.checked = true;
+      return true;
+    }
+    if (button.hasAttribute('data-cc-troca-fechar')) {
+      nova.innerHTML = '';
+      await drawTrades(root, doc, id, papel);
+      const propor = nova.querySelector('[data-cc-troca-acao="nova"]');
+      if (propor) propor.focus();
+      return true;
+    }
+    const acao = button.dataset.ccTrocaAcao;
+    const reservados = menos => new Set(trocas.filter(troca => troca.id !== menos && troca.meuLado && ['aberta', 'pronta'].includes(troca.estado)).flatMap(troca => troca.lados[troca.meuLado].oferta.itens.map(item => item.id)));
+    if (acao === 'nova') {
+      if (!regrasTroca || !doc.mesa) return true;
+      nova.innerHTML = tradeForm(doc, { colegas, reservados: reservados('') });
+      nova.querySelector('select').focus();
+      return true;
+    }
+    const card = button.closest('[data-cc-troca]');
+    const troca = card && trocas.find(item => item.id === card.dataset.ccTroca);
+    if (!troca) return true;
+    if (acao === 'mudar') {
+      if (!regrasTroca || !doc.mesa) return true;
+      nova.innerHTML = tradeForm(doc, { troca, reservados: reservados(troca.id) });
+      nova.scrollIntoView({ block: 'nearest' });
+      nova.querySelector('h4').setAttribute('tabindex', '-1');
+      nova.querySelector('h4').focus();
+      return true;
+    }
+    let answer = null;
+    if (acao === 'aceitar') answer = await api(`api/trocas/${encodeURIComponent(troca.id)}/aceitar`, { method: 'POST', body: { versao: troca.versao } });
+    if (acao === 'cancelar') {
+      const eu = troca.meuLado;
+      const titulo = !eu ? 'Cancelar a troca' : troca.estado === 'pronta' ? 'Desistir da troca' : eu === 'a' ? 'Retirar a proposta' : 'Recusar a proposta';
+      const quem = eu ? `${troca.lados[otherSide(eu)].nome} fica sabendo, com a frase.` : `${troca.lados.a.nome} e ${troca.lados.b.nome} ficam sabendo, com a frase.`;
+      const frase = await window.wikiPopup.prompt({
+        title: titulo, html: `<p>A troca termina, e o que estava na oferta fica livre. ${esc(quem)}</p>`, label: 'Uma frase (opcional)',
+        placeholder: eu === 'b' ? 'Ex.: só pela escopeta com a munição.' : '', maxlength: 200, ok: titulo.split(' ')[0], cancel: 'Voltar', danger: true
+      });
+      if (frase === null) return true;
+      answer = await api(`api/trocas/${encodeURIComponent(troca.id)}/cancelar`, { method: 'POST', body: { motivo: frase } });
+    }
+    if (!answer) return true;
+    if (answer.status !== 200) tradeSay(holder, answer.data.erro || 'Não consegui.', true);
+    else if (acao === 'aceitar') tradeSay(holder, answer.data.troca.estado === 'pronta' ? 'Os dois aceitaram: a troca espera o mestre abrir a mesa.' : 'Você aceitou esta versão.');
+    else tradeSay(holder, 'A troca terminou.');
+    await drawTrades(root, doc, id, papel);
+    return true;
+  }
+  // Mandar o formulário: a proposta (POST) ou a mudança do seu lado (PUT, com a versão que a pessoa via: a velha volta com
+  // o erro, e o formulário passa para a versão nova, depois de mostrar a oferta do outro como está).
+  async function tradeSubmit(event, root, doc, id, papel) {
+    const form = event.target.closest('[data-cc-troca-form]');
+    if (!form) return false;
+    event.preventDefault();
+    const holder = root.querySelector('[data-cc-trocas]');
+    const itens = [...form.querySelectorAll('input[name="item"]:checked')].map(marcado => {
+      const qtd = form.querySelector(`[data-cc-troca-qtd="${CSS.escape(marcado.value)}"]`);
+      return { id: marcado.value, quantidade: qtd ? Number(qtd.value) : 1 };
+    });
+    const oferta = { itens, eb: Number(form.elements.eb.value) || 0 };
+    const trocaId = form.dataset.ccTrocaForm;
+    const enviar = form.querySelector('[type="submit"]');
+    enviar.disabled = true;
+    const answer = trocaId
+      ? await api(`api/trocas/${encodeURIComponent(trocaId)}`, { method: 'PUT', body: { oferta, versao: Number(form.dataset.versao) } })
+      : await api('api/trocas', { method: 'POST', body: { de: id, para: form.elements.para.value, oferta, recado: form.elements.recado.value } });
+    enviar.disabled = false;
+    if (answer.status !== 200 && answer.status !== 201) {
+      form.querySelector('[data-cc-troca-erro]').textContent = answer.data.erro || 'Não consegui mandar.';
+      if (answer.data.troca) { form.dataset.versao = String(answer.data.troca.versao); const mudou = form.querySelector('[data-cc-troca-mudou]'); if (mudou) mudou.remove(); }
+      await drawTrades(root, doc, id, papel);
+      // A troca terminou (ou ficou pronta) no meio: o formulário saiu, e o erro vai para a linha de estado da aba.
+      if (!form.isConnected) tradeSay(holder, answer.data.erro || 'Não consegui mandar.', true);
+      return true;
+    }
+    holder.querySelector('[data-cc-trocas-nova]').innerHTML = '';
+    tradeSay(holder, trocaId ? 'Oferta mudada: o seu lado fica aceito, e o outro confere de novo.' : `Proposta mandada para ${answer.data.troca.lados.b.nome}.`);
+    await drawTrades(root, doc, id, papel);
+    return true;
   }
 
   async function setupSheet(content, helpers) {
@@ -2043,11 +2307,13 @@
           ${panel('cyberware', `<div data-cc-part="cyberware">${parts.cyberware}</div>`)}
           ${panel('inventario', `<div data-cc-part="inventario">${parts.inventario}</div>`)}
           ${panel('compras', purchasesBox(doc))}
+          ${panel('trocas', tradesBox())}
           ${panel('anotacoes', `${notesBox(doc, papel)}${papel === 'mestre' ? historyBox() : ''}`)}
         </div>
       </div>`;
     wireCyber(root);
     drawInventory(root, doc, id);
+    drawTrades(root, doc, id, papel);
     if (papel === 'mestre') drawHistory(root, id);
     // Anotações: salvam sozinhas (um instante depois de parar de digitar), sem mudar a versão do personagem.
     const notes = root.querySelector('[data-cc-notes]');
@@ -2096,6 +2362,8 @@
       if (window.EventSource) {
         events = new EventSource(`api/personagens/${encodeURIComponent(id)}/eventos`);
         events.addEventListener('mesa', async () => { if (!(await refresh()) && token === renderToken) drawInventory(root, doc, id); });
+        // Uma troca deste personagem mudou (o C127): o outro lado mexeu, aceitou ou recusou, ou a mesa fez a troca.
+        events.addEventListener('troca', () => { if (token === renderToken) drawTrades(root, doc, id, papel); });
       }
     }
     root.onclick = async event => {
@@ -2117,6 +2385,7 @@
         if (helpers.storage) helpers.storage.set('ficha-aba', tab.dataset.ccTab);
         return;
       }
+      if (await tradeClick(event, root, doc, id, papel)) return;
       if (cyberClick(event, slot => helpers.openPage('loja', { section: id, cyber: slot }))) return;
       if (benchClick(event, root, doc, cat => helpers.openPage('loja', { section: id, cat }))) return;
       if (event.target.closest('[data-cc-print]')) return window.print();
@@ -2134,6 +2403,7 @@
       if (event.target.closest('[data-cc-shop]')) helpers.openPage('loja', { section: id });
       if (event.target.closest('[data-cc-back]')) helpers.openPage('personagens');
     };
+    root.onsubmit = event => { tradeSubmit(event, root, doc, id, papel); };
   }
 
   // ================= Loja (componente usado no criador e na página Loja) =================
