@@ -1114,7 +1114,12 @@ dele.
   em 7 dias. Com a mesa da campanha aberta, nada se propõe, muda ou aceita pela wiki (a pronta também não se cancela). O
   mestre ativo faz as prontas quando o mundo abre (`trocas/wiki-trocas.mjs`, a ação `daWiki`): pelo Balcão, o executor,
   o recibo e o registro, e responde à wiki (feita, com o recibo, ou recusada, com o motivo). A tela da wiki é o C127.
-- [~] **C127. A troca na página da wiki:** em andamento (sessão KouArt, 2026-12-04).
+- [x] **C127. A troca na página da wiki:** feito no ciclo 253 (sessão KouArt, 2026-12-04). A aba **Trocas** da ficha da
+  wiki: propor a um colega da campanha que está na mesa do 14 (só os itens que se trocam, pela regra do sistema; a pilha
+  com − e +; os eb e o recado), as duas ofertas ("Você dá" e "Você recebe", com quem aceitou), mudar o seu lado, aceitar,
+  retirar, recusar ou desistir com uma frase, e as terminadas. A ficha aberta muda sozinha quando o outro lado mexe (o
+  `event: troca` no SSE da ficha). No celular, as ofertas ficam uma embaixo da outra. O mestre vê as trocas da campanha
+  em Personagens, junto dos pedidos, e cancela com a frase. O servidor ganhou `/api/trocas/colegas`.
 
 ## Fora do plano: o que só existe no CORE 0.93
 

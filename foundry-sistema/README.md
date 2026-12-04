@@ -826,8 +826,14 @@ Sistema próprio de Cyberpunk RED para o **Foundry VTT 14**, feito em volta da w
   fala do vendedor, ou aprova pela tabela, ou recusa. O jogador vê a tabela riscada, o preço novo e a fala, e toca
   **Aceitar** ou **Desistir**. Uma pechincha por negócio: até um negócio fechar com a banca, o preço é o da tabela. O
   quanto a vitória rende é o mestre quem escolhe (a tabela do Operator não está na wiki).
-- **A troca combinada na wiki** (o C126, ciclo 252): entre as sessões, os jogadores combinam a troca na wiki (a tela é o
-  C127), e ela chega pronta. Quando o mundo abre, o mestre ativo (com **Mandar a ficha para a wiki**) faz cada uma como as
+- **A troca combinada na wiki** (o C126, ciclo 252, e o C127, ciclo 253): entre as sessões, com a mesa fechada, os
+  jogadores combinam a troca na aba **Trocas** da ficha da wiki. Quem propõe escolhe um colega da campanha que já está
+  na mesa do Foundry 14, os itens da ficha da mesa que entram numa troca (o cyberware instalado, o que está instalado
+  em outro item e o que já está noutra troca ficam de fora, com o motivo), a quantidade da pilha, os eurodólares e um
+  recado. Cada um vê só a oferta do outro ("Você dá" e "Você recebe"), muda o próprio lado (o que solta o aceite do
+  outro), aceita, retira ou recusa com uma frase; a ficha aberta muda sozinha quando o outro mexe. No celular, as duas
+  ofertas ficam uma embaixo da outra. O mestre vê as trocas da campanha na página Personagens, junto dos pedidos, e
+  cancela qualquer uma. Com os dois de acordo, a troca fica pronta e chega ao Foundry. Quando o mundo abre, o mestre ativo (com **Mandar a ficha para a wiki**) faz cada uma como as
   outras: pelo Balcão (a fila marca **pela wiki**), com o extrato "Troca com X (pela wiki)", o recibo e o registro, e a
   wiki fica sabendo (feita, com o recibo, ou recusada, com o motivo). Travadas ou em combate, espera; recusada no Balcão
   ou com um item que sumiu da ficha, termina, e quem combinou vê o motivo na wiki.

@@ -568,6 +568,11 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
   function notifySheet(id, recebido) {
     for (const stream of [...sheetStreams]) if (stream.id === id) writeSheetStream(stream, `event: mesa\ndata: ${JSON.stringify({ recebido })}\n\n`);
   }
+  // Uma troca da wiki mudou (o C127): a ficha aberta dos dois personagens relê a aba Trocas. Só o aviso, sem a troca: ela
+  // vem pela API, que mostra a cada um só o que ele pode ver.
+  function notifyTrade(ids) {
+    for (const stream of [...sheetStreams]) if (ids.includes(stream.id)) writeSheetStream(stream, 'event: troca\ndata: {}\n\n');
+  }
   function openSheetStream(request, response, id, identity, headers) {
     const account = identity.conta ? identity.conta.id : 'mestre';
     if (sheetStreams.size >= MAX_SHEET_STREAMS || [...sheetStreams].filter(item => item.account === account).length >= 6) {
@@ -888,7 +893,20 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         if (campaignOf(para) !== campaignOf(de)) return reply(409, { erro: 'Os dois personagens precisam ser da mesma campanha.' });
         for (const doc of [de, para]) if (!inventory.onTable(doc)) return reply(409, { erro: `${doc.nome || 'Este personagem'} ainda não está na mesa do Foundry 14: a troca pela wiki vem depois da importação.` });
         const done = await trades.propose({ de, para, campanha: campaignOf(de), oferta: input.oferta, recado: input.recado, criador: identity.conta.nome, aberta: await mesaAberta(de) });
+        if (done.status === 201) notifyTrade([de.id, para.id]);
         return reply(done.status, done.status === 201 ? { troca: sair(done.data.troca, 'a') } : done.data);
+      }
+      // Com quem o personagem troca (o C127, a aba Trocas da ficha): os personagens dos outros jogadores da mesma campanha
+      // que estão na mesa do Foundry 14, só o nome. naMesa: este também está (sem ele, a troca pela wiki espera a importação).
+      if (tradeId === 'colegas') {
+        if (method !== 'GET' || action) return reply(405, { erro: 'Use GET.' });
+        const doc = validId(String(query.get('personagem') || '')) ? readCharacter(String(query.get('personagem'))) : null;
+        if (!doc || (!mestre && !meus.has(doc.id))) return reply(404, { erro: 'Personagem não encontrado.' });
+        const colegas = allCharacters()
+          .filter(outro => outro.id !== doc.id && outro.dono !== doc.dono && campaignOf(outro) === campaignOf(doc) && inventory.onTable(outro))
+          .map(outro => ({ id: outro.id, nome: outro.nome || 'Sem nome' }))
+          .sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR'));
+        return reply(200, { colegas, naMesa: inventory.onTable(doc) });
       }
       if (tradeId === 'pendentes') {
         if (!mestre) return reply(403, { erro: 'Só o Foundry do mestre faz as trocas.' });
@@ -910,6 +928,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         const doc = readCharacter(troca.lados[lado].ator);
         if (!doc || !inventory.onTable(doc)) return reply(409, { erro: `${troca.lados[lado].nome || 'Este personagem'} não está na mesa do Foundry 14.` });
         const done = await trades.change({ id: troca.id, lado, doc, oferta: input.oferta, versao: input.versao, aberta: await mesaAberta(doc) });
+        if (done.status === 200) notifyTrade([troca.lados.a.ator, troca.lados.b.ator]);
         return reply(done.status, done.data.troca ? { ...done.data, troca: sair(done.data.troca, lado) } : done.data);
       }
       if (method !== 'POST') return reply(405, { erro: 'Use POST.' });
@@ -926,6 +945,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         if (!mestre) return reply(403, { erro: 'Só o Foundry do mestre responde.' });
         done = await trades.decide(troca.id, action, { motivo: input.motivo, recibo: input.recibo });
       } else return reply(404, { erro: 'Rota desconhecida.' });
+      if (done.status === 200) notifyTrade([troca.lados.a.ator, troca.lados.b.ator]);
       return reply(done.status, done.data.troca ? { ...done.data, troca: sair(done.data.troca, lado) } : done.data);
     }
 

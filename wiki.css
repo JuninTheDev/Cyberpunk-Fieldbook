@@ -2196,3 +2196,53 @@ body.map-immersive.sidebar-open aside .side-status { justify-items: stretch; mar
   .shop-gm > .shop-catalog-panel { grid-column: 1; grid-row: 1; }
   .shop-gm > .shop-g2 { grid-column: 2; grid-row: 1; grid-template-columns: minmax(0, 1fr); position: sticky; top: calc(var(--topbar-h, 73px) + 16px); max-height: calc(100vh - var(--topbar-h, 73px) - 32px); overflow-y: auto; scrollbar-width: thin; }
 }
+/* As trocas pela wiki (o C127): as duas ofertas lado a lado (empilhadas no celular), o seu lado com o filete amarelo e o
+   do outro com o ciano. O estado tem forma e texto (◇ falta aceitar, ◆ aceitou), não só cor; o verde não diz "aceito". */
+.cc-trocas-holder .cc-trocas, [data-cc-trades-gm] .cc-trocas-gm, .cc-troca-form .cc-troca-escolhas { margin: 0; padding: 0; list-style: none; }
+.cc-trocas-holder .cc-troca { margin: 10px 0; padding: 10px 12px; border: 1px solid #2c3434; background: rgb(255 255 255 / 2%); }
+.cc-troca-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; }
+.cc-troca-estado { font: 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.cc-troca-pronta .cc-troca-estado, .cc-troca-executando .cc-troca-estado { color: var(--st-aprovado); }
+.cc-troca-concluida .cc-troca-estado { color: var(--st-entregue); }
+.cc-troca-cancelada .cc-troca-estado, .cc-troca-falhou .cc-troca-estado { color: var(--st-cancelado); }
+.cc-troca-recado { margin: 6px 0 0; color: var(--muted); font-style: italic; }
+.cc-troca-lados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+.cc-troca-lado { padding: 6px 10px; border-left: 3px solid var(--line); }
+.cc-troca-lado h4 { margin: 0 0 4px; font: 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.cc-troca-meu, .cc-troca-a { border-left-color: var(--yellow); }
+.cc-troca-outro, .cc-troca-b { border-left-color: var(--cyan); }
+.cc-troca .cc-troca-oferta { margin: 0; padding: 0; list-style: none; }
+.cc-troca .cc-troca-oferta li { margin: 0; padding: 2px 0; }
+.cc-troca-vazia { margin: 0; }
+.cc-troca-marca { display: block; margin-top: 4px; color: var(--muted); }
+.cc-troca-meu .cc-troca-marca.cc-troca-aceitou, .cc-troca-a .cc-troca-marca.cc-troca-aceitou { color: var(--yellow); }
+.cc-troca-outro .cc-troca-marca.cc-troca-aceitou, .cc-troca-b .cc-troca-marca.cc-troca-aceitou { color: var(--cyan); }
+.cc-troca-frase { margin: 8px 0 0; }
+.cc-troca-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.cc-troca-acoes .action, .cc-trocas-gm .action { margin-top: 0; }
+.cc-troca-aviso { margin: 0 0 10px; }
+.cc-troca-msg:empty, .cc-trocas-holder .cc-msg:empty { display: none; }
+.cc-troca-form { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--yellow); }
+.cc-troca-form h4 { margin: 0 0 8px; }
+.cc-troca-form fieldset { margin: 8px 0; padding: 6px 10px; border: 1px solid #2c3434; }
+.cc-troca-campo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0; }
+.cc-troca-campo select, .cc-troca-campo input, .cc-troca-campo textarea { min-height: 36px; padding: 4px 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.cc-troca-campo textarea { flex: 1 1 100%; }
+.cc-troca-campo input[type="number"] { width: 9em; }
+.cc-troca-escolha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; padding: 4px 0; border-bottom: 1px solid #222b26; }
+.cc-troca-escolha label { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
+.cc-troca-escolha input[type="checkbox"] { width: 20px; height: 20px; }
+.cc-troca-qtd { display: inline-flex; align-items: center; gap: 4px; }
+.cc-troca-qtd .action { margin-top: 0; min-width: 36px; min-height: 36px; padding: 0 8px; }
+.cc-troca-qtd input { width: 4.5em; min-height: 36px; padding: 4px; border: 1px solid var(--line); background: var(--bg); color: var(--text); text-align: center; }
+.cc-troca-presos { margin: 6px 0; color: var(--muted); font-size: 13px; }
+.cc-trocas-gm li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; padding: 8px 0; border-bottom: 1px solid #2c3434; }
+.cc-trocas-gm li > span { flex: 1 1 320px; min-width: 0; }
+.cc-trocas-gm small { display: block; }
+@media (max-width: 640px) {
+  .cc-troca-lados { grid-template-columns: 1fr; }
+  .cc-troca-acoes .action, .cc-troca-qtd .action { min-height: 44px; }
+  .cc-troca-qtd .action { min-width: 44px; }
+  .cc-troca-acoes { justify-content: flex-end; }
+  .cc-troca-escolha label { min-height: 44px; }
+}

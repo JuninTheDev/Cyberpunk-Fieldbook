@@ -19,6 +19,8 @@
     '/foundry-sistema/scripts/compartilhado/grade-ui.mjs', '/foundry-sistema/scripts/compartilhado/regras-grade.mjs', '/foundry-sistema/styles/grade.css',
     // Os ícones neon dos tipos de item na Loja (a fase 3 da reestruturação de UX): a mesma arte da mesa no Foundry 14.
     ...['arma', 'municao', 'armadura', 'upgrade', 'equipamento', 'cyberdeck', 'cyberware', 'roupa', 'droga', 'programa', 'veiculo'].map(nome => `/foundry-sistema/icones/neon/${nome}.svg`),
+    // A troca pela wiki na ficha (o C127): o que entra numa oferta é a regra do sistema (ela importa a regras-grade).
+    '/foundry-sistema/scripts/compartilhado/regras-troca.mjs',
     // A wiki instalada no celular: o manifesto e os ícones.
     '/manifest.webmanifest', '/icones/icone-192.png', '/icones/icone-512.png'
   ],

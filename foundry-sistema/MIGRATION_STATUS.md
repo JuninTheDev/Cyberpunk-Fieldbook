@@ -11892,6 +11892,57 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
   `retratos-api`, `mapa-publico`) sem falha; G4 374/374 (715 s).
 - **Mutações:** 51 de 51 caíram: 9 no G3 (o tipo do Foundry, a pilha, o cyberware instalado, os eb negativos, as finais e a própria troca nas reservas, a origem, o estado e as travas da troca da wiki), 25 no isolado do servidor (a mesa aberta ao propor, mudar e cancelar a pronta, a proposta repetida e a vazia, os dois aceites, a versão velha, os eb prometidos, os itens reservados na troca e no inventário, o aceitou, o feita repetido, os 7 dias, as pendentes de outra campanha, o mestre propondo, o jogador vendo tudo, lendo as pendentes e respondendo, o personagem fora da mesa do 14 e o de outra campanha) e 17 no G4 focado (o pedido repetido, o do jogador, o falso e o sem ator; as travadas e o combate que não esperam; sem o Balcão; a da wiki que reabre; a desfeita que fica executando; o extrato; quem sai levando a da wiki; a janela do jogador; a marca no Balcão; o personagem fora do mundo; a espera que vira recusa; o Balcão e a recusa que não respondem; o recibo). Na primeira rodada, 5 do servidor sobreviveram (a proposta repetida, as pendentes de outra campanha, a outra campanha, o mestre propondo, o personagem fora da mesa do 14): o 4º teste isolado as cobre. Os arquivos voltaram pelo md5.
 
+### Ciclo 253 (2026-12-04): C127, a troca na página da wiki (sessão KouArt)
+
+- **Pedido do usuário:** "Pode começar" (2026-12-04), a fase 4 do plano das trocas (a decisão 13), com os arquivos da
+  wiki: o `criador.js` (a aba e o painel), o `wiki.css`, o `api-personagens.js` (os colegas e o aviso) e o
+  `arquivos-publicos.js` (a regra da troca servida para a página). O `server.js` não muda.
+- **Entrega:**
+  - **a aba Trocas da ficha** (`criador.js`, entre Compras e Anotações): o jogador propõe a um colega da campanha que
+    está na mesa do Foundry 14 (a lista vem de `/api/trocas/colegas`, só os nomes). O formulário mostra os itens da
+    ficha da mesa que entram numa troca, pela mesma regra do Foundry e do servidor (`compartilhado/regras-troca.mjs`,
+    importada pela página como a da grade); o resto fica recolhido em "Não entram na troca", com o motivo (o cyberware
+    instalado, o instalado em outro, o que já está noutra troca sua). A pilha tem − e + (e o número, com o teclado
+    numérico); os eb dizem quanto há na ficha da mesa; o recado, até 300 letras. Cada troca é um cartão com as duas
+    ofertas ("Você dá", com o filete da cor de destaque, e "Você recebe", em ciano), quem aceitou em forma e texto (◆
+    aceitou, ◇ ainda não; não só a cor), a frase do estado e os botões: Mudar a minha oferta (o formulário vem com a
+    oferta atual e a do outro), Aceitar (só quando falta o seu), Retirar a proposta, Recusar ou Desistir (a pronta), com
+    uma frase opcional. As terminadas ficam recolhidas embaixo, com o motivo ou o recibo. Avisos: a mesa aberta ("troque
+    pelo Foundry 14"), o personagem ainda não importado e nenhum colega na mesa;
+  - **na hora:** o servidor manda o `event: troca` (sem a troca, só o aviso) às fichas abertas dos dois personagens a
+    cada mudança que deu certo (propor, mudar, aceitar, cancelar, feita e recusada); a aba se redesenha. O formulário
+    aberto fica: se a troca mudou, avisa ("confira a oferta do outro lado"); se terminou ou ficou pronta, fecha. Mandar
+    com a versão velha mostra o erro e passa o formulário para a versão nova;
+  - **o mestre:** em Personagens, junto dos Pedidos da campanha, "Trocas da campanha" lista as abertas e as prontas (as
+    duas ofertas, o recado, quem aceitou) com Cancelar e a frase, que os dois jogadores veem. Na ficha, o mestre vê as
+    trocas do personagem e cancela;
+  - **o celular:** abaixo de 640 px, as ofertas ficam uma embaixo da outra e os botões e o − e o + têm 44 px.
+- **Decisão 5 do inventário** ("dar só no Foundry"): a troca pela wiki não dá nada sozinha; ela combina, e quem passa os
+  itens continua sendo o Foundry (o C126). O "dar" direto pela wiki continua fora.
+- **Testes de referência:**
+  - **o servidor:** `tests/isolados/trocas-api.test.js`, o 5º teste: os colegas (os outros jogadores da campanha na mesa
+    do 14, em ordem, sem o próprio dono, sem o não importado e sem a outra campanha; só o nome; o mestre vê de qualquer
+    um; o jogador só do dele; o `naMesa`); a ficha aberta dos dois lados ouve propor, mudar, aceitar, feita e recusar, e
+    a de fora não; o que falha (409) não avisa;
+  - **a página:** `tests/cenarios/trocas.js` (novo, 11 passos, a Lia pela rede e o Teo pela API): propor (a lista de
+    colegas, os itens que se trocam, o cyberware instalado nos "Não entram", o − que conta e marca, o cartão); a
+    mudança do Teo chega sozinha; mudar com a troca mudando no meio (o aviso, o erro da versão velha, a versão nova); o
+    aceite do Teo e a pronta com só o Desistir; recusar com a frase (as Terminadas); a troca retirada com o formulário
+    aberto (fecha) e o reservado noutra troca nos "Não entram", e o Cancelar do formulário; aceitar pelo botão; o
+    celular (sem rolagem lateral, empilhado, 44 px); o painel do mestre (as duas prontas, Cancelar com a frase).
+  - o cenário `arsenal` conferia a lista exata das abas da ficha: agora com Trocas.
+- **Portões:** G1 309 e G2 limpos; G3 987/987; os isolados da wiki que tocam o servidor (`api`, `trocas-api`,
+  `defeitos-api`, `loja-*`, `presente-do-mestre`, `validacao-estatica`, `cyberware-api`, `roles-api`,
+  `retratos-api`, `mapa-publico`, `roles-criador`) sem falha; os cenários `trocas`, `arsenal`, `conta`, `contas`,
+  `criador`, `cyberware`, `jogadores`, `agenda`, `foundry`, `retratos`, `abas` e `campanhas` sem falha; G4 374/374 (783 s).
+- **Mutações:** 34 de 34 caíram: 14 no isolado do servidor (os colegas do mesmo dono, de outra campanha, fora da mesa,
+  sem ordem, de outro jogador e pelo POST; o `naMesa`; o aviso ao propor, só a quem propõe, ao mudar, no erro, ao
+  aceitar e cancelar, a todas as fichas e com outro nome) e 20 no cenário (a regra fora da lista do servidor; sem a aba;
+  o aviso que não redesenha; o instalado e o reservado que entram; os reservados sem o seu lado; o − que não conta e não
+  marca; o Aceitar repetido; a versão velha que fica; sem o aviso de que mudou; o formulário que fica com a troca
+  terminada; a recusa e o cancelamento do mestre sem a frase; sem o painel do mestre; o painel com as terminadas; o
+  Desistir que some; sem as Terminadas; o celular lado a lado; os botões pequenos). Os arquivos voltaram pelo md5.
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha
