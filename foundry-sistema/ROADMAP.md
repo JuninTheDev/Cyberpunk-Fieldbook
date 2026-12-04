@@ -1051,7 +1051,7 @@ pede, por uma fila no servidor; no conflito, a mesa ganha; nada some ("Para orga
   deixou comigo o preço da mochila M e da G e os tamanhos: "Vc decide", "por tamanho q vc acha condinzente"): a M (50eb,
   5×5) e a G (100eb, 6×6) no catálogo e na loja, a regra da casa; a Grapple Gun 2×1.
 
-## As trocas entre os jogadores e os NPCs (C119 a C123)
+## As trocas entre os jogadores e os NPCs (C119 a C125)
 
 Pedido do usuário (2026-12-03): "crie um sistema de trocas entre os jogadores e NPCs", planejado antes por uma equipe de
 11 (6 de UX). O plano inteiro está em `foundry-sistema/trocas-plano/PLANO.md`, com os anexos da equipe em `equipe/`. O
@@ -1083,6 +1083,14 @@ sempre o mestre ativo, pelo socket, tudo ou nada; sem ele, a troca espera.
   lateral, só do mestre, com o número do que espera; a chave Livres/Só com o mestre/Travadas; a fila (acima de 500eb,
   com cyberware ou com item de trama), com Aprovar e Recusar com a frase; o registro (as últimas 200) com o Estornar; a
   marca de item de trama na ficha do item, só do mestre. O contrapropor com preço fica para o NPC (o C124).
+
+Depois (2026-12-04), o usuário disse "pode continuar, e quanto as decisões, pode seguir com as suas recomendações": o
+NPC (a fase 3 do plano), com as decisões 9 a 12 pela recomendação. A 9 pede o ganho da pechincha pela tabela do
+Operator (RED p. 157–159), que não está na wiki nem no CORE: até o usuário pôr na wiki, quem escolhe o desconto da
+pechincha vencida é o mestre (a dúvida no MIGRATION_STATUS). A troca pela wiki (C126 e C127) continua para depois.
+
+- [~] **C124. A banca do NPC e a janela Negociar:** em andamento (sessão KouArt, 2026-12-04).
+- [~] **C125. A pechincha e a contraproposta:** em andamento (sessão KouArt, 2026-12-04).
 
 ## Fora do plano: o que só existe no CORE 0.93
 
