@@ -77,15 +77,21 @@ module.exports = async ({ edge, r }) => {
       const depois = { marcado: await edge.evaluate(`document.querySelector('.cc-selected')?.dataset.ccCard`), botao: await texto('.account-button b') };
       return [marcado === rin.id && depois.marcado === jay.id && depois.botao === 'Jay', `antes ${marcado === rin.id ? 'Rin' : marcado} · depois ${JSON.stringify(depois)}`];
     });
+    // Numa página aberta agora, o criador ainda não carregou (sob demanda): o menu carrega antes de montar a ficha em
+    // branco (o kitNet 'red' é dela; o servidor não o põe).
     await r.passo('novo personagem pelo menu: cria, abre o criador e fica em uso', async () => {
+      await edge.ir(`${base}/jogadores.html?novo#combat`, 1200);
+      const semCriador = await edge.evaluate('!window.characterCreator');
       await abrirMenu();
       await edge.evaluate(`document.querySelector('[data-account-new]').click()`);
       await esperar(`wikiApp.currentPage() === 'criador'`);
       await edge.sleep(800);
       const id = await edge.evaluate(`decodeURIComponent(location.hash).split('/')[1] || ''`);
       const emUso = await edge.evaluate(`window.playerAccount.selected()`);
-      const lista = (await (await fetch(`${base}/api/personagens`, { headers: { ...TUNEL, Cookie: cookie } })).json()).personagens.length;
-      return [/^[a-z0-9]{10}$/.test(id) && emUso === id && lista === 3, `criador #${id} · em uso ${emUso === id} · ${lista} personagens`];
+      const todos = (await (await fetch(`${base}/api/personagens`, { headers: { ...TUNEL, Cookie: cookie } })).json()).personagens;
+      const lista = todos.length;
+      const novo = (await (await fetch(`${base}/api/personagens/${id}`, { headers: { ...TUNEL, Cookie: cookie } })).json()).personagem || {};
+      return [semCriador && /^[a-z0-9]{10}$/.test(id) && emUso === id && lista === 3 && novo.kitNet === 'red', `sem o criador antes ${semCriador} · criador #${id} · em uso ${emUso === id} · ${lista} personagens · kitNet ${novo.kitNet}`];
     });
     await r.passo('novidades: pessoa nova publicada ganha selo no menu e "novo" na página; abrir tira o selo', async () => {
       await edge.evaluate(`wikiApp.openPage('pvHome')`);

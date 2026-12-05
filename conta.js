@@ -218,6 +218,8 @@
     }
     if ('accountNew' in target.dataset) {
       target.disabled = true;
+      // O criador carrega sob demanda (sob-demanda.js): a ficha em branco é dele.
+      if (window.fieldbookSobDemanda) await window.fieldbookSobDemanda.carregar('criador').catch(() => {});
       const blank = window.characterCreator && window.characterCreator.regras ? window.characterCreator.regras.blank() : {};
       const created = await api('api/personagens', { method: 'POST', body: { ...blank, ...(campaign() ? { campanha: campaign().id } : {}) } });
       target.disabled = false;

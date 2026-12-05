@@ -58,15 +58,20 @@
   <script src="system-blackchrome.js"></script>
   <script src="system-modificacoes.js"></script>
   <script src="system-glossario.js"></script>
-  <script src="system-criacao.js"></script>
   <script src="personagem-roles.js"></script>
-  <script src="personagem-cyberware.js"></script>
-  <script src="personagem-bancada.js"></script>
-  <script src="loja-vitrine.js"></script>
-  <script src="personagem-jogo.js"></script>
-  <script src="loja-catalogo.js"></script>
   <script src="popup.js"></script>
-  <script src="criador.js"></script>
+  <!-- O criador, a ficha e a loja carregam só quando uma página deles abre (sob-demanda.js). As tags ficam num
+       <template>: não rodam nem baixam, mas o servidor põe a versão de cada arquivo no endereço (o cache longo). -->
+  <template id="sob-demanda-criador">
+    <script src="system-criacao.js"></script>
+    <script src="personagem-cyberware.js"></script>
+    <script src="personagem-bancada.js"></script>
+    <script src="loja-vitrine.js"></script>
+    <script src="personagem-jogo.js"></script>
+    <script src="loja-catalogo.js"></script>
+    <script src="criador.js"></script>
+  </template>
+  <script src="sob-demanda.js"></script>
   <script src="conta.js"></script>
   <script src="mestre-npcs.js"></script>
   <script src="campaign-map.js"></script>

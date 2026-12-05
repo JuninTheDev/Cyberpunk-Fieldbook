@@ -55,4 +55,18 @@ module.exports = async ({ edge, servidores, r }) => {
     await edge.sleep(300);
     return [(await edge.evaluate('wikiApp.currentPage()')) === 'glossary', ''];
   });
+  // O carregamento sob demanda (a fase 4 da reestruturação de UX): o Início não baixa o criador nem o catálogo da loja;
+  // a Loja baixa os dois ao abrir e monta a página de verdade.
+  await r.passo('o Início não baixa o criador nem o catálogo; a Loja baixa ao abrir', async () => {
+    const baixados = () => edge.evaluate(`performance.getEntriesByType('resource').map(e => e.name.split('/').pop().split('?')[0]).filter(nome => ['criador.js', 'loja-catalogo.js', 'system-criacao.js'].includes(nome)).sort().join(',')`);
+    const noInicio = await baixados();
+    const semCriador = await edge.evaluate('!window.characterCreator && !window.shopCatalog');
+    await edge.evaluate(`wikiApp.openPage('loja')`);
+    for (let i = 0; i < 40 && !(await edge.evaluate(`!!document.querySelector('#content [data-gm-tab]')`)); i++) await edge.sleep(200);
+    const naLoja = await baixados();
+    const montou = await edge.evaluate(`!!document.querySelector('#content [data-gm-tab]')`);
+    await edge.evaluate(`wikiApp.openPage('home')`);
+    await edge.sleep(400);
+    return [noInicio === '' && semCriador && naLoja === 'criador.js,loja-catalogo.js,system-criacao.js' && montou, `no Início "${noInicio}" · na Loja "${naLoja}" · montou ${montou}`];
+  });
 };

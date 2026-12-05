@@ -240,7 +240,9 @@ module.exports = async ({ edge, servidores, r }) => {
     const doGerador = { 'Eletrônica pessoal': 'equipamento', 'Armas e blindagens': 'armas', Cyberware: 'cyberware', 'Roupas e fashionware': 'moda', 'Equipamento de sobrevivência': 'equipamento' };
     try {
       await api('/api/loja/regras', 'PUT', { ...antes, nightMarket: { itens: [], ate: '' } });
-      await edge.evaluate(`wikiApp.openPage('economy')`);
+      // Numa página aberta agora, o criador ainda não carregou (sob demanda): a rolagem o carrega e ganha o botão.
+      await edge.ir(`${wiki}/?nm#economy`, 1200);
+      const semCriador = await edge.evaluate('!window.characterCreator');
       await espere(`!!document.querySelector('[data-night-market]')`);
       // Rola até Comida e drogas sair primeiro (1 em 6 por rolagem; 60 rolagens) e espera o botão do mestre.
       const rolagem = await edge.evaluate(`(async () => {
@@ -288,14 +290,14 @@ module.exports = async ({ edge, servidores, r }) => {
       const selo = await texto('[data-shop-row="core_gear:medscanner"] .cc-shop-info');
       const nome = await edge.evaluate(`window.shopCatalog.itens.find(i => i.id === ${js('core_gear:medscanner')}).nome`);
       const dd = `${ate.slice(8, 10)}/${ate.slice(5, 7)}`;
-      const ok = rolagem.cats[0] === 'Comida e drogas' && rolagem.montar === 'Montar este Night Market na Loja'
+      const ok = semCriador && rolagem.cats[0] === 'Comida e drogas' && rolagem.montar === 'Montar este Night Market na Loja'
         && aberta.pagina === 'loja' && aberta.aba === 'regras' && aberta.cat === doGerador[rolagem.cats[1]] && aberta.nota.startsWith(`Do gerador: Comida e drogas e ${rolagem.cats[1]}.`) && aberta.foco
         && escolha.baratos === 0 && escolha.conta === '2 de 40 na vitrine.' && (aberta.cat === 'equipamento' || escolha.outros.join() === escolha.primeira)
         && JSON.stringify(gravada) === JSON.stringify({ itens: [escolha.primeira, 'core_gear:medscanner'], ate, lugar: 'o estacionamento do H4', fixer: 'Wakako' })
         && estado === `Aberto até ${dd} (o estacionamento do H4, com Wakako): 2 itens à venda.`
         && faixa.startsWith(`Night Market aberto até ${dd}: o estacionamento do H4, com Wakako. À venda:`) && faixa.includes(nome) && antesDosFiltros
         && selo.includes(`Night Market até ${dd}`);
-      return [ok, JSON.stringify({ rolagem, aberta, escolha, ate, estado, gravada, faixa, antesDosFiltros, selo })];
+      return [ok, JSON.stringify({ semCriador, rolagem, aberta, escolha, ate, estado, gravada, faixa, antesDosFiltros, selo })];
     } finally {
       await api('/api/loja/regras', 'PUT', antes);
     }
