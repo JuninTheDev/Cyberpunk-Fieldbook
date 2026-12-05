@@ -148,6 +148,28 @@ module.exports = async ({ edge, r }) => {
       const depois = await edge.evaluate(`!!document.querySelector('.account-dot')`);
       return [!antes && numero === '1' && /Rin: pedido aprovado/.test(aviso) && /pedido aprovado/.test(noMenu) && !depois, `antes ${antes} · número ${numero} · aviso "${aviso}" · menu "${noMenu}" · depois da Loja ${depois}`];
     });
+    await r.passo('contraproposta (a fase 6 da reestruturação de UX): o mestre muda o preço; o jogador é avisado, vê o preço novo na Loja e aceita', async () => {
+      const pedido = (await (await post(`/api/personagens/${rin.id}/pedidos`, { itens: [{ id: 'core_weapons:heavy-pistol', qtd: 1 }] }, { ...TUNEL, Cookie: cookie })).json()).pedido;
+      const linha = pedido.itens[0];
+      await edge.evaluate(`window.playerAccount.refresh()`);
+      await edge.sleep(400);
+      const ajuste = await post(`/api/personagens/${rin.id}/pedidos/${pedido.id}/ajustar`, { precos: { [linha.uid]: 80 }, motivo: 'O Fixer conseguiu por menos' });
+      await edge.evaluate(`window.playerAccount.refresh()`);
+      const avisou = await esperar(`[...document.querySelectorAll('.toast')].some(t => /Rin: pedido com uma contraproposta do mestre/.test(t.textContent))`);
+      // O passo anterior deixou a Loja da Rin aberta: sai dela antes, para ela montar de novo.
+      await edge.evaluate(`wikiApp.openPage('pvHome')`);
+      await edge.sleep(300);
+      await edge.evaluate(`wikiApp.openPage('loja', { section: ${JSON.stringify(rin.id)} })`);
+      await esperar(`!!document.querySelector('[data-pedido-oferta="${pedido.id}"]')`);
+      const caixa = await texto(`[data-pedido-oferta="${pedido.id}"]`);
+      const alerta = await texto('[data-shop-painel="pedidos"] .cc-tab-alert');
+      const botao = await edge.evaluate(`(() => { const b = document.querySelector('[data-pedido-aceitar="${pedido.id}"]'); if (b) b.click(); return Boolean(b); })()`);
+      await esperar(`!document.querySelector('[data-pedido-aceitar="${pedido.id}"]')`);
+      const final = (await (await fetch(`${base}/api/personagens/${rin.id}/pedidos`)).json()).pedidos.find(item => item.id === pedido.id);
+      const ok = ajuste.status === 200 && avisou && new RegExp(`Contraproposta: ${linha.preco}eb → 80eb`).test(caixa) && /Fixer conseguiu por menos/.test(caixa) && /1 contraproposta do mestre/.test(alerta)
+        && botao && final.status === 'aprovado' && final.total === 80 && final.itens[0].preco === 80;
+      return [ok, `ajuste ${ajuste.status} · aviso ${avisou} · caixa "${caixa}" · alerta "${alerta}" · botão ${botao} · final ${final.status} ${final.total}`];
+    });
     await r.passo('fixar: a página vai para Fixadas no topo da barra (nas duas abas), o aparelho lembra; tirar remove', async () => {
       await edge.evaluate(`wikiApp.openPage('combat')`);
       await edge.sleep(300);

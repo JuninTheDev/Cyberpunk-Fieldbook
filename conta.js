@@ -22,7 +22,7 @@
     set: (key, value) => { try { localStorage.setItem(key, value); } catch { /* sem armazenamento: escolhe o primeiro */ } }
   };
   // Pedidos já vistos, por personagem (o id do pedido e o estado em que foi visto).
-  const ORDER_WORDS = { aprovado: 'aprovado', recusado: 'recusado', entregue: 'entregue na ficha' };
+  const ORDER_WORDS = { aprovado: 'aprovado', recusado: 'recusado', entregue: 'entregue na ficha', contraproposta: 'com uma contraproposta do mestre' };
   const orderKey = order => `${order.id}:${order.status}:${order.erro ? 'erro' : ''}`;
   // Na conta (wikiApp.prefs: igual em qualquer aparelho); o que estava só neste aparelho, de antes, ainda vale.
   const seenOrders = id => {

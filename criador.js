@@ -2886,9 +2886,19 @@
   // (cria os itens na ficha, desconta o dinheiro, carrega a arma e encaixa o acessório ou o programa onde o jogador
   // escolheu). Cyberware chega sem instalar: o mestre instala pela ficha do Foundry, que cobra e rola a Humanidade.
   // O dinheiro e os itens de onde escolher vêm da ficha da mesa (doc.mesa).
-  const ORDER_STATUS = { pendente: 'esperando o mestre', aprovado: 'aprovado, esperando o Foundry entregar', entregue: 'entregue', recusado: 'recusado', cancelado: 'cancelado' };
+  const ORDER_STATUS = { pendente: 'esperando o mestre', contraproposta: 'o mestre mudou o preço: aceite ou recuse', aprovado: 'aprovado, esperando o Foundry entregar', entregue: 'entregue', recusado: 'recusado', cancelado: 'cancelado' };
   // As cores de estado são fixas (wiki.css, --st-*): não mudam com o tema.
-  const ORDER_CHIP = { pendente: ['Pendente', 'var(--st-pendente)'], aprovado: ['Aprovado', 'var(--st-aprovado)'], entregue: ['Entregue', 'var(--st-entregue)'], recusado: ['Recusado', 'var(--st-erro)'], cancelado: ['Cancelado', 'var(--st-cancelado)'] };
+  const ORDER_CHIP = { pendente: ['Pendente', 'var(--st-pendente)'], contraproposta: ['Contraproposta', 'var(--st-pendente)'], aprovado: ['Aprovado', 'var(--st-aprovado)'], entregue: ['Entregue', 'var(--st-entregue)'], recusado: ['Recusado', 'var(--st-erro)'], cancelado: ['Cancelado', 'var(--st-cancelado)'] };
+  // A contraproposta do mestre (a fase 6 da reestruturação de UX): as linhas com o preço novo, o total e o motivo. O
+  // jogador aceita ou recusa; o mestre vê o mesmo, esperando a resposta.
+  const offerBox = (pedido, { buttons = false } = {}) => {
+    const ajuste = pedido.ajuste || { precos: {}, total: pedido.total };
+    const lines = pedido.itens.filter(line => line.uid in ajuste.precos);
+    return `<div class="shop-offer" data-pedido-oferta="${esc(pedido.id)}"><p>Contraproposta: <s>${eb(pedido.total)}</s> → <b>${eb(ajuste.total)}</b></p>
+      <ul>${lines.map(line => `<li>${esc(line.nome)}${line.qtd > 1 ? ` ×${line.qtd}` : ''}: <s>${eb(line.preco)}</s> → <b>${eb(ajuste.precos[line.uid])}</b>${line.lote > 1 ? ` por ${line.lote}` : ' cada'}</li>`).join('')}</ul>
+      ${ajuste.motivo ? `<p>“${esc(ajuste.motivo)}”</p>` : ''}
+      ${buttons ? `<div class="cc-mount-controls"><button type="button" class="action" data-pedido-aceitar="${esc(pedido.id)}">Aceitar · ${eb(ajuste.total)}</button><button type="button" class="action cc-ghost cc-ghost-danger" data-pedido-cancelar="${esc(pedido.id)}">Recusar</button></div>` : ''}</div>`;
+  };
   const statusChip = status => { const [label, color] = ORDER_CHIP[status] || [status, 'var(--st-cancelado)']; return `<span class="shop-status" style="--k:${color}">${label}</span>`; };
   // O pedido em montagem, por personagem. Fica guardado neste aparelho: recarregar a página ou fechar a aba do celular
   // não perde o pedido. Só as linhas de itens que o catálogo ainda tem voltam.
@@ -2952,8 +2962,8 @@
     };
     recalcular();
     const freeIn = row => capacityOf(row) - row.dentro.reduce((sum, name) => sum + (catalogEntryOf(name) ? sizeOf({ item: catalogEntryOf(name), qtd: 1 }) : 0), 0);
-    // O mestre que abre a loja com pedido esperando já cai na lista de pedidos.
-    if (gm && !shopState.painel && (doc.pedidos || []).some(pedido => pedido.status === 'pendente')) shopState.painel = 'pedidos';
+    // O mestre que abre a loja com pedido esperando já cai na lista de pedidos; o jogador, com uma contraproposta.
+    if (!shopState.painel && (doc.pedidos || []).some(pedido => pedido.status === (gm ? 'pendente' : 'contraproposta'))) shopState.painel = 'pedidos';
     const paint = () => {
       const total = cart.reduce((sum, line) => sum + cartCost(line), 0);
       const moneyNow = doc.mesa ? Number(doc.mesa.dinheiro) || 0 : naWiki && window.characterGame ? window.characterGame.valores(doc).dinheiro : null;
@@ -3018,16 +3028,18 @@
       const orders = (doc.pedidos || []).slice().reverse();
       const waiting = orders.filter(pedido => pedido.status === 'pendente').length;
       const going = orders.filter(pedido => pedido.status === 'aprovado').length;
+      const offers = orders.filter(pedido => pedido.status === 'contraproposta').length;
       // O teto da campanha no pedido (o C72, só avisa).
       const tetoNoPedido = pedido => {
         const avisos = tetoDoPedido(doc, pedido);
         return avisos.length ? `<small class="cc-bad" data-pedido-teto>${esc(avisos.join(' '))}</small>` : '';
       };
-      const orderLine = pedido => `<li class="cc-order cc-order-${pedido.status}"><div class="shop-line"><span><b>${pedido.itens.map(item => `${esc(item.nome)}${item.local ? ` · ${esc(CW.nome(item.local))}` : ''}${item.qtd > 1 ? ` ×${item.qtd}` : ''}`).join(', ')}</b><small>${when(pedido.criado)} · ${pedido.presente ? `presente do mestre (${eb(pedido.valor || 0)}, sem cobrar)` : eb(pedido.total)} · <span class="cc-order-status">${ORDER_STATUS[pedido.status] || pedido.status}</span></small></span>${statusChip(pedido.status)}</div>
+      const orderLine = pedido => `<li class="cc-order cc-order-${pedido.status}"><div class="shop-line"><span><b>${pedido.itens.map(item => `${esc(item.nome)}${item.local ? ` · ${esc(CW.nome(item.local))}` : ''}${item.qtd > 1 ? ` ×${item.qtd}` : ''}`).join(', ')}</b><small>${when(pedido.criado)}${pedido.automatico ? ' · aprovado sozinho (até Premium)' : ''} · ${pedido.presente ? `presente do mestre (${eb(pedido.valor || 0)}, sem cobrar)` : eb(pedido.total)} · <span class="cc-order-status">${ORDER_STATUS[pedido.status] || pedido.status}</span></small></span>${statusChip(pedido.status)}</div>
         ${pedido.motivo || pedido.nota || pedido.erro || (pedido.avisos || []).length ? `<small>${pedido.nota ? `“${esc(pedido.nota)}”` : ''}${pedido.motivo ? ` Motivo: ${esc(pedido.motivo)}.` : ''}${(pedido.avisos || []).length ? ` ${esc(pedido.avisos.join(' '))}` : ''}${pedido.erro ? ` <span class="cc-bad">${esc(pedido.erro)}</span>` : ''}</small>` : ''}
+        ${pedido.status === 'contraproposta' ? offerBox(pedido, { buttons: !gm }) : ''}
         ${gm && (pedido.status === 'pendente' || pedido.status === 'aprovado') ? tetoNoPedido(pedido) : ''}
         ${pedido.status === 'pendente' || (gm && pedido.status === 'aprovado') ? `<div class="cc-mount-controls">${pedido.status === 'pendente' ? `${gm ? `<button type="button" class="action" data-pedido-aprovar="${pedido.id}">Aprovar</button>` : ''}<button type="button" class="action cc-ghost cc-ghost-danger" data-pedido-${gm ? 'recusar' : 'cancelar'}="${pedido.id}">${gm ? 'Recusar' : 'Cancelar'}</button>` : ''}${gm && pedido.status === 'aprovado' ? `${pedido.erro ? `<button type="button" class="action" data-pedido-aprovar="${pedido.id}">Tentar de novo</button>` : ''}<button type="button" class="action cc-ghost cc-ghost-danger" data-pedido-recusar="${pedido.id}">Recusar</button>` : ''}</div>` : ''}</li>`;
-      const alert = waiting ? `<span class="cc-tab-alert">${waiting} ${gm ? 'para aprovar' : 'com o mestre'}</span>` : going ? `<span class="cc-tab-alert cc-tab-alert-go">${going} a caminho</span>` : '';
+      const alert = offers && !gm ? `<span class="cc-tab-alert">${offers} ${offers === 1 ? 'contraproposta' : 'contrapropostas'} do mestre</span>` : waiting ? `<span class="cc-tab-alert">${waiting} ${gm ? 'para aprovar' : 'com o mestre'}</span>` : going ? `<span class="cc-tab-alert cc-tab-alert-go">${going} a caminho</span>` : '';
       const foot = item => {
         const qty = inCart.get(item.id) || 0;
         const tooMuch = !gm && left !== null && !qty && item.preco > left;
@@ -3145,6 +3157,8 @@
       }
       const cancel = event.target.closest('[data-pedido-cancelar]');
       if (cancel) return act(`${cancel.dataset.pedidoCancelar}/cancelar`);
+      const accept = event.target.closest('[data-pedido-aceitar]');
+      if (accept) return act(`${accept.dataset.pedidoAceitar}/aceitar`);
     };
     // Tirar uma linha: as referências a linhas do pedido ("@N") andam junto.
     function removeLine(removed) {
@@ -3177,6 +3191,37 @@
     html: `<p>${esc(nome || 'Personagem')}: ${pedido.itens.map(item => `${esc(item.nome)}${item.qtd > 1 ? ` ×${item.qtd}` : ''}`).join(', ')} (${eb(pedido.total || 0)}).</p>
       <div class="popup-motivos">${REFUSAL_REASONS.map(reason => `<button type="button" class="map-filter shop-chip" data-popup-motivo="${esc(reason)}">${esc(reason)}</button>`).join('')}</div>`,
     label: 'Motivo (opcional, o jogador vê)', placeholder: 'Ex.: não tem na loja da Afterlife', maxlength: 200, ok: 'Recusar', danger: true
+  });
+  // A contraproposta (a fase 6): o preço por unidade (ou por lote) de cada linha, os atalhos (a pechincha do Fixer e os
+  // 2× do fabricante) e o motivo que o jogador vê. Devolve { precos, motivo } ou null.
+  const ADJUST_SHORTCUTS = [['Pechincha −10%', 0.9], ['−20%', 0.8], ['Fabricante 2×', 2]];
+  const adjustTotal = box => [...box.querySelectorAll('[data-ajuste-preco]')].reduce((sum, field) => sum + Math.max(0, Math.round(Number(field.value)) || 0) * Number(field.dataset.unidades), 0);
+  const askAdjust = (nome, pedido) => wikiPopup.form({
+    title: 'Ajustar o preço',
+    html: `<p>${esc(nome || 'Personagem')}: o jogador recebe a contraproposta e aceita ou recusa. Aceita, entra como aprovada.</p>
+      <div class="popup-motivos">${ADJUST_SHORTCUTS.map(([label, factor]) => `<button type="button" class="map-filter shop-chip" data-ajuste-fator="${factor}">${esc(label)}</button>`).join('')}</div>
+      <div class="shop-ajuste">${pedido.itens.map(line => {
+        const atual = pedido.status === 'contraproposta' && pedido.ajuste && line.uid in pedido.ajuste.precos ? pedido.ajuste.precos[line.uid] : line.preco;
+        return `<label class="popup-field">${esc(line.nome)}${line.qtd > 1 ? ` ×${line.qtd}` : ''} <small>catálogo ${eb(line.preco)}${line.lote > 1 ? ` por ${line.lote}` : ' cada'}</small><input type="number" min="0" step="1" inputmode="numeric" data-ajuste-preco="${esc(line.uid)}" data-catalogo="${line.preco}" data-unidades="${line.lote > 1 ? line.qtd / line.lote : line.qtd}" value="${atual}"></label>`;
+      }).join('')}</div>
+      <p class="shop-total"><span>Total</span><span>${eb(pedido.total)} → <b data-ajuste-total>${eb(pedido.status === 'contraproposta' && pedido.ajuste ? pedido.ajuste.total : pedido.total)}</b></span></p>
+      <label class="popup-field">Motivo (o jogador vê)<input type="text" maxlength="200" data-ajuste-motivo placeholder="Ex.: o Fixer conseguiu por menos" value="${esc((pedido.ajuste && pedido.ajuste.motivo) || '')}"></label>`,
+    ok: 'Mandar contraproposta',
+    read: dialog => ({
+      precos: Object.fromEntries([...dialog.querySelectorAll('[data-ajuste-preco]')].map(field => [field.dataset.ajustePreco, Math.max(0, Math.round(Number(field.value)) || 0)])),
+      motivo: dialog.querySelector('[data-ajuste-motivo]').value.trim()
+    })
+  });
+  document.addEventListener('click', event => {
+    const shortcut = event.target.closest('[data-ajuste-fator]');
+    const box = shortcut && shortcut.closest('dialog');
+    if (!box) return;
+    for (const field of box.querySelectorAll('[data-ajuste-preco]')) field.value = Math.round(Number(field.dataset.catalogo) * Number(shortcut.dataset.ajusteFator));
+    box.querySelector('[data-ajuste-total]').textContent = eb(adjustTotal(box));
+  });
+  document.addEventListener('input', event => {
+    const box = event.target.matches('[data-ajuste-preco]') && event.target.closest('dialog');
+    if (box) box.querySelector('[data-ajuste-total]').textContent = eb(adjustTotal(box));
   });
   // Os motivos rápidos da recusa: um toque preenche o campo (dá para mudar depois).
   const REFUSAL_REASONS = ['Não tem em estoque', 'Precisa de um Fixer ou do Night Market', 'Fale comigo na sessão', 'Caro demais para agora'];
@@ -3278,8 +3323,9 @@
   // tem dois ou mais esperando ganha "Aprovar todos". Embaixo, as últimas 30 decisões (a fase 3 da reestruturação de UX).
   async function renderGmOrders(target, list) {
     const answers = await Promise.all(list.map(item => api(`api/personagens/${item.id}/pedidos`).then(answer => ({ item, pedidos: (answer.data && answer.data.pedidos) || [] }))));
-    const open = answers.flatMap(({ item, pedidos }) => pedidos.filter(pedido => pedido.status === 'pendente' || pedido.status === 'aprovado').map(pedido => ({ item, pedido })));
-    open.sort((a, b) => (a.pedido.status === b.pedido.status ? String(a.pedido.criado).localeCompare(String(b.pedido.criado)) : a.pedido.status === 'pendente' ? -1 : 1));
+    const RANK = { pendente: 0, contraproposta: 1, aprovado: 2 };
+    const open = answers.flatMap(({ item, pedidos }) => pedidos.filter(pedido => pedido.status in RANK).map(pedido => ({ item, pedido })));
+    open.sort((a, b) => (a.pedido.status === b.pedido.status ? String(a.pedido.criado).localeCompare(String(b.pedido.criado)) : RANK[a.pedido.status] - RANK[b.pedido.status]));
     // A ficha de quem tem pedido aberto: o dinheiro (o da mesa do Foundry ou o da mesa da wiki) e o aviso do teto (o C100).
     const docs = new Map(await Promise.all([...new Set(open.map(entry => entry.item.id))]
       .map(id => api(`api/personagens/${id}`).then(answer => [id, (answer.data && answer.data.personagem) || null]))));
@@ -3289,7 +3335,7 @@
       let running = moneyOf(docs.get(id));
       if (running === null) continue;
       for (const entry of open.filter(other => other.item.id === id).sort((a, b) => String(a.pedido.criado).localeCompare(String(b.pedido.criado)))) {
-        const after = running - (entry.pedido.presente ? 0 : Number(entry.pedido.total) || 0);
+        const after = running - (entry.pedido.presente ? 0 : Number(entry.pedido.status === 'contraproposta' && entry.pedido.ajuste ? entry.pedido.ajuste.total : entry.pedido.total) || 0);
         balance.set(entry.pedido.id, [running, after]);
         running = after;
       }
@@ -3304,9 +3350,11 @@
     const card = ({ item, pedido }) => {
       const all = pedido.status === 'pendente' && waitingBy(item.id) > 1 && !allButton.has(item.id) ? (allButton.add(item.id), ` <button type="button" class="action cc-ghost" data-gm-aprovar-todos="${item.id}"${lastAfter(item.id) < 0 && lastAfter(item.id) !== null ? ` data-gm-falta="${eb(lastAfter(item.id))}"` : ''}>Aprovar os ${waitingBy(item.id)} de ${esc(item.nome || 'Sem nome')}</button>`) : '';
       return `<div class="shop-order" style="--k:${(ORDER_CHIP[pedido.status] || [])[1] || 'var(--st-pendente)'}"><header><span>${esc(item.nome || 'Sem nome')}${item.donoNome ? ` <small>de ${esc(item.donoNome)}</small>` : ''}</span>${statusChip(pedido.status)}</header>
-      <div class="shop-order-items">${pedido.itens.map(entry => `${esc(entry.nome)}${entry.qtd > 1 ? ` ×${entry.qtd}` : ''}`).join(' · ')} // ${pedido.presente ? `presente do mestre (${eb(pedido.valor || 0)}, sem cobrar)` : eb(pedido.total)}</div>
+      <div class="shop-order-items">${pedido.itens.map(entry => `${esc(entry.nome)}${entry.qtd > 1 ? ` ×${entry.qtd}` : ''}`).join(' · ')} // ${pedido.status === 'contraproposta' && pedido.ajuste ? `<s>${eb(pedido.total)}</s> → ${eb(pedido.ajuste.total)}` : pedido.presente ? `presente do mestre (${eb(pedido.valor || 0)}, sem cobrar)` : eb(pedido.total)}</div>
       ${saldo({ pedido })}${pedido.nota ? `<p>${esc(pedido.nota)}</p>` : ''}${pedido.erro ? `<p class="cc-bad">${esc(pedido.erro)}</p>` : ''}${teto({ item, pedido })}
-      <div class="shop-order-actions">${pedido.status === 'pendente' || pedido.erro ? `<button type="button" class="action" data-gm-aprovar="${item.id}:${pedido.id}">${pedido.status === 'pendente' ? 'Aprovar' : 'Tentar de novo'}</button>` : '<small class="note-status">Esperando o Foundry entregar.</small>'}
+      ${pedido.status === 'contraproposta' ? offerBox(pedido) : ''}
+      <div class="shop-order-actions">${pedido.status === 'pendente' || pedido.erro ? `<button type="button" class="action" data-gm-aprovar="${item.id}:${pedido.id}">${pedido.status === 'pendente' ? 'Aprovar' : 'Tentar de novo'}</button>` : pedido.status === 'contraproposta' ? '<small class="note-status">Esperando o jogador responder.</small>' : '<small class="note-status">Esperando o Foundry entregar.</small>'}
+        ${(pedido.status === 'pendente' || pedido.status === 'contraproposta') && !pedido.presente ? `<button type="button" class="action cc-ghost" data-gm-ajustar="${item.id}:${pedido.id}">${pedido.status === 'contraproposta' ? 'Ajustar de novo' : 'Ajustar o preço'}</button>` : ''}
         <button type="button" class="action cc-ghost cc-ghost-danger" data-gm-recusar="${item.id}:${pedido.id}">Recusar</button>
         <button type="button" class="action cc-ghost" data-gm-abrir="${item.id}">Abrir a loja</button>${all}</div></div>`;
     };
@@ -4076,15 +4124,16 @@
     if (!loaded || loaded.publico) { shopEl.innerHTML = '<div class="callout">Não consegui abrir este personagem.</div>'; return; }
     const doc = { ...blank(), ...loaded };
     if (C.roleAliases[doc.role]) doc.role = C.roleAliases[doc.role];
-    if (!doc.metodo) {
-      if (gm) { setHead('Loja', 'Catálogo // sem método de criação'); renderShop(shopEl, null, { gm }); return; }
-      shopEl.innerHTML = '<div class="callout">Escolha o método de criação no criador antes de comprar: ele define quanto dinheiro você tem.</div>';
-      return;
-    }
-    // Em jogo (no Foundry ou na mesa da wiki): a loja da campanha (pedidos que o mestre aprova).
+    // Em jogo (no Foundry ou na mesa da wiki): a loja da campanha (pedidos que o mestre aprova). Vem antes do método de
+    // criação: o dinheiro aqui é o da mesa, e o personagem importado sem método (feito no Foundry) também faz pedidos.
     if ((doc.foundry && doc.foundry.importado) || doc.jogo) {
       setHead('Loja', `Loja da campanha // pedidos para o mestre${doc.nome ? ` // ${doc.nome}` : ''}`);
       renderCampaignShop(shopEl, doc, { gm });
+      return;
+    }
+    if (!doc.metodo) {
+      if (gm) { setHead('Loja', 'Catálogo // sem método de criação'); renderShop(shopEl, null, { gm }); return; }
+      shopEl.innerHTML = '<div class="callout">Escolha o método de criação no criador antes de comprar: ele define quanto dinheiro você tem.</div>';
       return;
     }
     setHead('Loja', `Loja inicial // criação do personagem${doc.nome ? ` // ${doc.nome}` : ''}`);
@@ -4107,6 +4156,7 @@
     return `<span class="shop-label">Na loja da campanha (só avisa)</span>
           <label class="shop-field">Teto da arma na rolagem<select data-rule-teto-arma>${[0, 1, 2, 3].map(n => `<option value="${n}"${teto.arma === n ? ' selected' : ''}>+${n}</option>`).join('')}</select></label>
           <label class="shop-field">Lendárias por arma<input type="number" min="0" max="3" step="1" data-rule-lendarias value="${teto.lendarias}"></label>
+          <label class="cc-presente"><input type="checkbox" data-rule-auto${shopRules.autoAprovar ? ' checked' : ''}> Aprovar sozinho os pedidos até Premium (até 100eb a linha, sem cyberware). Você só vê o resto.</label>
           <span class="shop-label">Night Market: as modificações Caras que ele vende</span>
           <div class="map-filter-list shop-toggles" data-nm-itens>${caras.map(item => `<button type="button" class="map-filter shop-chip" data-nm-item="${esc(item.id)}" aria-pressed="${vitrine.itens.includes(item.id)}">${esc(item.nome)}</button>`).join('')}</div>
           <div class="cc-toolbar"><label class="shop-field">Aberto até<input type="date" data-nm-ate value="${esc(vitrine.ate || '')}"></label><button type="button" class="action cc-ghost" data-nm-sortear>Sortear 2</button><button type="button" class="action cc-ghost" data-nm-fechar>Fechar</button></div>
@@ -4161,6 +4211,7 @@
       if (SV && rulesBox.querySelector('[data-rule-teto-arma]')) {
         Object.assign(rules, {
           tetoDaArma: Number(rulesBox.querySelector('[data-rule-teto-arma]').value), lendariasPorArma: Number(rulesBox.querySelector('[data-rule-lendarias]').value),
+          autoAprovar: Boolean(rulesBox.querySelector('[data-rule-auto]')?.checked),
           nightMarket: { itens: [...rulesBox.querySelectorAll('[data-nm-item][aria-pressed="true"]')].map(chip => chip.dataset.nmItem), ate: rulesBox.querySelector('[data-nm-ate]').value }
         });
       }
@@ -4198,6 +4249,18 @@
           const answer = await api(`api/personagens/${id}/pedidos/${entry.pedido.id}/aprovar`, { method: 'POST', body: {} });
           if (answer.status !== 200) { const msg = ordersBox.querySelector('[data-gm-msg]'); if (msg) { msg.textContent = answer.data.erro || 'Não consegui aprovar todos.'; msg.classList.add('cc-bad'); } break; }
         }
+        open = await refresh();
+        return;
+      }
+      const adjust = event.target.closest('[data-gm-ajustar]');
+      if (adjust) {
+        const [cid, pid] = adjust.dataset.gmAjustar.split(':');
+        const entry = open.find(item => item.item.id === cid && item.pedido.id === pid);
+        if (!entry) return;
+        const body = await askAdjust(entry.item.nome, entry.pedido);
+        if (!body) return;
+        const answer = await api(`api/personagens/${cid}/pedidos/${pid}/ajustar`, { method: 'POST', body });
+        if (answer.status !== 200) { const msg = ordersBox.querySelector('[data-gm-msg]'); if (msg) { msg.textContent = answer.data.erro || 'Não consegui.'; msg.classList.add('cc-bad'); } return; }
         open = await refresh();
         return;
       }

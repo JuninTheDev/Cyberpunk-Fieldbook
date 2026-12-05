@@ -11,6 +11,8 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   // A Cara (500eb) só se compra com um Fixer ou num Night Market (system-modificacoes.js, "O preço").
   const PRECO_DO_CARO = 500;
+  // Premium (100eb): até aqui a aprovação automática da campanha (a fase 6 da reestruturação de UX) aprova sozinha.
+  const PRECO_PREMIUM = 100;
   const CATEGORIA_DAS_MODS = 'modificacoes';
   const MAXIMO_NA_VITRINE = 12;
   // O teto da regra da casa (regras-modificacoes.TETO_DA_ARMA) e uma lendária por arma (a proposta de 2026-11-23).
@@ -80,5 +82,5 @@
     return passam.length ? `Teto da campanha (+${teto.arma}): em ${passam.join(', ')}, ela passaria do teto.` : '';
   }
 
-  return { PRECO_DO_CARO, MAXIMO_NA_VITRINE, TETO_DA_ARMA, LENDARIAS_POR_ARMA, FUSO_DA_MESA, ehModCara, hoje, vitrineAberta, limparVitrine, foraDaVitrine, sortear, tetoDaCampanha, avisosDoTeto, avisoNoPedido };
+  return { PRECO_DO_CARO, PRECO_PREMIUM, MAXIMO_NA_VITRINE, TETO_DA_ARMA, LENDARIAS_POR_ARMA, FUSO_DA_MESA, ehModCara, hoje, vitrineAberta, limparVitrine, foraDaVitrine, sortear, tetoDaCampanha, avisosDoTeto, avisoNoPedido };
 });

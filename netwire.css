@@ -863,3 +863,17 @@ main:has(> .content[data-largura="tela"]) { --w-pagina: none; }
 :root[data-painel][data-tema] body .shell { display: block; }
 :root[data-painel] main { padding: 10px 12px 24px; }
 :root[data-painel] .content { max-width: none; }
+
+
+/* ================= 18. A contraproposta e a aprovação automática (a fase 6 da reestruturação de UX, 2026-12-04) ================= */
+/* A caixa da contraproposta: o preço velho riscado e o novo no amarelo do preço, no pedido do jogador e na fila do mestre. */
+.shop-offer { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--st-pendente); border-left-width: 3px; background: color-mix(in srgb, var(--st-pendente) 8%, transparent); }
+.shop-offer p { margin: 0 0 4px; }
+.shop-offer ul { margin: 0 0 6px; padding-left: 18px; color: var(--mu); }
+.shop-offer s { color: var(--mu); }
+.shop-offer b { color: var(--st-preco); }
+/* O formulário do ajuste: uma linha por item, com o campo do preço à direita. */
+.shop-ajuste { display: grid; gap: 6px; margin: 10px 0; }
+.shop-ajuste .popup-field { display: grid; grid-template-columns: 1fr 8rem; align-items: center; gap: 4px 10px; }
+.shop-ajuste .popup-field small { grid-column: 1; color: var(--mu); }
+.shop-ajuste .popup-field input { grid-column: 2; grid-row: 1 / span 2; }

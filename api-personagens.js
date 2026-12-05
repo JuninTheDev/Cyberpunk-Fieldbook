@@ -277,7 +277,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
     emJogo: inPlay(doc),
     // resolvidos: o que o mestre decidiu (ou o Foundry entregou), para o botão da conta do jogador avisar.
     pedidos: { pendentes: (doc.pedidos || []).filter(item => item.status === 'pendente').length, aprovados: (doc.pedidos || []).filter(item => item.status === 'aprovado').length,
-      resolvidos: (doc.pedidos || []).filter(item => ['aprovado', 'recusado', 'entregue'].includes(item.status)).slice(-10).map(item => ({ id: item.id, status: item.status, quando: item.entregue || item.decidido || item.criado, erro: Boolean(item.erro), total: item.total })) },
+      resolvidos: (doc.pedidos || []).filter(item => ['aprovado', 'recusado', 'entregue', 'contraproposta'].includes(item.status)).slice(-10).map(item => ({ id: item.id, status: item.status, quando: item.entregue || item.decidido || item.criado, erro: Boolean(item.erro), total: item.total })) },
     // As anotações do personagem: se tem, o começo e quando mudou (o mestre vê as do grupo num quadro só).
     temAnotacoes: Boolean(doc.anotacoes && doc.anotacoes.texto), anotacoesTrecho: doc.anotacoes && doc.anotacoes.texto ? doc.anotacoes.texto.slice(0, 220) : '', anotacoesEm: (doc.anotacoes && doc.anotacoes.atualizado) || null,
     ...(foundryState(doc) === 'outra-mesa' ? { transferencia: transferInfo(doc.id) } : {}) });
@@ -482,7 +482,10 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
   // A vitrine do Night Market e o teto da campanha (o C72, loja-vitrine.js): fechada, e o teto da regra da casa.
   const DEFAULT_SHOP_RULES = {
     teto: 1000, esconder: SHOP_TAGS.filter(tag => tag !== 'blackchrome'), liberados: [], bloqueados: [],
-    nightMarket: { itens: [], ate: '' }, tetoDaArma: shopShowcase.TETO_DA_ARMA, lendariasPorArma: shopShowcase.LENDARIAS_POR_ARMA
+    nightMarket: { itens: [], ate: '' }, tetoDaArma: shopShowcase.TETO_DA_ARMA, lendariasPorArma: shopShowcase.LENDARIAS_POR_ARMA,
+    // A aprovação automática até Premium (a fase 6 da reestruturação de UX, decisão do usuário de 2026-12-04): desligada
+    // por padrão. Ligada, o pedido em que toda linha custa até 100eb (Premium) e nenhuma é cyberware já nasce aprovado.
+    autoAprovar: false
   };
   const readShopRules = id => ({ ...DEFAULT_SHOP_RULES, ...(id ? campaigns.readShopRules(id) || campaigns.readShopRules(campaigns.first) || {} : {}) });
   const itemIds = list => (Array.isArray(list) ? list : []).map(String).filter(id => /^[a-z0-9_-]+:[a-z0-9-]+$/.test(id)).slice(0, 2000);
@@ -493,7 +496,8 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
     bloqueados: itemIds(input.bloqueados),
     nightMarket: shopShowcase.limparVitrine(input.nightMarket, id => catalog().get(id)),
     tetoDaArma: shopShowcase.tetoDaCampanha(input).arma,
-    lendariasPorArma: shopShowcase.tetoDaCampanha(input).lendarias
+    lendariasPorArma: shopShowcase.tetoDaCampanha(input).lendarias,
+    autoAprovar: input.autoAprovar === true
   });
 
   // ---------------- Retrato ----------------
@@ -1071,11 +1075,16 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         const [, , pid, action] = pathname.slice('/api/personagens/'.length).split('/');
         if (!canEdit(identity, stored)) return reply(identity.papel === 'visitante' ? 401 : 403, { erro: 'Este personagem é de outro jogador.' });
         const ordersOf = doc => (Array.isArray(doc.pedidos) ? doc.pedidos : []);
+        // A contraproposta (a fase 6 da reestruturação de UX): o mestre muda o preço de uma ou mais linhas (a pechincha do
+        // Fixer, os 2× do fabricante) e o pedido espera o jogador aceitar. Aceita, vira "aprovado" com o total novo: o
+        // Foundry cobra o total do pedido, como sempre. Recusada (o jogador cancela), fica cancelada.
+        const WAITING = ['pendente', 'contraproposta'];
+        const lineCost = (line, preco) => preco * (line.lote > 1 ? line.qtd / line.lote : line.qtd);
         // Os erros de sempre já com o que estava no arquivo; dentro de update() confere de novo, com o arquivo relido.
         // O presente do mestre (o C118) não espera ninguém: os 5 pedidos do jogador esperando não o seguram.
         const orderBlock = (doc, presente = false) => {
           if (!inPlay(doc)) return { status: 400, data: { erro: 'Antes de entrar em jogo, as compras são na loja inicial.' } };
-          if (!presente && ordersOf(doc).filter(item => item.status === 'pendente').length >= 5) return { status: 400, data: { erro: 'Já há 5 pedidos esperando o mestre.' } };
+          if (!presente && ordersOf(doc).filter(item => WAITING.includes(item.status)).length >= 5) return { status: 400, data: { erro: 'Já há 5 pedidos esperando o mestre.' } };
           return null;
         };
         if (!pid) {
@@ -1133,8 +1142,11 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
           }
           const total = itens.reduce((sum, line) => sum + line.preco * (line.lote > 1 ? line.qtd / line.lote : line.qtd), 0);
           const criado = new Date().toISOString();
+          // Até Premium (100eb a linha), sem cyberware: com a aprovação automática da campanha ligada, entra aprovado.
+          const automatico = !presente && identity.papel !== 'mestre' && readShopRules(campaignOf(stored)).autoAprovar === true
+            && itens.every(line => line.preco <= shopShowcase.PRECO_PREMIUM && !line.cyber);
           const pedido = {
-            id: pedidoId, criado, status: presente ? 'aprovado' : 'pendente', ...(presente ? { decidido: criado, erro: '' } : {}), itens, total: presente ? 0 : Math.round(total), ...(presente ? { presente: true, valor: Math.round(total) } : {}),
+            id: pedidoId, criado, status: presente || automatico ? 'aprovado' : 'pendente', ...(presente || automatico ? { decidido: criado, erro: '' } : {}), ...(automatico ? { automatico: true } : {}), itens, total: presente ? 0 : Math.round(total), ...(presente ? { presente: true, valor: Math.round(total) } : {}),
             nota: String(input.nota || '').trim().slice(0, 300), por: identity.papel
           };
           const done = await update(doc => {
@@ -1142,14 +1154,16 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
             if (late) return late;
             doc.pedidos = [...ordersOf(doc), pedido].slice(-50);
             if (presente) deliverInWiki(doc, pedido, criado);
+            // O aprovado sozinho (até Premium) também entrega agora, na mesa da wiki.
+            else if (automatico) deliverInWiki(doc, pedido, criado);
             return null;
           });
           return answer(done, () => reply(201, { pedido }));
         }
         if (!ordersOf(stored).some(item => item.id === pid)) return reply(404, { erro: 'Pedido não encontrado.' });
         if (method !== 'POST' && method !== 'PUT') return reply(405, { erro: 'Use POST.' });
-        if (action !== 'cancelar' && identity.papel !== 'mestre') return reply(403, { erro: 'Só o mestre.' });
-        const input = action === 'cancelar' ? {} : await readJson(request).catch(() => ({}));
+        if (action !== 'cancelar' && action !== 'aceitar' && identity.papel !== 'mestre') return reply(403, { erro: 'Só o mestre.' });
+        const input = action === 'cancelar' || action === 'aceitar' ? {} : await readJson(request).catch(() => ({}));
         const done = await update(doc => {
           const pedido = ordersOf(doc).find(item => item.id === pid);
           if (!pedido) return { status: 404, data: { erro: 'Pedido não encontrado.' } };
@@ -1160,8 +1174,29 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
           }
           const now = new Date().toISOString();
           if (action === 'cancelar') {
-            if (pedido.status !== 'pendente') return { status: 400, data: { erro: 'Só dá para cancelar um pedido que ainda espera o mestre.' } };
+            if (!WAITING.includes(pedido.status)) return { status: 400, data: { erro: 'Só dá para cancelar um pedido que ainda espera o mestre.' } };
             Object.assign(pedido, { status: 'cancelado', decidido: now });
+          } else if (action === 'ajustar') {
+            // O mestre manda { precos: { <uid da linha>: <preço por unidade> }, motivo }. Só o pedido esperando o mestre (e
+            // de novo a contraproposta, que ele pode refazer). O presente nasce aprovado: não chega aqui.
+            if (!WAITING.includes(pedido.status)) return { status: 400, data: { erro: 'Este pedido não está esperando.' } };
+            const precos = input && typeof input.precos === 'object' && input.precos ? input.precos : {};
+            const novos = {};
+            for (const line of pedido.itens) {
+              if (!(line.uid in precos)) continue;
+              const preco = Math.round(Number(precos[line.uid]));
+              if (!(preco >= 0 && preco <= 10000000)) return { status: 400, data: { erro: `Preço inválido para ${line.nome}.` } };
+              if (preco !== line.preco) novos[line.uid] = preco;
+            }
+            const total = Math.round(pedido.itens.reduce((sum, line) => sum + lineCost(line, line.uid in novos ? novos[line.uid] : line.preco), 0));
+            if (!Object.keys(novos).length) return { status: 400, data: { erro: 'Mude o preço de pelo menos uma linha (ou aprove como está).' } };
+            Object.assign(pedido, { status: 'contraproposta', ajuste: { precos: novos, total, motivo: String(input.motivo || '').trim().slice(0, 300), quando: now } });
+          } else if (action === 'aceitar') {
+            if (pedido.status !== 'contraproposta' || !pedido.ajuste) return { status: 400, data: { erro: 'Não há contraproposta para aceitar.' } };
+            // Os preços novos entram nas linhas (o do catálogo fica anotado) e o total é o da contraproposta.
+            for (const line of pedido.itens) if (line.uid in pedido.ajuste.precos) Object.assign(line, { precoCatalogo: line.preco, preco: pedido.ajuste.precos[line.uid] });
+            Object.assign(pedido, { status: 'aprovado', decidido: now, erro: '', total: pedido.ajuste.total, aceito: now });
+            deliverInWiki(doc, pedido, now);
           } else if (action === 'aprovar') {
             // Aprovar de novo um aprovado que deu erro (faltou dinheiro na mesa) limpa o erro: o Foundry tenta outra vez.
             if (!(pedido.status === 'pendente' || (pedido.status === 'aprovado' && pedido.erro))) return { status: 400, data: { erro: 'Este pedido não está esperando.' } };
@@ -1169,7 +1204,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
             // Na mesa da wiki, a entrega é agora.
             deliverInWiki(doc, pedido, now);
           } else if (action === 'recusar') {
-            if (!['pendente', 'aprovado'].includes(pedido.status)) return { status: 400, data: { erro: 'Este pedido já foi resolvido.' } };
+            if (!['pendente', 'aprovado', 'contraproposta'].includes(pedido.status)) return { status: 400, data: { erro: 'Este pedido já foi resolvido.' } };
             Object.assign(pedido, { status: 'recusado', decidido: now, motivo: String(input.motivo || '').trim().slice(0, 300) });
           } else if (action === 'entregue') {
             if (!['pendente', 'aprovado'].includes(pedido.status)) return { status: 400, data: { erro: 'Este pedido já foi resolvido.' } };
