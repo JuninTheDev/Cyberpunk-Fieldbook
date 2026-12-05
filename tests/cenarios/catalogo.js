@@ -106,4 +106,28 @@ module.exports = async ({ edge, servidores, r }) => {
     const itens = await edge.evaluate(`[...document.querySelectorAll('.index-item strong')].map(s => s.textContent)`);
     return [itens.includes('Arasaka HJKE-11 Yukimura') && !itens.includes('Guarda-costas'), `${itens.length} itens`];
   });
+  // O modelo de catálogo (a fase 4 da reestruturação de UX, 2026-12-05): a grade vem primeiro; as regras ficam recolhidas,
+  // com um chip por seção (o chip, o endereço da seção e o "Nesta página" abrem o bloco); os números do item numa linha
+  // só; e o "Recursos: —" de um item sem recurso sai do cartão.
+  await r.passo('catálogo: a grade primeiro, as regras em chips recolhidos; o chip e o endereço da seção abrem; sem "Recursos: —"', async () => {
+    await edge.ir(`${servidores.local}/?catalogo#weapons2077`, 1500);
+    const inicio = await edge.evaluate(`({
+      primeiro: Math.round(document.querySelector('#content .entry').getBoundingClientRect().top + scrollY),
+      chips: [...document.querySelectorAll('#content [data-regra]')].map(b => b.textContent),
+      fechado: !document.querySelector('.catalogo-regras-corpo').open,
+      vazios: [...document.querySelectorAll('#content .entry')].filter(e => /Recursos: —/.test(e.textContent)).length,
+      comRecurso: [...document.querySelectorAll('#content .entry-excellent')].length,
+      linha: getComputedStyle(document.querySelector('#content .entry-stats')).display
+    })`);
+    await edge.evaluate(`[...document.querySelectorAll('#content [data-regra]')].find(b => b.textContent === 'Power').click()`);
+    await edge.sleep(700);
+    const peloChip = await edge.evaluate(`(() => { const s = [...document.querySelectorAll('.catalogo-regras-corpo > .section')].find(x => x.querySelector('h3').textContent.trim().startsWith('Power')); return document.querySelector('.catalogo-regras-corpo').open && Math.abs(s.getBoundingClientRect().top) < 400; })()`);
+    await edge.ir(`${servidores.local}/?catalogo-secao#weapons2077/tech`, 1500);
+    const peloEndereco = await edge.evaluate(`(() => { const s = [...document.querySelectorAll('.catalogo-regras-corpo > .section')].find(x => x.querySelector('h3').textContent.trim().startsWith('Tech')); return document.querySelector('.catalogo-regras-corpo').open && Math.abs(s.getBoundingClientRect().top) < 400; })()`);
+    await verComo('table');
+    const naTabela = await edge.evaluate(`getComputedStyle(document.querySelector('.catalogo-regras')).display`);
+    await verComo('cards');
+    const ok = inicio.primeiro < 1000 && inicio.chips.join() === 'Rebuilds,Power,Smart,Munição Smart melhorada,Tech,Qualidade das armas' && inicio.fechado && inicio.vazios === 0 && inicio.comRecurso > 0 && inicio.linha === 'flex' && peloChip && peloEndereco && naTabela === 'none';
+    return [ok, JSON.stringify({ ...inicio, peloChip, peloEndereco, naTabela })];
+  });
 };

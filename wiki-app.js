@@ -699,6 +699,7 @@
       if (typeof page.setup === 'function') page.setup(content, { openPage, storage, escapeHtml, target, rollTable, rollDice, showRoll, linkGlossary });
       linkGlossary(content);
       cardTables(content);
+      catalogLayout(content);
       if (markdownDocs[id]) {
         window.scrollTo({ top: 0 });
         showMarkdownDoc(id, target);
@@ -1082,6 +1083,29 @@
         if (heads.length < 4 || table.querySelector('[colspan], [rowspan]')) return;
         table.classList.add('tabela-cartao');
         table.querySelectorAll('tbody tr').forEach(row => [...row.children].forEach((cell, index) => { if (heads[index]) cell.dataset.rotulo = heads[index]; }));
+      });
+    }
+    // O modelo de catálogo (a fase 4 da reestruturação de UX, 2026-12-05): numa página de itens (as armas, o cyberware, o
+    // Black Chrome), a grade vem primeiro. As seções de regras que vinham antes do primeiro item (até 3 telas de texto)
+    // ficam recolhidas num bloco com um chip por seção; o chip, o "Nesta página" e a busca abrem o bloco (focusUnit abre
+    // o <details> da seção). E a linha "Recursos: —" de um item sem recurso sai do cartão.
+    function catalogLayout(root) {
+      if (!root || root.querySelectorAll('.entry').length < 8) return;
+      root.querySelectorAll('.entry-excellent').forEach(line => { if (/^Recursos:\s*—$/.test(line.textContent.trim())) line.remove(); });
+      const sections = [...root.children].filter(element => element.matches('.section') && !element.classList.contains('compare-panel'));
+      const firstItems = sections.findIndex(section => section.querySelector('.entry'));
+      const rules = firstItems < 0 ? [] : sections.slice(0, firstItems).filter(section => section.querySelector('h3'));
+      if (rules.length < 2) return;
+      const titleOf = section => section.dataset.toc || section.querySelector('h3').textContent.trim();
+      const box = document.createElement('div');
+      box.className = 'catalogo-regras';
+      box.innerHTML = `<p class="catalogo-regras-chips"><span class="shop-label">Regras da página</span>${rules.map((section, index) => `<button type="button" class="map-filter shop-chip" data-regra="${index}">${escapeHtml(titleOf(section))}</button>`).join('')}</p><details class="catalogo-regras-corpo"><summary>Ver as ${rules.length} seções de regras</summary></details>`;
+      rules[0].before(box);
+      const body = box.querySelector('details');
+      rules.forEach(section => body.appendChild(section));
+      box.addEventListener('click', event => {
+        const chip = event.target.closest('[data-regra]');
+        if (chip) focusUnit(rules[Number(chip.dataset.regra)], undefined, true);
       });
     }
     function linkGlossary(root) {

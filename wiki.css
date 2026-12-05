@@ -1067,9 +1067,19 @@ h2.cyber-h::after, h2.cyber-h::before { display: none; }
 .tile .tag { color: var(--c); font-size: 0.9333rem; }
 .entry h4, .person h3 { color: var(--tx); font: 700 1.2rem/1.15 var(--ui); letter-spacing: .01em; text-transform: none; }
 .entry-tag { display: block; margin-top: 6px; padding: 0; border: 0; color: var(--mu); font-size: 0.8rem; line-height: 1.45; }
-.entry-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; }
-.entry-stats span { padding: 6px 8px; background: var(--w); color: var(--tx); font-weight: 700; }
-.entry-stats b { display: block; color: var(--mu); font: 400 0.9333rem var(--lbl); letter-spacing: .12em; text-transform: uppercase; }
+/* Os números do item numa linha só (a fase 4 da reestruturação de UX): "DANO 3d6 · CDT 2 · MÃOS 1 · CUSTO 1.000eb", sem
+   uma caixa para cada (eram 7 caixas por cartão). Quebra a linha quando não cabe. */
+.entry-stats { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 0; padding: 6px 10px; background: var(--w); }
+.entry-stats span { padding: 0; border: 0; background: none; color: var(--tx); font-weight: 700; white-space: nowrap; }
+.entry-stats span + span::before { content: '·'; margin: 0 9px; color: var(--mu); font-weight: 400; }
+.entry-stats b { margin-right: 5px; color: var(--mu); font: 400 0.8rem var(--lbl); letter-spacing: .1em; text-transform: uppercase; }
+/* O modelo de catálogo: as regras da página recolhidas acima da grade, com um chip por seção (catalogLayout, wiki-app.js).
+   Na vista Tabela, o bloco some com os cartões. */
+.catalogo-regras { margin: 0 0 18px; }
+.catalogo-regras-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 8px; }
+.catalogo-regras-corpo > summary { width: fit-content; cursor: pointer; color: var(--mu); font: 400 var(--fs-rotulo) var(--lbl); letter-spacing: .06em; text-transform: uppercase; }
+.catalogo-regras-corpo[open] > summary { margin-bottom: 14px; }
+.compare-panel:not([hidden]) ~ .catalogo-regras { display: none; }
 .entry p { color: #d9d8c9; }
 .entry .entry-tip { border-left: 3px solid var(--y); background: var(--w); }
 .result { border: 1px solid var(--l); border-radius: 0; background: var(--p); clip-path: var(--cut); }
@@ -1144,7 +1154,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--y); }
 @media (max-width: 520px) {
   h2, h2.cyber-h { font-size: 2rem; }
   .page-head .eyebrow { font-size: 0.9333rem; letter-spacing: .14em; }
-  .entry-stats { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
 }
 
 /* ---------- Loja: cartões, gaveta do pedido e a visão do mestre (o exemplo da Loja) ---------- */
