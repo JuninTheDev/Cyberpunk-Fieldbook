@@ -884,3 +884,22 @@ main:has(> .content[data-largura="tela"]) { --w-pagina: none; }
 /* O lugar e o fixer nas Regras: texto, à esquerda, com a largura que sobra. */
 .shop-nm-texto { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 16px; }
 .shop-nm-texto .shop-field input { flex: 1; width: auto; min-width: 0; text-align: left; }
+
+/* ================= 19. Os balcões de Night City e os momentos de destaque (a fase 6c da reestruturação de UX) ================= */
+/* O balcão: uma faixa de até 72 px no topo da categoria, com o retrato (o ícone neon), quem atende e a frase. Some na
+   busca e no filtro do slot (o criador.js nem desenha). */
+.shop-balcao { display: flex; align-items: center; gap: 12px; max-height: 72px; overflow: hidden; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--l); border-left: 3px solid var(--st-aprovado); background: linear-gradient(90deg, color-mix(in srgb, var(--st-aprovado) 10%, transparent), transparent 70%); }
+.shop-balcao-rosto { flex: none; width: 48px; height: 48px; }
+.shop-balcao-texto { min-width: 0; }
+.shop-balcao-nome { display: block; color: var(--st-aprovado); font: 400 1.0667rem var(--lbl); text-transform: uppercase; }
+.shop-balcao-nome span { color: var(--tx); text-transform: none; }
+.shop-balcao-frase { margin: 2px 0 0; overflow: hidden; color: var(--mu); font-style: italic; text-overflow: ellipsis; white-space: nowrap; }
+/* As regras dos balcões (a aba Regras da loja do mestre): um quadro por balcão. */
+.shop-balcoes-regras { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px 16px; }
+.shop-balcao-regra { display: grid; gap: 6px; margin: 0; padding: 6px 10px 10px; border: 1px solid var(--l); }
+.shop-balcao-regra legend { padding: 0 4px; color: var(--st-aprovado); font: 400 1rem var(--lbl); text-transform: uppercase; }
+.shop-balcao-regra .shop-field input { flex: 1; width: auto; min-width: 0; text-align: left; }
+/* O momento de destaque: um brilho só, que acende e apaga (uma vez, 480 ms: nada que pisque), sem mexer no foco nem no
+   clique. Com "menos movimento" no sistema, o tempo vira 1 ms (tokens.css). */
+@keyframes shop-momento { 0% { box-shadow: 0 0 0 0 transparent; } 40% { box-shadow: 0 0 0 2px var(--st-aprovado), 0 0 18px color-mix(in srgb, var(--st-aprovado) 45%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.shop-momento { animation: shop-momento var(--t-momento) var(--curva) 1; }

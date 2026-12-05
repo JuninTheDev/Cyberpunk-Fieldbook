@@ -19,12 +19,39 @@
   // O teto da regra da casa (regras-modificacoes.TETO_DA_ARMA) e uma lendária por arma (a proposta de 2026-11-23).
   const TETO_DA_ARMA = 3;
   const LENDARIAS_POR_ARMA = 1;
+  // Os balcões de Night City (a fase 6 da reestruturação de UX): cada categoria da loja tem quem atende. Um atalho visual
+  // por cima da categoria, que não troca a busca nem os filtros. O mestre diz quem atende e a frase (as regras da loja);
+  // o retrato é o ícone neon do balcão. O aviso do pedido aprovado (no NetWire) sai do balcão do primeiro item.
+  const BALCOES = [
+    { id: 'esquina', titulo: 'A esquina', icone: 'droga', categorias: ['drogas', 'moda'], frase: 'Paga em dinheiro, não pergunta de onde veio.' },
+    { id: 'ripperdoc', titulo: 'O ripperdoc', icone: 'cyberware', categorias: ['cyberware'], frase: 'Deita aí. A conta dói mais que a cirurgia.' },
+    { id: 'armeiro', titulo: 'O armeiro', icone: 'arma', categorias: ['armas', 'municao', 'armaduras', 'acessorios', 'modificacoes'], frase: 'Testa lá no fundo. Paga aqui na frente.' },
+    { id: 'fixer', titulo: 'O fixer', icone: 'equipamento', categorias: ['equipamento', 'netrunning'], frase: 'Tudo tem preço. O meu é justo; o seu, a gente vê.' }
+  ];
+  const balcaoDe = categoria => BALCOES.find(balcao => balcao.categorias.includes(categoria)) || BALCOES[BALCOES.length - 1];
 
   const ehModCara = item => Boolean(item) && item.cat === CATEGORIA_DAS_MODS && Number(item.preco) >= PRECO_DO_CARO;
   // O que vale pôr no Night Market (RED p. 337–339 e 385): o que passa de Premium. Até 100eb, qualquer um compra.
   const noNightMarket = item => Boolean(item) && Number(item.preco) > PRECO_PREMIUM;
   // O lugar e o fixer da vitrine (a fase 6): texto curto, numa linha.
-  const textoCurto = valor => String(valor || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const textoCurto = (valor, maximo = 80) => String(valor || '').replace(/\s+/g, ' ').trim().slice(0, maximo);
+  // O que o mestre grava dos balcões: quem atende (até 40 letras) e a frase (até 120), só dos quatro, só os preenchidos.
+  function limparBalcoes(entrada) {
+    const saida = {};
+    for (const { id } of BALCOES) {
+      const balcao = entrada && typeof entrada === 'object' ? entrada[id] : null;
+      const quem = textoCurto(balcao && balcao.quem, 40);
+      const frase = textoCurto(balcao && balcao.frase, 120);
+      if (quem || frase) saida[id] = { ...(quem ? { quem } : {}), ...(frase ? { frase } : {}) };
+    }
+    return saida;
+  }
+  // O balcão da categoria com o que o mestre disse por cima do padrão: { id, titulo, icone, quem, frase }.
+  const balcaoNaCampanha = (categoria, regras) => {
+    const base = balcaoDe(categoria);
+    const dito = (regras && regras.balcoes && regras.balcoes[base.id]) || {};
+    return { id: base.id, titulo: base.titulo, icone: base.icone, quem: dito.quem || '', frase: dito.frase || base.frase };
+  };
   const doDia = valor => (/^\d{4}-\d{2}-\d{2}$/.test(String(valor || '')) ? String(valor) : '');
   // Hoje (AAAA-MM-DD) no fuso da mesa: a vitrine vale até o fim do dia "ate". O relógio é o do servidor (o C100, decisão
   // do usuário de 2026-11-26): ele confere o pedido, e a loja da wiki conta pelo "agora" que o GET das regras manda. O fuso
@@ -89,5 +116,5 @@
     return passam.length ? `Teto da campanha (+${teto.arma}): em ${passam.join(', ')}, ela passaria do teto.` : '';
   }
 
-  return { PRECO_DO_CARO, PRECO_PREMIUM, MAXIMO_NA_VITRINE, TETO_DA_ARMA, LENDARIAS_POR_ARMA, FUSO_DA_MESA, ehModCara, noNightMarket, hoje, vitrineAberta, limparVitrine, foraDaVitrine, sortear, tetoDaCampanha, avisosDoTeto, avisoNoPedido };
+  return { PRECO_DO_CARO, PRECO_PREMIUM, MAXIMO_NA_VITRINE, TETO_DA_ARMA, LENDARIAS_POR_ARMA, FUSO_DA_MESA, BALCOES, ehModCara, noNightMarket, hoje, vitrineAberta, limparVitrine, limparBalcoes, balcaoDe, balcaoNaCampanha, foraDaVitrine, sortear, tetoDaCampanha, avisosDoTeto, avisoNoPedido };
 });

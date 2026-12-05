@@ -126,7 +126,9 @@
   // O tema da wiki (wikiApp.theme: Fieldbook ou 2077) e a casca (wikiApp.shell: as abas do topo do NetWire, ou a barra
   // lateral clássica). Valem para qualquer um, até o visitante (só neste aparelho).
   // O tamanho da leitura (wikiApp.reading): no lugar do tema e da casca, que se aposentaram em 2026-12.
-  const themeList = () => (app.reading ? section('Leitura', app.reading.list().map(item => `<button type="button" class="account-item account-radio" aria-current="${item.id === app.reading.get()}" data-account-leitura="${esc(item.id)}"><span class="account-swatch account-swatch-leitura account-swatch-${esc(item.id)}"></span>${esc(item.nome)}</button>`).join('')) : '');
+  const themeList = () => (app.reading ? section('Leitura', app.reading.list().map(item => `<button type="button" class="account-item account-radio" aria-current="${item.id === app.reading.get()}" data-account-leitura="${esc(item.id)}"><span class="account-swatch account-swatch-leitura account-swatch-${esc(item.id)}"></span>${esc(item.nome)}</button>`).join('')) : '') + soundToggle();
+  // O som da loja (window.wikiSound, a fase 6c): desligado por padrão; liga e desliga neste aparelho.
+  const soundToggle = () => (window.wikiSound ? section('Som', `<button type="button" class="account-item account-radio" aria-pressed="${window.wikiSound.on()}" data-account-som>Som da loja (o clique e a transferência)</button>`) : '');
   const campaignList = (items, active) => (items.length > 1 ? section('Campanha', items.map(item => `<button type="button" class="account-item account-radio" aria-current="${item.id === active}" data-account-campaign="${esc(item.id)}"><span class="account-swatch" style="background:${esc(item.cor || item.color || '#888')}"></span>${esc(item.nome || item.name)}</button>`).join('')) : '');
 
   function menuHtml() {
@@ -182,9 +184,16 @@
 
   // ---------------- Ações ----------------
   async function onClick(event) {
-    const target = event.target.closest('[data-account-pick], [data-account-new], [data-account-open], [data-account-campaign], [data-account-page], [data-account-leitura], [data-account-logout], [data-account-logout-all]');
+    const target = event.target.closest('[data-account-pick], [data-account-new], [data-account-open], [data-account-campaign], [data-account-page], [data-account-leitura], [data-account-som], [data-account-logout], [data-account-logout-all]');
     if (!target) return;
     const close = () => openMenu(false);
+    // O som: liga ou desliga e toca a transferência (para ouvir como fica). O menu fica aberto.
+    if ('accountSom' in target.dataset) {
+      window.wikiSound.set(!window.wikiSound.on());
+      target.setAttribute('aria-pressed', String(window.wikiSound.on()));
+      window.wikiSound.play('transferencia');
+      return;
+    }
     // Trocar o tema deixa o menu aberto, já com a escolha marcada (sem redesenhar: o botão clicado continua na página,
     // e o "clicou fora" não fecha o menu).
     if (target.dataset.accountLeitura) {

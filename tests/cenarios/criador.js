@@ -681,25 +681,30 @@ module.exports = async ({ edge, servidores, r }) => {
     await clicar('[data-gm-tab="regras"]', 200);
     const quadros = await edge.evaluate(`({ abas: [...document.querySelectorAll('[data-gm-tab]')].map(b => b.firstChild.textContent.trim()).join(','), regras: !document.querySelector('[data-cc-rules]').hidden && document.querySelector('[data-rule-teto]').offsetHeight > 0, semCatalogo: document.querySelector('.shop-catalog-panel').offsetHeight === 0, pedidos: !!document.querySelector('[data-gm-orders]'), titulo: document.querySelector('#content h2').textContent })`);
     await edge.shot('loja-mestre');
-    // A aprovação automática até Premium (a fase 6): a chave começa desligada e salva junto.
+    // A aprovação automática até Premium (a fase 6): a chave começa desligada e salva junto. E os balcões (a fase 6c):
+    // quem atende o ripperdoc salva, e o aviso pelo NetWire (ligado por padrão) desliga.
     const chaveAntes = await edge.evaluate(`document.querySelector('[data-rule-auto]')?.checked`);
-    await edge.evaluate(`(() => { const t = document.querySelector('[data-rule-teto]'); t.value = '500'; document.querySelector('[data-rule-auto]').checked = true; })()`);
+    const balcaoAntes = await edge.evaluate(`[document.querySelectorAll('[data-balcao-quem]').length, document.querySelector('[data-balcao-frase="ripperdoc"]').placeholder, document.querySelector('[data-rule-netwire]').checked]`);
+    await edge.evaluate(`(() => { const t = document.querySelector('[data-rule-teto]'); t.value = '500'; document.querySelector('[data-rule-auto]').checked = true; document.querySelector('[data-balcao-quem="ripperdoc"]').value = 'Doc Wu'; document.querySelector('[data-rule-netwire]').checked = false; })()`);
     await clicar('[data-rule-save]', 1500);
     const salvo = await texto('#cc-rules-msg');
-    const chaveSalva = (await (await fetch(`${gm}/api/loja/regras`)).json()).regras.autoAprovar;
+    const gravadas = (await (await fetch(`${gm}/api/loja/regras`)).json()).regras;
+    const chaveSalva = gravadas.autoAprovar;
+    const balcaoSalvo = [JSON.stringify(gravadas.balcoes), gravadas.avisarNetwire];
     await clicar('[data-gm-tab="catalogo"]', 200);
     await buscarNaLoja('medscanner');
     const situacao = await texto('[data-shop-row="core_gear:medscanner"] .shop-status');
     const naTela = await edge.evaluate(`document.querySelector('[data-shop-row="core_gear:medscanner"]').offsetHeight > 0`);
     await clicar('[data-gm-tab="regras"]', 200);
-    await edge.evaluate(`(() => { const t = document.querySelector('[data-rule-teto]'); t.value = '1000'; document.querySelector('[data-rule-auto]').checked = false; })()`);
+    await edge.evaluate(`(() => { const t = document.querySelector('[data-rule-teto]'); t.value = '1000'; document.querySelector('[data-rule-auto]').checked = false; document.querySelector('[data-balcao-quem="ripperdoc"]').value = ''; document.querySelector('[data-rule-netwire]').checked = true; })()`);
     await clicar('[data-rule-save]', 1500);
     const depois = await texto('[data-shop-row="core_gear:medscanner"] .shop-status');
-    const { teto, autoAprovar } = (await (await fetch(`${gm}/api/loja/regras`)).json()).regras;
+    const { teto, autoAprovar, balcoes, avisarNetwire } = (await (await fetch(`${gm}/api/loja/regras`)).json()).regras;
     await abrir(edge, 'personagens', 1200);
     return [/^Pedidos,Catálogo,Regras/.test(quadros.abas) && quadros.regras && quadros.semCatalogo && quadros.pedidos && /mestre/i.test(quadros.titulo) && /Regras salvas/.test(salvo) && naTela && /acima de 500eb/i.test(situacao) && /Visível/i.test(depois) && teto === 1000
-      && chaveAntes === false && chaveSalva === true && autoAprovar === false,
-      `${JSON.stringify(quadros)} · ${salvo} · medscanner com 500: "${situacao}" (na tela: ${naTela}), com 1.000: "${depois}" · teto final ${teto} · chave ${chaveAntes} → ${chaveSalva} → ${autoAprovar}`];
+      && chaveAntes === false && chaveSalva === true && autoAprovar === false
+      && balcaoAntes.join() === '4,Deita aí. A conta dói mais que a cirurgia.,true' && balcaoSalvo.join() === '{"ripperdoc":{"quem":"Doc Wu"}},false' && JSON.stringify(balcoes) === '{}' && avisarNetwire === true,
+      `${JSON.stringify(quadros)} · ${salvo} · medscanner com 500: "${situacao}" (na tela: ${naTela}), com 1.000: "${depois}" · teto final ${teto} · chave ${chaveAntes} → ${chaveSalva} → ${autoAprovar} · balcões ${balcaoAntes} → ${balcaoSalvo} → ${JSON.stringify(balcoes)} ${avisarNetwire}`];
   });
   await r.passo('mestre cria um código pela tela', async () => {
     await digitar('#cc-account-name', 'Caio');

@@ -2594,7 +2594,15 @@
         : slot ? `<div class="map-filter-list shop-rail shop-subs"><button type="button" class="map-filter shop-chip active shop-slot" data-shop-slot aria-label="Tirar o filtro do slot">Para o slot: ${esc(slot.nome || slot.tipo)}<b>${visible.length}</b> <span aria-hidden="true">✕</span></button></div>`
         : subs.length > 1 ? `<div class="map-filter-list shop-rail shop-subs">${chip('data-shop-sub', '', 'Todos', !shopState.sub)}${subs.map(sub => chip('data-shop-sub', sub, esc(sub), sub === shopState.sub)).join('')}</div>` : ''}</div>`;
     const refined = refine(visible);
-    return { visible: refined, shown: refined.slice(0, shopState.mostrar), filters: filters + sortBar(visible) };
+    // O balcão da categoria (sem busca e sem o filtro do slot: a busca ignora os balcões).
+    const counter = SV && !terms.length && !slot ? counterBand(shopState.cat) : '';
+    return { visible: refined, shown: refined.slice(0, shopState.mostrar), filters: filters + counter + sortBar(visible) };
+  }
+  // O balcão de Night City da categoria (a fase 6c da reestruturação de UX): quem atende, a frase e o retrato (o ícone
+  // neon do balcão), numa faixa de até 72 px. Um atalho visual: a categoria, a busca e os filtros continuam os mesmos.
+  function counterBand(categoria) {
+    const balcao = SV.balcaoNaCampanha(categoria, shopRules);
+    return `<div class="shop-balcao" data-balcao="${balcao.id}"><img class="shop-balcao-rosto" src="foundry-sistema/icones/neon/${balcao.icone}.svg" alt="" width="48" height="48"><div class="shop-balcao-texto"><b class="shop-balcao-nome">${esc(balcao.titulo)}${balcao.quem ? ` <span>· ${esc(balcao.quem)}</span>` : ''}</b><p class="shop-balcao-frase">“${esc(balcao.frase)}”</p></div></div>`;
   }
   // Ordenar e filtrar (a fase 3 da reestruturação de UX). O livro do item: o do catálogo, o 2077 pelo pacote do
   // Foundry, ou o RED. O dano médio ordena as armas.
@@ -3037,7 +3045,7 @@
         const avisos = tetoDoPedido(doc, pedido);
         return avisos.length ? `<small class="cc-bad" data-pedido-teto>${esc(avisos.join(' '))}</small>` : '';
       };
-      const orderLine = pedido => `<li class="cc-order cc-order-${pedido.status}"><div class="shop-line"><span><b>${pedido.itens.map(item => `${esc(item.nome)}${item.local ? ` · ${esc(CW.nome(item.local))}` : ''}${item.qtd > 1 ? ` ×${item.qtd}` : ''}`).join(', ')}</b><small>${when(pedido.criado)}${pedido.automatico ? ' · aprovado sozinho (até Premium)' : ''} · ${pedido.presente ? `presente do mestre (${eb(pedido.valor || 0)}, sem cobrar)` : eb(pedido.total)} · <span class="cc-order-status">${ORDER_STATUS[pedido.status] || pedido.status}</span></small></span>${statusChip(pedido.status)}</div>
+      const orderLine = pedido => `<li class="cc-order cc-order-${pedido.status}" data-pedido="${pedido.id}"><div class="shop-line"><span><b>${pedido.itens.map(item => `${esc(item.nome)}${item.local ? ` · ${esc(CW.nome(item.local))}` : ''}${item.qtd > 1 ? ` ×${item.qtd}` : ''}`).join(', ')}</b><small>${when(pedido.criado)}${pedido.automatico ? ' · aprovado sozinho (até Premium)' : ''} · ${pedido.presente ? `presente do mestre (${eb(pedido.valor || 0)}, sem cobrar)` : eb(pedido.total)} · <span class="cc-order-status">${ORDER_STATUS[pedido.status] || pedido.status}</span></small></span>${statusChip(pedido.status)}</div>
         ${pedido.motivo || pedido.nota || pedido.erro || (pedido.avisos || []).length ? `<small>${pedido.nota ? `“${esc(pedido.nota)}”` : ''}${pedido.motivo ? ` Motivo: ${esc(pedido.motivo)}.` : ''}${(pedido.avisos || []).length ? ` ${esc(pedido.avisos.join(' '))}` : ''}${pedido.erro ? ` <span class="cc-bad">${esc(pedido.erro)}</span>` : ''}</small>` : ''}
         ${pedido.status === 'contraproposta' ? offerBox(pedido, { buttons: !gm }) : ''}
         ${gm && (pedido.status === 'pendente' || pedido.status === 'aprovado') ? tetoNoPedido(pedido) : ''}
@@ -3079,12 +3087,15 @@
       // Na mesa da wiki, aprovar já entrega: o dinheiro e os itens mudam junto.
       if (fresh.status === 200) { doc.pedidos = fresh.data.personagem.pedidos; doc.jogo = fresh.data.personagem.jogo ?? doc.jogo; recalcular(); }
       draw();
+      // O que o próprio jogador fez (aceitar a contraproposta, cancelar) não volta como aviso na próxima visita.
+      seen(doc, path.split('/')[0]);
     }
     target.onclick = async event => {
       restoredNote = '';
       if (shopCommonClick(event, target, draw, openRows)) return;
       const add = event.target.closest('[data-pedido-por]');
       if (add) {
+        if (window.wikiSound) window.wikiSound.play('clique');
         const item = catalog.get(add.dataset.pedidoPor);
         const step = item.lote > 1 ? item.lote : 1;
         const existing = cart.find(line => line.id === item.id && !ONE_PER_LINE.includes(kindOf(item)));
@@ -3146,7 +3157,10 @@
         }
         shopState.painel = 'pedidos';
         draw();
+        highlight(target.querySelector(`[data-pedido="${answer.data.pedido.id}"]`));
+        seen(doc, answer.data.pedido.id);
         if (answer.data.pedido.presente) return message(answer.data.pedido.status === 'entregue' ? 'Presente entregue na ficha.' : `Presente aprovado: ${quemEntrega} entrega na ficha.`);
+        if (answer.data.pedido.automatico) return message(`Pedido aprovado sozinho (até Premium): ${quemEntrega} entrega na ficha.`);
         return message(`Pedido enviado. O mestre aprova, e ${quemEntrega} entrega na ficha.`);
       }
       const approve = event.target.closest('[data-pedido-aprovar]');
@@ -3187,7 +3201,43 @@
       shopSearchInput(event, target, draw);
     };
     draw(true);
+    // Abrir a loja: o que o mestre aprovou desde a última visita ganha o aviso e o momento de destaque.
+    if (!gm) {
+      const news = approvedSince(doc);
+      if (news.length) {
+        message(`${news.length === 1 ? 'Aprovado pelo mestre' : 'Aprovados pelo mestre'}: ${news.map(pedido => pedido.itens.map(item => item.nome).join(', ')).join('; ')}.`);
+        for (const pedido of news) highlight(target.querySelector(`[data-pedido="${pedido.id}"]`));
+      }
+      seen(doc);
+    }
     return { redraw: () => draw() };
+  }
+  // Os momentos de destaque (a fase 6c da reestruturação de UX): um brilho só, de 480 ms (nada que pisque), sem tirar o
+  // foco nem segurar o clique; o texto vai no role=status de quem chama. Com "menos movimento" no sistema, nada se mexe.
+  function highlight(element) {
+    if (!element) return;
+    element.classList.remove('shop-momento');
+    void element.offsetWidth;
+    element.classList.add('shop-momento');
+    element.addEventListener('animationend', () => element.classList.remove('shop-momento'), { once: true });
+    if (window.wikiSound) window.wikiSound.play('transferencia');
+  }
+  // O que o jogador já viu dos pedidos de cada personagem (no aparelho): o estado de cada um.
+  const SEEN_KEY = id => `pedidos-vistos:${id}`;
+  // Com o id, só aquele pedido (os outros ficam como estavam, para o aviso do que o mestre fez enquanto isso).
+  function seen(doc, only = '') {
+    try {
+      const before = only ? JSON.parse(localStorage.getItem(SEEN_KEY(doc.id)) || '{}') || {} : {};
+      const now = Object.fromEntries((doc.pedidos || []).filter(pedido => !only || pedido.id === only).map(pedido => [pedido.id, pedido.status]));
+      localStorage.setItem(SEEN_KEY(doc.id), JSON.stringify({ ...before, ...now }));
+    } catch { /* sem espaço: só não avisa */ }
+  }
+  // Os pedidos que esperavam o mestre na última visita e agora estão aprovados (ou já entregues). Na primeira, nenhum.
+  function approvedSince(doc) {
+    let before = null;
+    try { before = JSON.parse(localStorage.getItem(SEEN_KEY(doc.id)) || 'null'); } catch { before = null; }
+    if (!before || typeof before !== 'object') return [];
+    return (doc.pedidos || []).filter(pedido => ['pendente', 'contraproposta'].includes(before[pedido.id]) && ['aprovado', 'entregue'].includes(pedido.status) && !pedido.presente);
   }
   const askRefusal = (nome, pedido) => wikiPopup.prompt({
     title: 'Recusar o pedido',
@@ -4178,6 +4228,9 @@
           <label class="shop-field">Teto da arma na rolagem<select data-rule-teto-arma>${[0, 1, 2, 3].map(n => `<option value="${n}"${teto.arma === n ? ' selected' : ''}>+${n}</option>`).join('')}</select></label>
           <label class="shop-field">Lendárias por arma<input type="number" min="0" max="3" step="1" data-rule-lendarias value="${teto.lendarias}"></label>
           <label class="cc-presente"><input type="checkbox" data-rule-auto${shopRules.autoAprovar ? ' checked' : ''}> Aprovar sozinho os pedidos até Premium (até 100eb a linha, sem cyberware). Você só vê o resto.</label>
+          <span class="shop-label">Balcões de Night City: quem atende e o que diz</span>
+          <div class="shop-balcoes-regras">${SV.BALCOES.map(balcao => `<fieldset class="shop-balcao-regra"><legend>${esc(balcao.titulo)}</legend><label class="shop-field">Quem atende<input type="text" maxlength="40" data-balcao-quem="${balcao.id}" value="${esc((shopRules.balcoes || {})[balcao.id]?.quem || '')}" placeholder="Ninguém em especial"></label><label class="shop-field">Frase<input type="text" maxlength="120" data-balcao-frase="${balcao.id}" value="${esc((shopRules.balcoes || {})[balcao.id]?.frase || '')}" placeholder="${esc(balcao.frase)}"></label></fieldset>`).join('')}</div>
+          <label class="cc-presente"><input type="checkbox" data-rule-netwire${shopRules.avisarNetwire === false ? '' : ' checked'}> Avisar pelo NetWire quando um pedido é aprovado (o balcão do primeiro item diz onde está o pacote).</label>
           <span class="shop-label">Night Market: o que ele vende, onde e com quem</span>
           <p class="note-status" data-nm-gerador hidden></p>
           <div class="shop-nm-texto"><label class="shop-field">Lugar<input type="text" maxlength="80" data-nm-lugar value="${esc(vitrine.lugar || '')}" placeholder="Ex.: o estacionamento do Megabuilding H4"></label><label class="shop-field">Fixer<input type="text" maxlength="80" data-nm-fixer value="${esc(vitrine.fixer || '')}" placeholder="Ex.: Wakako Okada"></label></div>
@@ -4247,6 +4300,8 @@
         Object.assign(rules, {
           tetoDaArma: Number(rulesBox.querySelector('[data-rule-teto-arma]').value), lendariasPorArma: Number(rulesBox.querySelector('[data-rule-lendarias]').value),
           autoAprovar: Boolean(rulesBox.querySelector('[data-rule-auto]')?.checked),
+          avisarNetwire: Boolean(rulesBox.querySelector('[data-rule-netwire]')?.checked),
+          balcoes: Object.fromEntries(SV.BALCOES.map(balcao => [balcao.id, { quem: rulesBox.querySelector(`[data-balcao-quem="${balcao.id}"]`).value, frase: rulesBox.querySelector(`[data-balcao-frase="${balcao.id}"]`).value }])),
           nightMarket: { itens: [...nmState.chosen], ate: rulesBox.querySelector('[data-nm-ate]').value, lugar: rulesBox.querySelector('[data-nm-lugar]').value, fixer: rulesBox.querySelector('[data-nm-fixer]').value }
         });
       }

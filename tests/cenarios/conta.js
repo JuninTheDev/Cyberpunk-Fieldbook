@@ -170,6 +170,59 @@ module.exports = async ({ edge, r }) => {
         && botao && final.status === 'aprovado' && final.total === 80 && final.itens[0].preco === 80;
       return [ok, `ajuste ${ajuste.status} · aviso ${avisou} · caixa "${caixa}" · alerta "${alerta}" · botão ${botao} · final ${final.status} ${final.total}`];
     });
+    // Os balcões de Night City e os momentos de destaque (a fase 6c da reestruturação de UX, 2026-12-05).
+    await r.passo('balcões: o da categoria no topo (com quem o mestre disse), nenhum na busca; o aprovado desde a última visita é anunciado uma vez, com o destaque; o som liga no menu', async () => {
+      const antes = (await (await fetch(`${base}/api/loja/regras`)).json()).regras;
+      try {
+        await fetch(`${base}/api/loja/regras`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...antes, balcoes: { armeiro: { quem: 'Cassius', frase: 'Testa lá no fundo.' } } }) });
+        const abrirLoja = async () => {
+          await edge.evaluate(`wikiApp.openPage('pvHome')`);
+          await edge.sleep(300);
+          await edge.evaluate(`wikiApp.openPage('loja', { section: ${JSON.stringify(rin.id)} })`);
+          await esperar(`!!document.querySelector('[data-shop-cat="armas"]')`);
+        };
+        await abrirLoja();
+        const balcao = async cat => {
+          await edge.evaluate(`document.querySelector('[data-shop-cat="${cat}"]').click()`);
+          await esperar(`document.querySelector('[data-balcao]')?.dataset.balcao && document.querySelector('[data-shop-cat="${cat}"]').classList.contains('active')`);
+          return edge.evaluate(`(() => { const b = document.querySelector('[data-balcao]'); return { id: b.dataset.balcao, texto: b.textContent.replace(/\\s+/g, ' ').trim(), altura: b.offsetHeight, rosto: b.querySelector('img').getAttribute('src'), antesDaGrade: !!(b.compareDocumentPosition(document.querySelector('.shop-grid')) & Node.DOCUMENT_POSITION_FOLLOWING) }; })()`);
+        };
+        const armas = await balcao('armas');
+        const cyber = await balcao('cyberware');
+        await edge.evaluate(`(() => { const busca = document.querySelector('[data-shop-busca]'); busca.value = 'agent'; busca.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+        await esperar(`/Buscando em todas/.test(document.querySelector('.shop-hint')?.textContent || '')`);
+        const naBusca = await edge.evaluate(`document.querySelectorAll('[data-balcao]').length`);
+        await edge.evaluate(`(() => { const busca = document.querySelector('[data-shop-busca]'); busca.value = ''; busca.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+        // Um pedido esperando o mestre, visto na Loja; o mestre aprova enquanto o jogador está fora; na volta, o aviso.
+        const pedido = (await (await post(`/api/personagens/${rin.id}/pedidos`, { itens: [{ id: 'core_weapons:heavy-pistol', qtd: 1 }] }, { ...TUNEL, Cookie: cookie })).json()).pedido;
+        await abrirLoja();
+        await post(`/api/personagens/${rin.id}/pedidos/${pedido.id}/aprovar`, {});
+        await edge.evaluate(`(() => { window.__momentos = []; new MutationObserver(lista => lista.forEach(m => { if (m.target.classList && m.target.classList.contains('shop-momento')) window.__momentos.push(m.target.dataset.pedido); })).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] }); return true; })()`);
+        await abrirLoja();
+        await esperar(`/Aprovado pelo mestre/.test(document.querySelector('[data-pedido-msg]')?.textContent || '')`);
+        const aviso = await edge.evaluate(`({ texto: document.querySelector('[data-pedido-msg]').textContent, papel: document.querySelector('[data-pedido-msg]').getAttribute('role'), momentos: [...new Set(window.__momentos)] })`);
+        // De novo: já visto, sem aviso.
+        await abrirLoja();
+        await edge.sleep(300);
+        const deNovo = await texto('[data-pedido-msg]');
+        // O som: desligado por padrão; o menu da conta liga e desliga.
+        await abrirMenu();
+        const somAntes = await edge.evaluate(`[document.querySelector('[data-account-som]')?.getAttribute('aria-pressed'), window.wikiSound.on()]`);
+        await edge.evaluate(`document.querySelector('[data-account-som]').click()`);
+        const somLigado = await edge.evaluate(`[document.querySelector('[data-account-som]').getAttribute('aria-pressed'), window.wikiSound.on(), wikiApp.prefs.get('som')]`);
+        await edge.evaluate(`document.querySelector('[data-account-som]').click()`);
+        const somDepois = await edge.evaluate(`[document.querySelector('[data-account-som]').getAttribute('aria-pressed'), window.wikiSound.on()]`);
+        await edge.evaluate(`document.querySelector('.account-button').click()`);
+        const ok = armas.id === 'armeiro' && armas.texto === 'O armeiro · Cassius“Testa lá no fundo.”' && armas.altura > 0 && armas.altura <= 72 && armas.rosto.endsWith('/neon/arma.svg') && armas.antesDaGrade
+          && cyber.id === 'ripperdoc' && cyber.texto.startsWith('O ripperdoc“') && cyber.rosto.endsWith('/neon/cyberware.svg') && naBusca === 0
+          && aviso.texto === 'Aprovado pelo mestre: Pistola pesada.' && aviso.papel === 'status' && aviso.momentos.join() === pedido.id
+          && !/Aprovado pelo mestre/.test(deNovo)
+          && somAntes.join() === 'false,false' && somLigado.join() === 'true,true,ligado' && somDepois.join() === 'false,false';
+        return [ok, JSON.stringify({ armas, cyber, naBusca, aviso, deNovo, somAntes, somLigado, somDepois })];
+      } finally {
+        await fetch(`${base}/api/loja/regras`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(antes) });
+      }
+    });
     await r.passo('fixar: a página vai para Fixadas no topo da barra (nas duas abas), o aparelho lembra; tirar remove', async () => {
       await edge.evaluate(`wikiApp.openPage('combat')`);
       await edge.sleep(300);

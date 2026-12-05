@@ -133,6 +133,34 @@
       reading.apply();
     }
   };
+  // O som da loja (a fase 6c da reestruturação de UX, opcional): desligado por padrão (o menu da conta, prefs "som").
+  // Feito pelo WebAudio, sem arquivo nem licença: um clique ao pôr no pedido e uma "transferência" (dois bipes que sobem)
+  // no pedido enviado e no aprovado. Baixo, curto, e nada sem um clique antes (o navegador exige).
+  const sound = {
+    on: () => prefs.get('som') === 'ligado',
+    set(on) { prefs.set('som', on ? 'ligado' : null); },
+    play(kind) {
+      if (!sound.on()) return;
+      try {
+        const Context = window.AudioContext || window.webkitAudioContext;
+        if (!Context) return;
+        const context = sound.context || (sound.context = new Context());
+        const notes = kind === 'transferencia' ? [[660, 0, 0.08], [990, 0.1, 0.12]] : [[1200, 0, 0.03]];
+        for (const [frequency, start, length] of notes) {
+          const oscillator = context.createOscillator();
+          const gain = context.createGain();
+          oscillator.type = 'square';
+          oscillator.frequency.value = frequency;
+          gain.gain.setValueAtTime(0.04, context.currentTime + start);
+          gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + start + length);
+          oscillator.connect(gain).connect(context.destination);
+          oscillator.start(context.currentTime + start);
+          oscillator.stop(context.currentTime + start + length + 0.02);
+        }
+      } catch { /* sem áudio: nada */ }
+    }
+  };
+  window.wikiSound = sound;
   reading.apply();
   shell.apply();
   theme.apply();

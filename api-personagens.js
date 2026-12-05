@@ -487,7 +487,10 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
     nightMarket: { itens: [], ate: '' }, tetoDaArma: shopShowcase.TETO_DA_ARMA, lendariasPorArma: shopShowcase.LENDARIAS_POR_ARMA,
     // A aprovação automática até Premium (a fase 6 da reestruturação de UX, decisão do usuário de 2026-12-04): desligada
     // por padrão. Ligada, o pedido em que toda linha custa até 100eb (Premium) e nenhuma é cyberware já nasce aprovado.
-    autoAprovar: false
+    autoAprovar: false,
+    // Os balcões de Night City (a fase 6c): quem atende e a frase de cada um (vazio: o padrão do loja-vitrine.js). O
+    // pedido aprovado chega como mensagem do NetWire, do balcão do primeiro item, quando avisarNetwire está ligado.
+    balcoes: {}, avisarNetwire: true
   };
   const readShopRules = id => ({ ...DEFAULT_SHOP_RULES, ...(id ? campaigns.readShopRules(id) || campaigns.readShopRules(campaigns.first) || {} : {}) });
   const itemIds = list => (Array.isArray(list) ? list : []).map(String).filter(id => /^[a-z0-9_-]+:[a-z0-9-]+$/.test(id)).slice(0, 2000);
@@ -499,8 +502,28 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
     nightMarket: shopShowcase.limparVitrine(input.nightMarket, id => catalog().get(id)),
     tetoDaArma: shopShowcase.tetoDaCampanha(input).arma,
     lendariasPorArma: shopShowcase.tetoDaCampanha(input).lendarias,
-    autoAprovar: input.autoAprovar === true
+    autoAprovar: input.autoAprovar === true,
+    balcoes: shopShowcase.limparBalcoes(input.balcoes),
+    avisarNetwire: input.avisarNetwire !== false
   });
+
+  // O pedido aprovado chega como mensagem do NetWire (a fase 6c da reestruturação de UX): o balcão do primeiro item avisa
+  // o dono do personagem, num canal só dele ("Entregas"), onde o pacote está. Sem a chave da campanha ou sem dono, nada.
+  // O presente do mestre nunca chega aqui: nasce aprovado, sem passar pela espera.
+  // A resposta espera o aviso gravar (o jogador já o vê na próxima leitura), mas um erro aqui não desfaz a aprovação.
+  const STATIONS = ['Ebunike', 'Kabuki', 'Little China', 'Japantown', 'Vista del Rey', 'Heywood', 'Rancho Coronado', 'Northside', 'Corpo Plaza', 'Charter Hill'];
+  function announceApproval(doc, pedido) {
+    const campaign = campaignOf(doc);
+    const rules = readShopRules(campaign);
+    if (!campaign || !doc.dono || rules.avisarNetwire === false) return Promise.resolve();
+    const counter = shopShowcase.balcaoNaCampanha(pedido.itens[0] && pedido.itens[0].cat, rules);
+    const lines = pedido.itens.map(line => `${line.nome}${line.qtd > 1 ? ` ×${line.qtd}` : ''}`).join(', ');
+    const locker = 10 + crypto.randomInt(90);
+    const station = STATIONS[crypto.randomInt(STATIONS.length)];
+    const texto = `${doc.apelido || doc.nome || 'Choom'}, seu pedido saiu: ${lines} (${pedido.total}eb). Está no armário ${locker} da estação ${station} do NCART. ${pedido.status === 'entregue' ? 'Já está na sua ficha.' : 'Entra na ficha na próxima vez que você estiver na mesa.'}`;
+    return netwire.deliver(campaign, doc.dono, { nome: counter.quem || counter.titulo, texto, nota: `Pedido ${pedido.id} aprovado na Loja (${doc.nome || doc.id}).` })
+      .catch(error => console.error('NetWire, o aviso do pedido aprovado:', error.message));
+  }
 
   // ---------------- Retrato ----------------
   // O recorte (até 512 px) e a fonte opcional (até 1536 px) vêm reduzidos pelo navegador. Confere os bytes, não o nome.
@@ -1160,12 +1183,16 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
             else if (automatico) deliverInWiki(doc, pedido, criado);
             return null;
           });
-          return answer(done, () => reply(201, { pedido }));
+          if (done.status) return reply(done.status, done.data);
+          if (automatico) await announceApproval(done.doc, ordersOf(done.doc).find(item => item.id === pedidoId) || pedido);
+          return reply(201, { pedido });
         }
         if (!ordersOf(stored).some(item => item.id === pid)) return reply(404, { erro: 'Pedido não encontrado.' });
         if (method !== 'POST' && method !== 'PUT') return reply(405, { erro: 'Use POST.' });
         if (action !== 'cancelar' && action !== 'aceitar' && identity.papel !== 'mestre') return reply(403, { erro: 'Só o mestre.' });
         const input = action === 'cancelar' || action === 'aceitar' ? {} : await readJson(request).catch(() => ({}));
+        // Só a aprovação nova avisa pelo NetWire (aprovar de novo o que deu erro na mesa, não).
+        const waiting = WAITING.includes(ordersOf(stored).find(item => item.id === pid).status);
         const done = await update(doc => {
           const pedido = ordersOf(doc).find(item => item.id === pid);
           if (!pedido) return { status: 404, data: { erro: 'Pedido não encontrado.' } };
@@ -1217,7 +1244,10 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
           } else return { status: 404, data: { erro: 'Ação desconhecida.' } };
           return null;
         });
-        return answer(done, doc => reply(200, { pedido: ordersOf(doc).find(item => item.id === pid) }));
+        if (done.status) return reply(done.status, done.data);
+        const pedido = ordersOf(done.doc).find(item => item.id === pid);
+        if (waiting && (action === 'aprovar' || action === 'aceitar') && ['aprovado', 'entregue'].includes(pedido.status)) await announceApproval(done.doc, pedido);
+        return reply(200, { pedido });
       }
       // Na mesa: o estado do ator no Foundry (HP, Humanidade, dinheiro, itens…), mandado pelo módulo do Foundry do
       // mestre a cada mudança. Depois da importação o Foundry manda; a ficha da wiki mostra isto. Não muda a versão.

@@ -28,9 +28,11 @@
 
   /* Os tempos das microinterações (e nenhum com prefers-reduced-motion). */
   --t-toque: 90ms; --t-rapido: 150ms; --t-normal: 220ms; --curva: cubic-bezier(.2, .8, .2, 1);
+  /* O momento de destaque (a compra enviada, o pedido aprovado): um brilho só (a fase 6c). */
+  --t-momento: 480ms;
 }
 @media (prefers-reduced-motion: reduce) {
-  :root { --t-toque: 1ms; --t-rapido: 1ms; --t-normal: 1ms; }
+  :root { --t-toque: 1ms; --t-rapido: 1ms; --t-normal: 1ms; --t-momento: 1ms; }
 }
 
 /* O tamanho da leitura (o menu da conta): a raiz muda, e toda a letra (em rem) acompanha. O tamanho de letra do

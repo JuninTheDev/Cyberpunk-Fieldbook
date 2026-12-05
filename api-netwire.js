@@ -414,7 +414,24 @@ function createNetwire({ dataDir, campaigns, writeJsonAtomic, lockOn, ia = {}, d
     return json(response, 404, { erro: 'Rota não encontrada.' });
   }
 
-  return { route, updated };
+  // Uma mensagem do sistema para um jogador (a fase 6c: o balcão avisa do pedido aprovado). O canal "Entregas" é só
+  // dele, nasce na primeira mensagem e só recebe. Com a campanha no limite de canais, desiste em silêncio.
+  function deliver(id, accountId, { nome, texto, nota = '' }) {
+    return update(id, data => {
+      const channelId = `entregas-${accountId}`;
+      let channel = data.canais.find(item => item.id === channelId);
+      if (!channel) {
+        if (data.canais.length >= MAX_CHANNELS) return fail(409, 'Canais demais.');
+        channel = { id: channelId, nome: 'entregas', tipo: 'direto', contato: { nome: 'Entregas', descricao: 'Os balcões de Night City avisam aqui quando o mestre aprova um pedido seu.' }, aceitaResposta: false, para: [accountId] };
+        data.canais.push(channel);
+      }
+      const quando = now();
+      data.mensagens.push({ id: newId(), canal: channel.id, autor: { tipo: 'npc', nome: text(nome, 60) || 'Entregas' }, texto: text(texto, MAX_TEXT_GM), quando, criada: quando, estado: 'entregue', origem: 'mestre', nota: text(nota, 300) });
+      return {};
+    });
+  }
+
+  return { route, updated, deliver };
 }
 
 module.exports = { createNetwire };
