@@ -1,6 +1,8 @@
 // A acessibilidade da wiki (a fase 3 da auditoria de 2026-11-16): o leitor de tela não relê a página inteira a cada troca
 // (nem o feed do NetWire a cada mensagem), o título da página nova recebe o foco, os botões − e + dizem de quê, os alvos
 // de toque do celular têm 32 px e a borda da busca do tema 2077 passa de 3:1 de contraste. Sem navegador: o código.
+// O contraste e o tamanho se medem no navegador (o cenário acessibilidade, a fase 4 da reestruturação de UX): ler as cores
+// em hex do CSS deixava passar uma regra nova por cima delas.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,15 +10,6 @@ const test = require('node:test');
 
 const raiz = path.join(__dirname, '..', '..');
 const ler = arquivo => fs.readFileSync(path.join(raiz, arquivo), 'utf8');
-const contraste = (a, b) => {
-  const luz = hex => {
-    const [r, g, bl] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-  };
-  const [x, y] = [luz(a), luz(b)].sort((p, q) => q - p);
-  return (x + 0.05) / (y + 0.05);
-};
-
 test('o #content das duas wikis e o feed do NetWire não são regiões aria-live; o título da página nova recebe o foco', () => {
   for (const pagina of ['index.html', 'jogadores.html']) {
     assert.match(ler(pagina), /<article class="content" id="content"><\/article>/, pagina);
@@ -36,9 +29,10 @@ test('os botões − e + do criador e da loja dizem de quê (o nome da perícia 
   assert.doesNotMatch(criador, /aria-label="(Diminuir|Aumentar|Menos|Mais)">/, 'nenhum só com o verbo');
 });
 
-test('no celular, os botões − e + têm 32 px; a borda da busca do tema 2077 tem 3:1 de contraste', () => {
-  assert.match(ler('wiki.css'), /@media \(pointer: coarse\) \{ \.cc-level \.action, \.shop-stepper button \{ min-width: 32px; min-height: 32px; \} \}/);
-  const borda = (ler('netwire.css').match(/:root\[data-tema="2077"\] \.search-wrap input \{ border-color: (#[0-9a-f]{6});[^}]*background: (#[0-9a-f]{6})/) || []);
-  assert.ok(borda[1], 'a borda da busca');
-  assert.ok(contraste(borda[1], borda[2]) >= 3, `contraste de ${contraste(borda[1], borda[2]).toFixed(2)}:1`);
+test('o contraste, a borda da busca e os alvos de toque se medem no navegador (o cenário acessibilidade)', () => {
+  const cenario = ler(path.join('tests', 'cenarios', 'acessibilidade.js'));
+  assert.match(cenario, /valor < \(grande \? 3 : 4\.5\)/, 'o texto: 4,5:1, ou 3:1 no grande');
+  assert.match(cenario, /medida\.valor >= 3/, 'a borda da busca: 3:1');
+  assert.match(cenario, /Emulation\.setTouchEmulationEnabled/, 'a tela de toque');
+  assert.match(cenario, /menor >= 32/, 'os botões − e +: 32 px');
 });

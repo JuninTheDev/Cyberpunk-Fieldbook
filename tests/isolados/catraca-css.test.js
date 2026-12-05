@@ -12,7 +12,7 @@ const CSS = ['wiki.css', 'netwire.css'];
 const semComentarios = texto => texto.replace(/\/\*[\s\S]*?\*\//g, '');
 
 // Os tetos de 2026-12-04.
-const TETO = { coresSoltas: 224, important: 78 };
+const TETO = { coresSoltas: 223, important: 78 };
 
 test('a letra é toda em rem: nenhum tamanho de fonte em px no wiki.css e no netwire.css', () => {
   for (const arquivo of CSS) {
