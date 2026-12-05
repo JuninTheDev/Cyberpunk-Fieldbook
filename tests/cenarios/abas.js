@@ -1,6 +1,8 @@
 // Páginas com abas na wiki do mestre: a barra lateral só com as entradas, cada assunto reunido em abas (Sessão 01:
 // O que aconteceu, Handouts, NPCs); os endereços de antes continuam valendo; as fichas e as notas
 // escolhidas ficam na mesa do servidor. Usa o servidor local de teste (o mestre) e devolve a mesa como estava.
+const fs = require('fs');
+const path = require('path');
 const { semRolagemLateral } = require('../lib/wiki');
 
 module.exports = async ({ edge, servidores, r }) => {
@@ -101,6 +103,38 @@ module.exports = async ({ edge, servidores, r }) => {
       const rotulo = await edge.evaluate(`document.querySelector('.nav-pinned .nav-item[data-page="sessao01Handouts"]')?.textContent || ''`);
       await edge.evaluate(`document.querySelector('[data-pin="sessao01Handouts"]').click()`);
       return [/Sessão 01: A Maleta › Handouts/.test(rotulo), rotulo];
+    });
+
+    // As sessões do Morana vêm também do servidor (a fase 4 da reestruturação de UX, 2026-12-05): o roteiro
+    // "sessao-04.md" na pasta de dados põe a Sessão 04 no menu, sem commit, com a aba Narrar (o roteiro tem momentos
+    // marcados) e o handout dele. Ela vira a próxima (o atalho do Início), e a Sessão 03 passa a abrir O que aconteceu.
+    await r.passo('o roteiro "sessao-04.md" no servidor põe a Sessão 04 no menu, com Narrar; a 03 vira jogada', async () => {
+      const pasta = path.join(servidores.dados, 'campanhas', 'morana', 'roteiros');
+      const arquivo = path.join(pasta, 'sessao-04.md');
+      fs.mkdirSync(pasta, { recursive: true });
+      fs.writeFileSync(arquivo, ['# Sessão 04: Teste do servidor', '', '## 1. A abertura', '', '- **Momento:** abertura', '', '> O texto para ler na abertura.', '', '### H-90 · Bilhete de teste', '', 'O bilhete.', ''].join('\n'));
+      try {
+        await edge.ir(`${base}/?recarregar=s04#home`, 1500);
+        const menu = await edge.evaluate(`({
+          entrada: document.querySelector('#navigation .nav-item[data-page="sessao04Roteiro"]')?.textContent.trim() || '',
+          s03: !!document.querySelector('#navigation .nav-item[data-page="sessao03Notas"]') && !document.querySelector('#navigation .nav-item[data-page="sessao03Roteiro"]'),
+          atalho: document.querySelector('.desk-buttons [data-page="sessao04Roteiro"]')?.textContent.trim() || ''
+        })`);
+        await edge.ir(`${base}/?recarregar=narrar#sessao04Narrar`, 2000);
+        await esperar(`/O texto para ler/.test(document.querySelector('#content [data-narrar]')?.textContent || '')`);
+        const narrar = await edge.evaluate(`({ abas: [...document.querySelectorAll('#content .page-tabs .page-tab')].map(b => b.textContent).join(), texto: (document.querySelector('#content [data-narrar]')?.textContent || '').replace(/\\s+/g, ' ').slice(0, 120) })`);
+        await edge.ir(`${base}/?recarregar=s03#sessao03Notas`, 1500);
+        const s03 = await edge.evaluate(`[...document.querySelectorAll('#content .page-tabs .page-tab')].map(b => b.textContent).join()`);
+        const ok = /Sessão 04: Teste do servidor/.test(menu.entrada) && menu.s03 && menu.atalho === 'Sessão 04' && narrar.abas === 'Roteiro,Narrar,NPCs,Handouts,Notas' && /O texto para ler na abertura/.test(narrar.texto) && s03 === 'Roteiro,NPCs,Handouts,O que aconteceu';
+        return [ok, `${JSON.stringify(menu)} · ${JSON.stringify(narrar)} · 03: ${s03}`];
+      } finally {
+        fs.rmSync(arquivo, { force: true });
+      }
+    });
+    await r.passo('sem roteiro novo no servidor, a Sessão 03 volta a ser a próxima (o atalho e a entrada abrem o Roteiro)', async () => {
+      await edge.ir(`${base}/?recarregar=sem-s04#home`, 1500);
+      const estado = await edge.evaluate(`({ s04: !!document.querySelector('#navigation [data-page^="sessao04"]'), s03: !!document.querySelector('#navigation .nav-item[data-page="sessao03Roteiro"]'), atalho: document.querySelector('.desk-buttons [data-page="sessao03Roteiro"]')?.textContent.trim() || '' })`);
+      return [!estado.s04 && estado.s03 && estado.atalho === 'Sessão 03', JSON.stringify(estado)];
     });
 
     await r.passo('no celular, a barra de abas cabe sem rolagem lateral', async () => {
