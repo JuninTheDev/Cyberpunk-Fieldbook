@@ -490,7 +490,11 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
     autoAprovar: false,
     // Os balcões de Night City (a fase 6c): quem atende e a frase de cada um (vazio: o padrão do loja-vitrine.js). O
     // pedido aprovado chega como mensagem do NetWire, do balcão do primeiro item, quando avisarNetwire está ligado.
-    balcoes: {}, avisarNetwire: true
+    balcoes: {}, avisarNetwire: true,
+    // Segurar pedidos durante a sessão (a fase 6 da reestruturação de UX): ligada, o pedido do jogador feito no horário de
+    // uma sessão da campanha na Agenda fica pendente (nem a aprovação automática passa), marcado "segurado", para a Loja
+    // não interromper o combate. Fora do horário marcado a chave não faz nada.
+    segurarNaSessao: false
   };
   const readShopRules = id => ({ ...DEFAULT_SHOP_RULES, ...(id ? campaigns.readShopRules(id) || campaigns.readShopRules(campaigns.first) || {} : {}) });
   const itemIds = list => (Array.isArray(list) ? list : []).map(String).filter(id => /^[a-z0-9_-]+:[a-z0-9-]+$/.test(id)).slice(0, 2000);
@@ -504,8 +508,11 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
     lendariasPorArma: shopShowcase.tetoDaCampanha(input).lendarias,
     autoAprovar: input.autoAprovar === true,
     balcoes: shopShowcase.limparBalcoes(input.balcoes),
-    avisarNetwire: input.avisarNetwire !== false
+    avisarNetwire: input.avisarNetwire !== false,
+    segurarNaSessao: input.segurarNaSessao === true
   });
+  // A sessão em que a Loja está segurando os pedidos agora ({ id, inicio, ate, titulo }), ou null.
+  const holdingNow = id => (id && readShopRules(id).segurarNaSessao === true ? campaigns.sessionNow(id) : null);
 
   // O pedido aprovado chega como mensagem do NetWire (a fase 6c da reestruturação de UX): o balcão do primeiro item avisa
   // o dono do personagem, num canal só dele ("Entregas"), onde o pacote está. Sem a chave da campanha ou sem dono, nada.
@@ -673,7 +680,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
       const id = identity.papel === 'visitante' ? null : chosenCampaign(identity, query.get('campanha'));
       if (id === undefined) return json(response, 404, { erro: 'Campanha não encontrada.' });
       // O agora do servidor (o C100): a loja da wiki conta o prazo da vitrine por ele, como o servidor confere o pedido.
-      if (method === 'GET') return json(response, 200, { regras: readShopRules(id), etiquetas: SHOP_TAGS, campanha: idFor(identity, id), agora: new Date().toISOString() });
+      if (method === 'GET') return json(response, 200, { regras: readShopRules(id), etiquetas: SHOP_TAGS, campanha: idFor(identity, id), agora: new Date().toISOString(), segurando: holdingNow(id) });
       if (method === 'PUT') {
         if (identity.papel !== 'mestre') return json(response, 403, { erro: 'Só o mestre muda as regras da loja.' });
         const rules = cleanShopRules(await readJson(request));
@@ -1167,11 +1174,13 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
           }
           const total = itens.reduce((sum, line) => sum + line.preco * (line.lote > 1 ? line.qtd / line.lote : line.qtd), 0);
           const criado = new Date().toISOString();
+          // Durante a sessão marcada, com a chave ligada, o pedido do jogador espera o mestre (segurado), mesmo até Premium.
+          const segurado = !presente && identity.papel !== 'mestre' && Boolean(holdingNow(campaignOf(stored)));
           // Até Premium (100eb a linha), sem cyberware: com a aprovação automática da campanha ligada, entra aprovado.
-          const automatico = !presente && identity.papel !== 'mestre' && readShopRules(campaignOf(stored)).autoAprovar === true
+          const automatico = !presente && !segurado && identity.papel !== 'mestre' && readShopRules(campaignOf(stored)).autoAprovar === true
             && itens.every(line => line.preco <= shopShowcase.PRECO_PREMIUM && !line.cyber);
           const pedido = {
-            id: pedidoId, criado, status: presente || automatico ? 'aprovado' : 'pendente', ...(presente || automatico ? { decidido: criado, erro: '' } : {}), ...(automatico ? { automatico: true } : {}), itens, total: presente ? 0 : Math.round(total), ...(presente ? { presente: true, valor: Math.round(total) } : {}),
+            id: pedidoId, criado, status: presente || automatico ? 'aprovado' : 'pendente', ...(presente || automatico ? { decidido: criado, erro: '' } : {}), ...(automatico ? { automatico: true } : {}), ...(segurado ? { segurado: true } : {}), itens, total: presente ? 0 : Math.round(total), ...(presente ? { presente: true, valor: Math.round(total) } : {}),
             nota: String(input.nota || '').trim().slice(0, 300), por: identity.papel
           };
           const done = await update(doc => {

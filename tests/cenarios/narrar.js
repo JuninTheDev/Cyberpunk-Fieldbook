@@ -282,6 +282,42 @@ module.exports = async ({ edge, r }) => {
       return [ok, `1920: ${JSON.stringify(em1920)} · trocado ${trocado.join()} · depois de recarregar ${guardado.join()} · 3000: ${em3000} · 1000: ${JSON.stringify(em1000)} cabe ${cabe} · M M volta a ${volta} · campanha ${ativa}`];
     });
 
+    // Segurar os pedidos da Loja durante a sessão (a fase 6 da reestruturação de UX): a chave no alto do modo sessão grava
+    // a regra da campanha (sem mudar as outras) e diz o que faz agora: nada sem sessão no horário, e até quando segura
+    // com uma sessão da Agenda em andamento.
+    await r.passo('modo sessão: a chave Segurar os pedidos da Loja grava a regra e diz até quando segura pela Agenda', async () => {
+      const esperar = async (expressao, vezes = 40) => { for (let i = 0; i < vezes; i++) { if (await edge.evaluate(expressao).catch(() => false)) return true; await edge.sleep(250); } return false; };
+      const nota = () => edge.evaluate(`document.querySelector('[data-sessao-segurar-nota]')?.textContent || ''`);
+      const regras = async () => (await api(`/api/loja/regras?campanha=${campanha.id}`)).json.regras;
+      const antes = await regras();
+      await edge.ir(`${base}/?segurar#sessao`, 1500);
+      await esperar(`!!document.querySelector('[data-sessao-segurar]')`);
+      const desligada = [await edge.evaluate(`document.querySelector('[data-sessao-segurar]').checked`), await nota()];
+      await edge.evaluate(`document.querySelector('[data-sessao-segurar]').click()`);
+      await esperar(`/Ligada/.test(document.querySelector('[data-sessao-segurar-nota]')?.textContent)`);
+      const semSessao = await nota();
+      const ligada = await regras();
+      const marcada = (await api('/api/agenda', { method: 'POST', body: { campanha: campanha.id, inicio: new Date(Date.now() - 5 * 60000).toISOString(), duracao: 60, titulo: 'Agora' } })).json.sessao;
+      let comSessao = '';
+      try {
+        await edge.ir(`${base}/?segurar-agora#sessao`, 1500);
+        await esperar(`/Segurando/.test(document.querySelector('[data-sessao-segurar-nota]')?.textContent)`);
+        comSessao = await nota();
+        await edge.evaluate(`document.querySelector('[data-sessao-segurar]').click()`);
+        await esperar(`/Desligada/.test(document.querySelector('[data-sessao-segurar-nota]')?.textContent)`);
+      } finally {
+        await api(`/api/agenda/${marcada.id}`, { method: 'DELETE' });
+      }
+      const depois = await regras();
+      const ate = new Date(Date.parse(marcada.inicio) + 60 * 60000);
+      const hora = h => [h.getHours(), h.getMinutes()].map(n => String(n).padStart(2, '0')).join(':');
+      const ok = antes.segurarNaSessao === false && desligada[0] === false && /Desligada/.test(desligada[1])
+        && /nenhuma sessão desta campanha/.test(semSessao) && ligada.segurarNaSessao === true && ligada.teto === antes.teto && JSON.stringify(ligada.esconder) === JSON.stringify(antes.esconder)
+        && /^Segurando até \d\d:\d\d/.test(comSessao) && comSessao.includes(hora(ate))
+        && depois.segurarNaSessao === false;
+      return [ok, `desligada ${desligada.join(' · ')} · ligada sem sessão "${semSessao}" (${ligada.segurarNaSessao}, teto ${ligada.teto}) · com sessão "${comSessao}" (esperado ${hora(ate)}) · desligada de novo ${depois.segurarNaSessao}`];
+    });
+
     await r.passo('no celular: sem rolagem lateral, a Mesa fechada até o botão, e os botões com pelo menos 40 px', async () => {
       await edge.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
       await edge.ir(`${base}/?recarregar#${narrarId}/entrada`, 600);

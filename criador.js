@@ -2420,9 +2420,13 @@
   // relógio deste aparelho).
   let shopClock = 0;
   const shopNow = () => new Date(Date.now() + shopClock);
+  // Segurar pedidos durante a sessão (a fase 6 da reestruturação de UX): a sessão da Agenda em que a Loja segura os
+  // pedidos dos jogadores agora ({ ate }, do servidor), ou null. O jogador vê o aviso antes de enviar.
+  let shopHold = null;
+  const holdUntil = () => (shopHold && Date.parse(shopHold.ate) > shopNow().getTime() ? new Date(shopHold.ate).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
   async function loadShopRules(campaignId = (activeCampaign() || {}).id) {
     const answer = await api(`api/loja/regras${campaignQuery(campaignId)}`);
-    if (answer.status === 200 && answer.data.regras) { shopRules = answer.data.regras; shopRulesCampaign = answer.data.campanha || null; }
+    if (answer.status === 200 && answer.data.regras) { shopRules = answer.data.regras; shopRulesCampaign = answer.data.campanha || null; shopHold = answer.data.segurando || null; }
     const server = answer.status === 200 ? Date.parse(answer.data.agora || '') : NaN;
     if (Number.isFinite(server)) shopClock = server - Date.now();
     return shopRules;
@@ -3034,7 +3038,7 @@
         <div class="shop-total"><span>Total</span><b>${eb(total)}</b></div>
         ${humanityLine()}
         ${left !== null ? `<div class="shop-total shop-after"><span>${committed ? 'Livre após o pedido' : 'Saldo após o pedido'}</span><span class="${left < 0 ? 'cc-bad' : ''}">${eb(left)}</span></div>` : ''}
-        <div class="cc-cart-send"><label>Recado para o mestre (opcional)<textarea data-pedido-nota rows="3" maxlength="300">${esc(target.dataset.nota || '')}</textarea></label>${gm ? `<label class="cc-presente"><input type="checkbox" data-pedido-presente${target.dataset.presente ? ' checked' : ''}> Presente do mestre: entra sem cobrar (a recompensa)</label>` : ''}<button type="button" class="action shop-send" data-pedido-enviar>${gift ? `Dar de presente · sem cobrar ${eb(total)}` : `Enviar pedido · ${eb(total)}`}</button><button type="button" class="action cc-ghost cc-ghost-danger" data-pedido-limpar>Limpar o pedido</button></div>`
+        <div class="cc-cart-send">${!gm && holdUntil() ? `<p class="cc-wait shop-segurado" role="status" data-pedido-segurando>Sessão em andamento até ${holdUntil()}: o pedido fica guardado, e o mestre vê depois da sessão.</p>` : ''}<label>Recado para o mestre (opcional)<textarea data-pedido-nota rows="3" maxlength="300">${esc(target.dataset.nota || '')}</textarea></label>${gm ? `<label class="cc-presente"><input type="checkbox" data-pedido-presente${target.dataset.presente ? ' checked' : ''}> Presente do mestre: entra sem cobrar (a recompensa)</label>` : ''}<button type="button" class="action shop-send" data-pedido-enviar>${gift ? `Dar de presente · sem cobrar ${eb(total)}` : `Enviar pedido · ${eb(total)}`}</button><button type="button" class="action cc-ghost cc-ghost-danger" data-pedido-limpar>Limpar o pedido</button></div>`
         : '<p class="note-status">Nada no pedido ainda: use Adicionar nos cartões.</p>';
       const orders = (doc.pedidos || []).slice().reverse();
       const waiting = orders.filter(pedido => pedido.status === 'pendente').length;
@@ -3045,7 +3049,7 @@
         const avisos = tetoDoPedido(doc, pedido);
         return avisos.length ? `<small class="cc-bad" data-pedido-teto>${esc(avisos.join(' '))}</small>` : '';
       };
-      const orderLine = pedido => `<li class="cc-order cc-order-${pedido.status}" data-pedido="${pedido.id}"><div class="shop-line"><span><b>${pedido.itens.map(item => `${esc(item.nome)}${item.local ? ` · ${esc(CW.nome(item.local))}` : ''}${item.qtd > 1 ? ` ×${item.qtd}` : ''}`).join(', ')}</b><small>${when(pedido.criado)}${pedido.automatico ? ' · aprovado sozinho (até Premium)' : ''} · ${pedido.presente ? `presente do mestre (${eb(pedido.valor || 0)}, sem cobrar)` : eb(pedido.total)} · <span class="cc-order-status">${ORDER_STATUS[pedido.status] || pedido.status}</span></small></span>${statusChip(pedido.status)}</div>
+      const orderLine = pedido => `<li class="cc-order cc-order-${pedido.status}" data-pedido="${pedido.id}"><div class="shop-line"><span><b>${pedido.itens.map(item => `${esc(item.nome)}${item.local ? ` · ${esc(CW.nome(item.local))}` : ''}${item.qtd > 1 ? ` ×${item.qtd}` : ''}`).join(', ')}</b><small>${when(pedido.criado)}${pedido.automatico ? ' · aprovado sozinho (até Premium)' : ''}${pedido.segurado && pedido.status === 'pendente' ? ' · <span class="shop-segurado-selo" data-pedido-segurado>segurado na sessão</span>' : ''} · ${pedido.presente ? `presente do mestre (${eb(pedido.valor || 0)}, sem cobrar)` : eb(pedido.total)} · <span class="cc-order-status">${ORDER_STATUS[pedido.status] || pedido.status}</span></small></span>${statusChip(pedido.status)}</div>
         ${pedido.motivo || pedido.nota || pedido.erro || (pedido.avisos || []).length ? `<small>${pedido.nota ? `“${esc(pedido.nota)}”` : ''}${pedido.motivo ? ` Motivo: ${esc(pedido.motivo)}.` : ''}${(pedido.avisos || []).length ? ` ${esc(pedido.avisos.join(' '))}` : ''}${pedido.erro ? ` <span class="cc-bad">${esc(pedido.erro)}</span>` : ''}</small>` : ''}
         ${pedido.status === 'contraproposta' ? offerBox(pedido, { buttons: !gm }) : ''}
         ${gm && (pedido.status === 'pendente' || pedido.status === 'aprovado') ? tetoNoPedido(pedido) : ''}
@@ -3161,6 +3165,7 @@
         seen(doc, answer.data.pedido.id);
         if (answer.data.pedido.presente) return message(answer.data.pedido.status === 'entregue' ? 'Presente entregue na ficha.' : `Presente aprovado: ${quemEntrega} entrega na ficha.`);
         if (answer.data.pedido.automatico) return message(`Pedido aprovado sozinho (até Premium): ${quemEntrega} entrega na ficha.`);
+        if (answer.data.pedido.segurado) return message('Pedido guardado: a sessão está em andamento, e o mestre vê depois dela.');
         return message(`Pedido enviado. O mestre aprova, e ${quemEntrega} entrega na ficha.`);
       }
       const approve = event.target.closest('[data-pedido-aprovar]');
@@ -4228,6 +4233,7 @@
           <label class="shop-field">Teto da arma na rolagem<select data-rule-teto-arma>${[0, 1, 2, 3].map(n => `<option value="${n}"${teto.arma === n ? ' selected' : ''}>+${n}</option>`).join('')}</select></label>
           <label class="shop-field">Lendárias por arma<input type="number" min="0" max="3" step="1" data-rule-lendarias value="${teto.lendarias}"></label>
           <label class="cc-presente"><input type="checkbox" data-rule-auto${shopRules.autoAprovar ? ' checked' : ''}> Aprovar sozinho os pedidos até Premium (até 100eb a linha, sem cyberware). Você só vê o resto.</label>
+          <label class="cc-presente"><input type="checkbox" data-rule-segurar${shopRules.segurarNaSessao ? ' checked' : ''}> Segurar os pedidos dos jogadores durante a sessão (no horário da Agenda): ficam esperando você, sem aprovar sozinho.</label>
           <span class="shop-label">Balcões de Night City: quem atende e o que diz</span>
           <div class="shop-balcoes-regras">${SV.BALCOES.map(balcao => `<fieldset class="shop-balcao-regra"><legend>${esc(balcao.titulo)}</legend><label class="shop-field">Quem atende<input type="text" maxlength="40" data-balcao-quem="${balcao.id}" value="${esc((shopRules.balcoes || {})[balcao.id]?.quem || '')}" placeholder="Ninguém em especial"></label><label class="shop-field">Frase<input type="text" maxlength="120" data-balcao-frase="${balcao.id}" value="${esc((shopRules.balcoes || {})[balcao.id]?.frase || '')}" placeholder="${esc(balcao.frase)}"></label></fieldset>`).join('')}</div>
           <label class="cc-presente"><input type="checkbox" data-rule-netwire${shopRules.avisarNetwire === false ? '' : ' checked'}> Avisar pelo NetWire quando um pedido é aprovado (o balcão do primeiro item diz onde está o pacote).</label>
@@ -4300,6 +4306,7 @@
         Object.assign(rules, {
           tetoDaArma: Number(rulesBox.querySelector('[data-rule-teto-arma]').value), lendariasPorArma: Number(rulesBox.querySelector('[data-rule-lendarias]').value),
           autoAprovar: Boolean(rulesBox.querySelector('[data-rule-auto]')?.checked),
+          segurarNaSessao: Boolean(rulesBox.querySelector('[data-rule-segurar]')?.checked),
           avisarNetwire: Boolean(rulesBox.querySelector('[data-rule-netwire]')?.checked),
           balcoes: Object.fromEntries(SV.BALCOES.map(balcao => [balcao.id, { quem: rulesBox.querySelector(`[data-balcao-quem="${balcao.id}"]`).value, frase: rulesBox.querySelector(`[data-balcao-frase="${balcao.id}"]`).value }])),
           nightMarket: { itens: [...nmState.chosen], ate: rulesBox.querySelector('[data-nm-ate]').value, lugar: rulesBox.querySelector('[data-nm-lugar]').value, fixer: rulesBox.querySelector('[data-nm-fixer]').value }

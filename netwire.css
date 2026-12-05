@@ -859,6 +859,9 @@ main:has(> .content[data-largura="tela"]) { --w-pagina: none; }
 .sessao-abrir { flex: 0 0 auto; min-width: 36px; min-height: 36px; border: 1px solid var(--l); background: none; color: var(--c); cursor: pointer; font-size: 1.0667rem; }
 .sessao-painel iframe { display: block; width: 100%; height: calc(100vh - var(--topbar-h, 66px) - 150px); min-height: 420px; border: 0; background: #0b0d0f; }
 .sessao-trilho { display: flex; flex-wrap: wrap; gap: 6px; }
+/* A chave de segurar os pedidos da Loja, no alto: a caixa e, ao lado, o que ela faz agora. */
+.sessao-loja:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-bottom: 10px; }
+.sessao-loja .note-status { margin: 0; }
 /* Dentro de um painel: só a página, sem o topo, a barra lateral, a barra de baixo e os botões de fixar e copiar. */
 :root[data-painel] :is(.topbar, aside, .skip-link, .page-actions, .nw-palette) { display: none; }
 :root[data-painel][data-tema] body .shell { display: block; }
@@ -885,6 +888,9 @@ main:has(> .content[data-largura="tela"]) { --w-pagina: none; }
 /* O lugar e o fixer nas Regras: texto, à esquerda, com a largura que sobra. */
 .shop-nm-texto { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 16px; }
 .shop-nm-texto .shop-field input { flex: 1; width: auto; min-width: 0; text-align: left; }
+/* Segurar pedidos durante a sessão: o aviso ao jogador, antes de enviar, e o selo do pedido segurado na fila do mestre. */
+.shop-segurado { margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--st-pendente); background: color-mix(in srgb, var(--st-pendente) 8%, transparent); }
+.shop-segurado-selo { color: var(--st-pendente); font-weight: 700; }
 
 /* ================= 19. Os balcões de Night City e os momentos de destaque (a fase 6c da reestruturação de UX) ================= */
 /* O balcão: uma faixa de até 72 px no topo da categoria, com o retrato (o ícone neon), quem atende e a frase. Some na

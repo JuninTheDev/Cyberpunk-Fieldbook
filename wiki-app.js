@@ -251,7 +251,7 @@
   // (setupSessionMode) e a tecla M. Dentro de um painel (?painel, a moldura), a página não empilha histórico.
   const EMBED = document.documentElement.hasAttribute('data-painel');
   if (config.modoSessao) {
-    pageContent.sessao = { eyebrow: 'Bastidores / durante a sessão', title: 'Modo sessão', lede: 'As páginas da sessão lado a lado: o roteiro ou o Narrar, os NPCs, o Escudo, o Estado da campanha e a Loja. Cada painel troca pela lista no alto dele; a tecla <kbd>M</kbd> abre e fecha este modo.', html: '<div class="sessao" data-sessao></div>' };
+    pageContent.sessao = { eyebrow: 'Bastidores / durante a sessão', title: 'Modo sessão', lede: 'As páginas da sessão lado a lado: o roteiro ou o Narrar, os NPCs, o Escudo, o Estado da campanha e a Loja. Cada painel troca pela lista no alto dele; a tecla <kbd>M</kbd> abre e fecha este modo.', html: '<div class="sessao-loja" data-sessao-loja hidden></div><div class="sessao" data-sessao></div>' };
   }
   // Índice A–Z: montado na hora a partir do índice de busca (setupIndex).
   pageContent.indice = {
@@ -1007,7 +1007,40 @@
       return [pick(/narrar$/i) || pick(/roteiro$/i) || (last && last.id), pick(/npcs$/i), 'screen', 'notes', 'notas', 'loja', homePage(), 'npcs', 'combat']
         .filter((id, index, list) => id && available.has(id) && list.indexOf(id) === index);
     }
+    // Segurar os pedidos da Loja durante a sessão (a fase 6 da reestruturação de UX): a mesma chave da engrenagem da Loja
+    // (segurarNaSessao), à mão no alto do modo sessão, com o que ela faz agora (segurando até o fim da sessão da Agenda).
+    async function setupSessionHold(content) {
+      const bar = content.querySelector('[data-sessao-loja]');
+      const campaign = (activeCampaign() || {}).id;
+      if (!bar || !campaign) return;
+      const address = `api/loja/regras?campanha=${encodeURIComponent(campaign)}`;
+      const read = () => fetch(address, { cache: 'no-store' }).then(response => (response.ok ? response.json() : null)).catch(() => null);
+      const hour = iso => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      const draw = (data, problem = '') => {
+        const on = data.regras.segurarNaSessao === true;
+        const note = problem || (!on ? 'Desligada: os pedidos dos jogadores chegam na hora.'
+          : data.segurando ? `Segurando até ${hour(data.segurando.ate)}, o fim da sessão na Agenda: os pedidos esperam você.`
+            : 'Ligada, mas nenhuma sessão desta campanha está no horário da Agenda agora: os pedidos chegam na hora.');
+        bar.innerHTML = `<label class="cc-presente"><input type="checkbox" data-sessao-segurar${on ? ' checked' : ''}> Segurar os pedidos da Loja durante a sessão</label><small class="note-status${problem ? ' cc-bad' : ''}" role="status" data-sessao-segurar-nota>${escapeHtml(note)}</small>`;
+        bar.hidden = false;
+      };
+      let data = await read();
+      if (!data || !data.regras || !bar.isConnected) return;
+      draw(data);
+      bar.onchange = async event => {
+        const box = event.target.closest('[data-sessao-segurar]');
+        if (!box) return;
+        box.disabled = true;
+        // As regras de agora (outro aparelho pode tê-las mudado), só com a chave trocada.
+        const fresh = await read();
+        const rules = { ...((fresh && fresh.regras) || data.regras), segurarNaSessao: box.checked };
+        const saved = await fetch(address, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rules) }).then(response => response.ok).catch(() => false);
+        const again = saved ? await read() : null;
+        if (again && again.regras) { data = again; draw(data); } else draw(data, 'Não consegui gravar a chave: tente de novo.');
+      };
+    }
     function setupSessionMode(content) {
+      setupSessionHold(content);
       const holder = content.querySelector('[data-sessao]');
       if (!holder) return;
       const key = `sessao-${(activeCampaign() || {}).id || 'geral'}`;

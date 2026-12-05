@@ -367,8 +367,15 @@ function createCampaigns({ dataDir, legacyDir = dataDir, writeJsonAtomic, docsDi
   // Para os jogadores de uma campanha: as próximas (até 5), sem o id da campanha.
   const agendaUpdated = id => readAgenda().porCampanha[id] || null;
   const upcoming = id => readAgenda().sessoes.filter(item => item.campanha === id && endOf(item) > Date.now()).slice(0, 5).map(({ id: sid, inicio, duracao, titulo, nota }) => ({ id: sid, inicio, duracao, titulo, nota }));
+  // A sessão da campanha que está acontecendo agora pela Agenda (do início ao fim marcado), ou null. A Loja segura os
+  // pedidos dos jogadores só nesse horário, quando o mestre liga a chave (a chave não fica ligada por esquecimento).
+  function sessionNow(id) {
+    const now = Date.now();
+    const item = readAgenda().sessoes.find(other => other.campanha === id && Date.parse(other.inicio) <= now && endOf(other) > now);
+    return item ? { id: item.id, inicio: item.inicio, ate: new Date(endOf(item)).toISOString(), titulo: item.titulo || '' } : null;
+  }
 
-  return { first: FIRST.id, list, get, create, update, remove, byWorld, readPublish, writePublish, readNews, writeNews, readShopRules, writeShopRules, readTable, writeTable, readDefects, writeDefect, publicClocks, readScript, readScriptImage, writeScript, listScripts, readAgenda, agendaView, addSession, updateSession, removeSession, upcoming, agendaUpdated, validId: id => ID_RE.test(String(id || '')) };
+  return { first: FIRST.id, list, get, create, update, remove, byWorld, readPublish, writePublish, readNews, writeNews, readShopRules, writeShopRules, readTable, writeTable, readDefects, writeDefect, publicClocks, readScript, readScriptImage, writeScript, listScripts, readAgenda, agendaView, addSession, updateSession, removeSession, upcoming, sessionNow, agendaUpdated, validId: id => ID_RE.test(String(id || '')) };
 }
 
 module.exports = { createCampaigns, publishedOf };
