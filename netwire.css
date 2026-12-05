@@ -877,3 +877,10 @@ main:has(> .content[data-largura="tela"]) { --w-pagina: none; }
 .shop-ajuste .popup-field { display: grid; grid-template-columns: 1fr 8rem; align-items: center; gap: 4px 10px; }
 .shop-ajuste .popup-field small { grid-column: 1; color: var(--mu); }
 .shop-ajuste .popup-field input { grid-column: 2; grid-row: 1 / span 2; }
+
+/* A faixa do Night Market aberto na loja da campanha (a fase 6b): onde, com quem, até quando e o que ele vende. */
+.shop-nm-faixa { margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--st-preco); border-left-width: 3px; background: color-mix(in srgb, var(--st-preco) 8%, transparent); }
+.shop-nm-faixa b { color: var(--st-preco); }
+/* O lugar e o fixer nas Regras: texto, à esquerda, com a largura que sobra. */
+.shop-nm-texto { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 16px; }
+.shop-nm-texto .shop-field input { flex: 1; width: auto; min-width: 0; text-align: left; }

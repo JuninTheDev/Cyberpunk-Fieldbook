@@ -1266,6 +1266,8 @@
         anchor.after(output);
       }
       output.innerHTML = html;
+      // Quem quiser completar o resultado (o "Montar na Loja" do Night Market, no criador.js) ouve aqui.
+      button.dispatchEvent(new CustomEvent('wiki:rolagem', { bubbles: true, detail: { output } }));
       output.classList.remove('flash');
       void output.offsetWidth;
       output.classList.add('flash');

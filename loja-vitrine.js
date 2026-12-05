@@ -14,12 +14,17 @@
   // Premium (100eb): até aqui a aprovação automática da campanha (a fase 6 da reestruturação de UX) aprova sozinha.
   const PRECO_PREMIUM = 100;
   const CATEGORIA_DAS_MODS = 'modificacoes';
-  const MAXIMO_NA_VITRINE = 12;
+  // Até 40 itens (a fase 6 da reestruturação de UX abriu a vitrine para qualquer item acima de Premium; antes, 12 Caras).
+  const MAXIMO_NA_VITRINE = 40;
   // O teto da regra da casa (regras-modificacoes.TETO_DA_ARMA) e uma lendária por arma (a proposta de 2026-11-23).
   const TETO_DA_ARMA = 3;
   const LENDARIAS_POR_ARMA = 1;
 
   const ehModCara = item => Boolean(item) && item.cat === CATEGORIA_DAS_MODS && Number(item.preco) >= PRECO_DO_CARO;
+  // O que vale pôr no Night Market (RED p. 337–339 e 385): o que passa de Premium. Até 100eb, qualquer um compra.
+  const noNightMarket = item => Boolean(item) && Number(item.preco) > PRECO_PREMIUM;
+  // O lugar e o fixer da vitrine (a fase 6): texto curto, numa linha.
+  const textoCurto = valor => String(valor || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const doDia = valor => (/^\d{4}-\d{2}-\d{2}$/.test(String(valor || '')) ? String(valor) : '');
   // Hoje (AAAA-MM-DD) no fuso da mesa: a vitrine vale até o fim do dia "ate". O relógio é o do servidor (o C100, decisão
   // do usuário de 2026-11-26): ele confere o pedido, e a loja da wiki conta pelo "agora" que o GET das regras manda. O fuso
@@ -39,13 +44,15 @@
     if (!vitrine || !doDia(vitrine.ate) || !Array.isArray(vitrine.itens)) return [];
     return vitrine.ate >= hoje(agora) ? vitrine.itens : [];
   }
-  // A vitrine que o mestre grava: só as modificações Caras do catálogo (catalogo(id) devolve o item), sem repetir, até
-  // MAXIMO_NA_VITRINE, com a data. Sem itens ou sem data, fechada.
+  // A vitrine que o mestre grava: os itens do catálogo acima de Premium (catalogo(id) devolve o item), sem repetir, até
+  // MAXIMO_NA_VITRINE, com a data, e o lugar e o fixer quando o mestre diz. Sem itens ou sem data, fechada.
   function limparVitrine(entrada, catalogo) {
     const ids = Array.isArray(entrada && entrada.itens) ? entrada.itens.map(String) : [];
-    const itens = [...new Set(ids)].filter(id => ehModCara(catalogo(id))).slice(0, MAXIMO_NA_VITRINE);
+    const itens = [...new Set(ids)].filter(id => noNightMarket(catalogo(id))).slice(0, MAXIMO_NA_VITRINE);
     const ate = doDia(entrada && entrada.ate);
-    return itens.length && ate ? { itens, ate } : { itens: [], ate: '' };
+    const lugar = textoCurto(entrada && entrada.lugar);
+    const fixer = textoCurto(entrada && entrada.fixer);
+    return itens.length && ate ? { itens, ate, ...(lugar ? { lugar } : {}), ...(fixer ? { fixer } : {}) } : { itens: [], ate: '' };
   }
   // A modificação Cara fora da vitrine aberta (e não liberada pelo mestre, um a um): não se compra na loja.
   const foraDaVitrine = (item, regras, agora = new Date()) => ehModCara(item) && !((regras && regras.liberados) || []).includes(item.id) && !vitrineAberta(regras, agora).includes(item.id);
@@ -82,5 +89,5 @@
     return passam.length ? `Teto da campanha (+${teto.arma}): em ${passam.join(', ')}, ela passaria do teto.` : '';
   }
 
-  return { PRECO_DO_CARO, PRECO_PREMIUM, MAXIMO_NA_VITRINE, TETO_DA_ARMA, LENDARIAS_POR_ARMA, FUSO_DA_MESA, ehModCara, hoje, vitrineAberta, limparVitrine, foraDaVitrine, sortear, tetoDaCampanha, avisosDoTeto, avisoNoPedido };
+  return { PRECO_DO_CARO, PRECO_PREMIUM, MAXIMO_NA_VITRINE, TETO_DA_ARMA, LENDARIAS_POR_ARMA, FUSO_DA_MESA, ehModCara, noNightMarket, hoje, vitrineAberta, limparVitrine, foraDaVitrine, sortear, tetoDaCampanha, avisosDoTeto, avisoNoPedido };
 });

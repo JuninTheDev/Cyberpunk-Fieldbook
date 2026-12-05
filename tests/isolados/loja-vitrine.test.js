@@ -25,6 +25,19 @@ test('C72: a vitrine (só as Caras, até a data), o sorteio e o teto da campanha
   assert.deepEqual(SV.limparVitrine({ itens: [cara.id, cara.id, premium.id, 'nao:existe'], ate: dia(3) }, catalogo), { itens: [cara.id], ate: dia(3) });
   assert.deepEqual(SV.limparVitrine({ itens: [cara.id], ate: '25/11' }, catalogo), { itens: [], ate: '' });
   assert.deepEqual(SV.limparVitrine({ itens: [premium.id], ate: dia(3) }, catalogo), { itens: [], ate: '' });
+  // O Night Market do RED de verdade (a fase 6 da reestruturação de UX, 2026-12-05): qualquer item acima de Premium (até
+  // 100eb qualquer um compra), com o lugar e o fixer (numa linha, até 80 letras), que só entram quando o mestre diz.
+  const medscanner = { id: 'core_gear:medscanner', cat: 'equipamento', preco: 1000 };
+  const barato = { id: 'core_gear:lanterna', cat: 'equipamento', preco: 20 };
+  const todos = id => ({ [cara.id]: cara, [premium.id]: premium, [medscanner.id]: medscanner, [barato.id]: barato })[id];
+  assert.deepEqual([SV.noNightMarket(medscanner), SV.noNightMarket(cara), SV.noNightMarket(premium), SV.noNightMarket(barato), SV.noNightMarket(undefined)], [true, true, false, false, false]);
+  assert.deepEqual(SV.limparVitrine({ itens: [medscanner.id, barato.id, cara.id], ate: dia(3), lugar: '  o estacionamento\n do H4 ', fixer: 'Wakako' }, todos),
+    { itens: [medscanner.id, cara.id], ate: dia(3), lugar: 'o estacionamento do H4', fixer: 'Wakako' });
+  assert.deepEqual(SV.limparVitrine({ itens: [medscanner.id], ate: dia(3), lugar: ' ', fixer: '' }, todos), { itens: [medscanner.id], ate: dia(3) });
+  assert.equal(SV.limparVitrine({ itens: [medscanner.id], ate: dia(3), lugar: 'x'.repeat(200) }, todos).lugar.length, 80);
+  assert.deepEqual(SV.limparVitrine({ itens: [barato.id], ate: dia(3), lugar: 'H4' }, todos), { itens: [], ate: '' });
+  assert.equal(SV.limparVitrine({ itens: Array.from({ length: 50 }, (_, i) => `x${i}`), ate: dia(3) }, () => medscanner).itens.length, SV.MAXIMO_NA_VITRINE);
+  assert.equal(SV.MAXIMO_NA_VITRINE, 40);
   // Fora da vitrine: a Cara que não está nela nem foi liberada pelo mestre.
   assert.equal(SV.foraDaVitrine(cara, {}), true);
   assert.equal(SV.foraDaVitrine(cara, { liberados: [cara.id] }), false);

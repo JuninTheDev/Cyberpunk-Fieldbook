@@ -287,6 +287,18 @@ module.exports = async ({ edge, servidores, r }) => {
       }
       return [!vazamentos.length, vazamentos.join(' ') || 'nenhum'];
     });
+    // O "Montar este Night Market na Loja" (a fase 6 da reestruturação de UX) é do mestre: o jogador rola e não vê o botão.
+    await r.passo('jogador: o gerador de Night Market rola sem o botão "Montar na Loja" do mestre', async () => {
+      await abrir(edge, 'economy', 300);
+      const visto = await edge.evaluate(`(async () => {
+        const botao = document.querySelector('[data-night-market]');
+        botao.click();
+        await new Promise(ok => setTimeout(ok, 1500));
+        const saida = botao.closest('.roll-buttons').nextElementSibling;
+        return { categorias: saida.querySelectorAll('p > b').length, montar: document.querySelectorAll('[data-nm-montar]').length };
+      })()`);
+      return [visto.categorias > 0 && visto.montar === 0, JSON.stringify(visto)];
+    });
     await r.passo('jogador: busca por "Morana" não acha nada', async () => {
       const n = (await buscar(edge, 'Morana')).length;
       await buscar(edge, '');

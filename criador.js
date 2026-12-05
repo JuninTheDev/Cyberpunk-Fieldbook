@@ -2970,9 +2970,12 @@
       shopState.saldo = moneyNow === null ? null : moneyNow - committedMoney(doc, naWiki) - total;
       // O Night Market (o C72): a modificação Cara fora da vitrine aberta não aparece para o jogador; o mestre vê tudo.
       const { visible, shown, filters } = shopFilter(gm || !SV ? shop.itens : shop.itens.filter(item => !SV.foraDaVitrine(item, shopRules, shopNow())));
-      const nightBadge = item => (!SV || !SV.ehModCara(item) ? ''
+      const nightBadge = item => (!SV ? ''
         : SV.vitrineAberta(shopRules, shopNow()).includes(item.id) ? badge(`Night Market até ${diaBr(shopRules.nightMarket.ate)}`, 'ok')
-          : gm && SV.foraDaVitrine(item, shopRules, shopNow()) ? badge('fora do Night Market', 'wait') : '');
+          : gm && SV.ehModCara(item) && SV.foraDaVitrine(item, shopRules, shopNow()) ? badge('fora do Night Market', 'wait') : '');
+      // A faixa do Night Market aberto (a fase 6): onde, com quem, até quando e o que ele vende.
+      const marketOpen = SV ? SV.vitrineAberta(shopRules, shopNow()).map(id => catalog.get(id)).filter(Boolean) : [];
+      const marketBand = marketOpen.length ? `<p class="shop-nm-faixa" data-nm-faixa><b>Night Market aberto até ${diaBr(shopRules.nightMarket.ate)}</b>${nightMarketWhere(shopRules.nightMarket) ? `: ${esc(nightMarketWhere(shopRules.nightMarket))}` : ''}. À venda: ${marketOpen.map(item => esc(item.nome)).join(', ')}.</p>` : '';
       const money = doc.mesa ? Number(doc.mesa.dinheiro) || 0 : naWiki && window.characterGame ? window.characterGame.valores(doc).dinheiro : null;
       // O livre desconta os pedidos já enviados (pendentes e aprovados a caminho): dois pedidos de 800 com 1.000eb não
       // passam os dois.
@@ -3048,7 +3051,7 @@
       };
       target.innerHTML = `<div class="shop-layout${narrowShop(target) ? ' shop-narrow' : ''}">
         <div class="shop-main">
-          ${filters}
+          ${marketBand}${filters}
           <div class="cc-shop-list shop-grid">${shown.map(item => shopCard(item, {
             open: openRows.has(item.id),
             extraClass: inCart.get(item.id) ? ' shop-in' : '',
@@ -4146,19 +4149,40 @@
   // O teto da campanha e a vitrine do Night Market (o C72), na caixa de regras do mestre: valem na loja da campanha.
   const nightMarketState = rules => {
     const aberta = SV.vitrineAberta(rules, shopNow());
-    return aberta.length ? `Aberto até ${diaBr(rules.nightMarket.ate)}: ${aberta.length} ${aberta.length === 1 ? 'modificação Cara à venda' : 'modificações Caras à venda'}.`
-      : 'Fechado: as modificações Caras (500eb) ficam fora da loja da campanha.';
+    if (!aberta.length) return 'Fechado: as modificações Caras (500eb) ficam fora da loja da campanha.';
+    const soCaras = aberta.every(id => SV.ehModCara(catalog.get(id)));
+    const what = soCaras ? (aberta.length === 1 ? 'modificação Cara à venda' : 'modificações Caras à venda') : (aberta.length === 1 ? 'item à venda' : 'itens à venda');
+    const where = nightMarketWhere(rules.nightMarket);
+    return `Aberto até ${diaBr(rules.nightMarket.ate)}${where ? ` (${where})` : ''}: ${aberta.length} ${what}.`;
   };
+  // Onde e com quem: "o estacionamento do H4, com Wakako" (o que o mestre disse; vazio quando não disse nada).
+  const nightMarketWhere = vitrine => [vitrine.lugar, vitrine.fixer && `com ${vitrine.fixer}`].filter(Boolean).join(', ');
+  // O Night Market do RED de verdade (a fase 6 da reestruturação de UX): o mestre monta a vitrine por categoria, com
+  // qualquer item acima de Premium (até 100eb qualquer um compra), o lugar, o fixer e a data. As categorias do gerador da
+  // página Economia (RED p. 337) viram as do catálogo.
+  const NM_DO_GERADOR = { 'Comida e drogas': ['drogas'], 'Eletrônica pessoal': ['equipamento', 'netrunning'], 'Armas e blindagens': ['armas', 'armaduras', 'acessorios', 'municao'], Cyberware: ['cyberware'], 'Roupas e fashionware': ['moda'], 'Equipamento de sobrevivência': ['equipamento'] };
+  const nmState = { cat: 'modificacoes', chosen: new Set() };
+  const nmChoices = () => shop.itens.filter(item => item.cat === nmState.cat && SV.noNightMarket(item));
+  function nmChipsHtml() {
+    const here = nmChoices();
+    const others = [...nmState.chosen].filter(id => !here.some(item => item.id === id)).map(id => catalog.get(id)).filter(Boolean);
+    return `<div class="map-filter-list shop-toggles" data-nm-itens>${here.length ? here.map(item => `<button type="button" class="map-filter shop-chip" data-nm-item="${esc(item.id)}" aria-pressed="${nmState.chosen.has(item.id)}">${esc(item.nome)}</button>`).join('') : '<p class="note-status">Nesta categoria, tudo custa até 100eb: qualquer um compra, sem o Night Market.</p>'}</div>
+      ${others.length ? `<span class="shop-label">Também na vitrine</span><div class="map-filter-list shop-toggles" data-nm-outros>${others.map(item => `<button type="button" class="map-filter shop-chip" data-nm-tirar="${esc(item.id)}" aria-label="Tirar ${esc(item.nome)} da vitrine">${esc(item.nome)} ×</button>`).join('')}</div>` : ''}
+      <p class="note-status" data-nm-conta>${nmState.chosen.size} de ${SV.MAXIMO_NA_VITRINE} na vitrine.</p>`;
+  }
   function nightMarketFields() {
     const teto = SV.tetoDaCampanha(shopRules);
     const vitrine = shopRules.nightMarket || { itens: [], ate: '' };
-    const caras = shop.itens.filter(SV.ehModCara);
+    nmState.chosen = new Set(vitrine.itens);
     return `<span class="shop-label">Na loja da campanha (só avisa)</span>
           <label class="shop-field">Teto da arma na rolagem<select data-rule-teto-arma>${[0, 1, 2, 3].map(n => `<option value="${n}"${teto.arma === n ? ' selected' : ''}>+${n}</option>`).join('')}</select></label>
           <label class="shop-field">Lendárias por arma<input type="number" min="0" max="3" step="1" data-rule-lendarias value="${teto.lendarias}"></label>
           <label class="cc-presente"><input type="checkbox" data-rule-auto${shopRules.autoAprovar ? ' checked' : ''}> Aprovar sozinho os pedidos até Premium (até 100eb a linha, sem cyberware). Você só vê o resto.</label>
-          <span class="shop-label">Night Market: as modificações Caras que ele vende</span>
-          <div class="map-filter-list shop-toggles" data-nm-itens>${caras.map(item => `<button type="button" class="map-filter shop-chip" data-nm-item="${esc(item.id)}" aria-pressed="${vitrine.itens.includes(item.id)}">${esc(item.nome)}</button>`).join('')}</div>
+          <span class="shop-label">Night Market: o que ele vende, onde e com quem</span>
+          <p class="note-status" data-nm-gerador hidden></p>
+          <div class="shop-nm-texto"><label class="shop-field">Lugar<input type="text" maxlength="80" data-nm-lugar value="${esc(vitrine.lugar || '')}" placeholder="Ex.: o estacionamento do Megabuilding H4"></label><label class="shop-field">Fixer<input type="text" maxlength="80" data-nm-fixer value="${esc(vitrine.fixer || '')}" placeholder="Ex.: Wakako Okada"></label></div>
+          <label class="shop-field">Categoria<select data-nm-cat>${shop.categorias.map(categoria => `<option value="${esc(categoria.id)}"${categoria.id === nmState.cat ? ' selected' : ''}>${esc(categoria.nome)}</option>`).join('')}</select></label>
+          <div data-nm-escolha>${nmChipsHtml()}</div>
           <div class="cc-toolbar"><label class="shop-field">Aberto até<input type="date" data-nm-ate value="${esc(vitrine.ate || '')}"></label><button type="button" class="action cc-ghost" data-nm-sortear>Sortear 2</button><button type="button" class="action cc-ghost" data-nm-fechar>Fechar</button></div>
           <p class="note-status" data-nm-estado>${esc(nightMarketState(shopRules))}</p>`;
   }
@@ -4195,15 +4219,26 @@
       const tag = event.target.closest('[data-rule-tag]');
       if (tag) { tag.setAttribute('aria-pressed', String(tag.getAttribute('aria-pressed') !== 'true')); return; }
       // O Night Market (o C72): escolher, sortear dois (com uma semana, sem data) ou fechar; vale ao salvar.
-      const nmItem = event.target.closest('[data-nm-item]');
-      if (nmItem) { nmItem.setAttribute('aria-pressed', String(nmItem.getAttribute('aria-pressed') !== 'true')); return; }
-      if (event.target.closest('[data-nm-sortear]') || event.target.closest('[data-nm-fechar]')) {
-        const chips = [...rulesBox.querySelectorAll('[data-nm-item]')];
-        const sorteadas = event.target.closest('[data-nm-sortear]') ? SV.sortear(chips.map(chip => chip.dataset.nmItem), 2) : [];
-        for (const chip of chips) chip.setAttribute('aria-pressed', String(sorteadas.includes(chip.dataset.nmItem)));
+      const nmItem = event.target.closest('[data-nm-item]') || event.target.closest('[data-nm-tirar]');
+      if (nmItem) {
+        const id = nmItem.dataset.nmItem || nmItem.dataset.nmTirar;
+        if (nmState.chosen.has(id)) nmState.chosen.delete(id);
+        else if (nmState.chosen.size < SV.MAXIMO_NA_VITRINE) nmState.chosen.add(id);
+        rulesBox.querySelector('[data-nm-escolha]').innerHTML = nmChipsHtml();
+        return;
+      }
+      const fechar = event.target.closest('[data-nm-fechar]');
+      if (event.target.closest('[data-nm-sortear]') || fechar) {
+        // Sortear: dois da categoria aberta (os outros escolhidos ficam); Fechar: a vitrine inteira vazia, sem data.
+        const ids = nmChoices().map(item => item.id);
+        const sorteadas = fechar ? [] : SV.sortear(ids, 2);
+        if (fechar) nmState.chosen.clear();
+        // As sorteadas na ordem da tela (a vitrine grava nessa ordem).
+        else { for (const id of ids) nmState.chosen.delete(id); for (const id of ids.filter(id => sorteadas.includes(id))) nmState.chosen.add(id); }
+        rulesBox.querySelector('[data-nm-escolha]').innerHTML = nmChipsHtml();
         const ate = rulesBox.querySelector('[data-nm-ate]');
-        if (!sorteadas.length) ate.value = '';
-        else if (!ate.value) ate.value = SV.hoje(new Date(shopNow().getTime() + 7 * 86400000));
+        if (fechar) ate.value = '';
+        else if (sorteadas.length && !ate.value) ate.value = SV.hoje(new Date(shopNow().getTime() + 7 * 86400000));
         return;
       }
       if (!event.target.closest('[data-rule-save]')) return;
@@ -4212,7 +4247,7 @@
         Object.assign(rules, {
           tetoDaArma: Number(rulesBox.querySelector('[data-rule-teto-arma]').value), lendariasPorArma: Number(rulesBox.querySelector('[data-rule-lendarias]').value),
           autoAprovar: Boolean(rulesBox.querySelector('[data-rule-auto]')?.checked),
-          nightMarket: { itens: [...rulesBox.querySelectorAll('[data-nm-item][aria-pressed="true"]')].map(chip => chip.dataset.nmItem), ate: rulesBox.querySelector('[data-nm-ate]').value }
+          nightMarket: { itens: [...nmState.chosen], ate: rulesBox.querySelector('[data-nm-ate]').value, lugar: rulesBox.querySelector('[data-nm-lugar]').value, fixer: rulesBox.querySelector('[data-nm-fixer]').value }
         });
       }
       const answer = await saveShopRules(rules);
@@ -4226,6 +4261,11 @@
       onRules();
       catalogView.redraw();
     };
+    rulesBox.addEventListener('change', event => {
+      if (!event.target.matches('[data-nm-cat]')) return;
+      nmState.cat = event.target.value;
+      rulesBox.querySelector('[data-nm-escolha]').innerHTML = nmChipsHtml();
+    });
     // Aprovar, recusar ou abrir a loja do personagem; depois, os pedidos de novo.
     const refresh = async () => {
       const fresh = await api(`api/personagens${campaignQuery()}`);
@@ -4240,6 +4280,20 @@
     gm.querySelector('.shop-tabs').onclick = event => { const tab = event.target.closest('[data-gm-tab]'); if (tab) showTab(tab.dataset.gmTab); };
     open = await renderGmOrders(ordersBox, list);
     if (open.some(entry => entry.pedido.status === 'pendente')) showTab('pedidos');
+    // Veio do gerador da Economia ("Montar na Loja"): as Regras, na primeira categoria rolada, com as duas anotadas.
+    const rolled = helpers.target && Array.isArray(helpers.target.nightMarket) ? helpers.target.nightMarket.filter(name => NM_DO_GERADOR[name]) : [];
+    if (SV && rolled.length) {
+      showTab('regras');
+      // A primeira categoria rolada que tem o que vender ali (Comida e drogas custa até 100eb: qualquer um compra).
+      const cats = rolled.flatMap(name => NM_DO_GERADOR[name]);
+      nmState.cat = cats.find(id => shop.itens.some(item => item.cat === id && SV.noNightMarket(item))) || cats[0];
+      rulesBox.querySelector('[data-nm-cat]').value = nmState.cat;
+      rulesBox.querySelector('[data-nm-escolha]').innerHTML = nmChipsHtml();
+      const note = rulesBox.querySelector('[data-nm-gerador]');
+      note.hidden = false;
+      note.textContent = `Do gerador: ${rolled.join(' e ')}. Escolha os itens em ${rolled.map(name => NM_DO_GERADOR[name].map(id => (shop.categorias.find(categoria => categoria.id === id) || {}).nome || id).join(', ')).join(' e em ')}, ponha o lugar, o fixer e a data e salve.`;
+      rulesBox.querySelector('[data-nm-lugar]').focus();
+    }
     ordersBox.onclick = async event => {
       const every = event.target.closest('[data-gm-aprovar-todos]');
       if (every) {
@@ -4280,6 +4334,24 @@
       open = await refresh();
     };
   }
+
+  document.addEventListener('wiki:rolagem', async event => {
+    const button = event.target;
+    if (!SV || !button.matches || !button.matches('[data-night-market]')) return;
+    const output = event.detail && event.detail.output;
+    const names = output ? [...output.querySelectorAll('p > b')].map(b => b.textContent.trim()).filter(name => NM_DO_GERADOR[name]) : [];
+    if (!names.length) return;
+    const rolled = output.innerHTML;
+    const me = await identity();
+    // Rolou de novo enquanto a resposta vinha: o botão é da rolagem nova, não desta.
+    if (!me.status || me.data.papel !== 'mestre' || output.innerHTML !== rolled) return;
+    const html = window.wikiApp ? window.wikiApp.escapeHtml : String;
+    output.insertAdjacentHTML('beforeend', `<p class="cc-toolbar"><button type="button" class="action" data-nm-montar="${html(names.join('|'))}">Montar este Night Market na Loja</button></p>`);
+  });
+  document.addEventListener('click', event => {
+    const montar = event.target.closest('[data-nm-montar]');
+    if (montar && window.wikiApp) window.wikiApp.openPage('loja', { nightMarket: montar.dataset.nmMontar.split('|') });
+  });
 
   // O personagem em uso mudou (no menu da conta): a lista de Personagens marca o novo.
   document.addEventListener('wiki:personagem', event => {

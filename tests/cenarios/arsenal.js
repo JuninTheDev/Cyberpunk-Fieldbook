@@ -230,4 +230,74 @@ module.exports = async ({ edge, servidores, r }) => {
       await api('/api/loja/regras', 'PUT', antes);
     }
   });
+
+  // O Night Market do RED de verdade (a fase 6 da reestruturação de UX, 2026-12-05): o gerador da página Economia monta a
+  // vitrine na Loja (as Regras, na categoria rolada que tem o que vender: Comida e drogas custa até 100eb), o mestre escolhe
+  // itens de categorias diferentes, com o lugar e o fixer, e a loja da campanha mostra a faixa e o selo.
+  await r.passo('Night Market: o gerador da Economia abre as Regras da Loja; a vitrine com itens de duas categorias, o lugar e o fixer; a faixa e o selo na loja da campanha', async () => {
+    const antes = (await api('/api/loja/regras')).regras;
+    const agora = (await api('/api/loja/regras')).agora;
+    const doGerador = { 'Eletrônica pessoal': 'equipamento', 'Armas e blindagens': 'armas', Cyberware: 'cyberware', 'Roupas e fashionware': 'moda', 'Equipamento de sobrevivência': 'equipamento' };
+    try {
+      await api('/api/loja/regras', 'PUT', { ...antes, nightMarket: { itens: [], ate: '' } });
+      await edge.evaluate(`wikiApp.openPage('economy')`);
+      await espere(`!!document.querySelector('[data-night-market]')`);
+      // Rola até Comida e drogas sair primeiro (1 em 6 por rolagem; 60 rolagens) e espera o botão do mestre.
+      const rolagem = await edge.evaluate(`(async () => {
+        const botao = document.querySelector('[data-night-market]');
+        for (let i = 0; i < 60; i += 1) {
+          botao.click();
+          const saida = botao.closest('.roll-buttons').nextElementSibling;
+          const cats = [...saida.querySelectorAll('p > b')].map(b => b.textContent);
+          if (cats[0] !== 'Comida e drogas') continue;
+          for (let j = 0; j < 30 && !saida.querySelector('[data-nm-montar]'); j += 1) await new Promise(ok => setTimeout(ok, 100));
+          return { cats, montar: (saida.querySelector('[data-nm-montar]')?.textContent || '').trim() };
+        }
+        return { cats: [], montar: '' };
+      })()`);
+      await clicar('[data-nm-montar]', 300);
+      await espere(`!!document.querySelector('[data-nm-gerador]:not([hidden])')`, 50);
+      const aberta = await edge.evaluate(`({ pagina: wikiApp.currentPage(), aba: document.querySelector('.shop-gm')?.dataset.tab, cat: document.querySelector('[data-nm-cat]').value,
+        nota: (document.querySelector('[data-nm-gerador]').textContent || '').trim(), foco: document.activeElement?.hasAttribute('data-nm-lugar') })`);
+      // O mestre escolhe a primeira da categoria aberta e o Medscanner (1.000eb) no Equipamento; põe o lugar, o fixer e a data.
+      const escolha = await edge.evaluate(`(async () => {
+        const espera = () => new Promise(ok => setTimeout(ok, 100));
+        const primeira = document.querySelector('[data-nm-item]').dataset.nmItem;
+        document.querySelector('[data-nm-item]').click(); await espera();
+        const cat = document.querySelector('[data-nm-cat]');
+        cat.value = 'equipamento'; cat.dispatchEvent(new Event('change', { bubbles: true })); await espera();
+        const outros = [...document.querySelectorAll('[data-nm-tirar]')].map(b => b.dataset.nmTirar);
+        const baratos = [...document.querySelectorAll('[data-nm-item]')].filter(b => window.shopCatalog.itens.find(i => i.id === b.dataset.nmItem).preco <= 100).length;
+        document.querySelector('[data-nm-item="core_gear:medscanner"]').click(); await espera();
+        document.querySelector('[data-nm-lugar]').value = '  o estacionamento do H4 ';
+        document.querySelector('[data-nm-fixer]').value = 'Wakako';
+        return { primeira, outros, baratos, conta: document.querySelector('[data-nm-conta]').textContent.trim() };
+      })()`);
+      const ate = await edge.evaluate(`window.shopShowcase.hoje(new Date(new Date(${js(agora)}).getTime() + 3 * 86400000))`);
+      await edge.evaluate(`document.querySelector('[data-nm-ate]').value = ${js(ate)}`);
+      await clicar('[data-rule-save]', 1200);
+      const estado = await texto('[data-nm-estado]');
+      const gravada = (await api('/api/loja/regras')).regras.nightMarket;
+      // A loja da campanha: a faixa em cima das categorias e o selo no Medscanner.
+      await edge.evaluate(`wikiApp.openPage('loja', { section: ${js(personagem.id)} })`);
+      await espere(`!!document.querySelector('[data-shop-cat="equipamento"]')`);
+      const faixa = await texto('[data-nm-faixa]');
+      const antesDosFiltros = await edge.evaluate(`(() => { const f = document.querySelector('[data-nm-faixa]'); return !!f && !!(f.compareDocumentPosition(document.querySelector('[data-shop-cat]')) & Node.DOCUMENT_POSITION_FOLLOWING); })()`);
+      await clicar('[data-shop-cat="equipamento"]', 500);
+      await espere(`!!document.querySelector('[data-shop-row="core_gear:medscanner"]')`);
+      const selo = await texto('[data-shop-row="core_gear:medscanner"] .cc-shop-info');
+      const nome = await edge.evaluate(`window.shopCatalog.itens.find(i => i.id === ${js('core_gear:medscanner')}).nome`);
+      const dd = `${ate.slice(8, 10)}/${ate.slice(5, 7)}`;
+      const ok = rolagem.cats[0] === 'Comida e drogas' && rolagem.montar === 'Montar este Night Market na Loja'
+        && aberta.pagina === 'loja' && aberta.aba === 'regras' && aberta.cat === doGerador[rolagem.cats[1]] && aberta.nota.startsWith(`Do gerador: Comida e drogas e ${rolagem.cats[1]}.`) && aberta.foco
+        && escolha.baratos === 0 && escolha.conta === '2 de 40 na vitrine.' && (aberta.cat === 'equipamento' || escolha.outros.join() === escolha.primeira)
+        && JSON.stringify(gravada) === JSON.stringify({ itens: [escolha.primeira, 'core_gear:medscanner'], ate, lugar: 'o estacionamento do H4', fixer: 'Wakako' })
+        && estado === `Aberto até ${dd} (o estacionamento do H4, com Wakako): 2 itens à venda.`
+        && faixa.startsWith(`Night Market aberto até ${dd}: o estacionamento do H4, com Wakako. À venda:`) && faixa.includes(nome) && antesDosFiltros
+        && selo.includes(`Night Market até ${dd}`);
+      return [ok, JSON.stringify({ rolagem, aberta, escolha, ate, estado, gravada, faixa, antesDosFiltros, selo })];
+    } finally {
+      await api('/api/loja/regras', 'PUT', antes);
+    }
+  });
 };
