@@ -5,8 +5,9 @@
 # - Páginas, regras, lore e estilos: valem na hora (o servidor lê os arquivos a cada pedido).
 # - server.js, a API e o que ela carrega (campanha-base.js, wiki-nomes.js e, desde o inventário em grade, os scripts do
 #   sistema do Foundry 14 que ela importa e o catálogo dele: a fila do C111 e a grade da criação do C113; e a lista do que
-#   os jogadores podem baixar, o arquivos-publicos.js, desde a reestruturação de UX de 2026-12): reinicia a wiki
-#   (2 segundos fora do ar).
+#   os jogadores podem baixar, o arquivos-publicos.js, desde a reestruturação de UX de 2026-12; e os módulos que a API
+#   carrega, desde a fase 6b dela: o loja-vitrine.js, o narrar.js, os personagem-*.js e o system-criacao.js): reinicia a
+#   wiki (2 segundos fora do ar).
 #   Antes, confere a sintaxe; depois, que a wiki respondeu. Se não, volta para a versão de antes e não tenta de novo a
 #   mesma (a marca .commit-recusado): a wiki não fica fora do ar por uma publicação quebrada. A próxima publicação tenta.
 # - Módulos do Foundry (foundry-2077/ e os outros foundry-*/, e o que o build do cpr-2077 lê da wiki: as fichas de NPC,
@@ -33,7 +34,7 @@ registrar() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 # Os arquivos que o servidor carrega com erro de sintaxe (vazio: nenhum).
 com_erro() {
   local ruins=() arquivo
-  for arquivo in server.js revertidos.js campanha-base.js wiki-nomes.js foundry-sistema/scripts/compartilhado/regras-grade.mjs foundry-sistema/scripts/grade-da-criacao.mjs $(cd "$WIKI" && ls api-*.js 2>/dev/null); do
+  for arquivo in server.js revertidos.js campanha-base.js wiki-nomes.js arquivos-publicos.js loja-vitrine.js narrar.js system-criacao.js foundry-sistema/scripts/compartilhado/regras-grade.mjs foundry-sistema/scripts/grade-da-criacao.mjs $(cd "$WIKI" && ls api-*.js personagem-*.js 2>/dev/null); do
     [ -f "$WIKI/$arquivo" ] || continue
     como_mesa node --check "$WIKI/$arquivo" >/dev/null 2>&1 || ruins+=("$arquivo")
   done
@@ -63,7 +64,7 @@ if [ "$antes" != "$depois" ] && [ "$depois" != "$(cat "$RECUSADO" 2>/dev/null ||
   # O servidor nunca edita a pasta: o GitHub manda (até o loja-catalogo.js que o build do módulo regrava).
   git_mesa reset -q --hard "$depois"
   registrar "no ar: $(git_mesa log -1 --format='%h %s')"
-  if grep -qE '^(server\.js|api-[^/]+\.js|revertidos\.js|campanha-base\.js|wiki-nomes\.js|arquivos-publicos\.js|foundry-sistema/scripts/.+\.mjs|foundry-sistema/dados/catalogo\.json)$' <<<"$mudou"; then
+  if grep -qE '^(server\.js|api-[^/]+\.js|revertidos\.js|campanha-base\.js|wiki-nomes\.js|arquivos-publicos\.js|loja-vitrine\.js|narrar\.js|personagem-[^/]+\.js|system-criacao\.js|foundry-sistema/scripts/.+\.mjs|foundry-sistema/dados/catalogo\.json)$' <<<"$mudou"; then
     ruins=$(com_erro)
     if [ -n "$ruins" ]; then
       voltar "erro de sintaxe em $ruins (a wiki não reiniciou)"

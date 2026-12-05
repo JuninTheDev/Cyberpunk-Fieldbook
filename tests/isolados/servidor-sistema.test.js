@@ -282,6 +282,15 @@ test('a wiki reinicia quando muda o que o servidor carrega: o server.js, a API, 
   // passa depois de reiniciar (os ícones da Loja, na fase 3 da reestruturação de UX, ficaram em 403 até o reinício).
   assert.equal(mudar('arquivos-publicos.js'), 8);
   assert.equal(s.ler('dados/atualizacoes.log').match(/wiki reiniciada/g).length, 8);
+  // Os módulos que a API carrega (a fase 6b da reestruturação de UX: a vitrine nova do Night Market só valeu no servidor
+  // depois de um reinício). Um script da página que o servidor não carrega, não.
+  assert.equal(mudar('loja-vitrine.js'), 9);
+  assert.equal(mudar('narrar.js'), 10);
+  assert.equal(mudar('personagem-jogo.js'), 11);
+  assert.equal(mudar('personagem-roles.js'), 12);
+  assert.equal(mudar('system-criacao.js'), 13);
+  assert.equal(mudar('criador.js'), 13);
+  assert.equal(s.ler('dados/atualizacoes.log').match(/wiki reiniciada/g).length, 13);
 });
 
 test('a fase 2 da auditoria: o server.js com erro de sintaxe não reinicia a wiki; o atualizar.sh volta para a versão de antes e não tenta de novo a mesma', { skip: !BASH && 'sem o bash', timeout: 120000 }, t => {

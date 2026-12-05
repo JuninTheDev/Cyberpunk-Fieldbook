@@ -20,6 +20,8 @@ const { createTrades } = require('./api-trocas');
 const characterRoles = require('./personagem-roles');
 const characterCyberware = require('./personagem-cyberware');
 const characterGame = require('./personagem-jogo');
+// O loja-vitrine.js fica na memória: mudar ele reinicia a wiki no servidor (o servidor/atualizar.sh, desde a fase 6b da
+// reestruturação de UX; antes, a vitrine nova só valia no reinício seguinte).
 const shopShowcase = require('./loja-vitrine');
 const creationRules = require('./system-criacao');
 
