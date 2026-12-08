@@ -1123,6 +1123,9 @@ dele.
   retirar, recusar ou desistir com uma frase, e as terminadas. A ficha aberta muda sozinha quando o outro lado mexe (o
   `event: troca` no SSE da ficha). No celular, as ofertas ficam uma embaixo da outra. O mestre vê as trocas da campanha
   em Personagens, junto dos pedidos, e cancela com a frase. O servidor ganhou `/api/trocas/colegas`.
+- [~] **C128. As notas secretas do contêiner só para o mestre:** em andamento (sessão KouArt, 2026-12-08). O achado do
+  plano das trocas (seção 11): a ficha do contêiner enriquece as notas com `secrets: ator.isOwner`, e o contêiner nasce
+  com todos os jogadores donos (como no CORE), então o bloco secreto das notas da banca e do saque aparece ao jogador.
 
 ## Fora do plano: o que só existe no CORE 0.93
 
