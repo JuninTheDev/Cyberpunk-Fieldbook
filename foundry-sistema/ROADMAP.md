@@ -1087,7 +1087,10 @@ sempre o mestre ativo, pelo socket, tudo ou nada; sem ele, a troca espera.
 Depois (2026-12-04), o usuário disse "pode continuar, e quanto as decisões, pode seguir com as suas recomendações": o
 NPC (a fase 3 do plano), com as decisões 9 a 12 pela recomendação. A 9 pede o ganho da pechincha pela tabela do
 Operator (RED p. 157–159), que não está na wiki nem no CORE: até o usuário pôr na wiki, quem escolhe o desconto da
-pechincha vencida é o mestre (a dúvida no MIGRATION_STATUS). A troca pela wiki (C126 e C127) continua para depois.
+pechincha vencida é o mestre (a dúvida no MIGRATION_STATUS). A troca pela wiki (C126 e C127) veio com o "Pode começar"
+(2026-12-04). Em 2026-12-08, "siga suas recomendações" confirmou as decisões 1 a 13 e as quatro que a execução pediu
+(14 a 17 do PLANO: o Entregar e o Pagar fora da chave Travadas, a frase do Recusar no lugar da contraproposta entre
+jogadores, o estorno com item faltando recusado inteiro, a wiki que só combina a troca).
 
 - [x] **C124. A banca do NPC e a janela Negociar:** feito no ciclo 250 (sessão KouArt, 2026-12-04). O "Abrir banca" na
   ficha do contêiner (o vendedor, a fala, o jeito "com o mestre" ou o balcão aberto, e o modelo, que compra a 50%: as

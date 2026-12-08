@@ -352,6 +352,18 @@ Antes da wiki (C126 e C127):
 |---|---|---|
 | 13 | A troca pela wiki entre as sessões entra? | **Depois da fase 3,** com o seu ok para cada arquivo da wiki. Ela reabre a decisão 5 do inventário. |
 
+A 13 veio com o "Pode começar" (2026-12-04): os C126 e C127, feitos nos ciclos 252 e 253.
+
+As que a execução pediu (C121 a C127), tomadas pela recomendação e confirmadas pelo usuário em 2026-12-08 ("siga suas
+recomendações"), junto das 1 a 13:
+
+| # | Decisão | Ficou |
+|---|---|---|
+| 14 | A chave **Travadas** do Balcão segura o Entregar e o Pagar? | **Não:** eles ficam fora da chave (o mestre tem o Desfazer no cartão); a Travadas segura a troca, o Negociar e a troca da wiki. |
+| 15 | Entre jogadores, há contraproposta com preço? | **Não:** a frase do Recusar faz esse papel (o outro muda a oferta e propõe de novo). O contrapropor com preço é do NPC (o C124, o C125). |
+| 16 | O estorno com um item que já não está inteiro com quem recebeu? | **Recusado inteiro,** com o motivo; nada muda (o mestre acerta à mão, se quiser). |
+| 17 | A troca pela wiki reabre a decisão 5 do inventário ("dar só no Foundry")? | **Não:** a wiki só combina a troca; quem passa os itens continua sendo o Foundry, pelo Balcão e pelo executor. O "dar" direto pela wiki continua fora. |
+
 ## 11. Os achados de fora (já existiam; não são da troca)
 
 - **As notas secretas do contêiner:** a ficha mostra os segredos a quem é dono (`ficha-conteiner.mjs:92`,
