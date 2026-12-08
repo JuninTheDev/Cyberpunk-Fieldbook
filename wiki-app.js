@@ -677,6 +677,7 @@
       const tabs = host ? `<nav class="page-tabs" aria-label="Partes de ${escapeHtml(String(host.label).replace(/<[^>]+>/g, ''))}"><span class="page-tabs-label">${host.label}</span>${host.tabs.map(tab => `<button type="button" class="page-tab" data-page="${tab.id}"${tab.id === id ? ' aria-current="page"' : ''}>${tab.label}</button>`).join('')}</nav>` : '';
       // A linha em ciano (o eyebrow) em cima do título, como nos exemplos de 2026.
       // A coluna da direita troca junto (o índice volta quando a página monta o dela).
+      sideDetail = null;
       side.innerHTML = '';
       content.innerHTML = `<header class="page-head"><div class="page-title"><p class="eyebrow">${page.eyebrow || ''}</p><h2 class="cyber-h" tabindex="-1">${page.title}</h2></div>${pinnable(id) ? `<div class="page-actions">${pinButton(id)}<button type="button" class="pin-page" data-copy-link title="Copiar o endereço desta página (com a seção)">⧉ Copiar link</button></div>` : ''}</header>${tabs}<p class="lede">${page.lede}</p>${page.html}`;
       content.dataset.largura = page.largura || PAGE_WIDTHS[id] || 'leitura';
@@ -701,6 +702,7 @@
       cardTables(content);
       catalogLayout(content);
       if (config.pedirNaLoja) catalogOrder(content, id);
+      catalogWide(content, id, target);
       if (markdownDocs[id]) {
         window.scrollTo({ top: 0 });
         showMarkdownDoc(id, target);
@@ -897,7 +899,15 @@
     side.className = 'nw-side';
     side.setAttribute('aria-label', 'Contexto da página');
     document.querySelector('main')?.append(side);
+    // O cartão do item escolhido na tabela do catálogo (catalogWide), no lugar do "Nesta página": a lista é das seções
+    // dos cartões, que a vista de tabela esconde.
+    let sideDetail = null;
     function drawSide() {
+      if (sideDetail) {
+        side.replaceChildren(sideDetail);
+        if (config.sidePanel) side.insertAdjacentHTML('beforeend', config.sidePanel(currentPage) || '');
+        return;
+      }
       const chips = [...content.querySelectorAll('.page-toc [data-toc-index]')];
       const toc = chips.length ? `<nav class="nw-pad nw-side-toc" aria-label="Índice da página"><p class="nw-pad-title">Nesta página</p>${chips.map(chip => `<button type="button" class="nw-toc-link" data-toc-index="${chip.dataset.tocIndex}">${escapeHtml(chip.textContent)}</button>`).join('')}<button type="button" class="nw-toc-top" data-toc-top>Voltar ao topo</button></nav>` : '';
       side.innerHTML = `${toc}${config.sidePanel ? config.sidePanel(currentPage) || '' : ''}`;
@@ -1166,6 +1176,87 @@
           entry.appendChild(line);
         });
       }).catch(() => { /* sem rede: os cartões ficam sem o botão */ });
+    }
+    // Lista e detalhe nos catálogos com a tabela de comparação (a fase 4 da reestruturação de UX; a tabela é do
+    // compareTable, em system-2077.js): a partir de 1600 px, a Tabela é a vista padrão (enquanto a pessoa não escolher
+    // uma), e o clique numa linha mostra o cartão do item fixo na coluna da direita (380 px), em vez de voltar aos
+    // cartões. As linhas recebem o foco pelo Tab e abrem com Enter. Abaixo de 1600 px, tudo como antes.
+    const WIDE_CATALOG = '(min-width: 1600px)';
+    function catalogWide(root, pageId, target) {
+      const panel = root.querySelector('.compare-panel');
+      const tbody = panel && panel.querySelector('.compare-table tbody');
+      if (!tbody) return;
+      const wide = window.matchMedia(WIDE_CATALOG);
+      const viewKey = `vista-${pageId}`;
+      let chosen = '';
+      const box = document.createElement('section');
+      box.className = 'nw-pad compare-detalhe';
+      box.setAttribute('aria-label', 'Item escolhido na tabela');
+      const entryOf = card => [...root.querySelectorAll('.entry')].find(entry => slug(unitTitle(entry)) === card);
+      const rowsReady = () => tbody.querySelectorAll('tr[data-card]').forEach(row => {
+        row.tabIndex = wide.matches ? 0 : -1;
+        row.classList.toggle('compare-ativa', row.dataset.card === chosen);
+        if (row.dataset.card === chosen) row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current');
+      });
+      const show = card => {
+        const entry = entryOf(card);
+        if (!entry) return;
+        chosen = card;
+        const copy = entry.cloneNode(true);
+        copy.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
+        copy.removeAttribute('id');
+        box.innerHTML = '<p class="nw-pad-title">Na tabela</p>';
+        box.append(copy);
+        box.insertAdjacentHTML('beforeend', `<p class="compare-detalhe-acoes"><button type="button" class="action cc-ghost" data-detalhe-abrir="${escapeHtml(card)}">Ver na página de cartões</button></p>`);
+        rowsReady();
+      };
+      // Na tela larga, com a tabela à vista: o cartão na coluna da direita (o primeiro da lista, se nada foi escolhido).
+      const sync = () => {
+        if (!root.isConnected || currentPage !== pageId) { wide.removeEventListener('change', sync); return; }
+        const on = wide.matches && !panel.hidden;
+        if (on) {
+          const first = tbody.querySelector('tr[data-card]');
+          if ((!chosen || !entryOf(chosen)) && first) show(first.dataset.card);
+          else rowsReady();
+        } else rowsReady();
+        const next = on && chosen ? box : null;
+        if (next !== sideDetail) { sideDetail = next; drawSide(); }
+      };
+      new MutationObserver(sync).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+      new MutationObserver(rowsReady).observe(tbody, { childList: true });
+      wide.addEventListener('change', sync);
+      // Antes do clique do compareTable (que volta aos cartões): na tela larga, a linha só troca o cartão da direita.
+      const pick = (event, row) => { event.stopPropagation(); event.preventDefault(); show(row.dataset.card); sync(); };
+      panel.addEventListener('click', event => {
+        const row = wide.matches && event.target.closest('tr[data-card]');
+        if (row) pick(event, row);
+      }, true);
+      panel.addEventListener('keydown', event => {
+        const row = wide.matches && (event.key === 'Enter' || event.key === ' ') && event.target.closest('tr[data-card]');
+        if (row) pick(event, row);
+      });
+      box.addEventListener('click', event => {
+        const order = event.target.closest('[data-pedir-loja]');
+        if (order) { openPage('loja', { item: order.dataset.pedirLoja }); return; }
+        const open = event.target.closest('[data-detalhe-abrir]');
+        if (open) openPage(pageId, { section: open.dataset.detalheAbrir });
+      });
+      // A Tabela como padrão na tela larga, enquanto a pessoa não escolher a vista no "Ver como" (o compareTable guarda a
+      // vista toda vez que a mostra; a escolha de quem clicou fica à parte). Depois de o compareTable escolher a dele (o
+      // setTimeout dele); a vista guardada volta a ser os cartões, o padrão das telas menores. Quem abre num cartão (a
+      // busca, um link) fica nos cartões.
+      const choiceKey = `vista-escolhida-${pageId}`;
+      let automatic = false;
+      root.querySelector('.view-switch')?.addEventListener('click', event => {
+        if (!automatic && event.target.closest('[data-view]')) storage.set(choiceKey, '1');
+      });
+      setTimeout(() => {
+        if (currentPage !== pageId || target || storage.get(choiceKey) || !wide.matches || !panel.hidden) return;
+        automatic = true;
+        root.querySelector('.view-switch [data-view="table"]')?.click();
+        automatic = false;
+        storage.set(viewKey, 'cards');
+      }, 0);
     }
     function linkGlossary(root) {
       if (!glossary || glossarySkipPages.has(currentPage) || !root) return;

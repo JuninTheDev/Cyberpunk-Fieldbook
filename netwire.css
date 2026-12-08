@@ -849,6 +849,17 @@ body:has(#content .nw-entry) .content { width: 100%; max-width: none; margin: 0;
 @media screen and (max-width: 640px) {
   .table-wrap:has(> table.tabela-cartao > tbody > tr:nth-child(13)) { max-height: none; }
 }
+/* Lista e detalhe nos catálogos (a fase 4): a partir de 1600 px, o cartão do item escolhido na tabela de comparação fica
+   na coluna da direita, com 380 px; a linha escolhida fica marcada, e a linha com o foco do teclado, contornada. */
+@media screen and (min-width: 1600px) {
+  main:has(> .nw-side > .compare-detalhe) { --w-lado: 380px; }
+  .compare-table tr[data-card] { cursor: pointer; }
+}
+.compare-detalhe .entry { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.compare-detalhe-acoes { margin: 10px 0 0; }
+.compare-table tr.compare-ativa td { background: color-mix(in srgb, var(--c) 12%, transparent); }
+.compare-table tr.compare-ativa td:first-child { box-shadow: inset 3px 0 0 var(--c); }
+.compare-table tr[data-card]:focus-visible { outline: 2px solid var(--c); outline-offset: -2px; }
 /* A ficha no celular: a faixa fixa dos vitais (o HP com a barra), logo abaixo do topo. No PC, os vitais ficam do lado. */
 .cc-vitals-strip { display: none; }
 @media screen and (max-width: 760px) {

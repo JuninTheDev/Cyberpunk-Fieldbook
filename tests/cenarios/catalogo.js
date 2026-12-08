@@ -170,4 +170,76 @@ module.exports = async ({ edge, servidores, r }) => {
       && cartoes === 'none' && celularTabela !== 'none' && celularTabela !== 'sem tabela';
     return [ok, JSON.stringify({ cartoes, celularTabela, cyberware: cyberware.treze, equipamento, comparar })];
   });
+  // Lista e detalhe (a fase 4 da reestruturação de UX): a partir de 1600 px, a Tabela é a vista padrão enquanto a
+  // pessoa não escolhe uma, e a linha (clique ou Enter) mostra o cartão na coluna da direita (380 px), sem sair da
+  // tabela; "Ver na página de cartões" leva ao cartão. Abaixo de 1600 px, como antes: cartões, e a linha abre o cartão.
+  await r.passo('tela larga: a Tabela com o cartão do item fixo à direita; o clique e o Enter trocam o cartão; abaixo de 1600 px, como antes', async () => {
+    const largura = width => edge.send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
+    const limpar = `['vista-weapons2077', 'vista-escolhida-weapons2077'].forEach(k => localStorage.removeItem('night-city-' + k))`;
+    const estado = `(() => {
+      const painel = document.querySelector('.compare-panel');
+      const linhas = [...document.querySelectorAll('.compare-table tr[data-card]')];
+      const cartao = document.querySelector('.nw-side .compare-detalhe .entry');
+      return {
+        tabela: !painel.hidden, pagina: wikiApp.currentPage(),
+        cartao: cartao ? cartao.querySelector('h3, h4').textContent.trim() : '',
+        lado: Math.round(document.querySelector('.nw-side').getBoundingClientRect().width),
+        ativa: linhas.findIndex(l => l.getAttribute('aria-current') === 'true'),
+        nomes: linhas.map(l => l.cells[0].textContent.trim()),
+        foco: linhas.every(l => l.tabIndex === 0)
+      };
+    })()`;
+    let largo, guardada, clique, enter, encolheu, cresceu, voltar, escolhido, estreito, estreitoClique;
+    try {
+      await largura(1700);
+      await edge.ir(`${servidores.local}/?largo#weapons2077`, 800);
+      await edge.evaluate(limpar);
+      await edge.ir(`${servidores.local}/?largo-limpo#weapons2077`, 1200);
+      largo = await edge.evaluate(estado);
+      // A Tabela automática não fica guardada como a vista da página (numa tela menor, o padrão segue os cartões).
+      guardada = await edge.evaluate(`localStorage.getItem('night-city-vista-weapons2077')`);
+      await edge.evaluate(`document.querySelectorAll('.compare-table tr[data-card]')[5].click()`);
+      await edge.sleep(300);
+      clique = await edge.evaluate(estado);
+      await edge.evaluate(`document.querySelectorAll('.compare-table tr[data-card]')[8].focus()`);
+      for (const type of ['keyDown', 'keyUp']) await edge.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+      await edge.sleep(300);
+      enter = await edge.evaluate(estado);
+      // A janela estreita no meio: o cartão sai da coluna (volta o "Nesta página"); larga de novo, ele volta.
+      await largura(1400);
+      await edge.sleep(400);
+      encolheu = await edge.evaluate(`({ cartao: !!document.querySelector('.nw-side .compare-detalhe'), foco: [...document.querySelectorAll('.compare-table tr[data-card]')].some(l => l.tabIndex === 0) })`);
+      await largura(1700);
+      await edge.sleep(400);
+      cresceu = (await edge.evaluate(estado)).cartao;
+      await edge.evaluate(`document.querySelector('.nw-side [data-detalhe-abrir]').click()`);
+      await edge.sleep(900);
+      voltar = { ...(await ondeParou(edge)), tabela: (await edge.evaluate(estado)).tabela };
+      // Quem escolhe os Cartões no "Ver como" fica com eles, mesmo na tela larga.
+      await edge.ir(`${servidores.local}/?largo-escolha#weapons2077`, 1200);
+      await verComo('cards');
+      await edge.ir(`${servidores.local}/?largo-escolhido#weapons2077`, 1200);
+      escolhido = await edge.evaluate(estado);
+      await largura(1400);
+      await edge.evaluate(limpar);
+      await edge.ir(`${servidores.local}/?estreito#weapons2077`, 1200);
+      estreito = await edge.evaluate(estado);
+      await verComo('table');
+      await edge.sleep(300);
+      await edge.evaluate(`document.querySelectorAll('.compare-table tr[data-card]')[5].click()`);
+      await edge.sleep(900);
+      estreitoClique = await ondeParou(edge);
+    } finally {
+      await edge.evaluate(limpar).catch(() => {});
+      await edge.send('Emulation.clearDeviceMetricsOverride');
+    }
+    const ok = largo.tabela && largo.cartao === largo.nomes[0] && largo.ativa === 0 && largo.lado === 380 && largo.foco
+      && clique.tabela && clique.pagina === 'weapons2077' && clique.cartao === clique.nomes[5] && clique.ativa === 5
+      && enter.cartao === enter.nomes[8] && enter.ativa === 8 && guardada === 'cards'
+      && !encolheu.cartao && !encolheu.foco && cresceu === enter.nomes[8]
+      && voltar.pagina === 'weapons2077' && !voltar.tabela && voltar.foco === enter.nomes[8]
+      && !escolhido.tabela && escolhido.cartao === ''
+      && !estreito.tabela && estreito.cartao === '' && estreitoClique.foco === clique.nomes[5];
+    return [ok, JSON.stringify({ guardada, encolheu, cresceu, largo: { ...largo, nomes: largo.nomes.slice(0, 2) },clique: [clique.cartao, clique.ativa], enter: [enter.cartao, enter.ativa], voltar, escolhido: [escolhido.tabela, escolhido.cartao], estreito: [estreito.tabela, estreito.cartao], estreitoClique })];
+  });
 };
