@@ -700,6 +700,7 @@
       linkGlossary(content);
       cardTables(content);
       catalogLayout(content);
+      if (config.pedirNaLoja) catalogOrder(content, id);
       if (markdownDocs[id]) {
         window.scrollTo({ top: 0 });
         showMarkdownDoc(id, target);
@@ -1140,6 +1141,31 @@
         const chip = event.target.closest('[data-regra]');
         if (chip) focusUnit(rules[Number(chip.dataset.regra)], undefined, true);
       });
+    }
+    // "Pedir na loja" nos cartões do catálogo (a fase 4 da reestruturação de UX, na wiki dos jogadores: config.pedirNaLoja).
+    // O cartão que é um item da Loja (pelo nome, em português ou em inglês) ganha o botão, que abre a Loja do personagem
+    // escolhido já nesse item. Depois de a página aparecer, baixa só o catálogo da Loja (sob-demanda.js), não o criador.
+    const ORDER_SKIP = new Set(['glossary', 'indice', 'npcs']);
+    let shopNames = null;
+    function catalogOrder(root, pageId) {
+      const loader = window.fieldbookSobDemanda;
+      if (!root || ORDER_SKIP.has(pageId) || !loader || !loader.catalogo || root.querySelectorAll('.entry').length < 8) return;
+      loader.catalogo().then(() => {
+        if (currentPage !== pageId || !window.shopCatalog) return;
+        if (!shopNames) {
+          shopNames = new Map();
+          for (const item of window.shopCatalog.itens) for (const name of [item.nome, item.en]) if (name && !shopNames.has(name)) shopNames.set(name, item);
+        }
+        root.querySelectorAll('.entry').forEach(entry => {
+          const item = shopNames.get(unitTitle(entry));
+          if (!item || entry.querySelector('[data-pedir-loja]')) return;
+          const line = document.createElement('p');
+          line.className = 'entry-pedir';
+          line.innerHTML = `<button type="button" class="action cc-ghost" data-pedir-loja="${escapeHtml(item.id)}" aria-label="Pedir na loja: ${escapeHtml(item.nome)}">Pedir na loja</button>`;
+          line.firstChild.onclick = () => openPage('loja', { item: item.id });
+          entry.appendChild(line);
+        });
+      }).catch(() => { /* sem rede: os cartões ficam sem o botão */ });
     }
     function linkGlossary(root) {
       if (!glossary || glossarySkipPages.has(currentPage) || !root) return;

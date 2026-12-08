@@ -46,3 +46,10 @@ test('o pacote do criador saiu das duas wikis, termina no criador.js e os jogado
   }
   for (const arquivo of [...pacote, 'sob-demanda.js']) assert.ok(publicos.includes(`'/${arquivo}'`), `público: ${arquivo}`);
 });
+
+test('o "Pedir na loja" dos cartões só na wiki dos jogadores (o mestre não pede para si)', () => {
+  // No navegador: o cenário criador (o botão nos catálogos, só o catálogo baixado, a Loja aberta no item).
+  assert.match(ler('jogadores.html'), /\n {8}pedirNaLoja: true,\r?\n/);
+  assert.doesNotMatch(ler('index.html'), /pedirNaLoja/);
+  assert.match(ler('sob-demanda.js'), /window\.fieldbookSobDemanda = \{ carregar, catalogo, pages \}/);
+});

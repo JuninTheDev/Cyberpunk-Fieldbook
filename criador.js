@@ -2717,10 +2717,28 @@
     const y = window.scrollY;
     paint();
     if (!reset) window.scrollTo(0, y);
+    if (shopState.alvo && target.querySelector('[data-shop-busca]')) showShopTarget(target);
     // No celular as categorias rolam de lado: a escolhida fica à vista.
     const chips = target.querySelector('.cc-shop-filters .map-filter-list');
     const active = chips && chips.querySelector('.active');
     if (active && chips.scrollWidth > chips.clientWidth) chips.scrollLeft += active.getBoundingClientRect().left - chips.getBoundingClientRect().left - 8;
+  }
+  // O item pedido por um cartão do catálogo: rola até ele e acende; fora da loja deste personagem, diz por quê. Uma vez só.
+  function showShopTarget(target) {
+    const item = catalog.get(shopState.alvo);
+    shopState.alvo = null;
+    const row = target.querySelector(`[data-shop-row="${item.id}"]`);
+    if (row) {
+      row.scrollIntoView({ block: 'center' });
+      // O foco vai para o item (o leitor de tela lê o cartão; o Tab segue para o botão dele).
+      row.tabIndex = -1;
+      row.focus({ preventScroll: true });
+      row.classList.add('shop-momento');
+      row.addEventListener('animationend', () => row.classList.remove('shop-momento'), { once: true });
+      return;
+    }
+    const reason = hiddenReason(item);
+    target.insertAdjacentHTML('afterbegin', `<p class="callout" role="status" data-shop-alvo-fora>${esc(item.nome)} não aparece na loja deste personagem${reason ? ` (${esc(reason)})` : ''}.</p>`);
   }
   // Eventos comuns: categoria, grupo, busca, mostrar mais, abrir quadro da gaveta e abrir a descrição do cartão. true = já tratou.
   function shopCommonClick(event, target, draw, openRows) {
@@ -4149,6 +4167,10 @@
     // O "Abrir na loja" da bancada do Arsenal (o C70): abre na categoria (os acessórios ou as modificações).
     const pedida = helpers.target && helpers.target.section && helpers.target.cat;
     if (pedida && shop.categorias.some(categoria => categoria.id === pedida)) { shopState.cat = pedida; shopState.sub = ''; shopState.cyber = null; }
+    // O "Pedir na loja" de um cartão do catálogo (wiki-app.js): abre buscando o item, e o primeiro desenho o mostra.
+    const pedido = helpers.target && helpers.target.item && catalog.get(helpers.target.item);
+    shopState.alvo = pedido ? pedido.id : null;
+    if (pedido) { shopState.busca = pedido.nome; shopState.cyber = null; }
     const root = content.querySelector('#cc-root');
     const [me, list] = await Promise.all([identity(), api(`api/personagens${campaignQuery()}`), loadShopRules()]);
     if (token !== renderToken) return;

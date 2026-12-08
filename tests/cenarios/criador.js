@@ -567,6 +567,37 @@ module.exports = async ({ edge, servidores, r }) => {
     return [/^Sessão em andamento até \d\d:\d\d: o pedido fica guardado/.test(aviso) && /Pedido guardado/.test(msg) && p.segurado === true && p.status === 'pendente' && selo === 'segurado na sessão',
       `aviso "${aviso}" · ${msg} · pedido ${p.status} segurado ${p.segurado} · selo "${selo}"`];
   });
+  // O "Pedir na loja" dos cartões do catálogo (a fase 4 da reestruturação de UX): na wiki dos jogadores, o cartão que é
+  // um item da Loja tem o botão; a página baixa só o catálogo da Loja (não o criador), e o botão abre a Loja do personagem
+  // escolhido buscando o item, com o foco nele. Na loja de criação, um item escondido diz por quê.
+  await r.passo('catálogo: "Pedir na loja" no cartão abre a Loja do personagem escolhido no item; escondido, diz por quê', async () => {
+    const lexington = 'armas-2077:militech-m-10af-lexington';
+    await edge.ir(`${rede}/?pedir#weapons2077`, 1500);
+    for (let i = 0; i < 40 && !(await edge.evaluate(`!!document.querySelector('[data-pedir-loja]') && !!window.playerAccount.selected()`)); i++) await edge.sleep(200);
+    const pagina = await edge.evaluate(`({ botoes: document.querySelectorAll('#content .entry [data-pedir-loja]').length, cartoes: document.querySelectorAll('#content .entry').length, criador: !!window.characterCreator, catalogo: !!window.shopCatalog })`);
+    // O Glossário (termos com o nome de itens) fica sem o botão; o cartão com o nome em inglês (o DNA Lock da NET) acha o item.
+    const botoesEm = async (id, expressao) => { await edge.evaluate(`wikiApp.openPage(${JSON.stringify(id)})`); await edge.sleep(700); return edge.evaluate(expressao); };
+    pagina.glossario = await botoesEm('glossary', `document.querySelectorAll('[data-pedir-loja]').length`);
+    pagina.dnaLock = await botoesEm('netArsenal', `[...document.querySelectorAll('#content .entry')].some(e => /^DNA Lock/.test(e.textContent.trim()) && e.querySelector('[data-pedir-loja]'))`);
+    // Um personagem em jogo (a loja da campanha): o item aparece, com o foco.
+    const pedir = async (pc, paginaDoItem, item) => {
+      await edge.evaluate(`window.playerAccount.select(${JSON.stringify(pc)})`);
+      await edge.evaluate(`wikiApp.openPage(${JSON.stringify(paginaDoItem)})`);
+      for (let i = 0; i < 20 && !(await edge.evaluate(`!!document.querySelector('[data-pedir-loja="${item}"]')`)); i++) await edge.sleep(200);
+      await edge.evaluate(`document.querySelector('[data-pedir-loja="${item}"]').click()`);
+      for (let i = 0; i < 40 && !(await edge.evaluate(`!!document.querySelector('#cc-shop [data-shop-busca]')`)); i++) await edge.sleep(200);
+      await edge.sleep(300);
+      return edge.evaluate(`({ pagina: wikiApp.currentPage(), pc: document.querySelector('[data-shop-pc]')?.value, busca: document.querySelector('[data-shop-busca]')?.value, foco: document.activeElement?.closest('[data-shop-row]')?.dataset.shopRow || '', fora: document.querySelector('[data-shop-alvo-fora]')?.textContent || '' })`);
+    };
+    const emJogo = await pedir(pacoteId, 'weapons2077', lexington);
+    // Ainda na criação (a loja inicial esconde o que passa do teto de 1.000eb): o aviso, sem o item.
+    const naCriacao = await pedir(soloId, 'bcArmas', 'black-chrome_weapons:arasaka-weeping-reaver-katana');
+    await edge.ir(`${rede}/?depois-do-pedir#personagens`, 1500);
+    return [pagina.botoes === pagina.cartoes && pagina.cartoes >= 40 && !pagina.criador && pagina.catalogo && pagina.glossario === 0 && pagina.dnaLock === true
+      && emJogo.pagina === 'loja' && emJogo.pc === pacoteId && emJogo.busca === 'Militech M-10AF Lexington' && emJogo.foco === lexington && !emJogo.fora
+      && naCriacao.pc === soloId && naCriacao.foco === '' && /^Arasaka Weeping Reaver Katana não aparece na loja deste personagem \(acima de 1\.000eb\)\.$/.test(naCriacao.fora),
+    `na criação ${JSON.stringify(naCriacao)} · em jogo ${JSON.stringify(emJogo)} · ${JSON.stringify(pagina)}`];
+  });
   // ---------- Depois do Foundry: o Foundry manda ----------
   await r.passo('depois do Foundry: o criador avisa e trava o que é regra; o nome continua aberto', async () => {
     await edge.evaluate(`wikiApp.openPage('criador', { section: ${JSON.stringify(pacoteId)} })`);

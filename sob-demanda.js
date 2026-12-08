@@ -5,7 +5,9 @@
 //   setup carrega os arquivos e chama o de verdade (window.characterCreator.pages);
 // - a rolagem do Night Market (o "wiki:rolagem" das Tabelas rápidas) carrega o criador e repete o aviso, para ele pôr os
 //   itens e o botão Montar;
-// - quem precisa do criador fora dessas páginas (o "Novo personagem" do menu da conta) chama carregar('criador').
+// - quem precisa do criador fora dessas páginas (o "Novo personagem" do menu da conta) chama carregar('criador');
+// - o "Pedir na loja" dos cartões do catálogo (wiki-app.js) chama catalogo(): só o catálogo da Loja, o mesmo arquivo do
+//   pacote do criador (carrega uma vez só, venha por onde vier).
 //
 // Os arquivos de cada pacote estão na própria página, num <template id="sob-demanda-<pacote>">: ali as tags não rodam
 // nem baixam, e o servidor põe a versão de cada arquivo no endereço (o cache longo de um ano).
@@ -65,5 +67,10 @@
     carregar('criador').then(avisar, () => esperando.delete(botao));
   });
 
-  window.fieldbookSobDemanda = { carregar, pages };
+  const catalogo = () => {
+    const src = enderecos('criador').find(item => /(^|\/)loja-catalogo\.js(\?|$)/.test(item));
+    return src ? arquivo(src) : Promise.reject(new Error('Sem o catálogo da Loja nesta página.'));
+  };
+
+  window.fieldbookSobDemanda = { carregar, catalogo, pages };
 })();
