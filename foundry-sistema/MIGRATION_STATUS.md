@@ -11943,6 +11943,29 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
   terminada; a recusa e o cancelamento do mestre sem a frase; sem o painel do mestre; o painel com as terminadas; o
   Desistir que some; sem as Terminadas; o celular lado a lado; os botões pequenos). Os arquivos voltaram pelo md5.
 
+### Ciclo 254 (2026-12-08): C128, as notas secretas do contêiner só para o mestre (sessão KouArt)
+
+- **Origem:** o achado de fora do plano das trocas (`trocas-plano/PLANO.md`, seção 11): a ficha do contêiner mostrava os
+  segredos a quem é dono. Faltava conferir se isso vazava as notas do mestre para os jogadores.
+- **O CORE 0.92.4:** a ficha do contêiner não tem notas (o `cpr-actor-sheet.js` pula o `enrichHTML` no `container`), e
+  o `cpr-container.js` cria o contêiner com `ownership: { default: 3 }`: todos os jogadores donos. O nosso
+  `documentos.mjs` faz o mesmo, e a nossa ficha tem as notas, enriquecidas com `secrets: ator.isOwner`.
+- **Conferido:** vazava. O passo novo do G4, sem a correção, mostrou ao jogador o bloco `<section class="secret">` das
+  notas da loja e do saque, na ficha aberta por ele.
+- **Entrega:** `ficha-conteiner.mjs`, o `secrets` das notas passa a ser `game.user.isGM` (o `mestre` do contexto). O
+  jogador lê a parte pública das notas; o mestre, tudo. Os dados do ator continuam no cliente do jogador dono (o Foundry
+  manda o ator inteiro a quem o vê): o segredo some da ficha, não do console.
+- **Fora deste ciclo:** as fichas do personagem, do veículo e da NET também usam `secrets: ator.isOwner`. No personagem e
+  no veículo do jogador, o dono ver os próprios segredos é o comportamento do Foundry; nos atores da NET e nos capangas
+  que um jogador possua, fica para o usuário dizer se o segredo deve ser só do mestre.
+- **Teste de referência (G4):** o passo "C128: as notas secretas do contêiner só para o mestre": uma loja e um saque com
+  a nota pública e o bloco secreto, sem permissão dada (nascem com os jogadores donos, o 3); no navegador de um jogador
+  novo (porta 9480), as duas fichas mostram a parte pública e não o segredo (nem nas notas, nem em lugar nenhum da
+  janela); no do mestre, as duas mostram os dois.
+- **Portões:** G1 318 e G2 limpos; G3 987/987; G4 375/375 (722 s).
+- **Mutações:** 3 de 3 caíram, no passo do G4: voltar ao `ator.isOwner` (a rodada antes da correção), `secrets: false`
+  (o mestre deixa de ver) e `secrets: true` (o jogador vê). O arquivo voltou pelo md5.
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

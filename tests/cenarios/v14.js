@@ -25887,6 +25887,55 @@ module.exports = async ({ edge, servidores, r }) => {
       }
     });
 
+    await r.passo('C128: as notas secretas do contêiner só para o mestre: na banca (a loja) e no saque, que nascem com os jogadores donos (como no CORE), a ficha aberta pelo jogador mostra a parte pública das notas e não o bloco secreto; a do mestre mostra os dois', async () => {
+      let cliente;
+      const publico = 'C128 O balcão aceita eurodólar.', segredo = 'C128 O cofre fica atrás do balcão.';
+      const notas = `<p>${publico}</p><section class="secret" id="secret-c128"><p>${segredo}</p></section>`;
+      const preparo = await edge.evaluate(`(async () => {
+        const atores = [];
+        let usuario;
+        try {
+          usuario = await User.implementation.create({ name: 'Jogador C128', role: CONST.USER_ROLES.PLAYER });
+          for (const tipo of ['loja', 'saque']) atores.push(await Actor.implementation.create({ name: 'C128 ' + tipo, type: 'conteiner', system: { tipo, notas: ${JSON.stringify(notas)} } }));
+          return { usuario: usuario.id, conteineres: atores.map(ator => ator.id), padrao: atores.map(ator => ator.ownership.default) };
+        } catch (erro) {
+          for (const ator of atores) await ator.delete(); await usuario?.delete(); throw erro;
+        }
+      })()`);
+      // A ficha aberta: o texto da seção das notas e se o segredo aparece em algum lugar da janela.
+      const lerFichas = navegador => navegador.evaluate(`(async () => {
+        const esperar = async condicao => { for (let i = 0; i < 80 && !condicao(); i++) await new Promise(r => setTimeout(r, 100)); return Boolean(condicao()); };
+        const ids = ${JSON.stringify(preparo.conteineres)};
+        await esperar(() => ids.every(id => game.actors.get(id)));
+        const fichas = [];
+        for (const id of ids) {
+          const ator = game.actors.get(id);
+          await ator.sheet.render({ force: true });
+          await esperar(() => ator.sheet.element?.querySelector('section.notas'));
+          const notas = ator.sheet.element.querySelector('section.notas');
+          fichas.push({ tipo: ator.system.tipo, dono: ator.isOwner, publico: notas.textContent.includes(${JSON.stringify(publico)}),
+            secreto: notas.textContent.includes(${JSON.stringify(segredo)}), naJanela: ator.sheet.element.innerHTML.includes(${JSON.stringify(segredo)}) });
+          await ator.sheet.close();
+        }
+        return { gm: game.user.isGM, fichas };
+      })()`);
+      try {
+        cliente = await abrirEdge({ porta: 9480, saida: path.join(servidores.raiz, 'tests', '.saida'), prefixo: 'v14-c128-' });
+        await foundry14.capturarAvisos(cliente); await foundry14.entrarComo(cliente, mesa.url, 'Jogador C128');
+        const doJogador = await lerFichas(cliente), doMestre = await lerFichas(edge);
+        const avisos = await foundry14.avisosDoSistema(cliente), erros = cliente.erros.slice();
+        // O contêiner sem permissão nasce com todos os jogadores donos (3, o OWNER; documentos.mjs, como o CORE).
+        const ok = preparo.padrao.every(nivel => nivel === 3)
+          && !doJogador.gm && doJogador.fichas.length === 2 && doJogador.fichas.every(f => f.dono && f.publico && !f.secreto && !f.naJanela)
+          && doMestre.gm && doMestre.fichas.length === 2 && doMestre.fichas.every(f => f.publico && f.secreto)
+          && avisos.length === 0 && erros.length === 0;
+        return [ok, JSON.stringify({ preparo, doJogador, doMestre, avisos, erros })];
+      } finally {
+        await cliente?.fechar();
+        await edge.evaluate(`(async () => { for (const id of ${JSON.stringify(preparo.conteineres)}) { const ator = game.actors.get(id); await ator?.sheet?.close(); await ator?.delete(); } await game.users.get('${preparo.usuario}')?.delete(); return true; })()`);
+      }
+    });
+
     await r.passo('nenhum aviso de compatibilidade nem erro vindo do sistema, no navegador do mestre e no do jogador', async () => {
       const doMestre = await foundry14.avisosDoSistema(edge);
       const doJogador = jogador ? await foundry14.avisosDoSistema(jogador) : ['sem o navegador do jogador'];

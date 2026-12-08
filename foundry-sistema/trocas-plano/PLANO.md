@@ -368,7 +368,8 @@ recomendações"), junto das 1 a 13:
 
 - **As notas secretas do contêiner:** a ficha mostra os segredos a quem é dono (`ficha-conteiner.mjs:92`,
   `secrets: ator.isOwner`), e no CORE os jogadores são donos dos contêineres. A conferir: se o jogador vê as notas
-  secretas da loja e do saque.
+  secretas da loja e do saque. **Conferido:** via (o passo do G4 mostrou o segredo ao jogador); consertado no C128
+  (ciclo 254), o segredo só para o mestre.
 - **O `mesa.json` vai para a IA do NetWire** (`api-campanhas.js:234`, segundo o anexo do mestre): a conferir, porque
   qualquer segredo da banca no servidor não pode ir junto.
 - **O `system.carregada` órfão:** o `levarItem` copia a arma carregada apontando para a munição da ficha de origem (o

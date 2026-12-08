@@ -314,7 +314,9 @@ Sistema próprio de Cyberpunk RED para o **Foundry VTT 14**, feito em volta da w
     loja nova, todos a 100%);
   - **a trava:** o jogador que tenta mover o token do contêiner sem "Mover o contêiner" ganha o aviso, e o token fica;
   - **o ator novo** nasce loja, com o token solto e neutro e todos os jogadores donos: como no CORE, a ficha só funciona
-    assim (quem pega muda o contêiner). O que o jogador não pode usar não aparece.
+    assim (quem pega muda o contêiner). O que o jogador não pode usar não aparece;
+  - **as notas** (o C128, ciclo 254): o mestre escreve; o jogador lê. O bloco secreto das notas só aparece ao mestre,
+    mesmo com o jogador dono do contêiner (a banca e o saque guardam ali o que o grupo ainda não sabe).
 - **Tokens dinâmicos** (o C45, parte 1, ciclo 176; pedido do usuário): a imagem do token muda pela direção em que ele está
   virado e pelo estado do ator. A arte é em vista de cima 3/4, em 8 direções, e não gira (o token fica em pé); a direção é
   o giro que o Foundry 14 dá sozinho ao token no movimento (a configuração do núcleo "Girar o token automaticamente").

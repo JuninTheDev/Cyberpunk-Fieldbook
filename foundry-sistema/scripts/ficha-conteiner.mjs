@@ -97,7 +97,9 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
       compraDosJogadores: s.permissoes.vender, configuraCompra: mestre && s.permissoes.vender,
       // A grade (o C109, parte 2): o saque, o esconderijo e o personalizado; mexer nela, o mestre ou "Mudar os itens".
       comGrade: conteinerTemGrade(s.tipo), mexeNaGrade: mestre || s.permissoes.mudar, lado: LADO_DO_CONTEINER,
-      notasRicas: await foundry.applications.ux.TextEditor.implementation.enrichHTML(s.notas, { relativeTo: ator, secrets: ator.isOwner }),
+      // O segredo das notas, só para o mestre (o C128): o contêiner nasce com os jogadores donos (documentos.mjs, como o
+      // CORE, que não mostra notas no contêiner), e o isOwner mostrava o bloco secreto da banca e do saque a eles.
+      notasRicas: await foundry.applications.ux.TextEditor.implementation.enrichHTML(s.notas, { relativeTo: ator, secrets: mestre }),
       // A banca do NPC (o C124): a loja que cobra pode virar banca; aberta, o jogador negocia pela janela Negociar.
       podeTerBanca: mestre && !s.permissoes.deGraca, jeitos: JEITOS, vendedores: vendedores(),
       banca: s.comercio.banca && !s.permissoes.deGraca ? { jeito: JEITOS[s.comercio.jeito] ?? '', vendedor: game.actors.get(s.comercio.vendedor)?.name ?? '' } : null
