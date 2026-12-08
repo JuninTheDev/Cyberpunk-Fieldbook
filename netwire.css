@@ -838,6 +838,17 @@ body:has(#content .nw-entry) .content { width: 100%; max-width: none; margin: 0;
   .tabela-cartao td:first-child { display: block; padding-bottom: 6px; color: var(--tx); font-weight: 700; }
   .tabela-cartao td:first-child::before { content: none; }
 }
+/* As tabelas longas (mais de 12 linhas; a fase 4): a caixa fica com até 70% da altura da tela e rola por dentro, com o
+   cabeçalho fixo no alto dela. O fundo do cabeçalho é opaco (as linhas passam por baixo) e a linha de baixo é uma sombra
+   (a borda some na tabela colapsada). No celular, a tabela que vira cartões fica inteira, como antes. Fora da tela (a
+   impressão), a tabela inteira. */
+@media screen {
+  .table-wrap:has(> table > tbody > tr:nth-child(13)) { max-height: 70vh; overflow-y: auto; }
+  .table-wrap:has(> table > tbody > tr:nth-child(13)) thead th { position: sticky; top: 0; z-index: 2; background: var(--w); box-shadow: inset 0 -1px 0 var(--l); }
+}
+@media screen and (max-width: 640px) {
+  .table-wrap:has(> table.tabela-cartao > tbody > tr:nth-child(13)) { max-height: none; }
+}
 /* A ficha no celular: a faixa fixa dos vitais (o HP com a barra), logo abaixo do topo. No PC, os vitais ficam do lado. */
 .cc-vitals-strip { display: none; }
 @media screen and (max-width: 760px) {

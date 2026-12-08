@@ -130,4 +130,44 @@ module.exports = async ({ edge, servidores, r }) => {
     const ok = inicio.primeiro < 1000 && inicio.chips.join() === 'Rebuilds,Power,Smart,Munição Smart melhorada,Tech,Qualidade das armas' && inicio.fechado && inicio.vazios === 0 && inicio.comRecurso > 0 && inicio.linha === 'flex' && peloChip && peloEndereco && naTabela === 'none';
     return [ok, JSON.stringify({ ...inicio, peloChip, peloEndereco, naTabela })];
   });
+  // As tabelas longas (a fase 4 da reestruturação de UX): com mais de 12 linhas, a caixa fica com até 70% da altura da
+  // tela e rola por dentro, com o cabeçalho fixo (e opaco) no alto dela; a curta fica como era. Vale para a tabela de
+  // comparação do catálogo. No celular, a tabela que vira cartões fica inteira; a que continua tabela mantém a caixa.
+  await r.passo('tabelas longas: até 70% da tela, rolando por dentro com o cabeçalho fixo; no celular, os cartões inteiros', async () => {
+    const medir = `(() => {
+      const caixas = [...document.querySelectorAll('#content .table-wrap')].filter(w => w.offsetHeight);
+      const longa = caixas.reduce((maior, w) => (w.querySelectorAll('tbody tr').length > (maior ? maior.querySelectorAll('tbody tr').length : 0) ? w : maior), null);
+      const curta = caixas.find(w => w.querySelectorAll('tbody tr').length <= 12);
+      const th = longa.querySelector('thead th');
+      longa.scrollTop = 400;
+      const fundo = getComputedStyle(th).backgroundColor;
+      return {
+        linhas: longa.querySelectorAll('tbody tr').length,
+        altura: Math.round(longa.getBoundingClientRect().height), tela: innerHeight,
+        rola: longa.scrollTop > 0,
+        cabecalho: Math.round(th.getBoundingClientRect().top - longa.getBoundingClientRect().top),
+        opaco: !/rgba\\(.*, 0(\\.\\d+)?\\)$/.test(fundo) && fundo !== 'transparent',
+        curta: curta ? getComputedStyle(curta).maxHeight : 'sem curta',
+        treze: caixas.filter(w => w.querySelectorAll('tbody tr').length === 13).map(w => getComputedStyle(w).maxHeight !== 'none')
+      };
+    })()`;
+    await edge.ir(`${servidores.local}/?tabelas#gear`, 1500);
+    const equipamento = await edge.evaluate(medir);
+    await edge.ir(`${servidores.local}/?tabelas-cyber#cyberware`, 1500);
+    const cyberware = await edge.evaluate(medir);
+    await edge.ir(`${servidores.local}/?tabelas-comparar#weapons2077`, 1500);
+    await verComo('table');
+    const comparar = await edge.evaluate(medir);
+    await verComo('cards');
+    await edge.celular(true);
+    await edge.ir(`${servidores.local}/?tabelas-celular#skills`, 1500);
+    const cartoes = await edge.evaluate(`(() => { const w = [...document.querySelectorAll('#content .table-wrap')].find(x => x.querySelector('.tabela-cartao') && x.querySelectorAll('tbody tr').length > 12); return w ? getComputedStyle(w).maxHeight : 'sem tabela'; })()`);
+    await edge.ir(`${servidores.local}/?tabelas-celular-gear#gear`, 1500);
+    const celularTabela = await edge.evaluate(`(() => { const w = [...document.querySelectorAll('#content .table-wrap')].find(x => !x.querySelector('.tabela-cartao') && x.querySelectorAll('tbody tr').length > 12); return w ? getComputedStyle(w).maxHeight : 'sem tabela'; })()`);
+    await edge.celular(false);
+    const caixa = m => m.linhas > 12 && Math.abs(m.altura - Math.round(m.tela * 0.7)) <= 2 && m.rola && Math.abs(m.cabecalho) <= 1 && m.opaco;
+    const ok = caixa(equipamento) && equipamento.curta === 'none' && caixa(comparar) && cyberware.treze.length > 0 && cyberware.treze.every(Boolean)
+      && cartoes === 'none' && celularTabela !== 'none' && celularTabela !== 'sem tabela';
+    return [ok, JSON.stringify({ cartoes, celularTabela, cyberware: cyberware.treze, equipamento, comparar })];
+  });
 };
