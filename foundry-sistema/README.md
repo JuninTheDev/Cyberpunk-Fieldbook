@@ -590,7 +590,11 @@ Sistema próprio de Cyberpunk RED para o **Foundry VTT 14**, feito em volta da w
 
   A rodada é a do combate de que o personagem participa. Fora de combate, o Ponto Fraco e a Deflexão valem toda vez.
 - **Desfazer:** o cartão do resultado tem o botão, só para o mestre. Devolve o HP, o SP e o escudo, tira as lesões e o Suprimido, e devolve o Ponto Fraco e a Deflexão que o ataque gastou (e a carga Tech da arma).
-- **Munição:** cada tiro sai do pente, e **↻** recarrega com a munição compatível da ficha. O ataque de um jogador sem mestre na mesa para antes de gastar a bala.
+- **Munição:** cada tiro sai do pente, e **↻** recarrega com a munição compatível que está com o personagem (ciclo 261: a
+  do esconderijo, a do porta-malas e a de "Para organizar" não contam, como no quadro de prontidão; o aviso diz que ela
+  está guardada). O "Trocar a munição" só oferece essas. A importação da wiki carrega a arma como o personagem chega; a atualização da
+  montagem, depois, segue a regra.
+  O ataque de um jogador sem mestre na mesa para antes de gastar a bala.
 - **Falha crítica da arma** (C13, ciclo 88): na ficha da arma de qualidade ruim, "Na falha crítica" escolhe Emperra,
   Quebra, Quebra sem conserto ou Cara ou coroa. O resultado do ataque mostra a consequência numa falha crítica efetiva,
   mesmo quando acerta. A Recuperação de Falhas do Solo a suprime. O padrão é Emperra, inclusive nas armas antigas.
@@ -982,7 +986,8 @@ E a do navegador de cada um:
   da wiki e no pedido da loja (depois de a arma carregar); o teto de 1 não divide. **Antes da importação** (ciclo 239), a
   aba Inventário da wiki mostra a grade da criação (a mesma conta da importação: `scripts/grade-da-criacao.mjs`); o dono e o
   mestre mudam os itens de lugar (só mover), e a importação põe cada item onde a wiki o mostrava. **As travas** (ciclo 240): em
-  combate, a wiki só muda de lugar no mesmo uso (sacar e guardar são na mesa); com a mesa aberta, o esconderijo e o
+  combate, a wiki só muda de lugar no mesmo uso (sacar e guardar são na mesa; desde o ciclo 261, sacar do coldre para a
+  mão livre vale também na wiki: o coldre é "fácil acesso" e não custa Ação); com a mesa aberta, o esconderijo e o
   porta-malas são na mesa. **Sem o mestre** (ciclo 240), o primeiro jogador dono conectado aplica o que veio da wiki nos
   atores dele, e a mesa recusa, ao aplicar, a mudança de uso em combate. **A mochila** (ciclo 241, a regra da casa): o Carryall do
   CORE é a P (4×4 nas costas, 20eb); a média (`casa:carryall-media`, 5×5, 50eb) e a grande (`casa:carryall-grande`, 6×6,

@@ -137,11 +137,14 @@ test('C113: a pilha que chega acima do teto da grade entra dividida, uma por tet
 
 test('C114: as travas: em combate, a wiki só move dentro do mesmo uso; com a mesa aberta, nada entra nem sai do esconderijo e do porta-malas (dentro dele, sim); o motivo da regra vem antes; o projetado não as usa', () => {
   const lugares = lugaresDoPersonagem({ moradia: { descricao: 'Quitinete' }, mochila: 'P', veiculos: [{ id: 'carro', nome: 'Carro', catalogo: '', tipo: '' }] });
-  const itens = [...personagem(), resumido(doCatalogo('core_ammo:heavy-pistol-basic', { id: 'guardadas', qtd: 4, grade: noLugar('esconderijo', 0, 0) }))];
+  const itens = [...personagem(), resumido(doCatalogo('core_ammo:heavy-pistol-basic', { id: 'guardadas', qtd: 4, grade: noLugar('esconderijo', 0, 0) })),
+    resumido(doCatalogo('core_weapons:light-melee', { id: 'faca', grade: noLugar('mochila', 3, 0) }))];
   const conferir = (op, opcoes) => conferirOperacao(itens, lugares, op, opcoes);
   const combate = { emCombate: true }, sessao = { mesaAberta: true };
-  // Em combate: sacar (o coldre para a mão) e guardar (os bolsos para o esconderijo) não; mudar de bolso, sim.
-  assert.equal(conferir({ tipo: 'mover', item: 'pistola', para: { lugar: 'corpo:maoPrincipal' } }, combate), MOTIVO_DO_COMBATE);
+  // Em combate: sacar da mochila e guardar (os bolsos para o esconderijo), não; mudar de bolso, sim. Sacar do coldre, sim
+  // (o coldre é "fácil acesso", a decisão do mestre de 2026-12-10, o C135; antes, o C114 recusava).
+  assert.equal(conferir({ tipo: 'mover', item: 'pistola', para: { lugar: 'corpo:maoPrincipal' } }, combate), null);
+  assert.equal(conferir({ tipo: 'mover', item: 'faca', para: { lugar: 'corpo:maoPrincipal' } }, combate), MOTIVO_DO_COMBATE);
   assert.equal(conferir({ tipo: 'mover', item: 'pistola', para: { lugar: 'corpo:maoPrincipal' } }), null);
   assert.equal(conferir({ tipo: 'mover', item: 'agent', para: { lugar: 'esconderijo', x: 3, y: 0 } }, combate), MOTIVO_DO_COMBATE);
   assert.equal(conferir({ tipo: 'mover', item: 'agent', para: { lugar: 'bolsos', x: 2, y: 0 } }, combate), null);
@@ -162,6 +165,34 @@ test('C114: as travas: em combate, a wiki só move dentro do mesmo uso; com a me
   // O projetado (o que já está na fila) não usa as travas: quem confere é a mesa, ao aplicar.
   const ops = [{ id: 'g', seq: 1, tipo: 'mover', item: 'agent', para: { lugar: 'esconderijo', x: 3, y: 0 } }];
   assert.equal(projetar(itens, ops, lugares).find(item => item.id === 'agent').grade.lugar, 'esconderijo');
+});
+
+test('C135: em combate, sacar do coldre para a mão livre não custa Ação (o coldre é "fácil acesso"); guardar, sacar de outro lugar e o coldre para fora do corpo, sim; a mão ocupada, a regra recusa', () => {
+  const lugares = lugaresDoPersonagem({ moradia: { descricao: 'Quitinete' }, mochila: 'P' });
+  const itens = [
+    doCatalogo('core_weapons:heavy-pistol', { id: 'pistola', grade: noLugar('coldre') }),
+    doCatalogo('core_weapons:light-melee', { id: 'faca', grade: noLugar('corpo:maoPrincipal'), system: { ...structuredClone(catalogo['core_weapons:light-melee'].system), equipada: true } }),
+    doCatalogo('core_weapons:assault-rifle', { id: 'rifle', grade: noLugar('costas') }),
+    doCatalogo('core_ammo:heavy-pistol-basic', { id: 'balas', qtd: 20, grade: noLugar('cinto', 0, 0) })
+  ].map(resumido);
+  const combate = { emCombate: true };
+  const mover = (item, lugar, opcoes = combate, lista = itens) => conferirOperacao(lista, lugares, { tipo: 'mover', item, para: { lugar, x: 0, y: 0 } }, opcoes);
+  // O rifle vai com as duas mãos: sem a faca na mão.
+  const maosLivres = itens.filter(item => item.id !== 'faca');
+  // O coldre para a mão livre: de graça, em combate também.
+  assert.equal(mover('pistola', 'corpo:maoSecundaria'), null);
+  // A mão ocupada: a regra recusa antes (não é a trava).
+  assert.notEqual(mover('pistola', 'corpo:maoPrincipal'), null);
+  assert.notEqual(mover('pistola', 'corpo:maoPrincipal'), MOTIVO_DO_COMBATE);
+  // Guardar (a mão para a mochila) e sacar das costas custam a Ação.
+  assert.equal(mover('faca', 'mochila'), MOTIVO_DO_COMBATE);
+  assert.equal(mover('rifle', 'corpo:maoPrincipal', combate, maosLivres), MOTIVO_DO_COMBATE);
+  // O coldre para o esconderijo é guardar; para a mochila, o mesmo uso.
+  assert.equal(mover('pistola', 'esconderijo'), MOTIVO_DO_COMBATE);
+  assert.equal(mover('pistola', 'mochila'), null);
+  // Fora de combate, tudo pela regra.
+  assert.equal(mover('faca', 'mochila', {}), null);
+  assert.equal(mover('rifle', 'corpo:maoPrincipal', {}, maosLivres), null);
 });
 
 test('C114: quem aplica no Foundry: o mestre ativo; sem ele, o primeiro jogador dono conectado (o de menor id); sem ninguém, ninguém', () => {

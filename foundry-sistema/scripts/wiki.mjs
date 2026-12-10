@@ -320,7 +320,7 @@ async function carregarArmas(ator, entradas) {
     if (!municao) continue;
     for (const arma of porUid(ator, entrada.uid).filter(item => item.type === 'arma' && item.system.pente.max)) {
       await arma.update({ 'system.carregada': municao.id });
-      await arma.recarregar();
+      await arma.recarregar({ deQualquerLugar: true });
     }
   }
 }
@@ -535,6 +535,7 @@ export async function atualizarDaWiki(ator) {
       if (montagem.mudancas.length) await ator.updateEmbeddedDocuments('Item', montagem.mudancas, { montagemDaWiki: true });
       for (const { item, municao } of montagem.carregar) {
         await item.update({ 'system.carregada': municao.id });
+        // Com o personagem já na mesa, a regra da mesa (o C135): só a munição que está com ele.
         await item.recarregar();
       }
     }

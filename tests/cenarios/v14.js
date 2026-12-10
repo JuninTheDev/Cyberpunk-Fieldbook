@@ -23906,6 +23906,63 @@ module.exports = async ({ edge, servidores, r }) => {
       return [ok, JSON.stringify(c133)];
     });
 
+    await r.passo('C135: o recarregar usa só a munição que está com o personagem (a do esconderijo não, com o aviso); o "Trocar a munição" só oferece a que está com ele (com uma, recarrega sem perguntar), mesmo com a carregada guardada; a importação da wiki (deQualquerLugar) carrega como chega', async () => {
+      const c135 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const A = await import('/systems/' + S + '/scripts/painel/acoes.mjs');
+        const avisar = ui.notifications.warn;
+        const avisos = [];
+        ui.notifications.warn = mensagem => { avisos.push(String(mensagem)); };
+        let ator;
+        try {
+          ator = await Actor.implementation.create({ name: 'C135 Recarga', type: 'personagem', ownership: { default: 0 }, system: { moradia: { descricao: 'Cobertura de luxo', custo: 15000 } }, items: [
+            pegar('core_weapons:heavy-pistol', { system: { pente: { value: 0 } } }), pegar('core_weapons:very-heavy-pistol', { system: { pente: { value: 0 } } }),
+            pegar('core_gear:carryall', { system: { uso: 'equipado' } }),
+            pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 30 } }), pegar('core_ammo:very-heavy-pistol-basic', { system: { quantidade: 10 } })] });
+          const por = id => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+          const mover = (item, lugar, x = 0, y = 0) => game.system.api.inventario.moverNaGrade(item, { lugar, x, y, girado: false });
+          const pistola = por('core_weapons:heavy-pistol'), pesada = por('core_weapons:very-heavy-pistol');
+          const longe = por('core_ammo:heavy-pistol-basic'), longePesada = por('core_ammo:very-heavy-pistol-basic');
+          await mover(pistola, 'corpo:maoPrincipal');
+          await mover(pesada, 'mochila');
+          await mover(longe, 'esconderijo');
+          await mover(longePesada, 'esconderijo', 2, 0);
+          // 1. Só no esconderijo: não recarrega, e o aviso diz onde está.
+          const soLonge = { volta: await pistola.recarregar(), pente: pistola.system.pente.value, longe: longe.system.quantidade, aMao: pistola.municaoAMao(longe), compativel: pistola.municaoCompativel(longe), aviso: avisos.at(-1) ?? null };
+          // O "Trocar a munição" sem nenhuma junto: o mesmo aviso, sem a janela.
+          const avisosDaTroca = avisos.length;
+          soLonge.troca = await Promise.race([A.trocarMunicao(ator, pistola.id), new Promise(r => setTimeout(() => r('janela'), 3000))]);
+          soLonge.avisoDaTroca = avisos.length === avisosDaTroca + 1 ? avisos.at(-1) : null;
+          // 2. 20 balas no cinto, e a carregada é a do esconderijo (a arma foi carregada com ela antes): o "Trocar a munição"
+          // tem uma opção só (a do cinto) e recarrega com ela, sem a janela.
+          const [perto] = await ator.createEmbeddedDocuments('Item', [pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 20 } })]);
+          await mover(perto, 'cinto');
+          await pistola.update({ 'system.carregada': longe.id });
+          const avisosAntes = avisos.length;
+          const troca = await Promise.race([A.trocarMunicao(ator, pistola.id), new Promise(r => setTimeout(() => r('janela'), 3000))]);
+          if (troca === 'janela') for (const app of [...foundry.applications.instances.values()].filter(app => app.options?.classes?.includes('painel-tatico-municao'))) await app.close();
+          const comPerto = { troca, pente: pistola.system.pente.value, carregada: pistola.system.carregada === perto.id, perto: perto.system.quantidade, longe: longe.system.quantidade, avisos: avisos.length - avisosAntes };
+          // 3. A importação e a montagem da wiki (deQualquerLugar): carregam com a do esconderijo; o recarregar da mesa, não.
+          const pesadaMesa = await pesada.recarregar();
+          const pesadaWiki = await pesada.recarregar({ deQualquerLugar: true });
+          const importacao = { mesa: pesadaMesa, pente: pesada.system.pente.value, max: pesada.system.pente.max, sobra: longePesada.system.quantidade, wiki: Boolean(pesadaWiki) };
+          return { soLonge, comPerto, importacao };
+        } finally {
+          ui.notifications.warn = avisar;
+          if (ator) await ator.delete();
+        }
+      })()`);
+      const { soLonge, comPerto, importacao } = c135;
+      const longeAviso = 'Heavy Pistol: a munição compatível não está com o personagem (está guardada ou em "Para organizar").';
+      const ok = soLonge.volta === null && soLonge.pente === 0 && soLonge.longe === 30 && soLonge.aMao === false && soLonge.compativel === true
+        && soLonge.aviso === longeAviso && soLonge.troca === null && soLonge.avisoDaTroca === longeAviso
+        && comPerto.troca !== 'janela' && comPerto.pente === 8 && comPerto.carregada && comPerto.perto === 12 && comPerto.longe === 30 && comPerto.avisos === 0
+        && importacao.mesa === null && importacao.wiki && importacao.pente === Math.min(importacao.max, 10) && importacao.sobra === 10 - importacao.pente;
+      return [ok, JSON.stringify(c135)];
+    });
+
     await r.passo('C109 (parte 2): o saque tem a grade do Conteúdo (10×8); com a ficha do personagem ao lado, arrastar do saque para os bolsos pega o item e o põe no quadrado; de volta, ele entra no Conteúdo onde foi solto; onde não serve, recusa e nada sai do saque; o saque menor manda o que não cabe para "Para organizar"; a migração 12 devolve o lugar a quem não tem', async () => {
       const c109b = await edge.evaluate(`(async () => {
         const S = game.system.id;
@@ -24788,7 +24845,9 @@ module.exports = async ({ edge, servidores, r }) => {
           for (let y = 0; l && y < l.a; y++) for (let x = 0; x < l.l; x++) if (!regra.conferirOperacao(antes.projetado, antes.lugares, { tipo: 'mover', item: item.id, para: { lugar, x, y, girado: false } }, { body: antes.body })) return { lugar, x, y };
           return null;
         };
-        const pequeno = antes.projetado.find(i => ['bolsos', 'cinto', 'organizar'].includes(i.grade.lugar) && regra.tamanhoDoItem(i)?.l === 1 && regra.tamanhoDoItem(i)?.a === 1);
+        const umPorUm = i => ['bolsos', 'cinto', 'organizar'].includes(i.grade.lugar) && regra.tamanhoDoItem(i)?.l === 1 && regra.tamanhoDoItem(i)?.a === 1;
+        // A munição primeiro (o C135): a arma carregada com ela, guardada no esconderijo, chega carregada na importação.
+        const pequeno = antes.projetado.find(i => i.type === 'municao' && umPorUm(i)) ?? antes.projetado.find(umPorUm);
         const arma = antes.projetado.find(i => i.type === 'arma' && i.grade.lugar.startsWith('corpo:'));
         const noEsconderijo = pequeno && livre(pequeno, 'esconderijo');
         const noPortaMalas = arma && livre(arma, porta);
@@ -24844,7 +24903,8 @@ module.exports = async ({ edge, servidores, r }) => {
           for (const item of ator.items) { const uid = item.getFlag(S, 'wikiUid'); if (uid && !primeiros[uid]) primeiros[uid] = item; }
           return { ator: ator.id, lugares, veiculos,
             grades: Object.fromEntries(Object.entries(primeiros).map(([uid, item]) => [uid, item.getFlag(S, 'grade') ?? null])),
-            armaEquipada: primeiros[${JSON.stringify(arma.id)}]?.system.equipada };
+            armaEquipada: primeiros[${JSON.stringify(arma.id)}]?.system.equipada,
+            carregadasDoEsconderijo: ator.items.filter(i => i.type === 'arma' && i.system.pente.max && i.system.carregada && i.system.carregada === primeiros[${JSON.stringify(pequeno.id)}]?.id).map(i => i.system.pente.value === i.system.pente.max) };
         })()`);
         atorId = importado.ator;
         const naWiki = lugar => (lugar.startsWith('veiculo:') ? `veiculo:${importado.veiculos[lugar.slice('veiculo:'.length)]}` : lugar);
@@ -24852,10 +24912,11 @@ module.exports = async ({ edge, servidores, r }) => {
         const resultado = {
           criacao: antes.criacao === true, portaMalas: antes.lugares.some(l => l.id === porta), editavel: Boolean(editavel), salvo: [salvo1, salvo2],
           dividir: { avisos, salvos }, diferentes, portaMalasNoFoundry: importado.lugares.includes(naWiki(porta)), armaEquipada: importado.armaEquipada,
+          carregadas: pequeno.type === 'municao' && importado.carregadasDoEsconderijo.length > 0 && importado.carregadasDoEsconderijo.every(Boolean),
           depois: (await api(ops)).criacao ?? null
         };
-        const esperado = { criacao: true, portaMalas: true, editavel: true, salvo: [true, true], dividir: { avisos: ['Antes da importação, a grade só muda de lugar: dividir e juntar são na mesa.'], salvos: 2 }, diferentes: [], portaMalasNoFoundry: true, armaEquipada: false, depois: null };
-        return [Boolean(pequeno && arma) && JSON.stringify(resultado) === JSON.stringify(esperado), JSON.stringify({ resultado, pequeno: pequeno?.name, arma: arma?.name, noEsconderijo, noPortaMalas })];
+        const esperado = { criacao: true, portaMalas: true, editavel: true, salvo: [true, true], dividir: { avisos: ['Antes da importação, a grade só muda de lugar: dividir e juntar são na mesa.'], salvos: 2 }, diferentes: [], portaMalasNoFoundry: true, armaEquipada: false, carregadas: true, depois: null };
+        return [Boolean(pequeno && arma) && JSON.stringify(resultado) === JSON.stringify(esperado), JSON.stringify({ resultado, pequeno: pequeno?.name, arma: arma?.name, noEsconderijo, noPortaMalas, carregadas: importado.carregadasDoEsconderijo })];
       } finally {
         await cliente?.fechar();
         if (atorId) await edge.evaluate(`(async () => { await game.actors.get(${JSON.stringify(atorId)})?.delete(); return true; })()`);

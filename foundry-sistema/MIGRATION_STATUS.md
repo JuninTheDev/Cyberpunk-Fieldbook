@@ -12175,6 +12175,37 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Fica para o próximo:** as decisões do mestre do ciclo 259 (o coldre como "fácil acesso"; o recarregar com a munição
   do esconderijo).
 
+### Ciclo 261 (2026-12-10): C135, o saque do coldre e o recarregar com o que está junto (sessão KouArt)
+
+- **Origem:** as duas decisões do mestre que o ciclo 259 deixou abertas, respondidas em 2026-12-10: o coldre conta como
+  "fácil acesso" (o system-rules.js, "Não custa Ação": sacar arma de fácil acesso numa mão livre; guardar custa), e o
+  recarregar usa só a munição que está com o personagem.
+- **Entrega:**
+  - `compartilhado/regras-grade.mjs`: a trava de combate deixa o coldre para a mão principal ou a secundária (a regra
+    confere antes se a mão está livre). Guardar, sacar das costas, da mochila e do resto continuam com o
+    `MOTIVO_DO_COMBATE`. Vale na wiki (o servidor e a página) e na mesa, que confere o pedido de novo ao aplicar.
+  - `regras-grade-ator.mjs`: `estaComOPersonagem` (a conta do `estaAMao` do quadro; o item sem lugar, como o do NPC,
+    vale).
+  - `documentos.mjs`: `municaoAMao` (a compatível que está com o personagem); o `recarregar` só a usa, também com a
+    carregada guardada, e o aviso diz que a compatível está guardada; `deQualquerLugar` só para a importação da wiki
+    (`wiki.mjs`), que carrega a arma como o personagem chega; a atualização da montagem segue a regra da mesa.
+  - `painel/acoes.mjs`: o "Trocar a munição" só oferece a que está com o personagem; sem nenhuma, o recarregar dá o aviso.
+- **Testes de referência:** G3, "C135: em combate, sacar do coldre…" (o coldre para a mão livre, sim; a mão ocupada, a
+  regra; guardar, as costas e o esconderijo, a trava; fora de combate, tudo pela regra) e "C135: a munição que o
+  recarregar usa…" (cada lugar, o sem lugar e a mesma conta do `estaAMao`). No teste do C114 e no isolado das travas do
+  servidor (`api.test.js`), o "sacar não" passou a ser de uma faca na mochila, e o coldre para a mão, aceito: a decisão
+  nova muda o esperado, sem tirar nenhuma conferência. G4, o passo "C135: o recarregar usa só a munição que está com o
+  personagem" (só no esconderijo, não recarrega e avisa; com 20 no cinto e a carregada guardada, o "Trocar a munição"
+  recarrega com a do cinto sem a janela; a pistola muito pesada com a munição guardada, a mesa não, a importação sim). No "C113 (parte 2)", o item que vai
+  ao esconderijo antes da importação é a munição, e a arma carregada com ela chega com o pente cheio.
+- **Portões:** G1 e G2 limpos; G3 999/999; G4 382/382 (771 s); o isolado das travas do servidor passou.
+- **Mutações:** 11 de 11 caíram: 5 no G3 e no isolado do servidor (o coldre de graça desligado; para qualquer lugar;
+  das costas também; a munição sempre junto; o item sem lugar fora) e 6 no G4 (o recarregar com a guardada; o aviso
+  genérico; o "Trocar a munição" com a guardada, que abriu a janela; a importação sem o `deQualquerLugar`, que só caiu
+  depois de o "C113 (parte 2)" guardar a munição; o "Trocar a munição" sem o aviso, que só caiu depois de o passo o
+  chamar sem nenhuma junto). Uma mutação equivalente (o `op.tipo === 'mover'` da trava) mostrou uma conferência a
+  mais: do coldre só sai arma, que não se divide nem se junta; saiu do código. Os arquivos voltaram pelo md5.
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

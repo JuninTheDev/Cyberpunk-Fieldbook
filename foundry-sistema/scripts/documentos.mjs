@@ -35,6 +35,7 @@ import { vezesNaCabeca } from './regras-lesoes.mjs';
 import { danoNaEstase, desfazerDanoNaEstase } from './cryo.mjs';
 import { gravarNoItemDoVeiculo, limparVinculosCopiados } from './vinculo-veiculo.mjs';
 import { veiculoDirigidoPor } from './tripulacao.mjs';
+import { estaComOPersonagem } from './regras-grade-ator.mjs';
 
 // Os botões do mestre no cartão do dano da NET (net.mjs, aplicarDanoDeNet).
 const ROTULOS_DA_NET = { cerebro: 'No cérebro dos alvos', programa: 'Num programa do alvo', rez: 'Na REZ do Black ICE ou demônio alvo' };
@@ -1199,9 +1200,16 @@ export class ItemCPR extends Item {
       && (!this.perfil2077?.soSmartMelhorada || Boolean(municao.getFlag(SISTEMA, 'arma2077')?.smartMelhorada));
   }
 
+  // A compatível que está com o personagem (o C135): a que o recarregar e o "Trocar a munição" usam.
+  municaoAMao(municao) {
+    return this.municaoCompativel(municao) && estaComOPersonagem(municao);
+  }
+
   // Enche o pente com a munição escolhida (o "Trocar a munição" do Painel Tático) ou com a carregada ou, sem ela, com a
-  // primeira munição compatível do ator.
-  async recarregar({ municao: escolhida = null } = {}) {
+  // primeira munição compatível do ator. Só a que está com o personagem (o C135, a decisão do mestre de 2026-12-10: a do
+  // esconderijo, do porta-malas e de "Para organizar" não; a mesma conta do quadro de prontidão). deQualquerLugar: a
+  // importação da wiki, que carrega a arma como o personagem chega (a montagem, depois, segue a regra).
+  async recarregar({ municao: escolhida = null, deQualquerLugar = false } = {}) {
     if (this.type !== 'arma' || !this.system.pente.max) return null;
     if (this.system.instaladoEm || this.getFlag(SISTEMA, 'armaVeicular')) {
       const regra = this.getFlag(SISTEMA, 'armaVeicular');
@@ -1212,8 +1220,13 @@ export class ItemCPR extends Item {
         return null;
       }
     }
-    const municao = [escolhida?.parent === this.actor ? escolhida : null, this.municaoCarregada, ...(this.actor?.items ?? [])].find(item => item && this.municaoCompativel(item));
-    if (!municao) { ui.notifications.warn(`${this.name}: sem munição compatível.`); return null; }
+    const candidatas = [escolhida?.parent === this.actor ? escolhida : null, this.municaoCarregada, ...(this.actor?.items ?? [])];
+    const municao = candidatas.find(item => item && (deQualquerLugar ? this.municaoCompativel(item) : this.municaoAMao(item)));
+    if (!municao) {
+      const longe = candidatas.some(item => item && this.municaoCompativel(item));
+      ui.notifications.warn(longe ? `${this.name}: a munição compatível não está com o personagem (está guardada ou em "Para organizar").` : `${this.name}: sem munição compatível.`);
+      return null;
+    }
     // O que sobrou no pente volta para a munição que estava nele.
     const anterior = this.municaoCarregada;
     if (anterior && anterior.id !== municao.id && this.system.pente.value) await anterior.update({ 'system.quantidade': anterior.system.quantidade + this.system.pente.value });

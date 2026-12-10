@@ -3,6 +3,7 @@
 // _source) e aos dados do toObject, sem o game.
 import { ehArmaMontadaEmItem } from './armas-cyberware.mjs';
 import { SISTEMA } from './config.mjs';
+import { estaAMao } from './compartilhado/prontidao.mjs';
 import { arrumar, conteinerTemGrade, ehCarryall, ENCAIXES, encaixesDoItem, lugaresDoConteiner, lugaresDoPersonagem, regraDoItem, tamanhoDaMochila, tamanhoDoItem, usoDoItem } from './compartilhado/regras-grade.mjs';
 
 // A grade do item: flags.cpr-fieldbook.grade = { lugar, x, y, girado, rev } (e o uso, em "Para organizar"). O tamanho da
@@ -53,6 +54,14 @@ export function compatDoItem(item) {
   }
   if (tipo === 'municao') return { calibre: x.tipo ?? '', smart: Boolean(fonte.flags?.[SISTEMA]?.arma2077?.smartMelhorada) };
   return null;
+}
+
+// A munição que o recarregar usa (o C135, a decisão do mestre de 2026-12-10): só a que está com o personagem, a mesma
+// conta do quadro de prontidão (o estaAMao): nem o esconderijo, nem o porta-malas, nem "Para organizar". O item sem lugar
+// (o ator sem grade, como o NPC) vale, como antes.
+export function estaComOPersonagem(item) {
+  const lugar = itemNaRegra(item).grade?.lugar;
+  return !lugar || estaAMao(lugar);
 }
 
 // Quem tem grade: o personagem e o contêiner que não é loja (o C109, parte 2). Do documento ou dos dados.

@@ -456,8 +456,11 @@ const estadoDosItens = itens => itens.filter(item => item.grade && tamanhoDoItem
 // As travas (o C114; as decisões 6 e 7 do plano): emCombate (o personagem num combate que já começou), mudar o uso (sacar,
 // guardar) custa uma Ação na mesa, e a wiki só move dentro do mesmo uso; mesaAberta (a sessão), ir do corpo para o
 // esconderijo ou o porta-malas, ou voltar, é ir para casa ou ao carro, e fica na mesa. O estado projetado (o projetar) não
-// as usa: o que já está na fila espera a mesa, que confere de novo.
+// as usa: o que já está na fila espera a mesa, que confere de novo. Sacar do coldre para a mão livre não custa Ação (o
+// coldre é "fácil acesso", a decisão do mestre de 2026-12-10, o C135; o system-rules.js, "Não custa Ação": sacar arma de
+// fácil acesso numa mão livre); guardar custa.
 export const MOTIVO_DO_COMBATE = 'Em combate, mudar o uso (sacar, guardar) custa uma Ação: faça na mesa.';
+const MAOS = ['corpo:maoPrincipal', 'corpo:maoSecundaria'];
 export const MOTIVO_DA_SESSAO = 'Com a mesa aberta, o esconderijo e o porta-malas são na mesa: ir para casa ou ao carro faz parte da sessão.';
 const guardaLonge = lugar => lugar === 'esconderijo' || String(lugar ?? '').startsWith('veiculo:');
 function trava(itens, op, { emCombate, mesaAberta }) {
@@ -467,7 +470,9 @@ function trava(itens, op, { emCombate, mesaAberta }) {
   const para = alvo ? alvo.grade?.lugar ?? null : op.para?.lugar ?? null;
   const usoAntes = usoDoItem(item);
   const usoDepois = alvo ? usoDoItem(alvo) : usoDoLugar(para, usoAntes);
-  if (emCombate && usoDepois !== usoAntes) return MOTIVO_DO_COMBATE;
+  // Do coldre só sai arma, e a arma não se divide nem se junta: só o mover chega à mão.
+  const sacaDoColdre = de === 'coldre' && MAOS.includes(para);
+  if (emCombate && usoDepois !== usoAntes && !sacaDoColdre) return MOTIVO_DO_COMBATE;
   if (mesaAberta && de !== para && (guardaLonge(de) || guardaLonge(para))) return MOTIVO_DA_SESSAO;
   return null;
 }

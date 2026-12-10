@@ -673,13 +673,16 @@ test('C114: as travas no servidor: em combate (o que a mesa mandou), a wiki só 
   const lugares = regras.lugaresDoPersonagem({ moradia: { descricao: 'Quitinete' }, veiculos: [{ id: 'carro', nome: 'Carro' }] });
   const ficha = emCombate => ({ ator: 'ator14', geracao: 14, quando: new Date().toISOString(), stats: { BODY: 6 }, lugares, emCombate, itens: [
     linha('pistola', 'core_weapons:heavy-pistol', { lugar: 'coldre', x: 0, y: 0 }), linha('agent', 'core_gear:agent', { lugar: 'bolsos', x: 0, y: 0 }, 1, { uso: 'carregando' }),
-    linha('guardadas', 'core_ammo:heavy-pistol-basic', { lugar: 'esconderijo', x: 0, y: 0 }, 10)
+    linha('guardadas', 'core_ammo:heavy-pistol-basic', { lugar: 'esconderijo', x: 0, y: 0 }, 10),
+    linha('faca', 'core_weapons:light-melee', { lugar: 'mochila', x: 0, y: 0 })
   ] });
   const pedir = body => servidor.pedir(`${url}/inventario/ops`, { method: 'POST', cookie: jogador.cookie, body });
-  // Em combate (e com a mesa aberta): sacar não; mudar de bolso, sim; dentro do esconderijo, sim.
+  // Em combate (e com a mesa aberta): sacar da mochila não; do coldre, sim (o C135: o coldre é "fácil acesso"); mudar de
+  // bolso, sim; dentro do esconderijo, sim.
   assert.equal((await servidor.pedir(`${url}/mesa`, { method: 'PUT', cookie: mestre, body: ficha(true) })).status, 200);
-  let r = await pedir({ tipo: 'mover', item: 'pistola', para: { lugar: 'corpo:maoPrincipal', x: 0, y: 0 } });
+  let r = await pedir({ tipo: 'mover', item: 'faca', para: { lugar: 'corpo:maoPrincipal', x: 0, y: 0 } });
   assert.deepEqual([r.status, r.json.erro], [409, regras.MOTIVO_DO_COMBATE]);
+  assert.equal((await pedir({ tipo: 'mover', item: 'pistola', para: { lugar: 'corpo:maoSecundaria', x: 0, y: 0 } })).status, 201);
   const doDono = await pedir({ tipo: 'mover', item: 'agent', para: { lugar: 'bolsos', x: 2, y: 0 } });
   assert.equal(doDono.status, 201);
   // Sem o mestre, quem aplica é o dono (o C114): ele mesmo responde.

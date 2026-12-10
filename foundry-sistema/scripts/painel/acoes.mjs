@@ -61,12 +61,12 @@ export function atacar(evento, actor, id) {
 export const rolarDano = (evento, actor, id) => actor.items.get(id)?.rolarDano({ perguntar: comJanela(evento) });
 export const recarregar = (actor, id) => actor.items.get(id)?.recarregar();
 
-// Trocar a munição: as compatíveis do ator (a carregada primeiro); com uma só, recarrega com ela.
+// Trocar a munição: as compatíveis que estão com o personagem (o C135; a carregada primeiro); com uma só, recarrega com ela.
 export async function trocarMunicao(actor, id) {
   const arma = actor.items.get(id);
   if (!arma) return null;
-  const opcoes = actor.items.filter(item => arma.municaoCompativel(item));
-  if (!opcoes.length) { ui.notifications.warn(`${arma.name}: sem munição compatível.`); return null; }
+  const opcoes = actor.items.filter(item => arma.municaoAMao(item));
+  if (!opcoes.length) return arma.recarregar();
   if (opcoes.length === 1) return arma.recarregar({ municao: opcoes[0] });
   const { DialogV2 } = foundry.applications.api;
   const escolha = await DialogV2.wait({

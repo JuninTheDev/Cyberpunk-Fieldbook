@@ -727,6 +727,10 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
 - **O G3 roda de novo depois do registro do ciclo** (ciclo 256): o C63 confere a versão do `system.json` contra o último
   ciclo do MIGRATION_STATUS. O ciclo 255 rodou o G3 antes de escrever o registro e foi ao master com a versão velha. O
   G3 final vem depois da documentação, junto da versão nova.
+- **A decisão nova do mestre muda o esperado, não a conferência** (ciclo 261, o C135): o teste do C114 dizia que sacar
+  do coldre em combate era recusado, e a decisão de 2026-12-10 diz o contrário. O esperado mudou (aceito), com a decisão
+  citada no teste, e a conferência da recusa foi para um caso que continua recusado (a faca na mochila): nenhuma
+  conferência saiu.
 - **O passo que pede pela wiki esvazia a fila antes de acabar** (ciclo 260, o C134): o passo novo pediu uma mudança com
   a mesa sem aplicar e, ao religá-la, esperou 8 s; a fila só se esvazia sozinha na pergunta de 15 s, e o pedido ficou
   pendente para o C113, que conta os pendentes do Nomad e caiu no G4 inteiro (no filtrado, a pergunta caiu a tempo). O

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { estaAMao, htmlDaProntidao, municaoServe, prontidaoDoInventario } from '../../foundry-sistema/scripts/compartilhado/prontidao.mjs';
-import { compatDoItem } from '../../foundry-sistema/scripts/regras-grade-ator.mjs';
+import { compatDoItem, estaComOPersonagem } from '../../foundry-sistema/scripts/regras-grade-ator.mjs';
 
 const em = (lugar, x = 0, y = 0) => ({ lugar, x, y, girado: false });
 const LUGARES = [
@@ -95,4 +95,13 @@ test('C133: o compatDoItem: a arma com pente diz o que aceita e se só a Smart m
   assert.deepEqual(compatDoItem({ type: 'municao', _source: { flags: { 'cpr-fieldbook': { arma2077: { smartMelhorada: true } } } }, system: { tipo: 'rifle' } }), { calibre: 'rifle', smart: true });
   assert.equal(compatDoItem({ type: 'equipamento', system: {} }), null);
   assert.equal(compatDoItem(null), null);
+});
+
+test('C135: a munição que o recarregar usa é a que está com o personagem, a mesma do quadro: o corpo, o coldre, as costas, os bolsos, o cinto e a mochila; não o esconderijo, o porta-malas nem "Para organizar"; o item sem lugar (o NPC), sim', () => {
+  const municao = lugar => ({ _id: 'm', name: 'Balas', type: 'municao', system: { tipo: 'heavyPistol', quantidade: 10 }, flags: lugar === undefined ? {} : { 'cpr-fieldbook': { grade: { lugar, x: 0, y: 0 } } } });
+  for (const lugar of ['corpo:maoPrincipal', 'coldre', 'costas', 'bolsos', 'cinto', 'mochila']) assert.equal(estaComOPersonagem(municao(lugar)), true, lugar);
+  for (const lugar of ['esconderijo', 'veiculo:carro', 'organizar']) assert.equal(estaComOPersonagem(municao(lugar)), false, lugar);
+  assert.equal(estaComOPersonagem(municao()), true);
+  // A mesma conta do quadro: o que ele soma "à mão" é o que o recarregar pode usar.
+  for (const lugar of ['cinto', 'esconderijo', 'organizar', 'veiculo:carro']) assert.equal(estaComOPersonagem(municao(lugar)), estaAMao(lugar), lugar);
 });
