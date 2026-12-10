@@ -378,7 +378,6 @@ recomendações"), junto das 1 a 13:
 - **O `system.carregada` órfão:** o `levarItem` copia a arma carregada apontando para a munição da ficha de origem (o
   C120 conserta).
 - **Duas tabelas de categoria de preço** que não batem (`regras.mjs:436`, `regras-quebra.mjs:33`) (o C119 junta).
-- **A sombra da grade só diferencia "cabe" e "não cabe" pela cor:** falha para o daltônico. Vale um ciclo próprio.
 - **A compra a 100% do CORE** deixa o saque mais lucrativo que o trabalho (`dados.mjs:259`; o guia de sessões já nota,
   `guia-de-sessoes.md:415`) (a decisão 10).
 
