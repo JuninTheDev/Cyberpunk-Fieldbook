@@ -1296,6 +1296,15 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         // O inventário mexido na wiki (o C111): GET, as operações (as pendentes e as das últimas 24 h) e o estado projetado;
         // POST, uma operação nova (o dono e o mestre), conferida com a regra do sistema contra o estado projetado (409 com o
         // motivo); POST .../ops/<id>/aplicada ou /recusada, a resposta do Foundry (o mestre, do ator ligado).
+        // Provar antes de comprar (a Loja): POST { itens: [{ id, qtd, em }] }, as linhas do pedido em montagem; devolve onde
+        // cada uma deve cair na grade (api-inventario.js, trial), ou { grade: null } sem a grade. Só lê: nada se guarda.
+        if (sub === 'prova' && !opId) {
+          if (method !== 'POST') return reply(405, { erro: 'Use POST.' });
+          if (!canEdit(identity, stored)) return reply(403, { erro: 'Este personagem é de outro jogador.' });
+          const input = cleanValue(await readJson(request, 16 * 1024).catch(() => ({})));
+          const grade = await inventory.trial(id, readCharacter(id) || stored, input && input.itens);
+          return reply(200, grade ? { grade } : { grade: null });
+        }
         if (sub === 'ops') {
           if (!opId) {
             if (!canEdit(identity, stored)) return reply(403, { erro: 'Este personagem é de outro jogador.' });

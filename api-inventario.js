@@ -123,6 +123,45 @@ module.exports.createInventory = function createInventory({ charactersDir, write
     });
   }
 
+  // Provar antes de comprar (as ideias do relatório de UX de 2026-12-04): onde as linhas de um pedido da Loja devem cair
+  // na grade. A entrega do Foundry (wiki.mjs, entregarUmPedido) cria os itens com o uso "carregando", e cada um vai para o
+  // primeiro lugar livre desse uso, sem mexer nos outros (o aoCriar do inventario-grade.mjs, com o gradeParaUso): a mesma
+  // conta aqui, na ordem do pedido, cada item novo ocupando o lugar dele para o seguinte. A pilha acima do teto vira
+  // várias (o dividirPeloTeto); o que vai dentro de outro (o acessório na arma, o programa no deck) não ocupa lugar.
+  // linhas: [{ id (do catálogo), qtd, em }]. Devolve { lugares, body, itens (os de agora, com lugar), novos: [{ linha,
+  // id, name, type, catalogo, system, qtd, grade }] }, ou null sem a grade (o personagem fora da mesa do Foundry 14: a Loja
+  // da campanha é de quem já foi para a mesa).
+  async function trial(id, doc, linhas) {
+    const base = await view(id, doc);
+    if (!base.projetado) return null;
+    const { rules: r, catalogo } = await loadCreation();
+    const lugares = doc.mesa.lugares;
+    const body = bodyOf(doc.mesa);
+    const itens = base.projetado.filter(item => item.grade && r.tamanhoDoItem(item));
+    const fixos = itens.map(item => ({ item, grade: item.grade }));
+    // Primeiro os itens de cada linha (a entrega cria todos), depois as pilhas extras (o dividirPeloTeto, em seguida).
+    const primeiros = [];
+    const extras = [];
+    (Array.isArray(linhas) ? linhas : []).slice(0, 40).forEach((linha, indice) => {
+      const dados = catalogo[texto(linha && linha.id, 120)];
+      if (!dados || (linha.em && linha.em !== '-')) return;
+      const qtd = Math.max(1, Math.min(9999, Math.floor(Number(linha.qtd)) || 1));
+      // O cyberware do catálogo vem sem instalar, como a entrega o cria: ocupa lugar.
+      const item = { name: dados.name, type: dados.type, catalogo: texto(linha.id, 120), system: dados.system || {}, montada: false, grade: null };
+      const pilhas = r.EMPILHAVEIS.includes(dados.type) ? r.pilhasDoItem(item, qtd) : Array.from({ length: Math.min(qtd, 20) }, () => 1);
+      pilhas.forEach((quantas, copia) => {
+        const novo = { linha: indice, ...item, id: `#${indice}:${copia}`, qtd: quantas };
+        if (r.tamanhoDoItem(novo)) (copia && r.EMPILHAVEIS.includes(dados.type) ? extras : primeiros).push(novo);
+      });
+    });
+    const novos = [...primeiros, ...extras].map(novo => {
+      const grade = r.arrumar([{ ...novo, uso: 'carregando' }], lugares, { body, fixos })[novo.id];
+      fixos.push({ item: novo, grade });
+      return { ...novo, grade };
+    });
+    return { lugares, body, itens, novos };
+  }
+
   // O Foundry aplicou ou recusou. Decidir de novo do mesmo jeito não muda nada (o Foundry confirma outra vez quando a
   // resposta se perde); a decidida não volta a esperar.
   function decide(id, opId, estado, motivo) {
@@ -181,6 +220,6 @@ module.exports.createInventory = function createInventory({ charactersDir, write
     }
   }
 
-  return { view, add, decide, allPending, notify, openStream, onTable, loadCreation, checkCreationMove };
+  return { view, add, trial, decide, allPending, notify, openStream, onTable, loadCreation, checkCreationMove };
 };
 module.exports.cleanRequest = cleanRequest;

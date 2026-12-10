@@ -635,6 +635,59 @@ module.exports = async ({ edge, servidores, r }) => {
     return [/Na mesa/.test(t) && /HP 20\/40/.test(t) && /4\/8/.test(t) && /carregada com Heavy Pistol \(Basic\)/.test(t) && /Costela quebrada/.test(t) && /Pontos de Melhoria 10/.test(t) && /14 REF \+ Armas de uma Mão/.test(t),
       (t.match(/Vitais.{0,160}/) || [''])[0]];
   });
+  // Provar antes de comprar (as ideias do relatório de UX de 2026-12-04): com a grade da mesa do Foundry 14, o pedido
+  // mostra onde cada linha deve cair (a lista e a grade, o item novo marcado; o servidor faz a conta pela regra da entrega)
+  // e a SP de vestir a armadura do pedido contra a de agora (a menor em vermelho; o lugar que ela não cobre não aparece).
+  await r.passo('provar antes de comprar: o pedido mostra onde cada item deve cair na grade e a SP da armadura nova', async () => {
+    const path = require('node:path');
+    const { pathToFileURL } = require('node:url');
+    const raiz = path.join(__dirname, '..', '..');
+    const regras = await import(pathToFileURL(path.join(raiz, 'foundry-sistema', 'scripts', 'compartilhado', 'regras-grade.mjs')).href);
+    const catalogo = JSON.parse(require('node:fs').readFileSync(path.join(raiz, 'foundry-sistema', 'dados', 'catalogo.json'), 'utf8')).itens;
+    const antes = (await (await fetch(`${gm}/api/personagens/${pacoteId}`)).json()).personagem.mesa;
+    const pistola = { catalogo: 'core_weapons:heavy-pistol', ...catalogo['core_weapons:heavy-pistol'] };
+    const lugares = regras.lugaresDoPersonagem({ moradia: { descricao: 'Contêiner de carga' }, mochila: 'P' });
+    const nomes = Object.fromEntries(lugares.map(lugar => [lugar.id, lugar.nome]));
+    let res = {};
+    try {
+      await post(gm, `/api/personagens/${pacoteId}/mesa`, { ...antes, recebido: undefined, geracao: 14, quando: new Date().toISOString(), dinheiro: 5000, sp: { cabeca: 11, corpo: 12 }, lugares,
+        itens: [{ id: 'pistola', nome: pistola.name, qtd: 1, grade: { lugar: 'coldre', x: 0, y: 0, rev: 1 }, tamanho: regras.tamanhoDoItem(pistola), regra: regras.regraDoItem(pistola) }] }, 'PUT');
+      await abrir(edge, 'personagens', 600);
+      await edge.evaluate(`wikiApp.openPage('loja', { section: ${JSON.stringify(pacoteId)} })`);
+      await edge.sleep(1200);
+      // O seletor que falta diz qual (o erro do clicar só diz que é null).
+      const pedirItem = async (termo, id) => {
+        await buscarNaLoja(termo);
+        const sel = `[data-pedido-por="${id}"]`;
+        if (!(await edge.evaluate(`!!document.querySelector(${JSON.stringify(sel)})`))) {
+          const visto = await edge.evaluate(`({ busca: (document.querySelector('[data-shop-busca]') || {}).value, cartoes: [...document.querySelectorAll('[data-pedido-por]')].slice(0, 5).map(b => b.dataset.pedidoPor), url: location.hash })`);
+          throw new Error(`a busca "${termo}" não mostrou ${id}: ${JSON.stringify(visto)}`);
+        }
+        await clicar(sel);
+      };
+      await pedirItem('pistola pesada', 'core_weapons:heavy-pistol');
+      await pedirItem('armorjack leve', 'core_armor:light-armorjack-body');
+      await abrirPainel('pedido');
+      for (let i = 0; i < 30 && !(await edge.evaluate(`document.querySelectorAll('[data-pedido-prova-linha]').length`)); i++) await edge.sleep(200);
+      await edge.shot('loja-provar');
+      res = await edge.evaluate(`(() => {
+        const t = sel => ((document.querySelector(sel) || {}).textContent || '').replace(/\\s+/g, ' ').trim();
+        const novos = [...document.querySelectorAll('[data-pedido-prova] .grade-item.shop-prova-novo')];
+        return { pistola: t('[data-pedido-prova-linha="0"]'), armadura: t('[data-pedido-prova-linha="1"]'), sp: t('[data-pedido-sp]'),
+          corpoMenor: Boolean(document.querySelector('[data-pedido-sp-corpo].cc-bad')), cabeca: Boolean(document.querySelector('[data-pedido-sp-cabeca]')),
+          novos: novos.map(b => b.getAttribute('aria-label')), velhos: document.querySelectorAll('[data-pedido-prova] .grade-item:not(.shop-prova-novo)').length,
+          grades: [...document.querySelectorAll('[data-pedido-prova] .grade-lugar')].map(g => g.dataset.lugar) };
+      })()`);
+      // O pedido de prova sai (a lista guardada no aparelho não passa para os passos seguintes).
+      for (let i = 0; i < 2; i++) await clicar('[data-pedido-tirar="0"]');
+      await buscarNaLoja('');
+    } finally {
+      await post(gm, `/api/personagens/${pacoteId}/mesa`, { ...antes, recebido: undefined, quando: new Date().toISOString() }, 'PUT');
+    }
+    return [res.pistola === `Pistola pesada → ${nomes.bolsos}` && res.armadura === `Armorjack leve (corpo) → ${nomes.mochila}` && res.sp === 'Corpo 12 → 11' && res.corpoMenor && !res.cabeca
+      && res.novos.join() === 'Pistola pesada,Armorjack leve (corpo)' && res.grades.join() === 'bolsos,mochila' && res.velhos === 0,
+      JSON.stringify(res)];
+  });
   await r.passo('apagar personagem pede num pop-up: Cancelar e Esc não apagam; Apagar apaga e avisa', async () => {
     const id = await novo();
     await digitar('[data-campo="nome"]', 'Descartável');

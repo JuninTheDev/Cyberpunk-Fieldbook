@@ -814,6 +814,17 @@ body:has(#content .nw-entry) .content { width: 100%; max-width: none; margin: 0;
 /* O pedido do jogador: a Humanidade do cyberware antes e depois. */
 .shop-humanity { display: block; margin-top: 4px; color: var(--st-pendente); font: 600 var(--fs-rotulo)/1.35 var(--ui); }
 .shop-humanity.cc-bad { color: var(--st-erro); }
+/* Provar antes de comprar: a SP de vestir a armadura do pedido e onde o pedido deve cair na grade (a do Foundry 14, com
+   as cores da wiki), com o que já está lá apagado e o item novo marcado. */
+.shop-sp { display: block; margin-top: 4px; color: var(--tx); font: 600 var(--fs-rotulo)/1.35 var(--ui); text-transform: none; text-align: right; }
+.shop-total:has(> .shop-sp) { gap: 12px; }
+.shop-total:has(> .shop-sp) > span:first-child { flex: none; }
+.shop-sp .cc-bad { color: var(--st-erro); }
+.shop-prova:empty { display: none; }
+.shop-prova { margin: 12px 0 4px; --cp-poco: var(--w); --cp-linha: var(--l); --cp-texto: var(--tx); --cp-fraco: var(--mu); --cp-ciano: var(--c); --cp-vermelho: var(--r); --cp-painel: var(--p); --cp-dados: var(--lbl); --grade-celula-tamanho: 26px; }
+.shop-prova-lista { margin: 4px 0 8px; padding-left: 18px; font-size: var(--fs-rotulo); }
+.shop-prova .grade-item { opacity: .5; }
+.shop-prova .grade-item.shop-prova-novo { opacity: 1; border-color: var(--g); background: color-mix(in srgb, var(--g) 24%, var(--p)); box-shadow: inset 0 0 0 1px var(--g); }
 
 /* ================= 16. Navegação e páginas (a fase 4 da reestruturação de UX, 2026-12-04) ================= */
 /* A busca do topo também acha as páginas pelo nome: uma linha de chips antes dos trechos. */

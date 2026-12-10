@@ -3047,6 +3047,27 @@
         const after = now - loss;
         return `<div class="shop-total"><span>Humanidade</span><span class="shop-humanity${after <= 20 ? ' cc-bad' : ''}" data-pedido-humanidade>${now} → ~${after} · EMP ${Math.max(0, Math.floor(now / 10))} → ${Math.max(0, Math.floor(after / 10))}${after <= 20 ? ' · perto da ciberpsicose' : ''}</span></div>`;
       };
+      // A armadura do pedido (provar antes de comprar): a SP de agora e a de vestir a nova, por lugar (no RED, uma armadura
+      // por lugar: vestir troca, não soma), e a penalidade dela. A SP menor que a de agora sai em vermelho.
+      const armorLine = () => {
+        const best = { corpo: 0, cabeca: 0 };
+        let penalty = 0;
+        for (const line of cart) {
+          const armor = (catalog.get(line.id) || {}).armadura;
+          if (!armor || armor.escudo) continue;
+          for (const place of ['corpo', 'cabeca']) best[place] = Math.max(best[place], Number(armor[place]) || 0);
+          penalty = Math.max(penalty, Number(armor.penalidade) || 0);
+        }
+        if (!best.corpo && !best.cabeca) return '';
+        const now = spNow();
+        const part = (place, label) => {
+          if (!best[place]) return '';
+          if (!now) return `${label} SP ${best[place]}`;
+          const before = Number(now[place]) || 0;
+          return `<span class="${best[place] < before ? 'cc-bad' : ''}" data-pedido-sp-${place}>${label} ${before} → ${best[place]}</span>`;
+        };
+        return `<div class="shop-total"><span>SP vestindo</span><span class="shop-sp" data-pedido-sp>${[part('corpo', 'Corpo'), part('cabeca', 'Cabeça')].filter(Boolean).join(' · ')}${penalty ? ` · penalidade −${penalty} em REF, DEX e MOVE` : ''}</span></div>`;
+      };
       const cartBox = cart.length ? `<ul class="cc-items cc-cart">${cart.map((line, index) => {
         const item = catalog.get(line.id) || {};
         return `<li><div class="shop-line"><span><b>${esc(item.nome || line.id)}</b> ×${line.qtd}<small>${esc(item.sub || '')}${item.lote > 1 ? ` · ${eb(item.preco)} por ${item.lote}` : ` · ${eb(item.preco || 0)} cada`}</small></span><b>${eb(cartCost(line))}</b></div>
@@ -3055,6 +3076,8 @@
       }).join('')}</ul>
         <div class="shop-total"><span>Total</span><b>${eb(total)}</b></div>
         ${humanityLine()}
+        ${armorLine()}
+        <div class="shop-prova" data-pedido-prova></div>
         ${left !== null ? `<div class="shop-total shop-after"><span>${committed ? 'Livre após o pedido' : 'Saldo após o pedido'}</span><span class="${left < 0 ? 'cc-bad' : ''}">${eb(left)}</span></div>` : ''}
         <div class="cc-cart-send">${!gm && holdUntil() ? `<p class="cc-wait shop-segurado" role="status" data-pedido-segurando>Sessão em andamento até ${holdUntil()}: o pedido fica guardado, e o mestre vê depois da sessão.</p>` : ''}<label>Recado para o mestre (opcional)<textarea data-pedido-nota rows="3" maxlength="300">${esc(target.dataset.nota || '')}</textarea></label>${gm ? `<label class="cc-presente"><input type="checkbox" data-pedido-presente${target.dataset.presente ? ' checked' : ''}> Presente do mestre: entra sem cobrar (a recompensa)</label>` : ''}<button type="button" class="action shop-send" data-pedido-enviar>${gift ? `Dar de presente · sem cobrar ${eb(total)}` : `Enviar pedido · ${eb(total)}`}</button><button type="button" class="action cc-ghost cc-ghost-danger" data-pedido-limpar>Limpar o pedido</button></div>`
         : '<p class="note-status">Nada no pedido ainda: use Adicionar nos cartões.</p>';
@@ -3098,7 +3121,59 @@
           ${drawerBox(target, 'pedidos', `Pedidos <b class="cc-count">${orders.length}</b>${alert}`, orders.length ? `<ul class="cc-items cc-orders">${orders.map(orderLine).join('')}</ul>` : '<p class="note-status">Nenhum pedido enviado ainda.</p>', ' data-cc-orders')}
         </div>
       </div>`;
+      drawTrial();
     };
+    // A SP de agora: a da mesa do Foundry, ou a da mesa da wiki; sem nenhuma, null.
+    const spNow = () => {
+      if (doc.mesa && doc.mesa.sp) return doc.mesa.sp;
+      if (!naWiki || !window.characterGame) return null;
+      try {
+        const game = window.characterGame.ficha(doc, { item: id => catalog.get(id) || null, porNome: catalogEntryOf });
+        return { corpo: game.sp.corpo.atual, cabeca: game.sp.cabeca.atual };
+      } catch { return null; }
+    };
+    // Provar antes de comprar (as ideias do relatório de UX): onde cada linha do pedido deve cair na grade, pela regra da
+    // entrega do Foundry (o servidor faz a conta: api/personagens/<id>/inventario/prova). A resposta fica guardada para o
+    // mesmo pedido, e o redesenho da loja a mostra na hora; sem a grade (fora da mesa do Foundry 14), nada aparece.
+    const trial = { key: '', data: null, wait: null };
+    async function drawTrial() {
+      if (!target.querySelector('[data-pedido-prova]')) return;
+      const lines = cart.map(line => ({ id: line.id, qtd: line.qtd, em: line.em || '' }));
+      const key = JSON.stringify(lines);
+      if (trial.key !== key) {
+        Object.assign(trial, { key, data: null });
+        trial.wait = Promise.all([api(`api/personagens/${doc.id}/inventario/prova`, { method: 'POST', body: { itens: lines } }), loadGrade()])
+          .then(([answer]) => { if (trial.key === key) trial.data = answer.status === 200 ? answer.data.grade : null; });
+      }
+      await trial.wait;
+      const box = target.querySelector('[data-pedido-prova]');
+      if (box && trial.key === key) box.innerHTML = trialHtml(trial.data);
+    }
+    function trialHtml(grade) {
+      if (!grade || !gradeUi || !grade.novos.length) return '';
+      const nameOf = novo => (catalog.get((cart[novo.linha] || {}).id) || {}).nome || novo.name;
+      const placeName = id => (grade.lugares.find(place => place.id === id) || {}).nome || id;
+      const novos = grade.novos.map(novo => ({ ...novo, name: nameOf(novo) }));
+      // Por linha do pedido: os lugares (a munição em duas pilhas pode cair em dois).
+      const byLine = new Map();
+      for (const novo of novos) { if (!byLine.has(novo.linha)) byLine.set(novo.linha, []); byLine.get(novo.linha).push(novo); }
+      const list = [...byLine.values()].map(group => {
+        const places = [...new Set(group.map(novo => (novo.grade ? novo.grade.lugar : 'organizar')))];
+        const lost = places.includes('organizar');
+        return `<li${lost ? ' class="cc-bad"' : ''} data-pedido-prova-linha="${group[0].linha}"><b>${esc(group[0].name)}</b>${group.length > 1 ? ` (${group.length} pilhas)` : ''} → ${places.map(place => (place === 'organizar' ? 'não cabe: vai para "Para organizar"' : esc(placeName(place)))).join(', ')}</li>`;
+      }).join('');
+      // As grades que recebem algo, com o que já está nelas e o novo marcado.
+      const receiving = new Set(novos.filter(novo => novo.grade).map(novo => novo.grade.lugar));
+      const model = gradeUi.modeloDaGrade(grade.lugares, [...grade.itens, ...novos], { body: grade.body }).filter(place => place.tipo === 'grade' && receiving.has(place.id));
+      const holder = document.createElement('div');
+      holder.innerHTML = model.length ? gradeUi.htmlDaGrade(model, { editavel: false, titulo: true }) : '';
+      holder.querySelectorAll('.grade-item').forEach(button => {
+        const fresh = button.dataset.itemId.startsWith('#');
+        button.classList.toggle('shop-prova-novo', fresh);
+        button.tabIndex = -1;
+      });
+      return `<p class="shop-label">Onde deve cair na mesa</p><ul class="shop-prova-lista">${list}</ul>${holder.innerHTML}`;
+    }
     const draw = (reset = false) => keepingScroll(target, paint, reset);
     watchNarrow(target, draw);
     const message = (text, bad = false) => { const el = target.querySelector('[data-pedido-msg]'); if (el) { el.textContent = text; el.classList.toggle('cc-bad', bad); } };
