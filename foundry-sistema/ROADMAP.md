@@ -1168,6 +1168,10 @@ guardada, o SP, o BODY e o dinheiro; o resto da coluna é ruído nesta aba.
   coluna do lado some (como no Cyberware e no Arsenal); a faixa compacta (HP, SP, BODY, eb) fica à vista; o quadro de
   prontidão vai em cima da grade; a ajuda longa vira "Como mexer"; na tela de 1401 px ou mais, "Para organizar" vira a
   coluna da direita; no celular, o botão de voltar ao topo não tapa o Segurando.
+- [~] **C135. O saque do coldre e o recarregar com o que está junto:** em andamento (sessão KouArt, 2026-12-10). As
+  duas decisões do mestre do ciclo 259 (2026-12-10): o coldre é "fácil acesso", e sacar dele para uma mão livre não custa
+  Ação (a wiki deixa em combate; guardar continua custando); e o recarregar usa só a munição que está com o personagem
+  (a mesma conta do quadro de prontidão: nem o esconderijo, nem o porta-malas, nem "Para organizar").
 
 ## Fora do plano: o que só existe no CORE 0.93
 
