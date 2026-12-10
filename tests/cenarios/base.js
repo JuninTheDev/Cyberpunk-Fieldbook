@@ -40,6 +40,68 @@ module.exports = async ({ edge, servidores, r }) => {
       return [estado.pagina === 'people' && /Quem é quem/.test(estado.foco), JSON.stringify(estado)];
     });
 
+    // O "Ficou para depois" das telas largas (o relatório de UX de 2026-12-04): as regras em colunas e o Elenco em zonas.
+    await r.passo('telas largas: as regras em colunas (a seção inteira, a tabela larga na largura toda, o "Nesta página" certo) e o Elenco em zonas; abaixo de 1800 px, uma coluna', async () => {
+      const tela = (width, height) => edge.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      // As colunas de um bloco (pelo left), as seções partidas entre duas colunas e a rolagem de lado.
+      const colunas = (caixa, filhos) => `(() => { const caixa = ${caixa}; const filhos = [...caixa.querySelectorAll(':scope > ${filhos}')].filter(e => getComputedStyle(e).columnSpan !== 'all');
+        return { largura: Math.round(caixa.getBoundingClientRect().width), colunas: new Set(filhos.map(e => Math.round(e.getBoundingClientRect().left))).size,
+          partidas: filhos.filter(e => e.getClientRects().length > 1).length, lado: document.documentElement.scrollWidth > innerWidth }; })()`;
+      const visto = {};
+      try {
+        await tela(2560, 1200);
+        await edge.ir(`${local}/?recarregar#combat`, 1500);
+        await esperar(`document.querySelectorAll('#content > .section').length > 10`);
+        visto.combate = await edge.evaluate(colunas(`document.querySelector('#content')`, '.section'));
+        visto.combate.tipo = await edge.evaluate(`document.querySelector('#content').dataset.largura`);
+        // A seção atual no "Nesta página" é a que passou por último da barra de cima (a mais perto dela), não a última do
+        // texto: com as colunas, a primeira seção da coluna da direita também já passou.
+        visto.indice = await edge.evaluate(`(async () => {
+          const secoes = [...document.querySelectorAll('#content > .section')];
+          window.scrollTo(0, 2500); await new Promise(r => setTimeout(r, 600));
+          const limite = document.querySelector('.topbar').getBoundingClientRect().bottom + 24;
+          const passou = secoes.map((s, i) => [i, s.getBoundingClientRect().top]).filter(([, t]) => t <= limite);
+          const esperado = passou.sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+          const aceso = document.querySelector('.nw-side [data-toc-index].active');
+          const visto = { esperado, aceso: aceso ? Number(aceso.dataset.tocIndex) : null, ultimaQuePassou: Math.max(...passou.map(([i]) => i)) };
+          window.scrollTo(0, 0);
+          return visto;
+        })()`);
+        await edge.ir(`${local}/?recarregar#economy`, 1500);
+        await esperar(`document.querySelectorAll('#content > .section').length > 4`);
+        visto.economia = await edge.evaluate(`(() => { const dentro = e => { const cs = getComputedStyle(e); return e.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }; const s = [...document.querySelectorAll('#content > .section')].find(e => /Night Market/.test(e.querySelector('h3')?.textContent || ''));
+          return { toda: s.getBoundingClientRect().width >= dentro(document.querySelector('#content')) - 2,
+            rolam: [...document.querySelectorAll('#content .table-wrap')].filter(e => e.scrollWidth > e.clientWidth + 2).length }; })()`);
+        await edge.ir(`${local}/?recarregar#people`, 1500);
+        await esperar(`document.querySelectorAll('#md-doc h4').length > 5`);
+        visto.elenco = await edge.evaluate(`(() => { const doc = document.querySelector('#md-doc'); const dentro = e => { const cs = getComputedStyle(e); return e.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); };
+          const partidas = [...doc.querySelectorAll(':scope > h4')].filter(h => { const l = Math.round(h.getBoundingClientRect().left);
+            for (let n = h.nextElementSibling; n && !n.matches('h3, h4'); n = n.nextElementSibling) if (Math.round(n.getBoundingClientRect().left) !== l) return true; return false; }).map(h => h.textContent.trim());
+          return { colunas: new Set([...doc.querySelectorAll(':scope > h4')].map(h => Math.round(h.getBoundingClientRect().left))).size, partidas,
+            titulosInteiros: [...doc.querySelectorAll(':scope > h3, :scope > .table-wrap')].every(e => e.getBoundingClientRect().width >= dentro(doc) - 2),
+            lado: document.documentElement.scrollWidth > innerWidth }; })()`);
+        // Em 1920, a página de regra passa dos 1260 px da leitura (a faixa de 1600 px, §12 do netwire.css).
+        await tela(1920, 1080);
+        await edge.ir(`${local}/?recarregar#combat`, 1500);
+        await esperar(`document.querySelectorAll('#content > .section').length > 10`);
+        visto.media = await edge.evaluate(colunas(`document.querySelector('#content')`, '.section'));
+        await tela(1700, 1000);
+        await edge.ir(`${local}/?recarregar#combat`, 1500);
+        await esperar(`document.querySelectorAll('#content > .section').length > 10`);
+        visto.estreita = await edge.evaluate(colunas(`document.querySelector('#content')`, '.section'));
+      } finally {
+        await edge.send('Emulation.clearDeviceMetricsOverride');
+      }
+      const { combate, indice, economia, elenco, media, estreita } = visto;
+      const ok = combate.tipo === 'regras' && combate.largura > 1700 && combate.colunas === 3 && combate.partidas === 0 && !combate.lado
+        && indice.aceso === indice.esperado && indice.esperado !== indice.ultimaQuePassou
+        && economia.toda && economia.rolam === 0
+        && elenco.colunas === 3 && elenco.partidas.length === 0 && elenco.titulosInteiros && !elenco.lado
+        && media.largura > 1280 && media.colunas === 2 && media.partidas === 0 && !media.lado
+        && estreita.colunas === 1 && estreita.largura <= 1260;
+      return [ok, JSON.stringify(visto)];
+    });
+
     await r.passo('Lugares e peças: a maleta e os lugares; "ver no mapa" abre o mapa já no ponto', async () => {
       await edge.ir(`${local}/?recarregar#lugares`, 1500);
       await esperar(`document.querySelectorAll('#md-doc h4').length >= ${base.lugares.length + base.pecas.length}`);

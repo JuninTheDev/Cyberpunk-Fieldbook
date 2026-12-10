@@ -176,7 +176,12 @@
     home: 'painel', ficha: 'painel', personagem: 'painel', agenda: 'painel', campanhas: 'painel', notes: 'painel', inicio: 'painel', pvHome: 'painel',
     loja: 'catalogo', personagens: 'catalogo', weapons2077: 'catalogo', cyberware2077: 'catalogo', cyberware: 'catalogo', gear: 'catalogo', modsArmas: 'catalogo',
     quickhacks: 'catalogo', netArsenal: 'catalogo', npcs: 'catalogo', bcArmas: 'catalogo', bcCyberware: 'catalogo', bcModa: 'catalogo', bcEquipamento: 'catalogo', bcVeiculos: 'catalogo',
-    screen: 'referencia', sessao: 'tela'
+    screen: 'referencia', sessao: 'tela',
+    // As regras em grade (o "Ficou para depois" do relatório de UX de 2026-12-04): as seções lado a lado, em colunas de
+    // leitura. O Elenco e os Lugares em zonas: os títulos e as tabelas na largura toda, as pessoas e os lugares em colunas.
+    checks: 'regras', combat: 'regras', damage: 'regras', humanity: 'regras', economy: 'regras', roles: 'regras', creation: 'regras',
+    lifepath: 'regras', advancement: 'regras', netrunning: 'regras', encounters: 'regras', skills: 'regras', bcGuia: 'regras',
+    people: 'zonas', lugares: 'zonas'
   }, config.larguras || {});
 
   const systemSections = [
@@ -1477,9 +1482,12 @@
         if (!toc) return;
         // Com a coluna da direita, os chips ficam escondidos (sem altura): a seção atual é a que passou da barra de cima.
         const limit = Math.max(toc.getBoundingClientRect().bottom, document.querySelector('.topbar').getBoundingClientRect().bottom) + 24;
+        // A atual é a que passou por último (a mais perto da barra): nas regras em colunas, a ordem do texto não é a da
+        // altura na tela, e a primeira seção da segunda coluna já começa no alto.
         let current = -1;
+        let currentTop = -Infinity;
         const units = pageUnits(content);
-        units.forEach((unit, index) => { if (unit.getBoundingClientRect().top <= limit) current = index; });
+        units.forEach((unit, index) => { const top = unit.getBoundingClientRect().top; if (top <= limit && top > currentTop) { current = index; currentTop = top; } });
         const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
         if (tocClicked > current && atBottom && units[tocClicked] && units[tocClicked].getBoundingClientRect().top < window.innerHeight) current = tocClicked;
         toc.querySelectorAll('[data-toc-index]').forEach(chip => chip.classList.toggle('active', Number(chip.dataset.tocIndex) === current));

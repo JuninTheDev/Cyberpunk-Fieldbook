@@ -2195,6 +2195,21 @@ body.map-immersive.sidebar-open aside .side-status { justify-items: stretch; mar
      a grade de cartões ou uma tabela usam a largura toda. */
   .content[data-largura="catalogo"]:has(> .section .entry-grid) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 600px), 1fr)); column-gap: 14px; align-items: start; }
   .content[data-largura="catalogo"]:has(> .section .entry-grid) > :is(:not(.section), .section:has(.entry-grid, table)) { grid-column: 1 / -1; }
+  /* As regras em grade: as seções em colunas de leitura (2 em 1600 px de página, 3 em 2200), na ordem do texto, de cima
+     para baixo e da esquerda para a direita; uma seção não se parte entre duas colunas. O título, o resumo e as abas
+     ficam na largura toda. */
+  .content[data-largura="regras"] { columns: 3 520px; column-gap: 20px; }
+  .content[data-largura="regras"] > :not(.section) { column-span: all; }
+  .content[data-largura="regras"] > .section { break-inside: avoid; margin: 0 0 14px; }
+  /* A seção com uma tabela larga (7 colunas ou mais, como a do Night Market) fica na largura toda, sem rolar de lado. */
+  .content[data-largura="regras"] > .section:has(tr > :nth-child(7)) { column-span: all; }
+  /* O Elenco e os Lugares em zonas: os títulos (##) e as tabelas na largura toda, e cada pessoa, facção ou lugar (###)
+     em colunas, sem se partir (o título fica com o que vem depois dele). */
+  .content[data-largura="zonas"] #md-doc { columns: 3 480px; column-gap: 28px; }
+  .content[data-largura="zonas"] #md-doc > :is(h3, .table-wrap, table, :first-child) { column-span: all; }
+  .content[data-largura="zonas"] #md-doc > * { break-inside: avoid; }
+  .content[data-largura="zonas"] #md-doc > :has(+ :not(h3, h4)) { break-after: avoid; }
+  .content[data-largura="zonas"] #md-doc > h4 { margin-top: 0; padding-top: 14px; border-top: 1px solid var(--line); }
 }
 @media screen and (min-width: 2400px) {
   /* Os catálogos: de 3 para 5 a 7 colunas de cartões; a Loja do jogador idem, com cartões de 280 px. */
