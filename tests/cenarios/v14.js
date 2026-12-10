@@ -24544,6 +24544,136 @@ module.exports = async ({ edge, servidores, r }) => {
       }
     });
 
+    await r.passo('C134: a aba Inventário da wiki em largura total: sem a coluna do retrato e dos Vitais (que volta no Resumo); a faixa de cima com o HP, o SP, o BODY e os eddies; o quadro de prontidão com a conta da mesa (a pistola no coldre com a munição do cinto à mão e o resto guardado, a Yukimura vazia, a corpo a corpo); a ajuda em "Como mexer", fechada; na tela de 1600 px, "Para organizar" à direita das grades; o voltar ao topo some com um item escolhido; no celular, a faixa e o quadro', async () => {
+      const atorId = await edge.evaluate(`(async () => (await game.system.api.wiki.importarPersonagem(${JSON.stringify(nomad.id)}, '')).ator.id)()`);
+      let cliente;
+      try {
+        // Pela mesa: a lanterna sai do cinto (para o esconderijo), uma pilha de munição da pistola pesada entra no lugar dela,
+        // e a pistola vai ao coldre; a ficha vai à wiki.
+        const montou = await edge.evaluate(`(async () => {
+          const ator = game.actors.get(${JSON.stringify(atorId)});
+          const mover = (item, lugar, x = 0, y = 0) => game.system.api.inventario.moverNaGrade(item, { lugar, x, y, girado: false });
+          const balas = ator.items.filter(i => i.type === 'municao' && i.name === 'Heavy Pistol (Basic)').sort((a, b) => a.id.localeCompare(b.id));
+          const feitos = [
+            (await mover(ator.items.find(i => i.name === 'Flashlight'), 'esconderijo')).ok,
+            (await mover(balas[0], 'cinto', 5, 0)).ok,
+            (await mover(ator.items.find(i => i.type === 'arma' && i.name === 'Heavy Pistol'), 'coldre')).ok
+          ];
+          await game.system.api.wiki.mandarFicha(ator);
+          return { feitos, noCinto: balas[0].system.quantidade, total: balas.reduce((soma, b) => soma + b.system.quantidade, 0) };
+        })()`);
+        const mesa = (await api(`/api/personagens/${nomad.id}`)).personagem.mesa;
+        cliente = await abrirEdge({ porta: 9482, saida: path.join(servidores.raiz, 'tests', '.saida'), prefixo: 'v14-c134-' });
+        await cliente.ir(`${wiki}/#ficha/${nomad.id}`, 1500);
+        const naPagina = async (expressao, ms = 10000) => { const fim = Date.now() + ms; let valor; while (Date.now() < fim && !(valor = await cliente.evaluate(expressao))) await cliente.sleep(50); return valor; };
+        await naPagina(`!!document.querySelector('[data-cc-tab="inventario"]')`);
+        await cliente.evaluate(`document.querySelector('[data-cc-tab="inventario"]').click(), true`);
+        await naPagina(`!!document.querySelector('[data-cc-grade] .grade-inventario.editavel') && document.querySelectorAll('[data-cc-prontidao] .grade-pronta').length >= 3`);
+        const ler = `(() => {
+          const visivel = el => Boolean(el) && getComputedStyle(el).display !== 'none';
+          const faixa = document.querySelector('.cc-vitals-strip');
+          return {
+            lado: visivel(document.querySelector('.cc-sheet-side')), colunas: getComputedStyle(document.querySelector('.cc-sheet')).gridTemplateColumns.split(' ').length,
+            faixa: visivel(faixa) ? [...faixa.children].filter(visivel).map(el => el.querySelector('span').textContent + ' ' + el.querySelector('b').textContent) : null,
+            prontas: [...document.querySelectorAll('[data-cc-prontidao] .grade-pronta')].map(li => [li.className, ...['.nome', '.onde', '.pente', '.reserva', '.guardada', '.aviso'].map(sel => li.querySelector(sel)?.textContent ?? null)]),
+            ajuda: (() => { const d = document.querySelector('[data-cc-grade-ajuda]'); return d ? [d.open, d.querySelector('summary').textContent, /Arraste para mudar/.test(d.textContent)] : null; })(),
+            status: document.querySelector('[data-cc-grade-status]')?.textContent ?? null,
+            // O aviso da arma vazia no vermelho de erro (o mesmo do HP da faixa; na casca NetWire, o --r é amarelo).
+            alerta: (() => { const a = document.querySelector('[data-cc-prontidao] .grade-pronta.vazia .aviso'), hp = document.querySelector('.cc-strip-hp b'); return Boolean(a && hp) && getComputedStyle(a).color === getComputedStyle(hp).color; })()
+          };
+        })()`;
+        const largo = await cliente.evaluate(ler);
+        await cliente.shot('largura-total');
+        // O Resumo tem a coluna de volta, e a faixa some (na tela larga, os vitais ficam do lado).
+        const resumo = await cliente.evaluate(`(() => { document.querySelector('[data-cc-tab="resumo"]').click(); const r = ${ler}; document.querySelector('[data-cc-tab="inventario"]').click(); return { lado: r.lado, faixa: r.faixa }; })()`);
+        // Na tela de 1600 px: "Para organizar" à direita das grades, na mesma faixa de altura.
+        await cliente.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+        await cliente.sleep(300);
+        const tresColunas = await cliente.evaluate(`(() => {
+          const g = document.querySelector('[data-cc-grade] .grade-grades').getBoundingClientRect(), o = document.querySelector('[data-cc-grade] .grade-organizar').getBoundingClientRect();
+          return { aDireita: o.left >= g.right - 1, junto: o.top < g.bottom && o.top >= g.top - 2, largura: Math.round(o.width) };
+        })()`);
+        await cliente.shot('tres-colunas');
+        await cliente.send('Emulation.clearDeviceMetricsOverride');
+        // O voltar ao topo some com um item escolhido (ele tapava o Segurando) e volta ao cancelar.
+        const topo = await cliente.evaluate(`(async () => {
+          const el = document.querySelector('.to-top');
+          const item = document.querySelector('[data-cc-grade] .grade-item');
+          item.scrollIntoView({ block: 'center' });
+          await new Promise(res => setTimeout(res, 100));
+          // Mostrado como depois de rolar a página (ele nasce escondido e aparece depois de uma tela e meia; a rolagem da
+          // wiki o esconde de novo perto do topo): de novo antes de cada medida, para ver só o que o CSS faz.
+          const display = () => { el.hidden = false; return getComputedStyle(el).display; };
+          const antes = display();
+          const r = item.getBoundingClientRect(); const p = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, pointerId: 1, isPrimary: true };
+          item.dispatchEvent(new PointerEvent('pointerdown', p)); window.dispatchEvent(new PointerEvent('pointerup', p));
+          await new Promise(res => setTimeout(res, 100));
+          const segurando = display();
+          document.querySelector('[data-cc-grade-painel] [data-painel="soltar"]').click();
+          await new Promise(res => setTimeout(res, 100));
+          return { existe: Boolean(el), antes, segurando, depois: display() };
+        })()`);
+        // A grade que se mexe: com a mesa sem aplicar (o "Mandar a ficha para a wiki" desligado), a munição do cinto vai ao
+        // esconderijo pela página (tocar nela e no quadrado); o quadro segue o estado projetado, e a pistola fica só com o pente.
+        await edge.evaluate(`game.settings.set('${S}', 'wikiMesa', false).then(() => true)`);
+        const esc = mesa.lugares.find(l => l.id === 'esconderijo');
+        const projetado = await cliente.evaluate(`(async () => {
+          const balas = document.querySelector('[data-cc-grade] .grade-lugar[data-lugar="cinto"] .grade-item[data-tipo="municao"]');
+          balas.scrollIntoView({ block: 'center' });
+          const r = balas.getBoundingClientRect(); const p = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, pointerId: 1, isPrimary: true };
+          balas.dispatchEvent(new PointerEvent('pointerdown', p)); window.dispatchEvent(new PointerEvent('pointerup', p));
+          const lugar = document.querySelector('[data-cc-grade] .grade-lugar[data-lugar="esconderijo"]');
+          lugar.scrollIntoView({ block: 'center' });
+          const q = lugar.getBoundingClientRect();
+          lugar.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: q.left + 5.5 * q.width / ${esc.l}, clientY: q.top + 3.5 * q.height / ${esc.a} }));
+          const fim = Date.now() + 8000;
+          const linha = () => [...document.querySelectorAll('[data-cc-prontidao] .grade-pronta')].find(li => li.querySelector('.nome')?.textContent === 'Heavy Pistol');
+          while (Date.now() < fim && !linha()?.classList.contains('sem-reserva')) await new Promise(res => setTimeout(res, 50));
+          return [linha()?.className ?? null, linha()?.querySelector('.aviso')?.textContent ?? null];
+        })()`);
+        // A mesa aplica de novo (a fila na hora, como no C112, sem esperar a pergunta de 15 s), e o pedido sai da fila antes
+        // do fim do passo: pendente, ele sobraria para o passo seguinte (o C113 conta os pendentes do Nomad).
+        await edge.evaluate(`game.settings.set('${S}', 'wikiMesa', true).then(() => game.system.api.inventario.aplicarDaWiki()).then(() => true)`);
+        await edge.evaluate(`(async () => { await game.system.api.wiki.mandarFicha(game.actors.get(${JSON.stringify(atorId)})); return true; })()`);
+        let semPendente = false;
+        for (let i = 0; i < 100 && !(semPendente = !(await api(`/api/personagens/${nomad.id}/inventario/ops`)).ops.some(op => op.estado === 'pendente')); i++) await edge.sleep(100);
+        // No celular: a faixa com os mesmos quatro, sem a coluna, e o quadro.
+        await cliente.celular(true);
+        await naPagina(`getComputedStyle(document.querySelector('.cc-grade-abas')).display !== 'none'`);
+        // A ficha que a mesa mandou depois de aplicar chega à página (o aviso do servidor) e o quadro se redesenha.
+        await naPagina(`[...document.querySelectorAll('[data-cc-prontidao] .grade-pronta.sem-reserva .nome')].some(el => el.textContent === 'Heavy Pistol')`);
+        const celular = await cliente.evaluate(ler);
+        await cliente.shot('celular');
+        await cliente.celular(false);
+        const erros = [...cliente.erros];
+        const guardadas = montou.total - montou.noCinto;
+        const faixaEsperada = [`HP ${mesa.hp ? `${mesa.hp.atual ?? mesa.hp.value}/${mesa.hp.max}` : ''}`];
+        const prontasEsperadas = [
+          ['grade-pronta vazia', 'Arasaka HJKE-11 Yukimura', 'Mão principal', '0/30', null, null, 'Sem munição: o pente vazio e nada à mão'],
+          ['grade-pronta corpo-a-corpo', 'Heavy Melee', 'Mão secundária', null, 'Sem pente', null, null],
+          ['grade-pronta', 'Heavy Pistol', 'Coldre', '8/8', `${montou.noCinto} à mão · ${Math.floor(montou.noCinto / 8)} recargas`, `+${guardadas} guardadas`, null]
+        ];
+        // Depois da munição do cinto ir ao esconderijo (aplicada pela mesa), no celular: a pistola só com o pente, tudo guardado.
+        const prontasDepois = [prontasEsperadas[0], prontasEsperadas[1], ['grade-pronta sem-reserva', 'Heavy Pistol', 'Coldre', '8/8', null, `+${montou.total} guardadas`, 'Sem recarga à mão: só o que está no pente']];
+        const rotulos = lista => (lista || []).map(texto => texto.split(' ')[0]);
+        const body = (largo.faixa || []).find(texto => texto.startsWith('BODY'));
+        const ok = montou.feitos.every(Boolean) && montou.noCinto > 0 && guardadas > 0
+          && !largo.lado && largo.colunas === 1 && JSON.stringify(rotulos(largo.faixa)) === JSON.stringify(['HP', 'SP', 'BODY', 'Eddies']) && body === `BODY ${Number(mesa.stats.BODY)}`
+          && /eb$/.test((largo.faixa || [])[3] || '') && JSON.stringify(largo.prontas) === JSON.stringify(prontasEsperadas)
+          && largo.alerta && JSON.stringify(largo.ajuda) === JSON.stringify([false, 'Como mexer', true]) && !/Arraste/.test(largo.status || '')
+          && resumo.lado && resumo.faixa === null
+          && tresColunas.aDireita && tresColunas.junto
+          && topo.existe && topo.antes !== 'none' && topo.segurando === 'none' && topo.depois === topo.antes
+          && !celular.lado && JSON.stringify(rotulos(celular.faixa)) === JSON.stringify(['HP', 'SP', 'BODY', 'Eddies']) && JSON.stringify(celular.prontas) === JSON.stringify(prontasDepois)
+          && JSON.stringify(projetado) === JSON.stringify(['grade-pronta sem-reserva', 'Sem recarga à mão: só o que está no pente']) && semPendente
+          && !erros.length;
+        return [ok, JSON.stringify({ montou, largo, resumo, tresColunas, topo, projetado, semPendente, celular: { lado: celular.lado, faixa: celular.faixa, prontas: celular.prontas }, erros, faixaEsperada })];
+      } finally {
+        await cliente?.fechar();
+        await edge.evaluate(`(async () => { await game.settings.set('${S}', 'wikiMesa', true); await game.actors.get(${JSON.stringify(atorId)})?.delete(); return true; })()`);
+      }
+    });
+
     await r.passo('C113 (parte 1): a munição do Nomad acima do teto da grade entra dividida na importação (e a arma continua carregada); o presente da loja acima do teto chega dividido, cada pilha num lugar do uso ou em "Para organizar"; com a mesa fechada a fila espera e, aberta, esvazia sozinha (a pergunta de 15 s, a mesma de quando o mundo abre), na ordem', async () => {
       const regra = await import(pathToFileURL(path.join(servidores.raiz, 'foundry-sistema', 'scripts', 'compartilhado', 'regras-grade.mjs')).href);
       const atorId = await edge.evaluate(`(async () => (await game.system.api.wiki.importarPersonagem(${JSON.stringify(nomad.id)}, '')).ator.id)()`);

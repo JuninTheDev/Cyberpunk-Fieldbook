@@ -17,6 +17,8 @@
     '/cyberpunk-css-main/cyberpunk-css-main/cyberpunk.css',
     // A grade do inventário na ficha (o C110): a mesma tela e a mesma regra do sistema do Foundry 14.
     '/foundry-sistema/scripts/compartilhado/grade-ui.mjs', '/foundry-sistema/scripts/compartilhado/regras-grade.mjs', '/foundry-sistema/styles/grade.css',
+    // O quadro de prontidão do inventário (o C134): a mesma conta da ficha do Foundry (o C133).
+    '/foundry-sistema/scripts/compartilhado/prontidao.mjs',
     // Os ícones neon dos tipos de item na Loja (a fase 3 da reestruturação de UX): a mesma arte da mesa no Foundry 14.
     ...['arma', 'municao', 'armadura', 'upgrade', 'equipamento', 'cyberdeck', 'cyberware', 'roupa', 'droga', 'programa', 'veiculo'].map(nome => `/foundry-sistema/icones/neon/${nome}.svg`),
     // A troca pela wiki na ficha (o C127): o que entra numa oferta é a regra do sistema (ela importa a regras-grade).

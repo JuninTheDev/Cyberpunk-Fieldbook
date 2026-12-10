@@ -247,7 +247,8 @@ test('C110: a wiki serve ao jogador a tela e a regra da grade (o módulo e o que
   const { createRequire } = await import('node:module');
   const publicos = createRequire(import.meta.url)('../../arquivos-publicos.js');
   const raiz = new URL('../../', import.meta.url);
-  const modulos = ['foundry-sistema/scripts/compartilhado/grade-ui.mjs'];
+  // Desde o C134, também o quadro de prontidão.
+  const modulos = ['foundry-sistema/scripts/compartilhado/grade-ui.mjs', 'foundry-sistema/scripts/compartilhado/prontidao.mjs'];
   // Cada import relativo de um módulo da lista entra na lista também: sem ele, a página do jogador não carrega a grade.
   for (let i = 0; i < modulos.length; i++) {
     const texto = fs.readFileSync(new URL(modulos[i], raiz), 'utf8');
@@ -256,13 +257,13 @@ test('C110: a wiki serve ao jogador a tela e a regra da grade (o módulo e o que
       if (!modulos.includes(caminho)) modulos.push(caminho);
     }
   }
-  assert.deepEqual(modulos, ['foundry-sistema/scripts/compartilhado/grade-ui.mjs', 'foundry-sistema/scripts/compartilhado/regras-grade.mjs']);
+  assert.deepEqual(modulos, ['foundry-sistema/scripts/compartilhado/grade-ui.mjs', 'foundry-sistema/scripts/compartilhado/prontidao.mjs', 'foundry-sistema/scripts/compartilhado/regras-grade.mjs']);
   for (const arquivo of [...modulos, 'foundry-sistema/styles/grade.css']) assert.ok(publicos.guardados.includes(`/${arquivo}`), arquivo);
   assert.match(fs.readFileSync(new URL('server.js', raiz), 'utf8'), /'\.mjs': 'text\/javascript; charset=utf-8'/);
   // A ficha da wiki carrega os mesmos módulos (a tela e, desde o C112, a regra, para mexer) e o CSS, e tem a aba.
   const criador = fs.readFileSync(new URL('criador.js', raiz), 'utf8');
   assert.match(criador, /const pasta = new URL\('foundry-sistema\/scripts\/compartilhado\/', document\.baseURI\)\.href;/);
-  assert.match(criador, /Promise\.all\(\[import\(`\$\{pasta\}grade-ui\.mjs`\), import\(`\$\{pasta\}regras-grade\.mjs`\)\]\)/);
+  assert.match(criador, /Promise\.all\(\[import\(`\$\{pasta\}grade-ui\.mjs`\), import\(`\$\{pasta\}regras-grade\.mjs`\), import\(`\$\{pasta\}prontidao\.mjs`\)\]\)/);
   assert.match(criador, /href: 'foundry-sistema\/styles\/grade\.css'/);
   assert.match(criador, /\['inventario', 'Inventário'\]/);
 });

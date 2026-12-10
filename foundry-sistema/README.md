@@ -1028,6 +1028,13 @@ E a do navegador de cada um:
   essa. Avisa a arma de pente vazio sem munição à mão (em vermelho: o erro de sair com a pistola e deixar as balas em
   casa) e a que só tem o que está no pente; a corpo a corpo vem "Sem pente". Embaixo, quantos itens esperam em "Para
   organizar".
+- **O inventário da wiki em largura total** (ciclo 260): na aba Inventário da ficha da wiki, a coluna do retrato, dos
+  STATs e dos Vitais some (ela volta nas outras abas), e o inventário fica com a largura toda. Em cima, a faixa diz o HP,
+  o SP, o BODY e os eddies (no celular também, no lugar da Sorte e da Humanidade); logo abaixo, o mesmo quadro de
+  prontidão da ficha do Foundry, uma arma por cartão, com a conta da mesa. A ajuda fica em "Como mexer", fechada. Na
+  tela de 1401 px ou mais, "Para organizar" vira uma coluna à direita das grades. O botão de voltar ao topo some
+  enquanto há item escolhido (ele tapava o Segurando). Na wiki, o vermelho e o amarelo da grade vêm dos tokens de estado
+  (`--st-erro` e `--st-pendente`): na casca NetWire, o `--r` da wiki é amarelo.
 - **As trocas entre os jogadores** (o plano em `trocas-plano/PLANO.md`, do C119 ao C123): sem nada na mesa ainda. A
   regra existe desde o ciclo 245, no `scripts/compartilhado/regras-troca.mjs` (sem o Foundry; a wiki vai usar o mesmo):
   a troca com a versão (mudar a oferta sobe a versão e solta as duas travas; travar e fechar o negócio valem só para a

@@ -1864,8 +1864,9 @@
       lede: `${esc(rolesLabel(doc, roleEntries))}. A ficha, as compras e as anotações${mesa ? ', com os números da mesa' : ''}.`,
       lado: `${identity}${vitals}`,
       // A faixa fixa do celular (a fase 4 da reestruturação de UX): o HP, o SP, a Sorte e a Humanidade sempre à vista,
-      // acima das abas; no PC, os vitais já ficam na coluna do lado e ela não aparece.
-      faixa: `<div class="cc-strip-hp${hurt ? ' cc-bad' : ''}"><span>HP</span><b>${mesa || model.jogo || (doc.jogo && doc.jogo.hp) ? `${model.hp.atual}/${model.hp.max}` : model.hp.max}</b><i style="width:${hpPct}%"></i></div><div><span>SP</span><b>${spText('cabeca')} · ${spText('corpo')}</b></div><div><span>Sorte</span><b>${mesa || model.jogo ? `${model.sorte.atual}/${model.sorte.max}` : model.sorte.max}</b></div><div><span>Hum</span><b>${model.humanidade.atual}</b></div>`,
+      // acima das abas; no PC, os vitais já ficam na coluna do lado e ela não aparece. Na aba Inventário (o C134), que não
+      // tem a coluna do lado, ela aparece em qualquer largura, com o BODY e os eddies no lugar da Sorte e da Humanidade.
+      faixa: `<div class="cc-strip-hp${hurt ? ' cc-bad' : ''}"><span>HP</span><b>${mesa || model.jogo || (doc.jogo && doc.jogo.hp) ? `${model.hp.atual}/${model.hp.max}` : model.hp.max}</b><i style="width:${hpPct}%"></i></div><div><span>SP</span><b>${spText('cabeca')} · ${spText('corpo')}</b></div><div class="cc-strip-fora"><span>Sorte</span><b>${mesa || model.jogo ? `${model.sorte.atual}/${model.sorte.max}` : model.sorte.max}</b></div><div class="cc-strip-fora"><span>Hum</span><b>${model.humanidade.atual}</b></div><div class="cc-strip-inv" data-cc-strip="body"><span>BODY</span><b>${Number(model.stats.BODY) || 0}</b></div><div class="cc-strip-inv" data-cc-strip="eb"><span>Eddies</span><b>${eb(model.dinheiro)}</b></div>`,
       resumo: `${about}${combat}${roleBox}
         <div class="section cc-box" data-toc="Moradia"><h3>Moradia e estilo de vida</h3>${homeBox}</div>
         <div class="section cc-box" data-toc="Lifepath"><h3>Lifepath</h3>${lpRows.length ? `<dl class="cc-lifepath">${lpRows.map(([label, text]) => `<dt>${label}</dt><dd>${esc(text)}</dd>`).join('')}</dl>` : '<p class="note-status">Ainda não preenchido.</p>'}</div>
@@ -1896,6 +1897,7 @@
   // regra de regras-grade.mjs) e o CSS dela, carregados na primeira ficha aberta. O dono e o mestre mexem nela (o C112).
   let gradeUi = null;
   let regrasGrade = null;
+  let prontidao = null;
   let gradeCarregando = null;
   function loadGrade() {
     if (!document.querySelector('link[data-cc-grade-css]')) {
@@ -1905,8 +1907,8 @@
     }
     if (!gradeCarregando) {
       const pasta = new URL('foundry-sistema/scripts/compartilhado/', document.baseURI).href;
-      gradeCarregando = Promise.all([import(`${pasta}grade-ui.mjs`), import(`${pasta}regras-grade.mjs`)])
-        .then(([tela, regra]) => { gradeUi = tela; regrasGrade = regra; return tela; }, () => { gradeCarregando = null; return null; });
+      gradeCarregando = Promise.all([import(`${pasta}grade-ui.mjs`), import(`${pasta}regras-grade.mjs`), import(`${pasta}prontidao.mjs`)])
+        .then(([tela, regra, pronta]) => { gradeUi = tela; regrasGrade = regra; prontidao = pronta; return tela; }, () => { gradeCarregando = null; return null; });
     }
     return gradeCarregando;
   }
@@ -1937,11 +1939,17 @@
       const pente = linha && linha.pente && Number(linha.pente.max) > 0 ? { atual: Number(linha.pente.atual) || 0, max: Number(linha.pente.max) } : null;
       const detalhe = !linha ? {} : tipo === 'arma' ? { dano: linha.dano || '', cdt: linha.cdt ?? '', maos: linha.maos ?? '', pente, municao: linha.municao || '' }
         : tipo === 'armadura' ? { sp: { cabeca: Number(linha.cabeca) || 0, corpo: Number(linha.corpo) || 0 } } : {};
-      return { ...item, tipo, img: item.img || `foundry-sistema/icones/neon/${tipo}.svg`, detalhe };
+      return { ...item, tipo, img: item.img || `foundry-sistema/icones/neon/${tipo}.svg`, detalhe, compat: (linha && linha.compat) || null };
     });
   };
   // O painel do item escolhido (o C130), que na wiki é o "Segurando", preso no pé da tela.
   const GRADE_PAINEL = '<div class="grade-painel cc-grade-painel" data-cc-grade-painel aria-label="Item escolhido"></div>';
+  // O quadro de prontidão (o C134; a conta é a da ficha do Foundry, o C133): as armas à mão com o pente e a munição.
+  const readiness = (itens, lugares) => (prontidao ? prontidao.htmlDaProntidao(prontidao.prontidaoDoInventario(itens, lugares)) : '');
+  // Como mexer: a ajuda da grade que se mexe, fechada (a quem já sabe, ela só ocupava a tela).
+  const GRADE_AJUDA = criacao => `<details class="cc-grade-ajuda" data-cc-grade-ajuda><summary>Como mexer</summary><p>${criacao
+    ? 'Arraste, ou toque no item e depois no lugar; o teclado também. O lugar muda o uso (o corpo equipa, o esconderijo e o porta-malas guardam), e o mestre leva este arranjo ao importar.'
+    : 'Arraste para mudar de lugar (ou toque no item e depois no lugar; no teclado, Enter pega, as setas andam e Enter solta); R gira; Shift + clique divide a pilha; soltar uma pilha na outra junta. Tocar no item acende onde ele cabe e mostra embaixo o que se faz com ele (girar, dividir, cancelar). Apagar, dar, usar e recarregar são na mesa.'}</p></details>`;
   // Cada grade da tela ganha o grupo dela (a tela se redesenha inteira a cada mudança).
   const markGroups = holder => { for (const bloco of holder.querySelectorAll('.grade-bloco')) bloco.dataset.grupo = groupOfPlace((bloco.querySelector('[data-lugar]') || {}).dataset?.lugar || ''); };
   // A aba Inventário: a grade como está na mesa do Foundry 14 (o que ele mandou por último). Para o dono e o mestre, o
@@ -1950,7 +1958,7 @@
     const grade = gradeUi && doc.mesa ? gradeUi.gradeDaMesa(doc.mesa) : null;
     // Antes da importação (o C113, parte 2): a grade da criação, que o drawInventory pede ao servidor.
     if (!grade && !doc.mesa && doc.resultado) {
-      return box('Inventário', `<p class="note-status" data-cc-grade-status>Carregando a grade…</p><p class="note-status cc-grade-selo" data-cc-grade-selo></p><div class="cc-grade-abas"></div><div class="cc-inventario" data-cc-grade data-grupo="${gradeGroup}"></div>${GRADE_PAINEL}<ul class="cc-grade-recusas" data-cc-grade-recusas></ul>`, ' data-toc="Inventário"');
+      return box('Inventário', `<p class="note-status" data-cc-grade-status>Carregando a grade…</p><p class="note-status cc-grade-selo" data-cc-grade-selo></p><div class="cc-grade-prontidao" data-cc-prontidao></div><div data-cc-grade-ajuda-lugar></div><div class="cc-grade-abas"></div><div class="cc-inventario" data-cc-grade data-grupo="${gradeGroup}"></div>${GRADE_PAINEL}<ul class="cc-grade-recusas" data-cc-grade-recusas></ul>`, ' data-toc="Inventário"');
     }
     if (!grade) {
       const why = doc.mesa && Array.isArray(doc.mesa.lugares) && doc.mesa.lugares.length
@@ -1960,7 +1968,7 @@
       return box('Inventário', `<p class="note-status">${why}</p>`, ' data-toc="Inventário"');
     }
     const status = `Como está na mesa do Foundry${doc.mesa.recebido ? `, atualizada em ${when(doc.mesa.recebido)}` : ''}.${grade.emCombate ? ' <b class="cc-bad">Em combate na mesa.</b>' : ''}${grade.organizar ? ` <b class="cc-bad">${grade.organizar} para organizar.</b>` : ''}`;
-    return box('Inventário', `<p class="note-status" data-cc-grade-status>${status}</p><p class="note-status cc-grade-selo" data-cc-grade-selo></p>${groupTabs(grade.lugares, grade.itens)}<div class="cc-inventario" data-cc-grade data-grupo="${gradeGroup}">${gradeUi.htmlDaGrade(gradeUi.modeloDaGrade(grade.lugares, withTableData(grade.itens, doc.mesa)), { editavel: false, organizar: grade.organizar, titulo: true })}</div>${GRADE_PAINEL}<ul class="cc-grade-recusas" data-cc-grade-recusas></ul>`, ' data-toc="Inventário"');
+    return box('Inventário', `<p class="note-status" data-cc-grade-status>${status}</p><p class="note-status cc-grade-selo" data-cc-grade-selo></p><div class="cc-grade-prontidao" data-cc-prontidao>${readiness(withTableData(grade.itens, doc.mesa), grade.lugares)}</div><div data-cc-grade-ajuda-lugar></div>${groupTabs(grade.lugares, grade.itens)}<div class="cc-inventario" data-cc-grade data-grupo="${gradeGroup}">${gradeUi.htmlDaGrade(gradeUi.modeloDaGrade(grade.lugares, withTableData(grade.itens, doc.mesa)), { editavel: false, organizar: grade.organizar, titulo: true })}</div>${GRADE_PAINEL}<ul class="cc-grade-recusas" data-cc-grade-recusas></ul>`, ' data-toc="Inventário"');
   }
 
   // A grade que se mexe (o C112). O dono e o mestre (a ficha inteira só abre para eles) mexem no estado projetado: a ficha
@@ -1989,8 +1997,13 @@
       return drawInventory(root, doc, id);
     };
     if (holder.ccDesligar) holder.ccDesligar();
+    const itens = withTableData(projetado.filter(item => item.grade), doc.mesa);
+    const quadro = root.querySelector('[data-cc-prontidao]');
+    if (quadro) quadro.innerHTML = readiness(itens, lugares);
+    const ajuda = root.querySelector('[data-cc-grade-ajuda-lugar]');
+    if (ajuda && !ajuda.firstElementChild) ajuda.innerHTML = GRADE_AJUDA(criacao);
     holder.ccDesligar = gradeUi.ligarGrade(holder, {
-      lugares, itens: withTableData(projetado.filter(item => item.grade), doc.mesa), body, editavel: true, titulo: true, painel: root.querySelector('[data-cc-grade-painel]'),
+      lugares, itens, body, editavel: true, titulo: true, painel: root.querySelector('[data-cc-grade-painel]'),
       selecionado: projetado.some(item => item.id === gradeSelected) ? gradeSelected : '', aoSelecionar: escolhido => { gradeSelected = escolhido; },
       pendentes: pendentes.flatMap(op => [op.item, op.alvo, op.tipo === 'dividir' ? op.id : ''].filter(Boolean)),
       conferir: (item, destino) => (samePlace(item.grade, destino) ? null : regrasGrade.conferirOperacao(projetado, lugares, { tipo: 'mover', item: item.id, para: destino }, { body })),
@@ -2005,8 +2018,8 @@
     if (tabs) tabs.outerHTML = groupTabs(lugares, projetado.filter(item => item.grade), body);
     const grade = (doc.mesa && gradeUi.gradeDaMesa(doc.mesa)) || {};
     const status = root.querySelector('[data-cc-grade-status]');
-    if (status && criacao) status.innerHTML = 'Antes da importação: arrume como o personagem chega na mesa (arraste, ou toque no item e depois no lugar; o teclado também). O lugar muda o uso (o corpo equipa, o esconderijo e o porta-malas guardam), e o mestre leva este arranjo ao importar.';
-    else if (status) status.innerHTML = `Arraste para mudar de lugar (ou toque no item e depois no lugar; no teclado, Enter pega, as setas andam e Enter solta); R gira; Shift + clique divide a pilha; soltar uma pilha na outra junta. Tocar no item acende onde ele cabe e mostra embaixo o que se faz com ele (girar, dividir, cancelar). Apagar, dar, usar e recarregar são na mesa.${grade.emCombate ? ' <b class="cc-bad">Em combate na mesa.</b>' : ''}`;
+    if (status && criacao) status.innerHTML = 'Antes da importação: arrume como o personagem chega na mesa.';
+    else if (status) status.innerHTML = grade.emCombate ? '<b class="cc-bad">Em combate na mesa.</b>' : '';
     // O selo: a mesa aberta ou fechada (quando a wiki sabe) e o que espera a mesa.
     const mesa = estado.status === 200 ? estado.data.mesa : null;
     const selo = criacao ? '' : [mesa && mesa.aberta ? '<b class="cc-ok">Na mesa agora</b>: o mestre aplica em instantes.' : mesa ? '<b>A mesa está fechada</b>: o que você mexer entra quando o mundo abrir.' : '', pendentes.length ? `<b class="cc-wait" data-cc-grade-pendentes>Pendente (${pendentes.length})</b>` : ''].filter(Boolean).join(' · ');

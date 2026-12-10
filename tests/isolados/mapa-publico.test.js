@@ -307,6 +307,26 @@ test('a lista única: o visitante baixa tudo o que ela tem, e o service worker g
   assert.deepEqual(e.precache, PUBLICOS.guardados);
 });
 
+// Os módulos do sistema que a ficha da wiki importa (a grade do C110, a prontidão do C134, a troca do C127) e o que eles
+// importam: todos na lista. Fora dela, o jogador recebe 403 e a grade inteira não carrega (os módulos vêm juntos); o
+// mestre, que baixa tudo, não vê o problema, nem o G4, que abre a ficha como mestre.
+test('os módulos que a ficha da wiki importa (e os que eles importam) estão na lista', () => {
+  const raiz = path.join(__dirname, '..', '..');
+  const criador = fs.readFileSync(path.join(raiz, 'criador.js'), 'utf8');
+  const pasta = '/foundry-sistema/scripts/compartilhado/';
+  const diretos = [...criador.matchAll(/\$\{pasta\}([\w-]+\.mjs)/g), ...criador.matchAll(/'foundry-sistema\/scripts\/compartilhado\/([\w-]+\.mjs)'/g)].map(m => pasta + m[1]);
+  assert.ok(diretos.includes(pasta + 'prontidao.mjs') && diretos.includes(pasta + 'grade-ui.mjs') && diretos.includes(pasta + 'regras-troca.mjs'), diretos.join(', '));
+  const vistos = new Set();
+  const visitar = arquivo => {
+    if (vistos.has(arquivo)) return;
+    vistos.add(arquivo);
+    const texto = fs.readFileSync(path.join(raiz, arquivo), 'utf8');
+    for (const m of texto.matchAll(/\bfrom\s+'(\.\/[\w-]+\.mjs)'/g)) visitar(path.posix.join(path.posix.dirname(arquivo), m[1]));
+  };
+  diretos.forEach(visitar);
+  for (const arquivo of vistos) assert.ok(PUBLICOS.guardados.includes(arquivo), `${arquivo} fora do arquivos-publicos.js`);
+});
+
 test('o sw.js sai com a versão dos arquivos públicos (o tamanho e a hora de cada um), com ETag e 304', async t => {
   const crypto = require('node:crypto');
   const wiki = criarServidorIsolado(t);

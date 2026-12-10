@@ -890,8 +890,24 @@ body:has(#content .nw-entry) .content { width: 100%; max-width: none; margin: 0;
   .search-lista { grid-column: 1; grid-row: 1; }
   .search-answer { grid-column: 2; grid-row: 1; position: sticky; top: calc(var(--topbar-h, 66px) + 12px); max-height: calc(100vh - var(--topbar-h, 66px) - 24px); }
 }
-/* A ficha no celular: a faixa fixa dos vitais (o HP com a barra), logo abaixo do topo. No PC, os vitais ficam do lado. */
+/* A ficha no celular: a faixa fixa dos vitais (o HP com a barra), logo abaixo do topo. No PC, os vitais ficam do lado; na
+   aba Inventário, que não tem o lado (o C134), a faixa aparece em qualquer largura, com o BODY e os eddies no lugar da
+   Sorte e da Humanidade. */
 .cc-vitals-strip { display: none; }
+.cc-vitals-strip > .cc-strip-inv { display: none; }
+@media screen {
+  .cc-vitals-strip:has(+ .cc-sheet[data-cc-aba="inventario"]) { display: grid; }
+  .cc-vitals-strip:has(+ .cc-sheet[data-cc-aba="inventario"]) > .cc-strip-fora { display: none; }
+  .cc-vitals-strip:has(+ .cc-sheet[data-cc-aba="inventario"]) > .cc-strip-inv { display: flex; }
+}
+@media screen and (min-width: 761px) {
+  .cc-vitals-strip { position: sticky; z-index: 3; top: var(--topbar-h, 66px); grid-template-columns: repeat(4, minmax(8rem, 12rem)); gap: 1px; width: max-content; max-width: 100%; margin: 0 0 12px; border: 1px solid var(--l); background: var(--l); }
+  .cc-vitals-strip > div { position: relative; display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; background: var(--p); overflow: hidden; }
+  .cc-vitals-strip span { color: var(--mu); font: 400 var(--fs-selo) var(--lbl); letter-spacing: .08em; text-transform: uppercase; }
+  .cc-vitals-strip b { color: var(--tx); font: 700 1.0667rem var(--ui); white-space: nowrap; }
+  .cc-strip-hp b { color: var(--st-erro); }
+  .cc-strip-hp i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--st-erro); }
+}
 @media screen and (max-width: 760px) {
   .cc-vitals-strip { position: sticky; z-index: 3; top: var(--topbar-h, 66px); display: grid; grid-template-columns: 1.3fr 1.2fr 1fr .8fr; gap: 1px; margin: 0 0 12px; border: 1px solid var(--l); background: var(--l); }
   .cc-vitals-strip > div { position: relative; display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; background: var(--p); overflow: hidden; }

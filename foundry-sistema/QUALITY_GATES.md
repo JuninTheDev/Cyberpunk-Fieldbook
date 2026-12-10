@@ -727,6 +727,16 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
 - **O G3 roda de novo depois do registro do ciclo** (ciclo 256): o C63 confere a versão do `system.json` contra o último
   ciclo do MIGRATION_STATUS. O ciclo 255 rodou o G3 antes de escrever o registro e foi ao master com a versão velha. O
   G3 final vem depois da documentação, junto da versão nova.
+- **O passo que pede pela wiki esvazia a fila antes de acabar** (ciclo 260, o C134): o passo novo pediu uma mudança com
+  a mesa sem aplicar e, ao religá-la, esperou 8 s; a fila só se esvazia sozinha na pergunta de 15 s, e o pedido ficou
+  pendente para o C113, que conta os pendentes do Nomad e caiu no G4 inteiro (no filtrado, a pergunta caiu a tempo). O
+  passo religa com o `aplicarDaWiki()` (como o C112) e confere que não sobrou pendente.
+- **Um arquivo novo que a wiki importa entra na lista do jogador, com um teste** (ciclo 260, o C134): o G4 abre a ficha
+  da wiki como mestre, que baixa tudo; um módulo fora do `arquivos-publicos.js` daria 403 só ao jogador, e a grade
+  inteira não carregaria. O teste isolado da lista segue os imports da ficha até o fim.
+- **Na wiki, a cor pelo sentido vem dos tokens de estado** (ciclo 260): na casca NetWire, o `--r` da wiki é amarelo e o
+  `--y`, vermelho; a grade mapeada pelo nome (`--cp-vermelho: var(--r)`) trocava o alerta e a atenção. Só a captura
+  mostrou; o passo agora compara a cor do aviso com a do HP.
 - **Um painel novo do visual entra no bloco das variáveis** (ciclo 259, o C133): o quadro de prontidão ficou fora da
   `.grade-inventario` e do `.grade-painel`, onde as `--grade-*` são definidas, e desenhou tudo na cor do texto; o
   passo do G4 só pegou porque comparava a borda da arma vazia com a das outras. Um componente novo do grade.css fora da

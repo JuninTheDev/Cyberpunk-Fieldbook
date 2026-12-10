@@ -12136,6 +12136,45 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
   coldre conta como "fácil acesso" para sacar de graça; e o recarregar, que hoje pega munição de qualquer lugar do ator,
   até a do esconderijo, enquanto o quadro conta só a à mão.
 
+### Ciclo 260 (2026-12-10): C134, a aba Inventário da wiki em largura total (sessão KouArt)
+
+- **Origem:** o pedido do usuário de tirar da página do inventário a coluna do retrato, dos atributos e dos vitais, usar
+  o espaço e pôr o que importa; o quadro de prontidão é o do C133. A wiki muda por esse pedido.
+- **Entrega:**
+  - `wiki.css`: a aba Inventário sem a coluna do lado em qualquer largura (a impressão continua com ela); o quadro de
+    prontidão em cartões; "Como mexer"; o estado vazio escondido; o voltar ao topo escondido com item escolhido; na tela
+    de 1401 px ou mais, a `.grade-inventario` da wiki em três colunas, com "Para organizar" na da direita, presa; e as
+    cores da grade, do Segurando e do quadro pelos tokens de estado (na casca NetWire, o `--r` é amarelo e o `--y`,
+    vermelho: o aviso da arma vazia saía amarelo e o da que só tem o pente, vermelho).
+  - `netwire.css`: a faixa dos vitais também na tela larga, só na aba Inventário (pelo `:has` da `.cc-sheet` com o
+    `data-cc-aba`), com as células do BODY e dos eddies no lugar da Sorte e da Humanidade nessa aba.
+  - `criador.js`: a faixa com o BODY e os eddies (`.cc-strip-inv`) e a Sorte e a Humanidade marcadas (`.cc-strip-fora`);
+    o `prontidao.mjs` carregado junto da grade; o `compat` da linha da mesa nos itens; o quadro na leitura e na grade que
+    se mexe; a ajuda em "Como mexer" (a da criação também); o estado só com "Em combate na mesa" (e, antes da
+    importação, a primeira frase).
+  - `arquivos-publicos.js`: o `prontidao.mjs` na lista do jogador.
+- **Testes de referência:** G4, o passo "C134: a aba Inventário da wiki em largura total" (no Nomad, com a pistola no
+  coldre e uma pilha de munição no cinto pela mesa: sem a coluna e com uma coluna só; a faixa com HP, SP, BODY (o da mesa)
+  e eddies; as três linhas do quadro por inteiro, com a reserva e a guardada pela conta da mesa; o aviso da vazia no
+  vermelho de erro; "Como mexer" fechado e o estado sem a ajuda; no Resumo, a coluna de volta e a faixa escondida; na
+  tela de 1600 px, "Para organizar" à direita das grades; o voltar ao topo escondido com o item escolhido e de volta ao
+  cancelar; no celular, a faixa e o quadro; sem erro na página). Isolado, em `mapa-publico.test.js`: os módulos que a
+  ficha da wiki importa, e os que eles importam, estão na lista do jogador (o G4 abre a ficha como mestre e não via o
+  403 do jogador). No G3, o teste do C110 (a wiki serve ao jogador os módulos da grade) passou a contar o
+  `prontidao.mjs` e a linha do carregador com ele (os dois pegam o arquivo fora da lista).
+- **Portões:** G1 e G2 limpos; G3 997/997; G4 381/381 (738 s); os testes isolados da wiki que não sobem servidor e o da
+  lista pública passaram. A primeira rodada inteira do G4 deu 380/381: o C113 (parte 1), logo depois do passo novo,
+  contou um pendente a mais (o pedido do C134, que ficou na fila); o passo passou a esvaziar a fila no fim (o
+  `aplicarDaWiki()`) e a conferir que não sobrou nada.
+- **Mutações:** 14 de 14 caíram: 13 no passo do G4 (a coluna do lado de volta; as duas colunas de volta; a faixa
+  escondida na tela larga; as células do BODY e dos eddies escondidas; os itens sem o `compat`; a linha da mesa sem o
+  `compat`; o quadro fora do redesenho da grade que se mexe, que sobreviveu, porque a primeira página já o desenha, e
+  pediu o pedido da página com a mesa sem aplicar; a ajuda de volta no estado; "Para organizar" fora da coluna da
+  direita; o voltar ao topo sempre; as cores pelo `--r`; o BODY errado; "Como mexer" aberto) e 1 no teste isolado (o
+  `prontidao.mjs` fora da lista do jogador). Os arquivos voltaram pelo md5.
+- **Fica para o próximo:** as decisões do mestre do ciclo 259 (o coldre como "fácil acesso"; o recarregar com a munição
+  do esconderijo).
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

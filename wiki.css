@@ -2161,7 +2161,8 @@ body.map-immersive.sidebar-open aside .side-status { justify-items: stretch; mar
 
 /* A aba Inventário da ficha (o C110): a grade do sistema do Foundry 14 (foundry-sistema/styles/grade.css) com as cores da
    wiki. */
-.cc-inventario, .cc-grade-painel { --cp-poco: var(--w); --cp-linha: var(--l); --cp-texto: var(--tx); --cp-fraco: var(--mu); --cp-ciano: var(--c); --cp-vermelho: var(--r); --cp-amarelo: var(--y); --cp-painel: var(--p); --cp-dados: var(--lbl); --cp-titulo: var(--ui); }
+/* O vermelho e o amarelo pelos tokens de estado (o C134): na casca NetWire, o --r da wiki é amarelo e o --y, vermelho. */
+.cc-inventario, .cc-grade-painel, .cc-grade-prontidao { --cp-poco: var(--w); --cp-linha: var(--l); --cp-texto: var(--tx); --cp-fraco: var(--mu); --cp-ciano: var(--c); --cp-vermelho: var(--st-erro); --cp-amarelo: var(--st-pendente); --cp-painel: var(--p); --cp-dados: var(--lbl); --cp-titulo: var(--ui); }
 .cc-inventario { overflow-x: auto; }
 /* O "Segurando" (o C132, o visual Espectro): o painel do item escolhido preso no pé da tela, com o que se faz com ele.
    Sem item escolhido, some. */
@@ -2177,6 +2178,25 @@ body.map-immersive.sidebar-open aside .side-status { justify-items: stretch; mar
 .cc-grade-painel .grade-painel-dados { display: flex; flex-wrap: wrap; flex: 1 1 16rem; margin: 0; }
 .cc-grade-painel .grade-painel-dados div { min-width: 7rem; }
 .cc-grade-conta { color: var(--c); font-family: var(--lbl); }
+/* A aba Inventário em largura total (o C134): sem a coluna do lado (o retrato, os STATs e os Vitais; a faixa de cima diz
+   o HP, o SP, o BODY e os eddies), em qualquer largura; o quadro de prontidão em cima da grade, uma arma por cartão; a
+   ajuda fechada; e o botão de voltar ao topo some enquanto há item escolhido (ele tapava o Segurando). */
+.cc-sheet[data-cc-aba="inventario"] { grid-template-columns: minmax(0, 1fr); }
+.cc-sheet[data-cc-aba="inventario"] > .cc-sheet-side { display: none; }
+.cc-grade-prontidao { margin: 0 0 12px; }
+.cc-grade-prontidao:empty { display: none; }
+.cc-grade-prontidao .grade-prontas { grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
+.cc-grade-prontidao .grade-pronta .nome { font-size: 0.9333rem; }
+.cc-grade-ajuda { margin: 0 0 10px; color: var(--mu); font-size: 0.9333rem; }
+.cc-grade-ajuda summary { cursor: pointer; color: var(--c); font-family: var(--lbl); letter-spacing: .06em; }
+.cc-grade-ajuda p { margin: 6px 0 0; }
+[data-cc-grade-status]:empty { display: none; }
+body:has(.cc-grade-painel .grade-painel-item) .to-top { display: none; }
+/* Na tela larga, "Para organizar" vira a coluna da direita, ao lado das grades: a fila de trabalho depois de um saque. */
+@media (min-width: 1401px) {
+  .cc-inventario .grade-inventario { grid-template-columns: minmax(300px, 340px) minmax(0, 1fr) minmax(14rem, 17rem); }
+  .cc-inventario .grade-organizar { grid-column: 3; grid-row: 2; align-self: start; position: sticky; top: calc(var(--topbar-h, 66px) + 70px); }
+}
 /* No celular, a barra de baixo da wiki (fixa, 56 px) tapa o pé da tela: o "Segurando" para em cima dela. */
 @media (max-width: 820px) { :root:not([data-casca="classica"]) .cc-grade-painel:has(.grade-painel-item) { bottom: calc(56px + env(safe-area-inset-bottom, 0px)); } }
 /* A grade que se mexe (o C112): o selo, as recusas e, no celular, um grupo de lugares por vez (as abas). */

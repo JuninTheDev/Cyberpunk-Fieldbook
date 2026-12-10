@@ -1164,7 +1164,7 @@ guardada, o SP, o BODY e o dinheiro; o resto da coluna é ruído nesta aba.
   carregada, a munição compatível à mão e a guardada (a mesma conta do `municaoCompativel`: o tipo aceito e a Smart
   melhorada), as recargas e o aviso da arma sem munição à mão. Na coluna da aba Inventário do Foundry; o tipo aceito e o
   tipo da munição vão à wiki pela linha da mesa (dado novo, nenhuma regra nova).
-- [~] **C134. A wiki em largura total:** em andamento (sessão KouArt, 2026-12-10). Na aba Inventário da ficha da wiki, a
+- [x] **C134. A wiki em largura total:** feito no ciclo 260 (sessão KouArt, 2026-12-10). Na aba Inventário da ficha da wiki, a
   coluna do lado some (como no Cyberware e no Arsenal); a faixa compacta (HP, SP, BODY, eb) fica à vista; o quadro de
   prontidão vai em cima da grade; a ajuda longa vira "Como mexer"; na tela de 1401 px ou mais, "Para organizar" vira a
   coluna da direita; no celular, o botão de voltar ao topo não tapa o Segurando.
