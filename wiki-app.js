@@ -2041,17 +2041,26 @@
     // Índice de busca por seção: cada unidade de cada página vira uma entrada.
     let searchIndex = null;
 
+    // A página fora da tela, como a busca a lê: o índice e a resposta da busca (searchAnswer) contam as unidades nela.
+    function searchHolder(id) {
+      const page = pageContent[id];
+      if (!page || (markdownDocs[id] && !markdownCache[id])) return null;
+      const holder = document.createElement('div');
+      // O texto como a página mostra (com as citações da base, nas páginas que têm transform na hora).
+      const docText = () => { const raw = markdownCache[id]; const shown = markdownDocs[id].transform ? markdownDocs[id].transform(raw) : raw; return typeof shown === 'string' ? shown : raw; };
+      // Espaço entre as tags para o texto de blocos vizinhos não grudar no trecho exibido.
+      holder.innerHTML = (markdownDocs[id] ? `<div id="md-doc">${renderMarkdown(stripDocTitle(docText()))}</div>` : page.html).replace(/></g, '> <');
+      return holder;
+    }
+
     function buildSearchIndex() {
       const entries = [];
       const strip = html => String(html).replace(/<[^>]*>/g, ' ');
+      answerHolders.clear();
       Object.entries(pageContent).forEach(([id, page]) => {
         if (page.semBusca || (markdownDocs[id] && markdownDocs[id].semBusca)) return;
-        if (markdownDocs[id] && !markdownCache[id]) return;
-        const holder = document.createElement('div');
-        // O texto como a página mostra (com as citações da base, nas páginas que têm transform na hora).
-        const docText = () => { const raw = markdownCache[id]; const shown = markdownDocs[id].transform ? markdownDocs[id].transform(raw) : raw; return typeof shown === 'string' ? shown : raw; };
-        // Espaço entre as tags para o texto de blocos vizinhos não grudar no trecho exibido.
-        holder.innerHTML = (markdownDocs[id] ? `<div id="md-doc">${renderMarkdown(stripDocTitle(docText()))}</div>` : page.html).replace(/></g, '> <');
+        const holder = searchHolder(id);
+        if (!holder) return;
         const pageTitle = strip(page.title).replace(/\s+/g, ' ').trim();
         const units = searchUnits(holder);
         // O texto de uma seção não inclui os cartões dela: cada cartão é uma entrada própria.
@@ -2124,6 +2133,53 @@
       }, []);
     }
 
+    // Respostas dentro da busca (as ideias do relatório de UX de 2026-12-04): o resultado escolhido (o primeiro, ou o das
+    // setas) aparece já aberto numa caixa, com a fórmula e a tabela da seção, sem sair da busca. A caixa mostra o texto
+    // da própria unidade, como a busca o leu: os cartões de dentro de uma seção são resultados à parte. Na tela larga,
+    // ela fica à direita da lista e acompanha a rolagem; na estreita, em cima da lista.
+    const answerHolders = new Map();
+    const ANSWER_CARDS = 3;
+    function searchAnswer() {
+      const box = content.querySelector('[data-search-answer]');
+      if (!box) return;
+      const chosen = content.querySelector('.result.selected');
+      const id = chosen && chosen.dataset.page;
+      let unit = null;
+      if (chosen && chosen.dataset.unit !== undefined) {
+        if (!answerHolders.has(id)) answerHolders.set(id, searchHolder(id));
+        const holder = answerHolders.get(id);
+        unit = holder ? searchUnits(holder)[Number(chosen.dataset.unit)] : null;
+      }
+      box.hidden = !unit;
+      if (!unit) { box.querySelector('.search-answer-corpo').replaceChildren(); return; }
+      const block = unitBlock(unit, true).map(element => element.cloneNode(true));
+      // Os cartões de dentro de uma seção são resultados à parte, e saem dela. Mas a seção que é só o título dos cartões
+      // (o Neuroport e as variantes dele) mostra os primeiros, e diz quantos ficaram de fora.
+      let more = 0;
+      const cards = unit.matches('.entry') ? [] : [...block[0].querySelectorAll('.entry')];
+      if (cards.length) {
+        const rest = block[0].cloneNode(true);
+        rest.querySelectorAll('.entry, h3, summary').forEach(element => element.remove());
+        const keep = rest.textContent.trim() ? 0 : ANSWER_CARDS;
+        cards.slice(keep).forEach(card => card.remove());
+        if (keep) more = Math.max(0, cards.length - keep);
+      }
+      block.forEach(element => element.querySelectorAll('.entry-grid').forEach(grid => { if (!grid.children.length) grid.remove(); }));
+      const body = box.querySelector('.search-answer-corpo');
+      body.className = `search-answer-corpo${unit.matches('#md-doc > *') ? ' md-doc' : ''}`;
+      body.replaceChildren(...block);
+      if (more) body.insertAdjacentHTML('beforeend', `<p class="search-answer-mais">Mais ${more} ${more === 1 ? 'cartão' : 'cartões'} nesta seção: veja em "Abrir na página".</p>`);
+      let terms;
+      try { terms = JSON.parse(chosen.dataset.terms); } catch { terms = undefined; }
+      if (terms) highlightTerm([body], terms);
+      body.querySelectorAll('details').forEach(details => { if (details === body.firstElementChild || details.querySelector('mark')) details.open = true; });
+      cardTables(body);
+      box.querySelector('.search-answer-onde').textContent = `${chosen.querySelector('small').textContent} › ${chosen.querySelector('strong').textContent}`;
+      const open = box.querySelector('[data-search-answer-abrir]');
+      Object.assign(open.dataset, { page: id, unit: chosen.dataset.unit, terms: chosen.dataset.terms || '' });
+      box.scrollTop = 0;
+    }
+
     let searchFilter = 'all';
     let searchLimit = 60;
     let lastQuery = '';
@@ -2181,11 +2237,16 @@
       };
       const filterChip = (key, label) => counts[key] ? `<button type="button" class="search-filter${searchFilter === key ? ' active' : ''}" data-search-filter="${key}">${label} <span>${counts[key]}</span></button>` : '';
       content.dataset.largura = 'leitura';
-      content.innerHTML = `<p class="eyebrow">Busca local /${matches.length} trecho(s)</p><h2>Resultados</h2><p class="lede"><b>↑ ↓</b> escolhem, <b>Enter</b> abre já na seção certa, <b>Esc</b> volta para a página.</p>
+      content.innerHTML = `<p class="eyebrow">Busca local /${matches.length} trecho(s)</p><h2>Resultados</h2><p class="lede"><b>↑ ↓</b> escolhem e mostram a seção aberta, <b>Enter</b> abre a página já nela, <b>Esc</b> volta para a página.</p>
         ${pageHits(query)}${matches.length ? `<div class="search-filters">${filterChip('all', 'Tudo')}${filterChip('system', 'Regras')}${filterChip('campaigns', 'Campanha')}</div>` : ''}
-        <div class="search-results">${shown.map((match, index) => `<button class="result${index === 0 ? ' selected' : ''}" data-page="${match.entry.id}"${match.entry.unit === null ? '' : ` data-unit="${match.entry.unit}"`} data-terms="${escapeHtml(JSON.stringify(allForms))}" type="button"><small>${escapeHtml(match.entry.pageTitle)}</small><strong>${escapeHtml(match.entry.title || match.entry.pageTitle)}</strong><p>${excerpt(match)}</p></button>`).join('') || '<div class="empty">Nenhuma entrada encontrada. Tente outro nome, em português ou inglês, ou menos palavras.</div>'}</div>
-        ${filtered.length > shown.length ? `<button type="button" class="action search-more" data-search-more>Mostrar mais (${filtered.length - shown.length} restantes)</button>` : ''}`;
+        <div class="search-corpo"><div class="search-grade"><section class="search-answer" data-search-answer aria-label="Resposta" hidden><header class="search-answer-cabeca"><span class="search-answer-onde"></span><button type="button" class="action cc-ghost" data-search-answer-abrir>Abrir na página</button></header><div class="search-answer-corpo"></div></section>
+        <div class="search-lista"><div class="search-results">${shown.map((match, index) => `<button class="result${index === 0 ? ' selected' : ''}" data-page="${match.entry.id}"${match.entry.unit === null ? '' : ` data-unit="${match.entry.unit}"`} data-terms="${escapeHtml(JSON.stringify(allForms))}" type="button"><small>${escapeHtml(match.entry.pageTitle)}</small><strong>${escapeHtml(match.entry.title || match.entry.pageTitle)}</strong><p>${excerpt(match)}</p></button>`).join('') || '<div class="empty">Nenhuma entrada encontrada. Tente outro nome, em português ou inglês, ou menos palavras.</div>'}</div>
+        ${filtered.length > shown.length ? `<button type="button" class="action search-more" data-search-more>Mostrar mais (${filtered.length - shown.length} restantes)</button>` : ''}</div></div></div>`;
       document.querySelectorAll('.nav-item').forEach(button => button.classList.remove('active'));
+      // A coluna da direita era da página de antes (o índice, o cartão do catálogo): sai, e a busca fica com o espaço.
+      sideDetail = null;
+      side.replaceChildren();
+      searchAnswer();
     }
 
     // Seleção com as setas na lista de resultados.
@@ -2196,6 +2257,7 @@
       const next = Math.max(0, Math.min(results.length - 1, current + step));
       results.forEach((result, index) => result.classList.toggle('selected', index === next));
       results[next].scrollIntoView({ block: 'nearest' });
+      searchAnswer();
     }
 
     document.addEventListener('click', event => {

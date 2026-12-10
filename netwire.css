@@ -860,6 +860,25 @@ body:has(#content .nw-entry) .content { width: 100%; max-width: none; margin: 0;
 .compare-table tr.compare-ativa td { background: color-mix(in srgb, var(--c) 12%, transparent); }
 .compare-table tr.compare-ativa td:first-child { box-shadow: inset 3px 0 0 var(--c); }
 .compare-table tr[data-card]:focus-visible { outline: 2px solid var(--c); outline-offset: -2px; }
+/* Respostas dentro da busca: o resultado escolhido, já aberto (searchAnswer, wiki-app.js). Na estreita, em cima da
+   lista e com rolagem própria; com 880 px de busca ou mais, à direita da lista, acompanhando a rolagem da página. */
+.search-corpo { container-type: inline-size; }
+.search-answer { margin-top: 20px; padding: 12px 16px 14px; border: 1px solid var(--l); box-shadow: inset 3px 0 0 var(--c); background: var(--p); max-height: 45vh; overflow: auto; overscroll-behavior: contain; }
+.search-answer[hidden] { display: none; }
+.search-answer-cabeca { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.search-answer-onde { color: var(--c); font: 600 var(--fs-rotulo, .8667rem) var(--ui); letter-spacing: .04em; text-transform: uppercase; }
+/* :root e o :not contam: o tema 2077 põe a moldura com :root[data-tema] e .section:not(.cy-screen). */
+:root .search-answer .search-answer-corpo > :is(.section, .entry, .person):not(.cy-screen) { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; clip-path: none; }
+:root .search-answer .search-answer-corpo > :is(.section, .entry, .person):not(.cy-screen)::after { display: none; }
+.search-answer-mais { margin: 10px 0 0; color: var(--mu); }
+@media screen {
+  .search-answer-corpo .table-wrap:has(> table > tbody > tr:nth-child(13)) { max-height: none; }
+}
+@container (min-width: 880px) {
+  .search-grade { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 0 18px; align-items: start; }
+  .search-lista { grid-column: 1; grid-row: 1; }
+  .search-answer { grid-column: 2; grid-row: 1; position: sticky; top: calc(var(--topbar-h, 66px) + 12px); max-height: calc(100vh - var(--topbar-h, 66px) - 24px); }
+}
 /* A ficha no celular: a faixa fixa dos vitais (o HP com a barra), logo abaixo do topo. No PC, os vitais ficam do lado. */
 .cc-vitals-strip { display: none; }
 @media screen and (max-width: 760px) {
