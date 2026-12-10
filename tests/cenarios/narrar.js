@@ -318,6 +318,117 @@ module.exports = async ({ edge, r }) => {
       return [ok, `desligada ${desligada.join(' · ')} · ligada sem sessão "${semSessao}" (${ligada.segurarNaSessao}, teto ${ligada.teto}) · com sessão "${comSessao}" (esperado ${hora(ate)}) · desligada de novo ${depois.segurarNaSessao}`];
     });
 
+    // A tela dividida (as ideias do relatório de UX de 2026-12-04): nas telas de 1600 px ou mais, a fixada abre ao lado
+    // (o ◫ dela na barra lateral), numa moldura sem o topo e com a sua rolagem; a escolha fica guardada; abaixo de 1600 px
+    // ela some e a coluna "Nesta página" volta. "Destacar" leva a página para uma janela própria (sem o topo, porque a
+    // wiki a abriu; o mesmo endereço visitado direto fica com tudo); o modo sessão também destaca.
+    await r.passo('tela dividida: a fixada abre ao lado com a sua rolagem, fica guardada, some na tela menor; Destacar abre a janela própria', async () => {
+      const esperar = async (expressao, vezes = 40) => { for (let i = 0; i < vezes; i++) { if (await edge.evaluate(expressao).catch(() => false)) return true; await edge.sleep(250); } return false; };
+      const largura = (width, height = 1000) => edge.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      const moldura = `document.querySelector('.nw-dividida iframe')`;
+      const pronta = `!!${moldura}?.contentDocument?.querySelector('#content h2')`;
+      const res = {};
+      try {
+        await largura(1920);
+        await edge.ir(`${base}/#${roteiro}`, 1200);
+        await edge.evaluate(`localStorage.setItem('night-city-fixadas', JSON.stringify(['notas', 'screen'])); localStorage.removeItem('night-city-dividida')`);
+        await edge.ir(`${base}/?fixadas#screen`, 1500);
+        res.botao = await edge.evaluate(`getComputedStyle(document.querySelector('[data-lado-abrir="notas"]')).display`);
+        res.fechada = await edge.evaluate(`document.querySelector('.nw-dividida').hidden && !!document.querySelector('.nw-side .nw-side-toc')`);
+        await edge.evaluate(`document.querySelector('[data-lado-abrir="notas"]').click()`);
+        await esperar(pronta, 60);
+        res.aberta = await edge.evaluate(`(() => {
+          const f = ${moldura}; const lado = document.querySelector('.nw-dividida').getBoundingClientRect(); const pagina = document.querySelector('#content').getBoundingClientRect();
+          // A rolagem da moldura não mexe na da página.
+          f.contentWindow.scrollTo(0, 600);
+          return { src: f.getAttribute('src'), painel: f.contentDocument.documentElement.hasAttribute('data-painel'), topo: getComputedStyle(f.contentDocument.querySelector('.topbar')).display,
+            titulo: f.contentDocument.querySelector('#content h2').textContent.trim(), aoLado: lado.left >= pagina.right && lado.width > 400, alto: Math.round(lado.height),
+            rolou: f.contentWindow.scrollY > 0 && window.scrollY === 0, nestaPagina: document.querySelector('.nw-side').childElementCount, chips: getComputedStyle(document.querySelector('.page-toc')).display,
+            lista: [...document.querySelectorAll('[data-lado-escolha] option')].map(o => o.value), cabe: document.documentElement.scrollWidth <= innerWidth };
+        })()`);
+        // A página rola, e a coluna fica colada no alto da tela (sticky), sem sair dela.
+        res.colada = await edge.evaluate(`(async () => {
+          window.scrollTo(0, 1500); await new Promise(r => setTimeout(r, 200));
+          const lado = document.querySelector('.nw-dividida').getBoundingClientRect();
+          const visto = { rolou: Math.round(window.scrollY), topo: Math.round(lado.top), baixo: Math.round(lado.bottom), tela: innerHeight };
+          window.scrollTo(0, 0);
+          return visto;
+        })()`);
+        // Trocar pela lista, e a escolha volta depois de recarregar.
+        await edge.evaluate(`(() => { const s = document.querySelector('[data-lado-escolha]'); s.value = 'screen'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+        await esperar(`${moldura}?.getAttribute('src').endsWith('#screen')`);
+        await edge.ir(`${base}/?de-novo#screen`, 1500);
+        await esperar(pronta, 60);
+        res.guardada = await edge.evaluate(`[${moldura}?.getAttribute('src'), localStorage.getItem('night-city-dividida')]`);
+        // Na tela menor, a coluna some (e o ◫), e o "Nesta página" volta; na larga, volta.
+        await largura(1400);
+        await esperar(`document.querySelector('.nw-dividida').hidden`);
+        res.estreita = await edge.evaluate(`({ escondida: document.querySelector('.nw-dividida').hidden, classe: document.querySelector('main').classList.contains('com-dividida'), botao: getComputedStyle(document.querySelector('[data-lado-abrir="notas"]')).display, nestaPagina: !!document.querySelector('.nw-side .nw-side-toc') })`);
+        await largura(1920);
+        await esperar(pronta, 60);
+        res.deNovo = await edge.evaluate(`${moldura}?.getAttribute('src') || ''`);
+        // Destacar: a janela própria com a página da moldura; a coluna fecha.
+        await edge.evaluate(`window.__abertas = []; window.__abrir = window.open; window.open = (...args) => { window.__abertas.push(args); return {}; }`);
+        await edge.evaluate(`document.querySelector('[data-lado-destacar]').click()`);
+        await edge.sleep(300);
+        res.destacar = await edge.evaluate(`({ abertas: window.__abertas, fechou: document.querySelector('.nw-dividida').hidden, guardada: localStorage.getItem('night-city-dividida') })`);
+        // A janela de verdade, aberta pela wiki, fica sem o topo; o mesmo endereço visitado direto, com tudo.
+        const endereco = res.destacar.abertas[0]?.[0] || '';
+        // Como um clique (userGesture): sem ele, o navegador bloqueia a janela.
+        await edge.send('Runtime.evaluate', { expression: `window.__janela = window.__abrir.call(window, ${JSON.stringify(endereco)}, 'fieldbook-teste', 'popup,width=900,height=900')`, userGesture: true });
+        res.janela = await edge.evaluate(`(async () => {
+          const w = window.__janela;
+          if (!w) return 'bloqueada';
+          for (let i = 0; i < 60 && !w.document.querySelector('#content h2'); i++) await new Promise(r => setTimeout(r, 250));
+          const visto = { painel: w.document.documentElement.hasAttribute('data-painel'), topo: getComputedStyle(w.document.querySelector('.topbar')).display, titulo: w.document.querySelector('#content h2')?.textContent.trim(), campanha: w.wikiApp.activeCampaign().id };
+          w.close();
+          return visto;
+        })()`);
+        await edge.ir(`${base}${endereco}`, 1500);
+        res.direto = await edge.evaluate(`[document.documentElement.hasAttribute('data-painel'), getComputedStyle(document.querySelector('.topbar')).display]`);
+        // ↗ leva a página da coluna para a página inteira, e a coluna fecha.
+        await edge.ir(`${base}/?aqui#screen`, 1200);
+        await edge.evaluate(`document.querySelector('[data-lado-abrir="notas"]').click()`);
+        await esperar(pronta, 60);
+        await edge.evaluate(`document.querySelector('[data-lado-aqui]').click()`);
+        await edge.sleep(400);
+        res.aqui = await edge.evaluate(`[wikiApp.currentPage(), document.querySelector('.nw-dividida').hidden]`);
+        // O modo sessão também destaca o painel (que continua lá).
+        await edge.ir(`${base}/?destacar#sessao`, 1500);
+        await esperar(`document.querySelectorAll('[data-sessao-destacar]').length > 0`);
+        await edge.evaluate(`window.__abertas = []; window.open = (...args) => { window.__abertas.push(args); return {}; }`);
+        await edge.evaluate(`document.querySelector('[data-sessao-destacar="1"]').click()`);
+        res.sessao = await edge.evaluate(`[window.__abertas, document.querySelector('[data-sessao-escolha="1"]').value, document.querySelectorAll('.sessao-painel').length]`);
+      } finally {
+        await edge.evaluate(`localStorage.removeItem('night-city-fixadas'); localStorage.removeItem('night-city-dividida')`).catch(() => {});
+        await edge.send('Emulation.clearDeviceMetricsOverride');
+      }
+      const a = res.aberta || {};
+      const [sessaoAbertas = [], sessaoPagina] = res.sessao || [];
+      // Cada checagem com o nome: o detalhe diz qual falhou (o relatório corta o texto longo).
+      const destacada = (res.destacar || {}).abertas || [];
+      const janela = res.janela || {};
+      const checagens = {
+        botao: res.botao !== 'none' && res.fechada,
+        aberta: a.src === `/?painel=${campanha.id}#notas` && a.painel && a.topo === 'none' && /Estado da campanha/.test(a.titulo) && a.aoLado && a.alto > 800,
+        rolagem: a.rolou,
+        colada: Boolean(res.colada && res.colada.rolou > 1000 && res.colada.topo > 0 && res.colada.topo < 120 && res.colada.baixo <= res.colada.tela),
+        coluna: a.nestaPagina === 0 && a.chips !== 'none' && (a.lista || []).join() === 'notas,screen' && a.cabe,
+        guardada: (res.guardada || [])[0] === `/?painel=${campanha.id}#screen` && res.guardada[1] === 'screen',
+        estreita: Boolean(res.estreita && res.estreita.escondida && !res.estreita.classe && res.estreita.botao === 'none' && res.estreita.nestaPagina),
+        deNovo: String(res.deNovo).endsWith('#screen'),
+        destacar: destacada.length === 1 && destacada[0][0] === `/?painel=${campanha.id}#screen` && destacada[0][1] === 'fieldbook-screen' && /popup/.test(destacada[0][2]) && res.destacar.fechou && res.destacar.guardada === '',
+        janela: janela.painel === true && janela.topo === 'none' && /Escudo/.test(janela.titulo) && janela.campanha === campanha.id,
+        direto: (res.direto || [])[0] === false && res.direto[1] !== 'none',
+        aqui: (res.aqui || [])[0] === 'notas' && res.aqui[1] === true,
+        sessao: sessaoAbertas.length === 1 && sessaoAbertas[0][0] === `/?painel=${campanha.id}#${encodeURIComponent(sessaoPagina)}` && res.sessao[2] > 1
+      };
+      const falhas = Object.keys(checagens).filter(nome => !checagens[nome]);
+      // O que falhou vem primeiro, com o que se viu (rolagem e coluna são da aberta).
+      const visto = nome => JSON.stringify(res[nome] === undefined ? a : res[nome]);
+      return [!falhas.length, `${falhas.map(nome => `falhou ${nome}: ${visto(nome)}`).join(' · ')}${falhas.length ? ' · ' : ''}${JSON.stringify(res)}`];
+    });
+
     await r.passo('no celular: sem rolagem lateral, a Mesa fechada até o botão, e os botões com pelo menos 40 px', async () => {
       await edge.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
       await edge.ir(`${base}/?recarregar#${narrarId}/entrada`, 600);

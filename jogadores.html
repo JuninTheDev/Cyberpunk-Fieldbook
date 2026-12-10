@@ -13,6 +13,9 @@
     // O 2077 é o tema único (o Fieldbook e a casca clássica se aposentaram em 2026-12). O tamanho da leitura escolhido no
     // menu da conta (wikiApp.prefs "leitura") entra antes de desenhar: sem piscar.
     document.documentElement.dataset.tema = '2077';
+    // Um painel (a página dentro de uma moldura da própria wiki: o modo sessão e a página ao lado; ou a janela que o
+    // "Destacar" abriu): sem o topo e a barra lateral. O endereço com ?painel visitado direto fica com tudo.
+    if (/[?&]painel=/.test(location.search) && (window.self !== window.top || window.opener)) document.documentElement.dataset.painel = '';
     try {
       const dono = localStorage.getItem('night-city-dono') || 'aparelho';
       const leitura = JSON.parse(localStorage.getItem(`night-city-pref-${dono}-leitura`) || 'null');

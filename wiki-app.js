@@ -384,6 +384,8 @@
       else { list.push(id); if (list.length > PIN_LIMIT) list.shift(); }
       storage.set('fixadas', JSON.stringify(list));
       buildNavigation();
+      // A lista da página ao lado (as fixadas).
+      drawSplit();
       const button = content.querySelector(`[data-pin="${id}"]`);
       if (button) button.outerHTML = pinButton(id);
     }
@@ -406,12 +408,14 @@
       const opened = openedGroups();
       const rail = compact();
       const item = page => `<button class="nav-item ${page.className || ''}" data-page="${page.id}" type="button"${rail ? ` title="${escapeHtml(String(page.label).replace(/<[^>]+>/g, ''))}"` : ''}><span class="nav-icon">${page.icon}</span><span class="nav-text">${page.label}</span>${badges[page.id] ? `<span class="nav-badge" aria-label="${badges[page.id]} novidade(s)">${badges[page.id]}</span>` : ''}</button>`;
+      // A fixada também abre ao lado (a tela dividida, nas telas largas: o CSS mostra o botão).
+      const pinItem = page => `<div class="nav-pin-linha">${item(page)}<button type="button" class="nav-lado" data-lado-abrir="${page.id}" aria-label="Abrir ${escapeHtml(String(page.label).replace(/<[^>]+>/g, ''))} ao lado" title="Abrir ao lado">◫</button></div>`;
       navigation.innerHTML = `${campaignPicker}${visibleGroups.map(group => {
         const key = group.key;
         const shut = isClosed(key, closed, opened) && !group.pages.some(page => page.id === navIdOf(currentPage));
         const news = group.pages.reduce((sum, page) => sum + (badges[page.id] || 0), 0);
         // A contagem do grupo fechado vem do data-count, pelo CSS: o texto do botão fica só com o nome.
-        return `<div class="nav-group${shut ? ' collapsed' : ''}${group.shared ? ' nav-pinned' : ''}" data-group-key="${escapeHtml(key)}"><button type="button" class="nav-label nav-group-toggle${group.campaignLabel ? ' nav-campaign' : ''}" aria-expanded="${!shut}" data-count="${group.pages.length}">${escapeHtml(group.group)}${shut && news ? `<span class="nav-badge">${news}</span>` : ''}<span class="nav-chevron" aria-hidden="true"></span></button><div class="nav-items">${group.pages.map(item).join('')}</div></div>`;
+        return `<div class="nav-group${shut ? ' collapsed' : ''}${group.shared ? ' nav-pinned' : ''}" data-group-key="${escapeHtml(key)}"><button type="button" class="nav-label nav-group-toggle${group.campaignLabel ? ' nav-campaign' : ''}" aria-expanded="${!shut}" data-count="${group.pages.length}">${escapeHtml(group.group)}${shut && news ? `<span class="nav-badge">${news}</span>` : ''}<span class="nav-chevron" aria-hidden="true"></span></button><div class="nav-items">${group.pages.map(group.shared ? pinItem : item).join('')}</div></div>`;
       }).join('')}`;
       document.querySelectorAll('.workspace-tab').forEach(tab => tab.setAttribute('aria-selected', String(tab.dataset.workspace === currentWorkspace)));
       document.getElementById('tab-campaigns').classList.toggle('active', currentWorkspace === 'campaigns');
@@ -903,6 +907,8 @@
     // dos cartões, que a vista de tabela esconde.
     let sideDetail = null;
     function drawSide() {
+      // A página ao lado ocupa o lugar da coluna (os chips do "Nesta página" voltam ao alto da página).
+      if (splitShown()) { side.replaceChildren(); return; }
       if (sideDetail) {
         side.replaceChildren(sideDetail);
         if (config.sidePanel) side.insertAdjacentHTML('beforeend', config.sidePanel(currentPage) || '');
@@ -912,6 +918,88 @@
       const toc = chips.length ? `<nav class="nw-pad nw-side-toc" aria-label="Índice da página"><p class="nw-pad-title">Nesta página</p>${chips.map(chip => `<button type="button" class="nw-toc-link" data-toc-index="${chip.dataset.tocIndex}">${escapeHtml(chip.textContent)}</button>`).join('')}<button type="button" class="nw-toc-top" data-toc-top>Voltar ao topo</button></nav>` : '';
       side.innerHTML = `${toc}${config.sidePanel ? config.sidePanel(currentPage) || '' : ''}`;
     }
+
+    // ---------------- Tela dividida (as ideias do relatório de UX de 2026-12-04) ----------------
+    // Nas telas de 1600 px ou mais, uma página fixada abre numa segunda coluna, ao lado da página (o botão ◫ dela no grupo
+    // Fixadas), numa moldura com a sua rolagem: a mesma dos painéis do modo sessão (?painel=<campanha>, sem o topo). A
+    // coluna troca de página pela lista das fixadas, abre a dela na página inteira (↗), vai para uma janela própria
+    // ("Destacar", para o segundo monitor) ou fecha. A escolha fica no aparelho (dividida).
+    const SPLIT_MIN = 1600;
+    const split = document.createElement('section');
+    split.className = 'nw-dividida';
+    split.setAttribute('aria-label', 'Página ao lado');
+    split.hidden = true;
+    document.querySelector('main')?.append(split);
+    const splitPage = () => { const id = storage.get('dividida') || ''; return pageContent[id] && id !== 'sessao' ? id : ''; };
+    const splitShown = () => !EMBED && window.innerWidth >= SPLIT_MIN && Boolean(splitPage());
+    const panelAddress = (hash, extra = '') => `${location.pathname}?painel=${encodeURIComponent((activeCampaign() || {}).id || '1')}${extra}${hash}`;
+    const labelOf = id => String(navEntry(id).label).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    // A página que a moldura mostra agora (ela pode ter navegado): [id, seção], ou a de antes se a moldura ainda carrega.
+    function framePage(frame, fallback) {
+      let hash = '';
+      try { hash = frame.contentWindow.location.hash; } catch { /* a moldura ainda carregando */ }
+      let [id, section] = [fallback, ''];
+      try { [id, section = ''] = decodeURIComponent(hash.slice(1)).split('/'); } catch { /* endereço malformado: o escolhido */ }
+      return pageContent[id] ? [id, section] : [fallback, ''];
+    }
+    // Destacar: a página da moldura numa janela própria, sem o topo (o index.html marca a janela aberta pela wiki como
+    // painel). Devolve se a janela abriu (o navegador pode bloquear).
+    function detachPanel(frame, fallback) {
+      const [id, section] = framePage(frame, fallback);
+      const opened = window.open(panelAddress(`#${encodeURIComponent(id)}${section ? `/${encodeURIComponent(section)}` : ''}`), `fieldbook-${id}`, 'popup,width=960,height=1000');
+      return Boolean(opened);
+    }
+    let splitWasShown = false;
+    function drawSplit() {
+      const id = splitShown() ? splitPage() : '';
+      splitWasShown = Boolean(id);
+      document.querySelector('main')?.classList.toggle('com-dividida', Boolean(id));
+      if (!id) { split.hidden = true; split.replaceChildren(); delete split.dataset.pagina; return; }
+      split.hidden = false;
+      const choices = [...new Set([...pinned(), id])];
+      const select = `<select aria-label="Página ao lado" data-lado-escolha>${choices.map(item => `<option value="${item}"${item === id ? ' selected' : ''}>${escapeHtml(labelOf(item))}</option>`).join('')}</select>`;
+      const campaign = (activeCampaign() || {}).id || '';
+      // A mesma página na mesma campanha: a moldura fica (com a rolagem dela); só a lista muda.
+      if (split.dataset.pagina === id && split.dataset.campanha === campaign && split.querySelector('iframe')) {
+        split.querySelector('[data-lado-escolha]').outerHTML = select;
+        return;
+      }
+      Object.assign(split.dataset, { pagina: id, campanha: campaign });
+      split.innerHTML = `<header class="sessao-painel-head">${select}
+        <button type="button" class="sessao-abrir" data-lado-aqui aria-label="Abrir na página inteira" title="Abrir na página inteira">↗</button>
+        <button type="button" class="sessao-abrir" data-lado-destacar aria-label="Destacar numa janela própria" title="Destacar: abrir numa janela própria (o segundo monitor)">⧉</button>
+        <button type="button" class="sessao-abrir" data-lado-fechar aria-label="Fechar a página ao lado" title="Fechar">✕</button></header>
+        <iframe src="${panelAddress(`#${encodeURIComponent(id)}`)}" title="${escapeHtml(labelOf(id))}"></iframe>`;
+    }
+    function setSplit(id) {
+      storage.set('dividida', id || '');
+      drawSplit();
+      drawSide();
+    }
+    split.addEventListener('change', event => { if (event.target.closest('[data-lado-escolha]')) setSplit(event.target.value); });
+    split.addEventListener('click', event => {
+      const frame = split.querySelector('iframe');
+      if (event.target.closest('[data-lado-fechar]')) { setSplit(''); return; }
+      if (event.target.closest('[data-lado-aqui]')) {
+        const [id, section] = framePage(frame, splitPage());
+        setSplit('');
+        openPage(id, section ? { section } : undefined);
+        return;
+      }
+      // Destacada, a página sai da coluna (foi para a janela dela); bloqueada, a coluna fica.
+      if (event.target.closest('[data-lado-destacar]') && detachPanel(frame, splitPage())) setSplit('');
+    });
+    navigation.addEventListener('click', event => {
+      const open = event.target.closest('[data-lado-abrir]');
+      if (open) setSplit(open.dataset.ladoAbrir);
+    });
+    window.addEventListener('resize', () => {
+      if (splitShown() === splitWasShown) return;
+      drawSplit();
+      drawSide();
+    });
+    document.addEventListener('wiki:campanha', () => drawSplit());
+    drawSplit();
 
     // Rolagem suave própria: a do navegador (behavior: 'smooth') às vezes é ignorada logo depois de trocar de página.
     // Pula direto se a aba estiver oculta ou se o sistema pedir menos animação; a roda do mouse interrompe.
@@ -1069,7 +1157,8 @@
         const id = chosen[index];
         return `<section class="sessao-painel" data-sessao-painel="${index}">
           <header class="sessao-painel-head"><select aria-label="Página do painel ${index + 1}" data-sessao-escolha="${index}">${options.map(item => `<option value="${item.id}"${item.id === id ? ' selected' : ''}>${escapeHtml(item.label)}${item.hint ? ` · ${escapeHtml(item.hint)}` : ''}</option>`).join('')}</select>
-            <button type="button" class="sessao-abrir" data-sessao-abrir="${index}" aria-label="Abrir este painel na página inteira" title="Abrir na página inteira">↗</button></header>
+            <button type="button" class="sessao-abrir" data-sessao-abrir="${index}" aria-label="Abrir este painel na página inteira" title="Abrir na página inteira">↗</button>
+            <button type="button" class="sessao-abrir" data-sessao-destacar="${index}" aria-label="Destacar este painel numa janela própria" title="Destacar: abrir numa janela própria (o segundo monitor)">⧉</button></header>
           <iframe src="${frameSrc(id)}" title="${escapeHtml(label(id))}"></iframe></section>`;
       };
       let columns = 0;
@@ -1100,15 +1189,15 @@
       holder.onclick = event => {
         const show = event.target.closest('[data-sessao-ver]');
         if (show) { only = Number(show.dataset.sessaoVer); draw(); return; }
+        // Destacar: o painel numa janela própria (o segundo monitor); ele continua aqui também.
+        const detach = event.target.closest('[data-sessao-destacar]');
+        if (detach) { const index = Number(detach.dataset.sessaoDestacar); detachPanel(holder.querySelector(`[data-sessao-painel="${index}"] iframe`), chosen[index]); return; }
         const open = event.target.closest('[data-sessao-abrir]');
         if (!open) return;
         // A página do painel como está agora (o painel pode ter navegado), na página inteira.
         const index = Number(open.dataset.sessaoAbrir);
-        let hash = '';
-        try { hash = holder.querySelector(`[data-sessao-painel="${index}"] iframe`).contentWindow.location.hash; } catch { /* a moldura ainda carregando */ }
-        let [id, section] = [chosen[index], ''];
-        try { [id, section] = decodeURIComponent(hash.slice(1)).split('/'); } catch { /* endereço malformado: o escolhido */ }
-        openPage(pageContent[id] ? id : chosen[index], section ? { section } : undefined);
+        const [id, section] = framePage(holder.querySelector(`[data-sessao-painel="${index}"] iframe`), chosen[index]);
+        openPage(id, section ? { section } : undefined);
       };
       // A janela mudou e o número de colunas também: desenha de novo (sai quando a página deixa de ser o modo sessão).
       const onResize = () => {

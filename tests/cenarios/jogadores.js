@@ -299,6 +299,27 @@ module.exports = async ({ edge, servidores, r }) => {
       })()`);
       return [visto.categorias > 0 && visto.montar === 0, JSON.stringify(visto)];
     });
+    // A tela dividida (as ideias do relatório de UX de 2026-12-04) também na wiki dos jogadores: a fixada abre ao lado,
+    // na moldura sem o topo (o jogadores.html marca o painel como o index.html).
+    await r.passo('jogador: a fixada abre ao lado na tela larga, numa moldura sem o topo', async () => {
+      await edge.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1000, deviceScaleFactor: 1, mobile: false });
+      let visto = {};
+      // As fixadas ficam na conta do jogador: fixa e solta pela tela.
+      const fixar = () => edge.evaluate(`document.querySelector('[data-pin="economy"]').click()`);
+      try {
+        await abrir(edge, 'economy', 300);
+        await fixar();
+        await abrir(edge, 'rules', 300);
+        await edge.evaluate(`document.querySelector('[data-lado-abrir="economy"]').click()`);
+        for (let i = 0; i < 60 && !(await edge.evaluate(`!!document.querySelector('.nw-dividida iframe')?.contentDocument?.querySelector('#content h2')`)); i++) await edge.sleep(250);
+        visto = await edge.evaluate(`(() => { const f = document.querySelector('.nw-dividida iframe'); return { src: f.getAttribute('src'), painel: f.contentDocument.documentElement.hasAttribute('data-painel'), topo: getComputedStyle(f.contentDocument.querySelector('.topbar')).display, titulo: f.contentDocument.querySelector('#content h2').textContent.trim() }; })()`);
+      } finally {
+        await edge.evaluate(`document.querySelector('[data-lado-fechar]')?.click()`).catch(() => {});
+        await abrir(edge, 'economy', 300).then(() => edge.evaluate(`document.querySelector('[data-pin="economy"][aria-pressed="true"]')?.click()`)).catch(() => {});
+        await edge.send('Emulation.clearDeviceMetricsOverride');
+      }
+      return [/^\/\?painel=[^#]+#economy$/.test(visto.src) && visto.painel === true && visto.topo === 'none' && /Economia/.test(visto.titulo), JSON.stringify(visto)];
+    });
     await r.passo('jogador: busca por "Morana" não acha nada', async () => {
       const n = (await buscar(edge, 'Morana')).length;
       await buscar(edge, '');
