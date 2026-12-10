@@ -1142,7 +1142,7 @@ atributos); o `.grade-lugar` continua sem padding, gap nem transform. As partes 
   vidro, os pontos nos cantos, a moldura com cantos no `.grade-bloco`, os quadrados maiores, a quantidade legível, a
   sombra que diz "cabe" e "não cabe" com símbolo e texto, o foco visível, o movimento reduzido e as cores forçadas), o
   `data-tipo` e a sigla do item de um quadrado no botão, a ocupação de cada lugar no rótulo ("5/8") e a ajuda curta.
-- [~] **C130. O painel do item:** em andamento (sessão KouArt, 2026-12-10). Escolher um item mostra o "scan" dele (o
+- [x] **C130. O painel do item:** feito no ciclo 256 (sessão KouArt, 2026-12-10). Escolher um item mostra o "scan" dele (o
   nome, o pente e a munição carregada, o SP, o dano, o tamanho e o lugar) com Girar, Dividir e Abrir, o que também dá
   ao toque o girar e o dividir, que hoje só existem pelo teclado e pelo Shift + clique.
 - [~] **C131. A silhueta do corpo:** em andamento (sessão KouArt, 2026-12-10). Os encaixes do corpo em volta de uma

@@ -4,7 +4,8 @@
    na ficha do Foundry); a página da wiki dá as dela pelas --cp-* do .cc-inventario.
    O que os testes e o arraste pedem: o .grade-lugar é só os quadrados (sem padding, gap nem transform: o ponteiro vira
    quadrado pela caixa dele), a moldura vai no .grade-bloco, e os enfeites por cima não pegam o ponteiro. */
-.grade-inventario {
+/* As variáveis valem na grade e no painel do item escolhido (o C130), que fica fora dela. */
+.grade-inventario, .grade-painel {
   --grade-celula: var(--grade-celula-tamanho, 40px);
   --grade-fundo: var(--cp-poco, #031012); --grade-texto: var(--cp-texto, #dffcf7); --grade-fraco: var(--cp-fraco, #8a8d99);
   --grade-destaque: var(--cp-ciano, #02d7f2); --grade-alerta: var(--cp-vermelho, #ff3158); --grade-equipado: var(--cp-amarelo, #fcee09);
@@ -19,6 +20,8 @@
     linear-gradient(var(--grade-destaque), var(--grade-destaque)) 0 0 / 1px 10px no-repeat,
     linear-gradient(var(--grade-destaque), var(--grade-destaque)) 100% 100% / 10px 1px no-repeat,
     linear-gradient(var(--grade-destaque), var(--grade-destaque)) 100% 100% / 1px 10px no-repeat;
+}
+.grade-inventario {
   display: grid; grid-template-columns: minmax(180px, 240px) 1fr; gap: 14px; color: var(--grade-texto);
 }
 .grade-inventario.sem-corpo { grid-template-columns: minmax(0, 1fr); }
@@ -128,6 +131,35 @@
   .grade-sombra { border-color: Highlight; }
   .grade-sombra.nao { border-color: Mark; }
 }
+/* O painel do item escolhido (o C130, o "scan"): a sigla e o tipo, o nome, o anel do pente, os dados em pares e os
+   botões de 36 px. Parado: a ficha redesenha a cada mudança, e uma animação começaria de novo a cada vez. */
+.grade-painel { color: var(--grade-texto); }
+.grade-painel:empty { display: none; }
+.grade-painel-vazio { margin: 0; font-family: var(--grade-dados); font-size: 12px; color: var(--grade-fraco); }
+.grade-painel-topo { display: flex; gap: 8px; align-items: baseline; font-family: var(--grade-dados); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--grade-fraco); }
+.grade-painel-topo .sigla { color: var(--grade-destaque); }
+.grade-painel-nome { margin: 2px 0 8px; border: 0; font-family: var(--grade-titulo); font-size: 18px; font-weight: 700; line-height: 1.15; color: var(--grade-texto); }
+/* O anel: o cheio em ciano, o resto apagado; vazio, vermelho. */
+.grade-painel-pente {
+  display: grid; place-items: center; width: 76px; height: 76px; margin: 0 auto 6px; border-radius: 50%;
+  background: radial-gradient(circle, var(--grade-fundo) 0 58%, transparent 59%), conic-gradient(var(--grade-destaque) 0 var(--cheio), var(--grade-moldura) var(--cheio) 100%);
+}
+.grade-painel-pente.vazio { background: radial-gradient(circle, var(--grade-fundo) 0 58%, transparent 59%), var(--grade-alerta); }
+.grade-painel-pente b { font-family: var(--grade-dados); font-size: 16px; font-weight: 400; color: var(--grade-texto); }
+.grade-painel-municao { margin: 0 0 8px; text-align: center; font-family: var(--grade-dados); font-size: 12px; color: var(--grade-fraco); }
+.grade-painel-dados { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 4px; margin: 0 0 10px; }
+.grade-painel-dados div { padding: 3px 5px; border: 1px solid var(--grade-moldura); background: var(--grade-vidro); }
+.grade-painel-dados dt { font-family: var(--grade-dados); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--grade-fraco); }
+.grade-painel-dados dd { margin: 0; font-family: var(--grade-titulo); font-size: 15px; font-weight: 700; color: var(--grade-texto); overflow-wrap: anywhere; }
+.grade-painel-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.grade-painel-acoes button {
+  flex: 1 1 auto; min-height: 36px; min-width: 0; margin: 0; padding: 0 10px; border: 1px solid var(--grade-borda); border-radius: 0;
+  background: var(--grade-vidro); color: var(--grade-texto); font-family: var(--grade-dados); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer;
+}
+.grade-painel-acoes button:hover { border-color: var(--grade-destaque); background: color-mix(in srgb, var(--grade-destaque) 18%, var(--grade-fundo)); }
+.grade-painel-acoes button:focus-visible { outline: 2px solid var(--grade-texto); outline-offset: 2px; }
+@media (max-width: 640px) { .grade-painel-acoes button { min-height: 44px; } }
+@media (forced-colors: active) { .grade-painel-pente { forced-color-adjust: none; border: 2px solid CanvasText; } }
 /* O tamanho da grade nas configurações do contêiner: os dois números e o × na mesma linha. */
 .cpr-fieldbook.ficha-conteiner .tamanho-da-grade { display: flex; align-items: center; gap: 6px; }
 .cpr-fieldbook.ficha-conteiner .tamanho-da-grade input { width: 4.5em; flex: none; }

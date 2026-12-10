@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { destinoDoPonto, htmlDaGrade, modeloDaGrade, moverCursor } from '../../foundry-sistema/scripts/compartilhado/grade-ui.mjs';
+import { destinoDoPonto, htmlDaGrade, htmlDoPainel, modeloDaGrade, moverCursor } from '../../foundry-sistema/scripts/compartilhado/grade-ui.mjs';
 import { lugaresDoConteiner, lugaresDoPersonagem } from '../../foundry-sistema/scripts/compartilhado/regras-grade.mjs';
 
 const catalogo = JSON.parse(fs.readFileSync(new URL('../../foundry-sistema/dados/catalogo.json', import.meta.url), 'utf8')).itens;
@@ -118,6 +118,39 @@ test('C129: o visual Espectro: o tipo no data-tipo (depois dos atributos de ante
   assert.match(htmlDaGrade(modeloDaGrade(lugaresDoConteiner({ l: 4, a: 3 }), []), {}), /<p class="grade-aviso" aria-live="polite"><\/p>/);
   // A sigla escapa o nome do jogador.
   assert.match(htmlDaGrade(modeloDaGrade(LUGARES, [{ id: 'x', name: '<b>"', qtd: 1, grade: noLugar('bolsos'), tamanho: { l: 1, a: 1 } }])), /<span class="sigla" aria-hidden="true">B<\/span>/);
+});
+
+test('C130: o painel do item escolhido: os dados, o anel do pente, e só os botões que valem (Girar na grade e fora do quadrado; Dividir na pilha; sem editar, só Abrir e Soltar)', () => {
+  assert.match(htmlDoPainel(null), /^<p class="grade-painel-vazio">Escolha um item/);
+  const pistola = { id: 'p', name: 'Pistola <b>', type: 'arma', qtd: 1, grade: noLugar('coldre'), tamanho: { l: 2, a: 1 },
+    detalhe: { dano: '3d6', cdt: 2, maos: 1, pente: { atual: 6, max: 8 }, municao: 'Balas "AP"' } };
+  const html = htmlDoPainel(pistola, { lugar: { nome: 'Coldre', tipo: 'encaixe' } });
+  assert.match(html, /<div class="grade-painel-item" data-item-id="p" data-tipo="arma">/);
+  assert.match(html, /<span class="sigla">ARM<\/span><span class="tipo">Arma<\/span>/);
+  assert.match(html, /<h3 class="grade-painel-nome">Pistola &lt;b&gt;<\/h3>/);
+  assert.match(html, /<div class="grade-painel-pente" style="--cheio: 75%" role="img" aria-label="Pente: 6 de 8"><b>6\/8<\/b><\/div>/);
+  assert.match(html, /<p class="grade-painel-municao">Balas &quot;AP&quot;<\/p>/);
+  assert.deepEqual([...html.matchAll(/<dt>([^<]+)<\/dt><dd>([^<]+)<\/dd>/g)].map(m => m[1] + '=' + m[2]), ['Dano=3d6', 'CDT=2', 'Mãos=1', 'Tamanho=2×1', 'Lugar=Coldre']);
+  // No encaixe não gira; sem pilha, não divide.
+  assert.deepEqual([...html.matchAll(/data-painel="(\w+)"/g)].map(m => m[1]), ['abrir', 'soltar']);
+  const acoes = (item, opcoes) => [...htmlDoPainel(item, opcoes).matchAll(/data-painel="(\w+)"/g)].map(m => m[1]);
+  const naGrade = { lugar: { nome: 'Mochila', tipo: 'grade' } };
+  assert.deepEqual(acoes(pistola, naGrade), ['girar', 'abrir', 'soltar']);
+  assert.deepEqual(acoes({ ...pistola, tamanho: { l: 2, a: 2 } }, naGrade), ['abrir', 'soltar']);
+  const balas = { id: 'b', name: 'Balas', type: 'municao', qtd: 20, grade: noLugar('bolsos'), tamanho: { l: 1, a: 1 } };
+  assert.deepEqual(acoes(balas, naGrade), ['dividir', 'abrir', 'soltar']);
+  assert.match(htmlDoPainel(balas, naGrade), /<dt>Qtd<\/dt><dd>20<\/dd>/);
+  assert.deepEqual(acoes(balas, { ...naGrade, editavel: false }), ['abrir', 'soltar']);
+  assert.deepEqual(acoes(pistola, { ...naGrade, editavel: false }), ['abrir', 'soltar']);
+  // O tamanho girado; o pente vazio, vermelho e dito; a arma sem munição diz.
+  assert.match(htmlDoPainel({ ...pistola, grade: { ...noLugar('mochila'), girado: true } }, naGrade), /<dt>Tamanho<\/dt><dd>1×2<\/dd>/);
+  const vazia = htmlDoPainel({ ...pistola, detalhe: { pente: { atual: 0, max: 8 }, municao: '' } }, naGrade);
+  assert.match(vazia, /class="grade-painel-pente vazio" style="--cheio: 0%" role="img" aria-label="Pente: 0 de 8"/);
+  assert.match(vazia, /Sem munição no pente/);
+  // A armadura mostra o SP de cada parte que cobre; sem detalhe, nada de pente nem de SP.
+  assert.match(htmlDoPainel({ id: 'a', name: 'Jaqueta', type: 'armadura', qtd: 1, tamanho: { l: 2, a: 2 }, detalhe: { sp: { cabeca: 0, corpo: 9 } } }), /<dt>SP corpo<\/dt><dd>9<\/dd>/);
+  assert.doesNotMatch(htmlDoPainel({ id: 'a', name: 'Jaqueta', type: 'armadura', qtd: 1, tamanho: { l: 2, a: 2 }, detalhe: { sp: { cabeca: 0, corpo: 9 } } }), /SP cabeça/);
+  assert.doesNotMatch(htmlDoPainel(balas), /grade-painel-pente|SP /);
 });
 
 test('C109: o destino pelo ponto do ponteiro: o quadrado sob ele, menos o quadrado do item onde foi pego', () => {

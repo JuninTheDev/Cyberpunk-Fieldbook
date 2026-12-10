@@ -51,6 +51,35 @@ export const siglaDoItem = item => SIGLAS[tipoDoItem(item)] ?? String(item.name 
 // esperando a mesa (a wiki, o C112).
 const botaoDoItem = (item, { editavel, selecionado, titulo, pendentes }, estilo = '') => `<button type="button" class="grade-item${item.l >= 2 ? ' largo' : ''}${item.id === selecionado ? ' selecionado' : ''}${pendentes.has(item.id) ? ' pendente' : ''}" data-item-id="${esc(item.id)}"${estilo ? ` style="${estilo}"` : ''} aria-label="${esc(rotuloDoItem(item))}" aria-pressed="${item.id === selecionado}"${editavel ? '' : ' aria-disabled="true"'} data-tooltip="${esc(rotuloDoItem(item))}"${titulo ? ` title="${esc(rotuloDoItem(item))}"` : ''}${tipoDoItem(item) ? ` data-tipo="${esc(tipoDoItem(item))}"` : ''}>${item.img ? `<img src="${esc(item.img)}" alt="" draggable="false">` : ''}<span class="sigla" aria-hidden="true">${esc(siglaDoItem(item))}</span><span class="nome">${esc(item.name)}</span>${Number(item.qtd) > 1 ? `<span class="qtd">${esc(item.qtd)}</span>` : ''}</button>`;
 
+// O painel do item escolhido (o C130, o "scan" do Espectro): o nome, o tipo, o pente da arma (o anel), a munição, o dano,
+// o CDT, as mãos, o SP da armadura, o tamanho, o lugar e a quantidade, com Girar (na grade, o item que não é quadrado),
+// Dividir (a pilha), Abrir e Soltar. É o caminho do toque para girar e dividir, que antes só existiam pelo R e pelo
+// Shift + clique. item.detalhe: { dano, cdt, maos, pente: { atual, max }, municao, sp: { cabeca, corpo } }, o que quem usa
+// souber (o Foundry pelo item; a wiki pela linha da mesa). lugar: o lugar do item ({ nome, tipo }).
+export const NOMES_DO_TIPO = Object.freeze({ arma: 'Arma', municao: 'Munição', armadura: 'Armadura', equipamento: 'Equipamento', cyberdeck: 'Cyberdeck', cyberware: 'Cyberware', roupa: 'Roupa', droga: 'Droga', programa: 'Programa', veiculo: 'Veículo', upgrade: 'Upgrade' });
+export function htmlDoPainel(item, { editavel = true, lugar = null } = {}) {
+  if (!item) return '<p class="grade-painel-vazio">Escolha um item para ver os dados dele.</p>';
+  const d = item.detalhe ?? {};
+  const t = tamanhoDe(item);
+  const tam = t ? dimensoes(t, item.grade?.girado) : null;
+  const pente = d.pente && Number(d.pente.max) > 0 ? { atual: Math.max(0, Number(d.pente.atual) || 0), max: Number(d.pente.max) } : null;
+  const dados = [
+    ['Dano', d.dano], ['CDT', d.cdt], ['Mãos', d.maos],
+    ['SP cabeça', d.sp?.cabeca || ''], ['SP corpo', d.sp?.corpo || ''],
+    ['Tamanho', tam ? `${tam.l}×${tam.a}` : ''], ['Qtd', Number(item.qtd) > 1 ? item.qtd : ''], ['Lugar', lugar?.nome ?? '']
+  ].filter(([, valor]) => valor !== undefined && valor !== null && valor !== '');
+  const anel = pente ? `<div class="grade-painel-pente${pente.atual ? '' : ' vazio'}" style="--cheio: ${Math.round((100 * Math.min(pente.atual, pente.max)) / pente.max)}%" role="img" aria-label="Pente: ${pente.atual} de ${pente.max}"><b>${pente.atual}/${pente.max}</b></div>` : '';
+  const giravel = editavel && lugar?.tipo === 'grade' && tam && tam.l !== tam.a;
+  const botao = (acao, texto, mostrar = true) => (mostrar ? `<button type="button" data-painel="${acao}">${texto}</button>` : '');
+  return `<div class="grade-painel-item" data-item-id="${esc(item.id)}"${tipoDoItem(item) ? ` data-tipo="${esc(tipoDoItem(item))}"` : ''}>
+<div class="grade-painel-topo"><span class="sigla">${esc(siglaDoItem(item))}</span><span class="tipo">${esc(NOMES_DO_TIPO[tipoDoItem(item)] ?? '')}</span></div>
+<h3 class="grade-painel-nome">${esc(item.name)}</h3>
+${anel}${pente ? `<p class="grade-painel-municao">${d.municao ? esc(d.municao) : 'Sem munição no pente'}</p>` : ''}
+<dl class="grade-painel-dados">${dados.map(([rotulo, valor]) => `<div><dt>${rotulo}</dt><dd>${esc(valor)}</dd></div>`).join('')}</dl>
+<div class="grade-painel-acoes">${botao('girar', '↻ Girar', giravel)}${botao('dividir', '⇅ Dividir', editavel && Number(item.qtd) > 1)}${botao('abrir', 'Abrir')}${botao('soltar', '✕ Soltar')}</div>
+</div>`;
+}
+
 // O HTML da tela, a partir do modelo. Os nomes e as imagens são escapados (o nome vem do jogador).
 export function htmlDaGrade(modelo, { editavel = true, selecionado = '', organizar = 0, titulo = false, pendentes = [] } = {}) {
   const opcoes = { editavel, selecionado, titulo, pendentes: new Set(pendentes) };
@@ -111,13 +140,14 @@ export const gradesAbertas = () => GRADES.size;
 
 // Desenha em raiz e liga os gestos. opcoes: { lugares, itens, body, editavel, selecionado, conferir(item, destino) =>
 // motivo ou null, aoMover(item, destino), aoDividir(item), aoAbrir(item), aoSelecionar(id), receber(item, destino), titulo,
-// pendentes, podeJuntar(item, alvo), aoJuntar(item, alvo) }. receber: o item de outra grade solto nesta (sem ele, esta não
+// pendentes, podeJuntar(item, alvo), aoJuntar(item, alvo), painel }. painel: o elemento do painel do item escolhido (o C130;
+// htmlDoPainel), fora da grade; sem ele, nada de painel. receber: o item de outra grade solto nesta (sem ele, esta não
 // recebe). podeJuntar e aoJuntar (a wiki, o C112): soltar o item em cima de outro (ou tocar num e depois no outro) com que
 // ele junta pede para juntar as pilhas, no lugar de mover. Devolve o que desliga os gestos da janela (o
 // window recebe o arraste) e tira a grade do registro.
 export function ligarGrade(raiz, opcoes) {
   const { lugares, itens, body = 0, editavel = true, conferir = () => null, aoMover = () => {}, aoDividir = () => {}, aoAbrir = () => {}, aoSelecionar = () => {}, receber = null } = opcoes;
-  const { titulo = false, pendentes = [], podeJuntar = () => false, aoJuntar = () => {} } = opcoes;
+  const { titulo = false, pendentes = [], podeJuntar = () => false, aoJuntar = () => {}, painel = null } = opcoes;
   let selecionado = opcoes.selecionado ?? '';
   // Os gestos no elemento saem com o desligar (o C112: a wiki redesenha no mesmo elemento, e um Enter era respondido pelas
   // grades velhas também).
@@ -130,6 +160,20 @@ export function ligarGrade(raiz, opcoes) {
   const itemDe = id => itens.find(item => item.id === id);
   const lugarDe = id => lugares.find(lugar => lugar.id === id);
   const propria = { raiz, lugares, conferir, receber };
+  // O painel do escolhido (o C130): desenhado de novo a cada escolha.
+  const desenharPainel = () => {
+    if (!painel) return;
+    const item = itemDe(selecionado);
+    painel.innerHTML = htmlDoPainel(item, { editavel, lugar: item?.grade ? lugarDe(item.grade.lugar) : null });
+  };
+  // Escolher (ou soltar, com '') um item: a marca no botão, quem usa e o painel.
+  const escolher = id => {
+    selecionado = id;
+    aoSelecionar(selecionado);
+    for (const el of raiz.querySelectorAll('.grade-item')) { el.classList.toggle('selecionado', el.dataset.itemId === selecionado); el.setAttribute('aria-pressed', String(el.dataset.itemId === selecionado)); }
+    desenharPainel();
+  };
+  desenharPainel();
   GRADES.set(raiz, propria);
   const elementoDoLugar = (id, emQual = raiz) => [...emQual.querySelectorAll('[data-lugar]')].find(el => el.dataset.lugar === id);
   // O aviso do destino, escrito (o C129): "Cabe" ou o motivo, antes de soltar; só muda quando o texto muda (o leitor de
@@ -221,13 +265,10 @@ export function ligarGrade(raiz, opcoes) {
     // O segundo toque numa pilha com que o escolhido junta: junta.
     const escolhido = selecionado && selecionado !== id ? itemDe(selecionado) : null;
     if (escolhido && podeJuntar(escolhido, itemDe(id))) {
-      selecionado = '';
-      aoSelecionar('');
+      escolher('');
       return aoJuntar(escolhido, itemDe(id));
     }
-    selecionado = selecionado === id ? '' : id;
-    aoSelecionar(selecionado);
-    for (const el of raiz.querySelectorAll('.grade-item')) { el.classList.toggle('selecionado', el.dataset.itemId === selecionado); el.setAttribute('aria-pressed', String(el.dataset.itemId === selecionado)); }
+    escolher(selecionado === id ? '' : id);
   };
   raiz.addEventListener('pointerdown', evento => {
     const el = evento.target.closest?.('.grade-item');
@@ -248,9 +289,25 @@ export function ligarGrade(raiz, opcoes) {
     if (!sob || !item) return;
     const lugar = lugarDe(sob.dataset.lugar);
     const destino = lugar?.tipo === 'grade' ? destinoDoPonto(lugar, sob.getBoundingClientRect(), { x: evento.clientX, y: evento.clientY }, { x: 0, y: 0 }, Boolean(item.grade?.girado)) : { lugar: lugar.id, x: 0, y: 0, girado: false };
-    selecionado = '';
-    aoSelecionar('');
+    escolher('');
     soltarEm(item, destino);
+  }, naRaiz);
+  // Os botões do painel (o C130): Girar pede o mesmo lugar com o giro trocado (quem usa confere, como no arraste);
+  // Dividir e Abrir são os de sempre; Soltar desiste da escolha.
+  painel?.addEventListener('click', evento => {
+    const acao = evento.target.closest?.('[data-painel]')?.dataset.painel;
+    const item = itemDe(selecionado);
+    if (!acao || !item) return;
+    if (acao === 'soltar') return escolher('');
+    if (acao === 'abrir') return aoAbrir(item);
+    if (!editavel) return;
+    if (acao === 'dividir') return aoDividir(item);
+    if (acao === 'girar' && item.grade) {
+      const destino = { lugar: item.grade.lugar, x: item.grade.x ?? 0, y: item.grade.y ?? 0, girado: !item.grade.girado };
+      const motivo = conferir(item, destino);
+      if (motivo) return avisar(raiz, `Não gira aqui: ${motivo}`, 'nao');
+      soltarEm(item, destino);
+    }
   }, naRaiz);
   raiz.addEventListener('dblclick', evento => {
     const el = evento.target.closest('.grade-item, .par');

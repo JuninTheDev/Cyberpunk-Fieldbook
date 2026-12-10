@@ -719,6 +719,14 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
   janela (`--headless=new --screenshot`), mostra o visual em segundos. A primeira foto achou o nome dos itens dos
   encaixes jogado para a direita (o `space-between` da coluna valia na linha) e o aviso do destino no pé da aba, longe
   do arraste; os passos passavam com os dois.
+- **Depois de mudar pela API, o passo espera o redesenho, não o dado** (ciclo 256, o C130): o passo moveu a faca pelo
+  `moverNaGrade` e esperou a flag nova e o botão dela; o botão já existia (o da grade velha), o toque e o Girar foram
+  para a tela antiga, que conferiu contra o estado velho e recusou, e o redesenho apagou o aviso. O botão parecia não
+  fazer nada. O rastro temporário (`globalThis.__dbg` no clique, o arquivo de volta pela cópia) mostrou. O passo espera o
+  item desenhado no lugar novo (`[data-lugar="mochila"] .grade-item[data-item-id=...]`) antes de tocar.
+- **O G3 roda de novo depois do registro do ciclo** (ciclo 256): o C63 confere a versão do `system.json` contra o último
+  ciclo do MIGRATION_STATUS. O ciclo 255 rodou o G3 antes de escrever o registro e foi ao master com a versão velha. O
+  G3 final vem depois da documentação, junto da versão nova.
 - **Cada fim da máquina de estados tem um passo** (ciclo 252, o C126): o negócio da banca (o C124) desfeito pelo
   executor (a conferência que recusa, sem mudar nada) ficava "executando", porque o `cancelar` não termina a troca em
   execução; nenhum passo levava o negócio por esse caminho, só pelos de recusa do mestre e de sucesso. O passo do C126

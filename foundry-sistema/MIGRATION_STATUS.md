@@ -12000,6 +12000,39 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Fica para os próximos:** o painel do item (C130), a silhueta do corpo (C131) e a wiki com os dados da mesa e o
   celular (C132). A wiki já usa a pele nova (ela carrega o mesmo `grade.css`), com as cores dela.
 
+### Ciclo 256 (2026-12-10): C130, o painel do item escolhido no inventário (sessão KouArt)
+
+- **Origem:** o C130 do visual Espectro (o ciclo 255): o "scan" do item, e os dois buracos de toque que a equipe achou
+  (K1 do relatório de usabilidade): girar só pelo R no meio do arraste e dividir só pelo Shift + clique.
+- **Entrega:**
+  - `grade-ui.mjs`: `htmlDoPainel(item, { editavel, lugar })` (puro; `NOMES_DO_TIPO` exportado), com o nome, o tipo, o
+    anel do pente (`--cheio` no `conic-gradient`, vermelho e "Sem munição no pente" quando vazio), os dados em pares e os
+    botões que valem (Girar só na grade e no item que não é quadrado; Dividir só na pilha; sem editar, Abrir e Soltar). O
+    `ligarGrade` ganhou a opção `painel` (o elemento, fora da grade) e o `escolher`, que junta a marca no botão, o
+    `aoSelecionar` e o painel. Girar pede o mesmo lugar com o giro trocado, conferido antes; onde não gira, o aviso do
+    destino diz "Não gira aqui: " e o motivo.
+  - `regras-grade-ator.mjs`: `detalheDoItem` (a arma com o dano do documento, o CDT, as mãos, o pente só na à distância
+    com pente, a munição carregada; a armadura com o SP das partes que cobre).
+  - A ficha do personagem passa o `detalhe` de cada item e o painel (`.grade-painel`, na coluna da esquerda da aba, no
+    `inventario.hbs`). O `grade.css` estiliza o painel (os botões de 36 px, 44 no celular; sem animação, porque a ficha
+    redesenha a cada mudança) e as variáveis passaram a valer também nele.
+- **Testes de referência:** G3, "C130: o painel do item escolhido" (`grade-ui.test.mjs`: os dados, o anel, o escape, o
+  tamanho girado, o pente vazio, o SP, os botões de cada caso) e "C130: o detalhe do item para o painel"
+  (`grade-ator.test.mjs`). G4, o passo "C130: o painel do item escolhido na ficha" (o painel vazio; a pistola com "Pente:
+  5 de 8", "Sem munição no pente" e o dano 3d6, sem Girar no coldre; a faca girada pelo painel na mochila e escolhida
+  depois do redesenho; no cinto, "Não gira aqui: Light Melee passa da borda de Cinto." e nada muda; Soltar; Dividir abre
+  a janela da pilha; Abrir abre o item).
+- **Portões:** G1 309 e G2 limpos; G3 990/990; G4 377/377 (722 s).
+- **Mutações:** 13 de 13 caíram: 6 no G3 (Girar no encaixe; Dividir sem pilha; o anel sem a conta; o pente na corpo a
+  corpo; o SP da parte que a armadura não cobre, que sobreviveu e pediu o caso da cabeça com valor velho; a munição sem
+  escape) e 7 no passo do G4 (girar sem trocar o giro; o painel que não se redesenha ao escolher; a ficha sem o painel;
+  Soltar que não solta; o aviso do não gira tirado; Dividir que abre; a ficha sem o detalhe). Os arquivos voltaram pelo
+  md5.
+- **A versão:** o ciclo 255 foi para o master com o `system.json` em 0.3.254 (o G3 rodou antes do registro do ciclo, e o
+  C63 não viu). Este ciclo sobe para 0.3.256.
+- **Fica para os próximos:** a silhueta do corpo (C131) e a wiki (C132, que dá o `detalhe` pela linha da mesa e o painel
+  no celular, a barra "Segurando"). O contêiner (o saque) ainda não tem o painel.
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

@@ -23720,6 +23720,92 @@ module.exports = async ({ edge, servidores, r }) => {
       return [ok, JSON.stringify(c129)];
     });
 
+    await r.passo('C130: o painel do item escolhido na ficha: tocar na pistola mostra o pente, a munição e o dano; Girar gira a faca na mochila (e diz por escrito onde não gira); Dividir abre a janela da pilha; Abrir abre o item; Soltar desiste; o escolhido fica depois do redesenho', async () => {
+      const c130 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const avisar = ui.notifications.warn;
+        const avisos = [];
+        ui.notifications.warn = mensagem => { avisos.push(String(mensagem)); };
+        let ator;
+        try {
+          ator = await Actor.implementation.create({ name: 'C130 Painel', type: 'personagem', ownership: { default: 0 }, items: [
+            pegar('core_weapons:heavy-pistol', { system: { pente: { value: 5 } } }), pegar('core_weapons:light-melee'), pegar('core_gear:carryall', { system: { uso: 'equipado' } }),
+            pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 20 } })] });
+          const por = id => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+          const grade = id => { const g = por(id)?.getFlag(S, 'grade'); return g ? [g.lugar, g.x, g.y, Boolean(g.girado)] : null; };
+          const ficha = ator.sheet;
+          await ficha.render({ force: true });
+          await esperar(() => ficha.rendered);
+          ficha.setPosition({ left: 0, top: 0 });
+          ficha.bringToFront();
+          ficha.changeTab('inventario', 'primary');
+          const raiz = () => ficha.element.querySelector('.tab.inventario .grade-montagem');
+          const painel = () => ficha.element.querySelector('.tab.inventario .grade-painel');
+          await esperar(() => raiz()?.querySelector('.grade-inventario'));
+          const botao = id => raiz().querySelector('.grade-item[data-item-id="' + por(id).id + '"]');
+          // O item já desenhado no lugar novo (a ficha se redesenha depois do update: antes, o botão é o da grade velha).
+          const noLugar = (id, lugar) => raiz().querySelector('[data-lugar="' + lugar + '"] .grade-item[data-item-id="' + por(id).id + '"]');
+          const tocar = el => { const c = el.getBoundingClientRect(); const p = { clientX: c.left + c.width / 2, clientY: c.top + c.height / 2, bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 }; el.dispatchEvent(new PointerEvent('pointerdown', p)); window.dispatchEvent(new PointerEvent('pointerup', p)); };
+          const acoes = () => [...painel().querySelectorAll('[data-painel]')].map(b => b.dataset.painel);
+          const clicar = acao => painel().querySelector('[data-painel="' + acao + '"]').click();
+          const vazio = painel().querySelector('.grade-painel-vazio')?.textContent ?? null;
+          // A pistola: o pente, a munição (nenhuma carregada) e os dados.
+          tocar(botao('core_weapons:heavy-pistol'));
+          const pistola = { nome: painel().querySelector('.grade-painel-nome')?.textContent, pente: painel().querySelector('.grade-painel-pente')?.getAttribute('aria-label'),
+            municao: painel().querySelector('.grade-painel-municao')?.textContent, dano: [...painel().querySelectorAll('dt')].find(dt => dt.textContent === 'Dano')?.nextElementSibling.textContent,
+            acoes: acoes(), escolhido: botao('core_weapons:heavy-pistol').classList.contains('selecionado') };
+          // A faca: na mochila, gira pelo painel; no cinto (uma linha), girar para 1×2 não serve e o aviso diz.
+          await game.system.api.inventario.moverNaGrade(por('core_weapons:light-melee'), { lugar: 'mochila', x: 0, y: 0, girado: false });
+          await esperar(() => noLugar('core_weapons:light-melee', 'mochila'));
+          tocar(botao('core_weapons:light-melee'));
+          const antesDeGirar = grade('core_weapons:light-melee');
+          const acoesDaFaca = acoes();
+          clicar('girar');
+          await esperar(() => grade('core_weapons:light-melee')?.[3] !== antesDeGirar[3]);
+          const girada = grade('core_weapons:light-melee');
+          // Depois do redesenho, a faca continua escolhida e o painel, dela.
+          await esperar(() => painel().querySelector('.grade-painel-item')?.dataset.itemId === por('core_weapons:light-melee').id);
+          const depoisDoRedesenho = { escolhido: botao('core_weapons:light-melee')?.classList.contains('selecionado'), painel: painel().querySelector('.grade-painel-nome')?.textContent };
+          await game.system.api.inventario.moverNaGrade(por('core_weapons:light-melee'), { lugar: 'cinto', x: 4, y: 0, girado: true });
+          await esperar(() => noLugar('core_weapons:light-melee', 'cinto'));
+          if (!botao('core_weapons:light-melee').classList.contains('selecionado')) tocar(botao('core_weapons:light-melee'));
+          clicar('girar');
+          const naoGira = [raiz().querySelector('.grade-aviso')?.className, raiz().querySelector('.grade-aviso')?.textContent, grade('core_weapons:light-melee')];
+          // Soltar: o painel volta ao vazio, e nada fica escolhido.
+          clicar('soltar');
+          const solto = { vazio: Boolean(painel().querySelector('.grade-painel-vazio')), escolhidos: raiz().querySelectorAll('.grade-item.selecionado').length };
+          // As balas: Dividir abre a janela da pilha; Abrir abre o item.
+          tocar(botao('core_ammo:heavy-pistol-basic'));
+          const acoesDasBalas = acoes();
+          clicar('dividir');
+          await esperar(() => document.querySelector('.application.dividir-pilha'));
+          const dividir = Boolean(document.querySelector('.application.dividir-pilha'));
+          for (const janela of foundry.applications.instances.values()) if (janela.element?.classList.contains('dividir-pilha')) await janela.close();
+          clicar('abrir');
+          await esperar(() => por('core_ammo:heavy-pistol-basic').sheet.rendered);
+          const abriu = por('core_ammo:heavy-pistol-basic').sheet.rendered;
+          await por('core_ammo:heavy-pistol-basic').sheet.close();
+          await ficha.close();
+          return { vazio, pistola, acoesDaFaca, antesDeGirar, girada, depoisDoRedesenho, naoGira, solto, acoesDasBalas, dividir, abriu };
+        } finally {
+          ui.notifications.warn = avisar;
+          if (ator) await ator.delete();
+        }
+      })()`);
+      const esperado = {
+        vazio: 'Escolha um item para ver os dados dele.',
+        pistola: { nome: 'Heavy Pistol', pente: 'Pente: 5 de 8', municao: 'Sem munição no pente', dano: '3d6', acoes: ['abrir', 'soltar'], escolhido: true },
+        acoesDaFaca: ['girar', 'abrir', 'soltar'], antesDeGirar: ['mochila', 0, 0, false], girada: ['mochila', 0, 0, true],
+        depoisDoRedesenho: { escolhido: true, painel: 'Light Melee' },
+        naoGira: ['grade-aviso nao', 'Não gira aqui: Light Melee passa da borda de Cinto.', ['cinto', 4, 0, true]],
+        solto: { vazio: true, escolhidos: 0 }, acoesDasBalas: ['dividir', 'abrir', 'soltar'], dividir: true, abriu: true
+      };
+      return [JSON.stringify(c130) === JSON.stringify(esperado), JSON.stringify(c130)];
+    });
+
     await r.passo('C109 (parte 2): o saque tem a grade do Conteúdo (10×8); com a ficha do personagem ao lado, arrastar do saque para os bolsos pega o item e o põe no quadrado; de volta, ele entra no Conteúdo onde foi solto; onde não serve, recusa e nada sai do saque; o saque menor manda o que não cabe para "Para organizar"; a migração 12 devolve o lugar a quem não tem', async () => {
       const c109b = await edge.evaluate(`(async () => {
         const S = game.system.id;

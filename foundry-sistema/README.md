@@ -1002,7 +1002,11 @@ E a do navegador de cada um:
   rótulo de cada grade diz a ocupação ("5/8"). No arraste, a sombra diz com símbolo (✓ cabe; ✕ e listras, não cabe), e
   o aviso no alto da aba diz por escrito ("Cabe" ou "Não cabe: " e o motivo), também para o leitor de tela. O escolhido
   fica amarelo com o losango; o pendente da wiki, tracejado com a ampulheta. Os atalhos do teclado ficam recolhidos em
-  "Atalhos". O movimento reduzido e as cores forçadas do sistema valem.
+  "Atalhos". O movimento reduzido e as cores forçadas do sistema valem. **O painel do item** (ciclo 256): tocar num item
+  mostra, na coluna da esquerda da aba, o "scan" dele: a sigla e o tipo, o nome, o anel do pente com a munição carregada
+  (vermelho quando vazio), o dano, o CDT, as mãos, o SP da armadura, o tamanho, o lugar e a quantidade, com **Girar** (na
+  grade, o item que não é quadrado; onde não gira, o aviso diz o motivo), **Dividir** (a pilha), **Abrir** e **Soltar**.
+  É o caminho do toque para girar e dividir.
 - **As trocas entre os jogadores** (o plano em `trocas-plano/PLANO.md`, do C119 ao C123): sem nada na mesa ainda. A
   regra existe desde o ciclo 245, no `scripts/compartilhado/regras-troca.mjs` (sem o Foundry; a wiki vai usar o mesmo):
   a troca com a versão (mudar a oferta sobe a versão e solta as duas travas; travar e fechar o negócio valem só para a

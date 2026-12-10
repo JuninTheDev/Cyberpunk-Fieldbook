@@ -6,7 +6,7 @@ import {
   usoDoItem, usoDoLugar
 } from '../../foundry-sistema/scripts/compartilhado/regras-grade.mjs';
 import {
-  arrumarConteiner, arrumarDadosDoAtor, arrumarPersonagem, bodyDoAtor, estadoDe, gradeParaAWiki, itemNaRegra, lugaresDoAtor, temGrade, usoNoAtor
+  arrumarConteiner, arrumarDadosDoAtor, arrumarPersonagem, bodyDoAtor, detalheDoItem, estadoDe, gradeParaAWiki, itemNaRegra, lugaresDoAtor, temGrade, usoNoAtor
 } from '../../foundry-sistema/scripts/regras-grade-ator.mjs';
 import { gradeDaMesa, modeloDaGrade } from '../../foundry-sistema/scripts/compartilhado/grade-ui.mjs';
 import { migrarDados, PASSOS, VERSAO_DOS_DADOS } from '../../foundry-sistema/scripts/migracao.mjs';
@@ -325,4 +325,20 @@ test('C110: a linha do item para a wiki leva o lugar, o tamanho e os encaixes; c
   // Sem os lugares (o Foundry 12, ou o 14 de antes do C110), a wiki não desenha a grade.
   for (const mesa of [null, {}, { itens: linhas }, { lugares: [], itens: linhas }]) assert.equal(gradeDaMesa(mesa), null);
   assert.equal(gradeDaMesa({ lugares }).itens.length, 0);
+});
+
+test('C130: o detalhe do item para o painel: a arma com o dano do documento, o pente e a munição; a corpo a corpo sem pente; a armadura com o SP das partes que cobre; o resto, nada', () => {
+  const pistola = { type: 'arma', system: { dano: '3d6', cdt: 2, maos: 1, aDistancia: true, pente: { value: 6, max: 8 } } };
+  assert.deepEqual(detalheDoItem(pistola), { dano: '3d6', cdt: 2, maos: 1, pente: { atual: 6, max: 8 }, municao: '' });
+  // Do documento: o dano com os upgrades e a munição carregada pelo nome.
+  const doc = { ...pistola, _source: {}, danoDaArma: '4d6', municaoCarregada: { name: 'Balas AP' } };
+  assert.deepEqual(detalheDoItem(doc), { dano: '4d6', cdt: 2, maos: 1, pente: { atual: 6, max: 8 }, municao: 'Balas AP' });
+  assert.equal(detalheDoItem({ type: 'arma', system: { dano: '2d6', aDistancia: false, pente: { value: 0, max: 0 } } }).pente, null);
+  assert.equal(detalheDoItem({ type: 'arma', system: { dano: '2d6', aDistancia: true, pente: { value: 0, max: 0 } } }).pente, null);
+  assert.deepEqual(detalheDoItem({ type: 'armadura', system: { sp: { cabeca: { value: 0, max: 0 }, corpo: { value: 9, max: 11 } } } }), { sp: { cabeca: 0, corpo: 9 } });
+  assert.deepEqual(detalheDoItem({ type: 'armadura', system: { sp: { cabeca: { value: 7, max: 7 }, corpo: { value: 7, max: 7 } } } }), { sp: { cabeca: 7, corpo: 7 } });
+  // A parte que a armadura não cobre (o máximo 0) fica de fora, mesmo com um valor velho.
+  assert.deepEqual(detalheDoItem({ type: 'armadura', system: { sp: { cabeca: { value: 4, max: 0 }, corpo: { value: 0, max: 0 } } } }), { sp: { cabeca: 0, corpo: 0 } });
+  assert.deepEqual(detalheDoItem({ type: 'equipamento', system: {} }), {});
+  assert.deepEqual(detalheDoItem(null), {});
 });

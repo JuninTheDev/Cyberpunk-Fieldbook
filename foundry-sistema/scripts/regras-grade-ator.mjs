@@ -22,6 +22,23 @@ export function itemNaRegra(item) {
   };
 }
 
+// O que o painel do item escolhido mostra (o C130; grade-ui.htmlDoPainel): da arma, o dano (o do documento, com os
+// upgrades, quando há), o CDT, as mãos, o pente e a munição carregada; da armadura, o SP de cada parte que ela cobre. Do
+// documento ou dos dados (sem o documento, o dano é o dos dados e a munição, só se for dada).
+export function detalheDoItem(item) {
+  const x = (item?._source ? item.system : item?.system) ?? {};
+  const tipo = item?.type ?? '';
+  if (tipo === 'arma') {
+    return {
+      dano: item.danoDaArma ?? x.dano ?? '', cdt: x.cdt ?? '', maos: x.maos ?? '',
+      pente: x.aDistancia !== false && Number(x.pente?.max) > 0 ? { atual: Number(x.pente.value) || 0, max: Number(x.pente.max) } : null,
+      municao: item.municaoCarregada?.name ?? ''
+    };
+  }
+  if (tipo === 'armadura') return { sp: { cabeca: x.sp?.cabeca?.max ? x.sp.cabeca.value : 0, corpo: x.sp?.corpo?.max ? x.sp.corpo.value : 0 } };
+  return {};
+}
+
 // Quem tem grade: o personagem e o contêiner que não é loja (o C109, parte 2). Do documento ou dos dados.
 export function temGrade(ator) {
   const fonte = ator?._source ?? ator ?? {};
