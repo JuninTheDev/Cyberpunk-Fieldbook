@@ -1152,6 +1152,23 @@ atributos); o `.grade-lugar` continua sem padding, gap nem transform. As partes 
   tipo, o pente e o SP, pela linha que o Foundry já manda), as abas dos lugares com a contagem, a barra "Segurando" com
   Girar, Dividir e Cancelar, e os quadrados onde o item cabe acesos ao pegá-lo.
 
+## O inventário em largura total (C133 e C134)
+
+Pedido do usuário (2026-12-10): tirar da página do inventário a coluna do retrato, dos atributos e dos vitais, usar o
+espaço para o inventário e pôr as informações que importam ao arrumar. A equipe (jogabilidade, regras, mestre, layout e
+usabilidade) concordou: o que decide onde pôr cada item é a arma em mãos com o pente, a munição compatível à mão e a
+guardada, o SP, o BODY e o dinheiro; o resto da coluna é ruído nesta aba.
+
+- [~] **C133. O quadro de prontidão:** em andamento (sessão KouArt, 2026-12-10). Uma função pura compartilhada
+  (`compartilhado/prontidao.mjs`): cada arma que vai junto (o uso equipado ou carregando) com o lugar, o pente, a munição
+  carregada, a munição compatível à mão e a guardada (a mesma conta do `municaoCompativel`: o tipo aceito e a Smart
+  melhorada), as recargas e o aviso da arma sem munição à mão. Na coluna da aba Inventário do Foundry; o tipo aceito e o
+  tipo da munição vão à wiki pela linha da mesa (dado novo, nenhuma regra nova).
+- [~] **C134. A wiki em largura total:** em andamento (sessão KouArt, 2026-12-10). Na aba Inventário da ficha da wiki, a
+  coluna do lado some (como no Cyberware e no Arsenal); a faixa compacta (HP, SP, BODY, eb) fica à vista; o quadro de
+  prontidão vai em cima da grade; a ajuda longa vira "Como mexer"; na tela de 1401 px ou mais, "Para organizar" vira a
+  coluna da direita; no celular, o botão de voltar ao topo não tapa o Segurando.
+
 ## Fora do plano: o que só existe no CORE 0.93
 
 A pasta `fvtt-cyberpunk-red-core-dev/` é a 0.93, de desenvolvimento; a mesa usa a 0.92.4. Pelo CHANGELOG, isto entrou
