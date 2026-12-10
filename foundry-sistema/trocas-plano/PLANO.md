@@ -371,7 +371,10 @@ recomendações"), junto das 1 a 13:
   secretas da loja e do saque. **Conferido:** via (o passo do G4 mostrou o segredo ao jogador); consertado no C128
   (ciclo 254), o segredo só para o mestre.
 - **O `mesa.json` vai para a IA do NetWire** (`api-campanhas.js:234`, segundo o anexo do mestre): a conferir, porque
-  qualquer segredo da banca no servidor não pode ir junto.
+  qualquer segredo da banca no servidor não pode ir junto. **Conferido (2026-12-09):** nada das trocas vai. As trocas
+  pela wiki ficam no `api-trocas.js`, fora do `mesa.json`; a banca e as notas secretas dela ficam no Foundry (o C128).
+  O `mesa.json` vai de propósito: só o mestre pede o rascunho (`api-netwire.js`, 403 para o jogador), e o contexto o
+  marca como "só dele". Os defeitos das armas já ficavam fora pelo mesmo motivo (`defeitos.json`, o C71).
 - **O `system.carregada` órfão:** o `levarItem` copia a arma carregada apontando para a munição da ficha de origem (o
   C120 conserta).
 - **Duas tabelas de categoria de preço** que não batem (`regras.mjs:436`, `regras-quebra.mjs:33`) (o C119 junta).
