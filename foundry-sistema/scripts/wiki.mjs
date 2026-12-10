@@ -22,7 +22,7 @@ import { ehBaseNatural, ladoValido, linhaDoExtrato, moradiaDaMesa, moradiaDaWiki
 import { mudouDeCampanha, pertenceACampanha, prepararAtorTransferido, resolverCampanha, seguirFalhaDaCampanha, vinculoDaGeracao14 } from './wiki-campanha.mjs';
 import { avisoDaEntrega, cobrancaDoPedido, umaEntregaPorVez } from './wiki-pedidos.mjs';
 import { upgradesDaPilha } from './pilhas.mjs';
-import { aplicadorDaFila, bodyDoAtor, gradeParaAWiki, itemNaRegra, lugaresDoAtor } from './regras-grade-ator.mjs';
+import { aplicadorDaFila, bodyDoAtor, compatDoItem, gradeParaAWiki, itemNaRegra, lugaresDoAtor } from './regras-grade-ator.mjs';
 import { pilhasDoItem } from './compartilhado/regras-grade.mjs';
 import { gradeDaCriacao } from './grade-da-criacao.mjs';
 
@@ -620,6 +620,9 @@ function itensParaAWiki(ator) {
     if ('instaladoEm' in x) linha.instaladoEm = x.instaladoEm || '';
     const naGrade = gradeParaAWiki(itemNaRegra(item), body, { upgrades: upgradesDaPilha(item) });
     if (naGrade) Object.assign(linha, naGrade);
+    // A munição que a arma aceita e a que a munição é (o C133): o quadro de prontidão da wiki faz a mesma conta da ficha.
+    const compat = compatDoItem(item);
+    if (compat) linha.compat = compat;
     if (item.type === 'arma') {
       Object.assign(linha, {
         dano: item.danoDaArma, cdt: x.cdt, pericia: PERICIAS.find(p => p.id === x.pericia)?.en ?? x.pericia, distancia: x.aDistancia, maos: x.maos,

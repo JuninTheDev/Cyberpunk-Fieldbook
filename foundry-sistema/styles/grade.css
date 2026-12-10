@@ -5,7 +5,7 @@
    O que os testes e o arraste pedem: o .grade-lugar é só os quadrados (sem padding, gap nem transform: o ponteiro vira
    quadrado pela caixa dele), a moldura vai no .grade-bloco, e os enfeites por cima não pegam o ponteiro. */
 /* As variáveis valem na grade e no painel do item escolhido (o C130), que fica fora dela. */
-.grade-inventario, .grade-painel {
+.grade-inventario, .grade-painel, .grade-prontidao {
   --grade-celula: var(--grade-celula-tamanho, 40px);
   --grade-fundo: var(--cp-poco, #031012); --grade-texto: var(--cp-texto, #dffcf7); --grade-fraco: var(--cp-fraco, #8a8d99);
   --grade-destaque: var(--cp-ciano, #02d7f2); --grade-alerta: var(--cp-vermelho, #ff3158); --grade-equipado: var(--cp-amarelo, #fcee09);
@@ -139,6 +139,22 @@
 /* A pilha onde soltar junta. */
 .grade-item.alvo-ok { border-color: var(--grade-ok); box-shadow: inset 0 0 0 2px var(--grade-ok); }
 .grade-inventario:not(.editavel) .grade-item { cursor: default; }
+/* O quadro de prontidão (o C133; compartilhado/prontidao.mjs): uma linha por arma à mão, com o pente, a reserva e o aviso. */
+.grade-prontidao .titulo { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 6px; font-family: var(--grade-dados); font-size: 12px; letter-spacing: 0.12em; color: var(--grade-destaque); }
+.grade-prontidao .titulo span { color: var(--grade-fraco); }
+.grade-prontas { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.grade-pronta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 4px 6px; border: 1px solid var(--grade-moldura); border-left: 3px solid var(--grade-destaque); background: var(--grade-vidro); color: var(--grade-texto); }
+.grade-pronta .nome { flex: 1 1 100%; font-family: var(--grade-titulo); font-size: 14px; }
+.grade-pronta .onde, .grade-pronta .carregada, .grade-pronta .guardada { font-family: var(--grade-dados); font-size: 12px; color: var(--grade-fraco); }
+.grade-pronta .pente, .grade-pronta .reserva { font-family: var(--grade-dados); font-size: 12px; color: var(--grade-ok); }
+.grade-pronta .aviso { flex: 1 1 100%; font-family: var(--grade-dados); font-size: 12px; color: var(--grade-alerta); }
+.grade-pronta.vazia { border-left-color: var(--grade-alerta); }
+.grade-pronta.vazia .pente { color: var(--grade-alerta); }
+.grade-pronta.sem-reserva { border-left-color: var(--grade-equipado); }
+.grade-pronta.corpo-a-corpo { border-left-color: var(--grade-fraco); }
+.grade-pronta.corpo-a-corpo .reserva { color: var(--grade-fraco); }
+.grade-prontidao-vazio, .grade-prontidao-organizar { margin: 6px 0 0; font-family: var(--grade-dados); font-size: 12px; color: var(--grade-fraco); }
+.grade-prontidao-organizar { color: var(--grade-alerta); }
 /* Onde o escolhido cabe (o C132): o quadrado aceso de cada posição (o canto de cima, à esquerda, do item ali). */
 .grade-cabe { pointer-events: none; z-index: 0; margin: 6px; border: 1px dashed color-mix(in srgb, var(--grade-ok) 70%, transparent); background: color-mix(in srgb, var(--grade-ok) 12%, transparent); }
 /* A sombra do destino: contorno cheio e ✓ onde cabe; listras e ✕ onde não cabe. */

@@ -22,9 +22,10 @@ import { abrirEntregar, abrirPagar } from './trocas/entregar.mjs';
 import { abrirProporTroca } from './trocas/janela.mjs';
 import { perguntarDivisao } from './pilhas.mjs';
 import { ligarGrade } from './compartilhado/grade-ui.mjs';
+import { htmlDaProntidao, prontidaoDoInventario } from './compartilhado/prontidao.mjs';
 import { conferirLugar } from './compartilhado/regras-grade.mjs';
 import { arrumarAtor, lugaresDe, moverNaGrade, receberNaGrade } from './inventario-grade.mjs';
-import { bodyDoAtor, detalheDoItem, estadoDe, itemNaRegra } from './regras-grade-ator.mjs';
+import { bodyDoAtor, compatDoItem, detalheDoItem, estadoDe, itemNaRegra } from './regras-grade-ator.mjs';
 import { lugaresDaInstalacao, pedeConfirmacaoAoApagar, podeApagarItem, podeEditarParaApagar } from './exclusao-item.mjs';
 import { alternarRecolhida, apagarComInstalados, descarregaAoApagar, divisaoDaPilha, marcarRecolhidas, passaNaBusca } from './regras-inventario.mjs';
 import { controlesDoEfeito, estadoDoEfeito, resumoDasMudancas, usoQueLiga } from './regras-efeitos.mjs';
@@ -278,8 +279,11 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
     const raiz = this.element?.querySelector('.tab.inventario .grade-montagem');
     if (!raiz) return;
     const ator = this.actor;
-    const itens = ator.items.map(item => ({ ...itemNaRegra(item), uuid: item.uuid, img: item.img, qtd: item.system.quantidade ?? 1, detalhe: detalheDoItem(item) }));
+    const itens = ator.items.map(item => ({ ...itemNaRegra(item), uuid: item.uuid, img: item.img, qtd: item.system.quantidade ?? 1, detalhe: detalheDoItem(item), compat: compatDoItem(item) }));
     const lugares = lugaresDe(ator);
+    // O quadro de prontidão (o C133), na coluna da esquerda da aba.
+    const prontidao = this.element.querySelector('.tab.inventario .grade-prontidao-painel');
+    if (prontidao) prontidao.innerHTML = htmlDaProntidao(prontidaoDoInventario(itens, lugares));
     const body = bodyDoAtor(ator);
     const documento = item => ator.items.get(item?.id);
     this.#desligarGrade = ligarGrade(raiz, {

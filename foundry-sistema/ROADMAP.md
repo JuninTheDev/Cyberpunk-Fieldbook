@@ -1159,7 +1159,7 @@ espaço para o inventário e pôr as informações que importam ao arrumar. A eq
 usabilidade) concordou: o que decide onde pôr cada item é a arma em mãos com o pente, a munição compatível à mão e a
 guardada, o SP, o BODY e o dinheiro; o resto da coluna é ruído nesta aba.
 
-- [~] **C133. O quadro de prontidão:** em andamento (sessão KouArt, 2026-12-10). Uma função pura compartilhada
+- [x] **C133. O quadro de prontidão:** feito no ciclo 259 (sessão KouArt, 2026-12-10). Uma função pura compartilhada
   (`compartilhado/prontidao.mjs`): cada arma que vai junto (o uso equipado ou carregando) com o lugar, o pente, a munição
   carregada, a munição compatível à mão e a guardada (a mesma conta do `municaoCompativel`: o tipo aceito e a Smart
   melhorada), as recargas e o aviso da arma sem munição à mão. Na coluna da aba Inventário do Foundry; o tipo aceito e o

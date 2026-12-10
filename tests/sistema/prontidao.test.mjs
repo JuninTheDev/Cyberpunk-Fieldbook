@@ -1,0 +1,98 @@
+// O quadro de prontidão do inventário (o C133; foundry-sistema/scripts/compartilhado/prontidao.mjs): as armas à mão com o
+// pente e a munição compatível à mão e guardada, as recargas e os avisos; e o compatDoItem, que diz o que a arma aceita e o
+// que a munição é (a mesma conta do municaoCompativel do documento).
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { estaAMao, htmlDaProntidao, municaoServe, prontidaoDoInventario } from '../../foundry-sistema/scripts/compartilhado/prontidao.mjs';
+import { compatDoItem } from '../../foundry-sistema/scripts/regras-grade-ator.mjs';
+
+const em = (lugar, x = 0, y = 0) => ({ lugar, x, y, girado: false });
+const LUGARES = [
+  { id: 'corpo:maoPrincipal', nome: 'Mão principal' }, { id: 'corpo:maoSecundaria', nome: 'Mão secundária' }, { id: 'coldre', nome: 'Coldre' },
+  { id: 'costas', nome: 'Costas' }, { id: 'mochila', nome: 'Mochila' }, { id: 'esconderijo', nome: 'Esconderijo' }
+];
+const arma = (id, lugar, pente, aceita = [], extra = {}) => ({ id, name: id, type: 'arma', qtd: 1, grade: em(lugar), detalhe: { pente, municao: extra.municao ?? '' }, compat: pente ? { aceita, soSmart: Boolean(extra.soSmart) } : null });
+const balas = (id, lugar, qtd, calibre, smart = false) => ({ id, name: id, type: 'municao', qtd, grade: em(lugar), compat: { calibre, smart } });
+
+test('C133: à mão é o que vai junto (o corpo, o coldre, as costas, os bolsos, o cinto, a mochila); o esconderijo, o porta-malas e "Para organizar" não', () => {
+  assert.deepEqual(['corpo:maoPrincipal', 'corpo:emUso', 'coldre', 'costas', 'bolsos', 'cinto', 'mochila'].map(estaAMao), [true, true, true, true, true, true, true]);
+  assert.deepEqual(['esconderijo', 'veiculo:abc', 'organizar', '', null, undefined].map(estaAMao), [false, false, false, false, false, false]);
+});
+
+test('C133: a munição serve pelo tipo que a arma aceita (nenhum: qualquer um) e, na que só aceita a Smart melhorada, só essa', () => {
+  assert.equal(municaoServe({ aceita: ['heavyPistol'] }, { calibre: 'heavyPistol' }), true);
+  assert.equal(municaoServe({ aceita: ['heavyPistol'] }, { calibre: 'rifle' }), false);
+  assert.equal(municaoServe({ aceita: [] }, { calibre: 'rifle' }), true);
+  assert.equal(municaoServe({ aceita: ['rifle'], soSmart: true }, { calibre: 'rifle', smart: false }), false);
+  assert.equal(municaoServe({ aceita: ['rifle'], soSmart: true }, { calibre: 'rifle', smart: true }), true);
+  assert.equal(municaoServe(null, { calibre: 'rifle' }), false);
+  assert.equal(municaoServe({ aceita: [] }, null), false);
+});
+
+test('C133: o resumo: as mãos, o coldre e as costas primeiro; a reserva à mão e a guardada; as recargas; os avisos; a corpo a corpo sem pente; o que fica fora', () => {
+  const itens = [
+    arma('Na mochila', 'mochila', { atual: 2, max: 10 }, ['rifle']),
+    arma('Sem nada', 'coldre', { atual: 0, max: 8 }, ['heavyPistol']),
+    balas('Rifle na mochila', 'mochila', 25, 'rifle'),
+    arma('Pistola', 'corpo:maoPrincipal', { atual: 6, max: 8 }, ['mediumPistol'], { municao: 'Basic' }),
+    balas('Média no cinto', 'cinto', 17, 'mediumPistol'),
+    balas('Média em casa', 'esconderijo', 30, 'mediumPistol'),
+    balas('Média a organizar', 'organizar', 5, 'mediumPistol'),
+    balas('Média vazia', 'mochila', 0, 'mediumPistol'),
+    { id: 'faca', name: 'Faca', type: 'arma', qtd: 1, grade: em('costas'), detalhe: { pente: null }, compat: null },
+    arma('Guardada', 'esconderijo', { atual: 0, max: 30 }, ['rifle']),
+    arma('Só o pente', 'corpo:maoSecundaria', { atual: 3, max: 6 }, ['shotgun']),
+    { id: 'kit', name: 'Kit', type: 'equipamento', qtd: 1, grade: em('organizar') },
+    arma('Sem lugar', null, { atual: 1, max: 1 })
+  ].map(item => (item.id === 'Sem lugar' ? { ...item, grade: null } : item));
+  const { armas, paraOrganizar } = prontidaoDoInventario(itens, LUGARES);
+  assert.deepEqual(armas.map(a => [a.nome, a.lugar]), [['Pistola', 'Mão principal'], ['Só o pente', 'Mão secundária'], ['Sem nada', 'Coldre'], ['Faca', 'Costas'], ['Na mochila', 'Mochila']]);
+  const por = nome => armas.find(a => a.nome === nome);
+  assert.deepEqual(por('Pistola'), { id: 'Pistola', nome: 'Pistola', lugar: 'Mão principal', pente: { atual: 6, max: 8 }, municao: 'Basic', aMao: 17, guardada: 35, recargas: 2, aviso: null });
+  assert.deepEqual([por('Só o pente').aMao, por('Só o pente').recargas, por('Só o pente').aviso], [0, 0, 'sem-reserva']);
+  assert.deepEqual([por('Sem nada').aMao, por('Sem nada').guardada, por('Sem nada').aviso], [0, 0, 'vazia']);
+  assert.deepEqual(por('Faca'), { id: 'faca', nome: 'Faca', lugar: 'Costas', pente: null, municao: '', aMao: 0, guardada: 0, recargas: 0, aviso: null });
+  assert.deepEqual([por('Na mochila').aMao, por('Na mochila').recargas, por('Na mochila').aviso], [25, 2, null]);
+  assert.equal(paraOrganizar, 2);
+  // O lugar sem nome no modelo fica pelo id.
+  assert.equal(prontidaoDoInventario([arma('X', 'bolsos', { atual: 1, max: 1 })], []).armas[0].lugar, 'bolsos');
+  assert.deepEqual(prontidaoDoInventario(), { armas: [], paraOrganizar: 0 });
+});
+
+test('C133: o HTML do quadro: uma linha por arma, com o pente, a carregada, a reserva, a guardada e o aviso; nada vazio; o nome escapado', () => {
+  const html = htmlDaProntidao({
+    armas: [
+      { id: 'p', nome: 'Pistola <A>', lugar: 'Mão principal', pente: { atual: 6, max: 8 }, municao: 'Basic', aMao: 17, guardada: 1, recargas: 2, aviso: null },
+      { id: 'v', nome: 'Vazia', lugar: 'Coldre', pente: { atual: 0, max: 8 }, municao: '', aMao: 0, guardada: 30, recargas: 0, aviso: 'vazia' },
+      { id: 's', nome: 'Só', lugar: 'Costas', pente: { atual: 3, max: 6 }, municao: '', aMao: 0, guardada: 0, recargas: 0, aviso: 'sem-reserva' },
+      { id: 'f', nome: 'Faca', lugar: 'Costas', pente: null, municao: '', aMao: 0, guardada: 0, recargas: 0, aviso: null }
+    ],
+    paraOrganizar: 1
+  });
+  assert.match(html, /PRONTIDÃO<span>4 ARMAS À MÃO<\/span>/);
+  assert.match(html, /<li class="grade-pronta" data-item-id="p"><b class="nome">Pistola &lt;A&gt;<\/b><span class="onde">Mão principal<\/span><span class="pente" aria-label="Pente: 6 de 8">6\/8<\/span><span class="carregada">Basic<\/span><span class="reserva">17 à mão · 2 recargas<\/span><span class="guardada">\+1 guardada<\/span><\/li>/);
+  assert.match(html, /<li class="grade-pronta vazia" data-item-id="v">.*<span class="guardada">\+30 guardadas<\/span><span class="aviso">Sem munição: o pente vazio e nada à mão<\/span><\/li>/);
+  assert.match(html, /<li class="grade-pronta sem-reserva" data-item-id="s">.*<span class="aviso">Sem recarga à mão: só o que está no pente<\/span><\/li>/);
+  assert.match(html, /<li class="grade-pronta corpo-a-corpo" data-item-id="f"><b class="nome">Faca<\/b><span class="onde">Costas<\/span><span class="reserva">Sem pente<\/span><\/li>/);
+  assert.doesNotMatch(html, /data-item-id="v">[^]*?carregada/);
+  assert.match(html, /<p class="grade-prontidao-organizar">1 item para organizar<\/p>/);
+  const vazio = htmlDaProntidao();
+  assert.match(vazio, /0 ARMAS À MÃO/);
+  assert.match(vazio, /<p class="grade-prontidao-vazio">Nenhuma arma à mão\.<\/p>/);
+  assert.doesNotMatch(vazio, /organizar/);
+  assert.match(htmlDaProntidao({ armas: [{ id: 'u', nome: 'U', lugar: 'L', pente: { atual: 1, max: 1 }, municao: '', aMao: 1, guardada: 0, recargas: 1, aviso: null }] }), /1 ARMA À MÃO.*1 à mão · 1 recarga</);
+});
+
+test('C133: o compatDoItem: a arma com pente diz o que aceita e se só a Smart melhorada; a munição, o tipo e se é Smart; o resto, null', () => {
+  assert.deepEqual(compatDoItem({ type: 'arma', system: { aDistancia: true, pente: { value: 3, max: 8 }, municoes: ['heavyPistol'] } }), { aceita: ['heavyPistol'], soSmart: false });
+  assert.deepEqual(compatDoItem({ type: 'arma', system: { aDistancia: true, pente: { value: 0, max: 30 } } }), { aceita: [], soSmart: false });
+  // Do documento: o perfil de 2077 que só aceita a Smart melhorada.
+  assert.deepEqual(compatDoItem({ type: 'arma', _source: {}, system: { aDistancia: true, pente: { value: 0, max: 5 }, municoes: ['rifle'] }, perfil2077: { soSmartMelhorada: true } }), { aceita: ['rifle'], soSmart: true });
+  assert.equal(compatDoItem({ type: 'arma', system: { aDistancia: false, pente: { value: 0, max: 0 } } }), null);
+  assert.equal(compatDoItem({ type: 'arma', system: { aDistancia: true, pente: { value: 0, max: 0 } } }), null);
+  assert.deepEqual(compatDoItem({ type: 'municao', system: { tipo: 'heavyPistol' } }), { calibre: 'heavyPistol', smart: false });
+  assert.deepEqual(compatDoItem({ type: 'municao', system: { tipo: 'rifle' }, flags: { 'cpr-fieldbook': { arma2077: { smartMelhorada: true } } } }), { calibre: 'rifle', smart: true });
+  assert.deepEqual(compatDoItem({ type: 'municao', _source: { flags: { 'cpr-fieldbook': { arma2077: { smartMelhorada: true } } } }, system: { tipo: 'rifle' } }), { calibre: 'rifle', smart: true });
+  assert.equal(compatDoItem({ type: 'equipamento', system: {} }), null);
+  assert.equal(compatDoItem(null), null);
+});

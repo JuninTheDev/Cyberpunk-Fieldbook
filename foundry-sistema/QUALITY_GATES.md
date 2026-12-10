@@ -727,6 +727,10 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
 - **O G3 roda de novo depois do registro do ciclo** (ciclo 256): o C63 confere a versão do `system.json` contra o último
   ciclo do MIGRATION_STATUS. O ciclo 255 rodou o G3 antes de escrever o registro e foi ao master com a versão velha. O
   G3 final vem depois da documentação, junto da versão nova.
+- **Um painel novo do visual entra no bloco das variáveis** (ciclo 259, o C133): o quadro de prontidão ficou fora da
+  `.grade-inventario` e do `.grade-painel`, onde as `--grade-*` são definidas, e desenhou tudo na cor do texto; o
+  passo do G4 só pegou porque comparava a borda da arma vazia com a das outras. Um componente novo do grade.css fora da
+  grade entra no seletor das variáveis, e o passo confere uma cor que só a variável dá.
 - **O SO_PASSOS de um passo da wiki leva os passos que a preparam** (ciclo 258, o C132): o passo novo, rodado só com
   o "Foundry 14 abre" e o Nomad, falhou com "Não consegui falar com a wiki": quem aponta o `wikiUrl` do Foundry para a
   wiki do teste é o passo "wiki: importa o Solo". Para iterar num passo que importa da wiki, o filtro leva

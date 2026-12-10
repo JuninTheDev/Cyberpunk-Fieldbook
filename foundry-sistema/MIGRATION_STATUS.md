@@ -12101,6 +12101,41 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Fica para o próximo:** a ficha do contêiner (o saque) ainda sem o painel; o "Segurando" e as luzes não giram o
   item para mostrar onde ele caberia girado (o R gira antes).
 
+### Ciclo 259 (2026-12-10): C133, o quadro de prontidão do inventário (sessão KouArt)
+
+- **Origem:** o pedido do usuário de tirar da página do inventário a coluna do retrato, dos atributos e dos vitais e pôr
+  ali o que importa. A equipe (jogabilidade, regras, mestre, layout e usabilidade) apontou a arma em mãos com o pente e a
+  munição compatível à mão e guardada como a informação que decide a arrumação, e nenhuma regra nova: a compatibilidade
+  é a do `municaoCompativel` do documento.
+- **Entrega:**
+  - `compartilhado/prontidao.mjs` (novo, puro): `estaAMao` (o uso do lugar não guardado, sem "Para organizar"),
+    `municaoServe` (o tipo aceito, nenhum = qualquer, e a Smart melhorada), `prontidaoDoInventario` (as armas à mão
+    na ordem mãos, coldre, costas e o resto; o pente, a carregada, a soma da compatível à mão e da guardada, as recargas
+    pelo piso e o aviso `vazia` ou `sem-reserva`; quantos para organizar) e `htmlDaProntidao` (a marcação das duas
+    fichas).
+  - `regras-grade-ator.mjs`: `compatDoItem` (da arma com pente, os tipos aceitos e o "só a Smart" do perfil de 2077; da
+    munição, o tipo e a flag da Smart melhorada). O `detalheDoItem` do C130 ficou como estava.
+  - `ficha-personagem.mjs` e `inventario.hbs`: o quadro (`.grade-prontidao-painel`) na coluna da aba, desenhado a cada
+    desenho da ficha, com o `compat` nos itens.
+  - `wiki.mjs`: a linha de cada item da mesa leva o `compat` (para o quadro da wiki, o C134).
+  - `grade.css`: o quadro (uma linha por arma, a borda da esquerda pela situação) e o `.grade-prontidao` no bloco das
+    variáveis do visual.
+- **Testes de referência:** G3, `prontidao.test.mjs` (novo: o que é à mão; a munição que serve; o resumo com a ordem,
+  a reserva à mão e a guardada, "Para organizar" e a pilha vazia fora, as recargas, os dois avisos, a corpo a corpo e a
+  arma guardada fora; o HTML com o escape, o plural e o vazio; o `compatDoItem` da arma, da Smart, da munição e do
+  resto). G4, o passo "C133: o quadro de prontidão na ficha" (a pistola na mão com 20 no cinto e 30 no esconderijo, a
+  faca no coldre, o rifle vazio nas costas, a pistola muito pesada cheia na mochila, as quatro linhas por inteiro, o aviso
+  em vermelho; a munição do esconderijo levada à mochila e o quadro com 50 e 6 recargas).
+- **Portões:** G1 e G2 limpos; G3 997/997; G4 380/380 (739 s). Antes, uma rodada com 378/380: só as duas instáveis
+  conhecidas do C26 ("A nonpersisted Document cannot be updated"), juntas; a seguinte passou inteira.
+- **Mutações:** 14 de 14 caíram: 9 no G3 (o "Para organizar" à mão; sem a Smart; as recargas pelo teto; os avisos
+  trocados; sem a ordem; a flag da Smart ignorada; a arma aceitando tudo; o nome sem escape; a arma guardada no quadro)
+  e 5 no passo do G4 (a ficha sem o quadro; os itens sem o `compat`; o quadro fora das variáveis; a vazia sem a borda
+  vermelha; o rótulo do quadro). Os arquivos voltaram pelo md5.
+- **Fica para o próximo:** a wiki em largura total com o mesmo quadro (o C134). Decisões do mestre, anotadas: se o
+  coldre conta como "fácil acesso" para sacar de graça; e o recarregar, que hoje pega munição de qualquer lugar do ator,
+  até a do esconderijo, enquanto o quadro conta só a à mão.
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

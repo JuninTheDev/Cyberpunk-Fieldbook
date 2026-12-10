@@ -39,6 +39,22 @@ export function detalheDoItem(item) {
   return {};
 }
 
+// A munição que o item aceita ou é (o C133, o quadro de prontidão; compartilhado/prontidao.mjs): da arma com pente, os
+// tipos que ela aceita (nenhum: qualquer um) e se só aceita a Smart melhorada (a Zhuo); da munição, o tipo e se é a Smart
+// melhorada; o resto, null. Os mesmos campos do municaoCompativel do documento. Do documento ou dos dados (sem o
+// documento, o "só a Smart" não se sabe e fica falso).
+export function compatDoItem(item) {
+  const fonte = item?._source ?? item ?? {};
+  const x = (item?._source ? item.system : item?.system) ?? {};
+  const tipo = item?.type ?? '';
+  if (tipo === 'arma') {
+    if (x.aDistancia === false || !(Number(x.pente?.max) > 0)) return null;
+    return { aceita: Array.isArray(x.municoes) ? [...x.municoes] : [], soSmart: Boolean(item.perfil2077?.soSmartMelhorada) };
+  }
+  if (tipo === 'municao') return { calibre: x.tipo ?? '', smart: Boolean(fonte.flags?.[SISTEMA]?.arma2077?.smartMelhorada) };
+  return null;
+}
+
 // Quem tem grade: o personagem e o contêiner que não é loja (o C109, parte 2). Do documento ou dos dados.
 export function temGrade(ator) {
   const fonte = ator?._source ?? ator ?? {};

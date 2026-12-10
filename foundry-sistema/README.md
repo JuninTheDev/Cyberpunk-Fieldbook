@@ -1021,6 +1021,13 @@ E a do navegador de cada um:
   Dividir e Cancelar, que pedem à mesa como o arraste); no celular, só o nome e os botões de 44 px, em cima da barra
   de baixo da wiki. As abas dos lugares do celular dizem a ocupação de cada grupo ("Esconderijo 2/60"). Dois cliques
   não abrem nada na wiki: o que se abre (o item, o contêiner) é na mesa.
+- **O quadro de prontidão** (ciclo 259), na coluna da aba Inventário: cada arma que vai junto (no corpo, no coldre, nas
+  costas, nos bolsos, no cinto ou na mochila; as mãos, o coldre e as costas primeiro) com o lugar, o pente, a munição
+  carregada, a munição compatível à mão ("20 à mão · 2 recargas") e a guardada no esconderijo ou no porta-malas ("+30
+  guardadas"). A compatível é a mesma do recarregar: o tipo que a arma aceita e, na que só aceita a Smart melhorada, só
+  essa. Avisa a arma de pente vazio sem munição à mão (em vermelho: o erro de sair com a pistola e deixar as balas em
+  casa) e a que só tem o que está no pente; a corpo a corpo vem "Sem pente". Embaixo, quantos itens esperam em "Para
+  organizar".
 - **As trocas entre os jogadores** (o plano em `trocas-plano/PLANO.md`, do C119 ao C123): sem nada na mesa ainda. A
   regra existe desde o ciclo 245, no `scripts/compartilhado/regras-troca.mjs` (sem o Foundry; a wiki vai usar o mesmo):
   a troca com a versão (mudar a oferta sobe a versão e solta as duas travas; travar e fechar o negócio valem só para a

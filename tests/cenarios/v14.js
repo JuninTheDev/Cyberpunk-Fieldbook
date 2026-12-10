@@ -23854,6 +23854,58 @@ module.exports = async ({ edge, servidores, r }) => {
       return [ok, JSON.stringify(c131)];
     });
 
+    await r.passo('C133: o quadro de prontidão na ficha: na coluna da aba Inventário, cada arma à mão (as mãos, o coldre e as costas primeiro) com o pente, a munição compatível à mão e as recargas, a guardada no esconderijo, o aviso da vazia e da que só tem o pente, a corpo a corpo sem pente; levar a munição do esconderijo para a mochila muda o quadro', async () => {
+      const c133 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        let ator;
+        try {
+          ator = await Actor.implementation.create({ name: 'C133 Prontidão', type: 'personagem', ownership: { default: 0 }, system: { moradia: { descricao: 'Cobertura de luxo', custo: 15000 } }, items: [
+            pegar('core_weapons:heavy-pistol', { system: { pente: { value: 5 } } }), pegar('core_weapons:assault-rifle', { system: { pente: { value: 0 } } }),
+            pegar('core_weapons:very-heavy-pistol', { system: { pente: { value: 8 } } }), pegar('core_weapons:light-melee'), pegar('core_gear:carryall', { system: { uso: 'equipado' } }),
+            pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 20 } }), pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 30 } })] });
+          const por = id => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+          const balas = qtd => ator.items.find(item => item.type === 'municao' && item.system.quantidade === qtd);
+          const mover = (item, lugar, x = 0, y = 0) => game.system.api.inventario.moverNaGrade(item, { lugar, x, y, girado: false });
+          await mover(por('core_weapons:heavy-pistol'), 'corpo:maoPrincipal');
+          await mover(por('core_weapons:assault-rifle'), 'costas');
+          await mover(por('core_weapons:light-melee'), 'coldre');
+          await mover(por('core_weapons:very-heavy-pistol'), 'mochila');
+          await mover(balas(20), 'cinto');
+          await mover(balas(30), 'esconderijo');
+          const ficha = ator.sheet;
+          await ficha.render({ force: true });
+          await esperar(() => ficha.rendered);
+          ficha.setPosition({ left: 0, top: 0 });
+          ficha.changeTab('inventario', 'primary');
+          const quadro = () => ficha.element.querySelector('.tab.inventario .grade-prontidao-painel');
+          const ler = () => [...(quadro()?.querySelectorAll('.grade-pronta') ?? [])].map(li => [li.className, ...['.nome', '.onde', '.pente', '.reserva', '.guardada', '.aviso'].map(sel => li.querySelector(sel)?.textContent ?? null)]);
+          await esperar(() => ler().length === 4);
+          const antes = { linhas: ler(), titulo: quadro()?.querySelector('.titulo')?.textContent ?? null, aria: quadro()?.getAttribute('aria-label') ?? null,
+            vazioVermelho: (() => { const li = quadro()?.querySelector('.grade-pronta.vazia'); return Boolean(li) && getComputedStyle(li).borderLeftColor !== getComputedStyle(quadro().querySelector('.grade-pronta:not(.vazia)')).borderLeftColor; })() };
+          // A munição do esconderijo para a mochila: o quadro, desenhado de novo com a ficha, soma 50 à mão.
+          await mover(balas(30), 'mochila', 2, 0);
+          await esperar(() => (quadro()?.querySelector('.grade-pronta .reserva')?.textContent ?? '').startsWith('50'));
+          const depois = ler()[0];
+          await ficha.close();
+          return { antes, depois };
+        } finally {
+          if (ator) await ator.delete();
+        }
+      })()`);
+      const esperado = [
+        ['grade-pronta', 'Heavy Pistol', 'Mão principal', '5/8', '20 à mão · 2 recargas', '+30 guardadas', null],
+        ['grade-pronta corpo-a-corpo', 'Light Melee', 'Coldre', null, 'Sem pente', null, null],
+        ['grade-pronta vazia', 'Assault Rifle', 'Costas', '0/25', null, null, 'Sem munição: o pente vazio e nada à mão'],
+        ['grade-pronta sem-reserva', 'Very Heavy Pistol', 'Mochila', '8/8', null, null, 'Sem recarga à mão: só o que está no pente']
+      ];
+      const ok = JSON.stringify(c133.antes.linhas) === JSON.stringify(esperado) && c133.antes.titulo === 'PRONTIDÃO4 ARMAS À MÃO' && c133.antes.aria === 'Prontidão' && c133.antes.vazioVermelho
+        && JSON.stringify(c133.depois) === JSON.stringify(['grade-pronta', 'Heavy Pistol', 'Mão principal', '5/8', '50 à mão · 6 recargas', null, null]);
+      return [ok, JSON.stringify(c133)];
+    });
+
     await r.passo('C109 (parte 2): o saque tem a grade do Conteúdo (10×8); com a ficha do personagem ao lado, arrastar do saque para os bolsos pega o item e o põe no quadrado; de volta, ele entra no Conteúdo onde foi solto; onde não serve, recusa e nada sai do saque; o saque menor manda o que não cabe para "Para organizar"; a migração 12 devolve o lugar a quem não tem', async () => {
       const c109b = await edge.evaluate(`(async () => {
         const S = game.system.id;
