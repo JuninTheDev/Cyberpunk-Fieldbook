@@ -714,6 +714,11 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
 - **A tela nova se olha na foto** (ciclo 253): as listas e os cartões da aba Trocas herdaram o recuo e o padding das
   regras gerais do tema 2077 (`ul`, `li`), mais fortes que uma classe só; os passos passavam. O `edge.shot` do celular
   e do computador, rolado até a parte nova, mostrou. Na regra da tela nova, a classe vem com a do contêiner.
+- **A pele nova se olha antes do G4, numa prévia** (ciclo 255, o C129): a tela da grade é pura, então o `htmlDaGrade`
+  com itens do catálogo e o CSS de verdade (`tema.css` e `grade.css`) numa página do scratchpad, tirada pelo Edge sem
+  janela (`--headless=new --screenshot`), mostra o visual em segundos. A primeira foto achou o nome dos itens dos
+  encaixes jogado para a direita (o `space-between` da coluna valia na linha) e o aviso do destino no pé da aba, longe
+  do arraste; os passos passavam com os dois.
 - **Cada fim da máquina de estados tem um passo** (ciclo 252, o C126): o negócio da banca (o C124) desfeito pelo
   executor (a conferência que recusa, sem mudar nada) ficava "executando", porque o `cancelar` não termina a troca em
   execução; nenhum passo levava o negócio por esse caminho, só pelos de recusa do mestre e de sucesso. O passo do C126

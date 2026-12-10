@@ -11966,6 +11966,40 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Mutações:** 3 de 3 caíram, no passo do G4: voltar ao `ator.isOwner` (a rodada antes da correção), `secrets: false`
   (o mestre deixa de ver) e `secrets: true` (o jogador vê). O arquivo voltou pelo md5.
 
+### Ciclo 255 (2026-12-10): C129, a pele do Espectro na grade do inventário (sessão KouArt)
+
+- **Origem:** o pedido do usuário de 2026-12-10, retrabalhar o visual do inventário. Uma equipe (referências, direção de
+  arte, usabilidade, jogabilidade, viabilidade e uma banca) fez cinco direções num canvas, cada uma na ficha do Foundry e
+  na wiki; o usuário escolheu a 2, o Espectro ("Vamos com ele"). Os itens C129 a C132 saíram do canvas e dos relatórios.
+- **O que os testes de antes travam e ficou:** o HTML do botão (as classes, o `data-item-id` logo depois da classe, o
+  `style`, o `aria-*`, o `data-tooltip` e o `title` nessa ordem; o `.qtd` só com o número); o `.grade-lugar` sem
+  padding, gap nem transform (o ponteiro vira quadrado pela caixa dele); o `className` exato da sombra; o número de
+  `[data-lugar]`; o `grade-ui.mjs` puro.
+- **Entrega:**
+  - `styles/grade.css` reescrito: o vidro ciano, os pontos nos cantos, a moldura com os cantos no `.grade-bloco`, nos
+    encaixes e nas listas, o quadrado de 40 px (no celular, `min(44px, (100vw - 56px) / --l)`), o item com o ícone ao
+    fundo, a sigla e a quantidade de 12 px, o escolhido amarelo com o losango, o pendente tracejado com a ampulheta, a
+    sombra com ✓ e ✕ (as listras no não cabe), o foco visível por dentro do botão, o movimento reduzido e as cores
+    forçadas. Os enfeites por cima não pegam o ponteiro.
+  - `grade-ui.mjs`: o `data-tipo` (o `type` do Foundry, ou o `tipo` da linha da mesa na wiki) no fim dos atributos do
+    botão, a sigla (`SIGLAS` e `siglaDoItem`, exportadas; sem tipo, as três primeiras letras do nome), a ocupação de
+    cada grade no rótulo (o item que passa da borda conta só o que está dentro) e o aviso do destino (`.grade-aviso`,
+    `aria-live`), que a sombra escreve e o limpar apaga; só muda quando o texto muda.
+  - `templates/personagem/inventario.hbs`: a ajuda em uma frase, e os atalhos do teclado num `<details>` "Atalhos".
+- **Testes de referência:** G3, "C129: o visual Espectro" em `grade-ui.test.mjs` (a ordem dos atributos com o
+  `data-tipo`, as siglas, a de três letras com acento, a ocupação com a faca girada passando da borda, o aviso vazio e um
+  só, a sigla escapada). G4, o passo "C129: o visual Espectro na ficha" (o tipo e a sigla de quatro itens; a ocupação dos
+  bolsos e da mochila antes e depois de arrastar o computador; o aviso "Não cabe: Computer passa da borda de Cinto." e
+  "Cabe" no meio do arraste e vazio depois; o ✕ e o ✓ da sombra, sem pegar o ponteiro; o lugar sem padding nem
+  transform, o quadrado de 40 px, a quantidade de 12 px ou mais, a moldura e os atalhos recolhidos).
+- **Portões:** G1 309 e G2 limpos; G3 988/988; G4 376/376 (723 s).
+- **Mutações:** 13 de 13 caíram: 5 no G3 (sem o `data-tipo`; a sigla da munição trocada; a ocupação sem a borda; a
+  sigla sem maiúsculas; o aviso sem o `aria-live`) e 8 no passo do G4 (a sombra que não escreve o aviso; o limpar que
+  não o apaga; o ✕ tirado; padding no lugar; o quadrado de 34 px; a sombra que pega o ponteiro; os atalhos abertos; a
+  quantidade de 10 px). Os arquivos voltaram pelo md5.
+- **Fica para os próximos:** o painel do item (C130), a silhueta do corpo (C131) e a wiki com os dados da mesa e o
+  celular (C132). A wiki já usa a pele nova (ela carrega o mesmo `grade.css`), com as cores dela.
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

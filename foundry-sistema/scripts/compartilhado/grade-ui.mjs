@@ -42,9 +42,14 @@ export function gradeDaMesa(mesa) {
 }
 
 const rotuloDoItem = item => `${item.name}${Number(item.qtd) > 1 ? ` (${item.qtd})` : ''}`;
+// O visual Espectro (o C129): o tipo do item (o type do Foundry; a linha da mesa na wiki diz tipo) no data-tipo, para o
+// CSS, e a sigla dele no canto do item (o item de um quadrado não mostra o nome). Sem o tipo, as três primeiras letras.
+export const SIGLAS = Object.freeze({ arma: 'ARM', municao: 'MUN', armadura: 'SP', equipamento: 'EQP', cyberdeck: 'DECK', cyberware: 'CYB', roupa: 'RPA', droga: 'DRG', programa: 'PRG', veiculo: 'VEI', upgrade: 'UPG' });
+const tipoDoItem = item => String(item.type ?? item.tipo ?? '');
+export const siglaDoItem = item => SIGLAS[tipoDoItem(item)] ?? String(item.name ?? '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3).toUpperCase();
 // titulo: a dica do navegador (a wiki; o Foundry tem a dele, pelo data-tooltip). pendentes: os ids dos itens com uma mudança
 // esperando a mesa (a wiki, o C112).
-const botaoDoItem = (item, { editavel, selecionado, titulo, pendentes }, estilo = '') => `<button type="button" class="grade-item${item.l >= 2 ? ' largo' : ''}${item.id === selecionado ? ' selecionado' : ''}${pendentes.has(item.id) ? ' pendente' : ''}" data-item-id="${esc(item.id)}"${estilo ? ` style="${estilo}"` : ''} aria-label="${esc(rotuloDoItem(item))}" aria-pressed="${item.id === selecionado}"${editavel ? '' : ' aria-disabled="true"'} data-tooltip="${esc(rotuloDoItem(item))}"${titulo ? ` title="${esc(rotuloDoItem(item))}"` : ''}>${item.img ? `<img src="${esc(item.img)}" alt="" draggable="false">` : ''}<span class="nome">${esc(item.name)}</span>${Number(item.qtd) > 1 ? `<span class="qtd">${esc(item.qtd)}</span>` : ''}</button>`;
+const botaoDoItem = (item, { editavel, selecionado, titulo, pendentes }, estilo = '') => `<button type="button" class="grade-item${item.l >= 2 ? ' largo' : ''}${item.id === selecionado ? ' selecionado' : ''}${pendentes.has(item.id) ? ' pendente' : ''}" data-item-id="${esc(item.id)}"${estilo ? ` style="${estilo}"` : ''} aria-label="${esc(rotuloDoItem(item))}" aria-pressed="${item.id === selecionado}"${editavel ? '' : ' aria-disabled="true"'} data-tooltip="${esc(rotuloDoItem(item))}"${titulo ? ` title="${esc(rotuloDoItem(item))}"` : ''}${tipoDoItem(item) ? ` data-tipo="${esc(tipoDoItem(item))}"` : ''}>${item.img ? `<img src="${esc(item.img)}" alt="" draggable="false">` : ''}<span class="sigla" aria-hidden="true">${esc(siglaDoItem(item))}</span><span class="nome">${esc(item.name)}</span>${Number(item.qtd) > 1 ? `<span class="qtd">${esc(item.qtd)}</span>` : ''}</button>`;
 
 // O HTML da tela, a partir do modelo. Os nomes e as imagens são escapados (o nome vem do jogador).
 export function htmlDaGrade(modelo, { editavel = true, selecionado = '', organizar = 0, titulo = false, pendentes = [] } = {}) {
@@ -56,7 +61,9 @@ export function htmlDaGrade(modelo, { editavel = true, selecionado = '', organiz
   const encaixe = lugar => `<div class="grade-encaixe${lugar.item ? ' ocupado' : ''}" data-lugar="${esc(lugar.id)}"><span class="rotulo">${esc(lugar.nome)}</span>${
     lugar.item ? (lugar.deOutro ? `<span class="par" data-item-id="${esc(lugar.item.id)}">${esc(lugar.item.name)}</span>` : botaoDoItem(lugar.item, opcoes)) : '<span class="vazio">—</span>'}</div>`;
   const lista = lugar => `<div class="grade-lista" data-lugar="${esc(lugar.id)}"><span class="rotulo">${esc(lugar.nome)}</span><div class="itens">${lugar.itens.map(item => botaoDoItem(item, opcoes)).join('') || '<span class="vazio">—</span>'}</div></div>`;
-  const grade = lugar => `<div class="grade-bloco"><span class="rotulo">${esc(lugar.nome)} <small>${lugar.l}×${lugar.a}</small></span><div class="grade-lugar" data-lugar="${esc(lugar.id)}" style="--l: ${lugar.l}; --a: ${lugar.a}">${
+  // Os quadrados ocupados (o item que passa da borda conta só o que está dentro).
+  const ocupados = lugar => lugar.itens.reduce((soma, item) => soma + Math.max(0, Math.min(item.l, lugar.l - item.grade.x)) * Math.max(0, Math.min(item.a, lugar.a - item.grade.y)), 0);
+  const grade = lugar => `<div class="grade-bloco"><span class="rotulo">${esc(lugar.nome)} <small>${lugar.l}×${lugar.a}</small><span class="ocupacao">${ocupados(lugar)}/${lugar.l * lugar.a}</span></span><div class="grade-lugar" data-lugar="${esc(lugar.id)}" style="--l: ${lugar.l}; --a: ${lugar.a}">${
     lugar.itens.map(item => botaoDoItem(item, opcoes, `grid-column: ${item.grade.x + 1} / span ${item.l}; grid-row: ${item.grade.y + 1} / span ${item.a}`)).join('')}</div></div>`;
   // Sem corpo (o contêiner: só o Conteúdo), a tela tem uma coluna só.
   const semCorpo = !encaixes.length && !listas.length;
@@ -64,6 +71,7 @@ export function htmlDaGrade(modelo, { editavel = true, selecionado = '', organiz
 ${semCorpo ? '' : `<div class="grade-corpo">${encaixes.map(encaixe).join('')}${listas.map(lista).join('')}</div>`}
 <div class="grade-grades">${grades.map(grade).join('')}</div>
 ${aOrganizar ? `<div class="grade-organizar${organizar ? ' com-itens' : ''}">${lista(aOrganizar)}</div>` : ''}
+<p class="grade-aviso" aria-live="polite"></p>
 </div>`;
 }
 
@@ -124,10 +132,19 @@ export function ligarGrade(raiz, opcoes) {
   const propria = { raiz, lugares, conferir, receber };
   GRADES.set(raiz, propria);
   const elementoDoLugar = (id, emQual = raiz) => [...emQual.querySelectorAll('[data-lugar]')].find(el => el.dataset.lugar === id);
+  // O aviso do destino, escrito (o C129): "Cabe" ou o motivo, antes de soltar; só muda quando o texto muda (o leitor de
+  // tela lê cada mudança).
+  const avisar = (emQual, texto, classe = '') => {
+    const aviso = emQual.querySelector('.grade-aviso');
+    if (!aviso || (aviso.textContent === texto && aviso.className === `grade-aviso${classe ? ` ${classe}` : ''}`)) return;
+    aviso.textContent = texto;
+    aviso.className = `grade-aviso${classe ? ` ${classe}` : ''}`;
+  };
   const limparSombra = () => {
     for (const outra of GRADES.keys()) {
       for (const el of outra.querySelectorAll('.grade-sombra')) el.remove();
       for (const el of outra.querySelectorAll('.alvo-ok, .alvo-nao')) el.classList.remove('alvo-ok', 'alvo-nao');
+      avisar(outra, '');
     }
   };
   // A sombra do destino, na grade dele (esta ou outra): na grade, o retângulo; no encaixe e na lista, o lugar aceso.
@@ -145,6 +162,7 @@ export function ligarGrade(raiz, opcoes) {
       if (motivo) s.title = motivo;
       el.append(s);
     } else el.classList.add(motivo ? 'alvo-nao' : 'alvo-ok');
+    avisar(grade.raiz, motivo ? `Não cabe: ${motivo}` : 'Cabe', motivo ? 'nao' : 'ok');
     return motivo;
   };
   // Soltar pede sempre: quem usa confere de novo e diz o motivo da recusa (a sombra vermelha só avisa antes).

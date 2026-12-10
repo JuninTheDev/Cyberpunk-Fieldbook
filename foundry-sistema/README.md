@@ -995,7 +995,14 @@ E a do navegador de cada um:
   mãos, a cabeça, o tronco, o deck e a mochila no corpo, o coldre, as costas, os bolsos 4×2, o cinto 6×1, a mochila P/M/G,
   o esconderijo pela moradia, um porta-malas por veículo e o "Para organizar"), o uso que cada lugar dá, se o item cabe
   (a borda, o quadrado ocupado, girar, as duas mãos, a armadura inteira) e o "Arrumar" (do maior para o menor, sem mudar
-  o uso; o que não cabe vai para "Para organizar").
+  o uso; o que não cabe vai para "Para organizar"). **O visual Espectro** (ciclo 255, escolhido pelo usuário entre cinco):
+  a grade é um holograma ciano, de vidro, com pontos nos cantos dos quadrados (40 px; no celular, o maior que cabe, até
+  44), a moldura com os cantos acesos em cada lugar, e o item um bloco de vidro com o ícone apagado ao fundo, a sigla do
+  tipo no canto (ARM, MUN, EQP, SP, CYB, DECK...; o item de um quadrado não mostra o nome) e a quantidade num selo. O
+  rótulo de cada grade diz a ocupação ("5/8"). No arraste, a sombra diz com símbolo (✓ cabe; ✕ e listras, não cabe), e
+  o aviso no alto da aba diz por escrito ("Cabe" ou "Não cabe: " e o motivo), também para o leitor de tela. O escolhido
+  fica amarelo com o losango; o pendente da wiki, tracejado com a ampulheta. Os atalhos do teclado ficam recolhidos em
+  "Atalhos". O movimento reduzido e as cores forçadas do sistema valem.
 - **As trocas entre os jogadores** (o plano em `trocas-plano/PLANO.md`, do C119 ao C123): sem nada na mesa ainda. A
   regra existe desde o ciclo 245, no `scripts/compartilhado/regras-troca.mjs` (sem o Foundry; a wiki vai usar o mesmo):
   a troca com a versão (mudar a oferta sobe a versão e solta as duas travas; travar e fechar o negócio valem só para a

@@ -23647,6 +23647,79 @@ module.exports = async ({ edge, servidores, r }) => {
       return [JSON.stringify(c109) === JSON.stringify(esperado), JSON.stringify(c109)];
     });
 
+    await r.passo('C129: o visual Espectro na ficha: o tipo e a sigla no item, a ocupação de cada grade que muda com o arraste, o aviso escrito do destino ("Não cabe" com o motivo e "Cabe"), a sombra com o símbolo, o lugar sem padding nem transform e os atalhos recolhidos', async () => {
+      const c129 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const avisar = ui.notifications.warn;
+        ui.notifications.warn = () => {};
+        let ator;
+        try {
+          ator = await Actor.implementation.create({ name: 'C129 Espectro', type: 'personagem', ownership: { default: 0 }, items: [
+            pegar('core_weapons:assault-rifle', { system: { equipada: true } }), pegar('core_weapons:heavy-pistol'), pegar('core_gear:computer'),
+            pegar('core_gear:carryall', { system: { uso: 'equipado' } }), pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 20 } })] });
+          const por = id => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+          const lugar = id => por(id)?.getFlag(S, 'grade')?.lugar ?? null;
+          const ficha = ator.sheet;
+          await ficha.render({ force: true });
+          await esperar(() => ficha.rendered);
+          ficha.setPosition({ left: 0, top: 0 });
+          ficha.bringToFront();
+          ficha.changeTab('inventario', 'primary');
+          const raiz = () => ficha.element.querySelector('.tab.inventario .grade-montagem');
+          await esperar(() => raiz()?.querySelector('.grade-inventario'));
+          const doLugar = id => [...raiz().querySelectorAll('[data-lugar]')].find(el => el.dataset.lugar === id);
+          const botao = id => raiz().querySelector('.grade-item[data-item-id="' + por(id).id + '"]');
+          const ocupacao = id => doLugar(id)?.closest('.grade-bloco')?.querySelector('.ocupacao')?.textContent ?? null;
+          const aviso = () => { const el = raiz().querySelector('.grade-aviso'); return el ? [el.className, el.textContent] : null; };
+          const tipos = ['core_weapons:assault-rifle', 'core_weapons:heavy-pistol', 'core_gear:computer', 'core_ammo:heavy-pistol-basic']
+            .map(id => [botao(id)?.dataset.tipo ?? null, botao(id)?.querySelector('.sigla')?.textContent ?? null]);
+          const antes = { bolsos: ocupacao('bolsos'), mochila: ocupacao('mochila'), computador: lugar('core_gear:computer'), aviso: aviso() };
+          const centro = (el, cx = 0.5, cy = 0.5) => { el.scrollIntoView({ block: 'center', inline: 'center' }); const c = el.getBoundingClientRect(); return { clientX: c.left + c.width * cx, clientY: c.top + c.height * cy }; };
+          const ponteiro = (alvo, tipo, ponto) => alvo.dispatchEvent(new PointerEvent(tipo, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0, ...ponto }));
+          // O arraste até o destino: o aviso e a sombra antes de soltar, e o aviso depois.
+          const arrastar = (de, para, cx, cy) => {
+            ponteiro(de, 'pointerdown', centro(de));
+            const ponto = centro(para, cx, cy);
+            ponteiro(window, 'pointermove', ponto);
+            const sombra = raiz().querySelector('.grade-sombra');
+            const depois = sombra ? getComputedStyle(sombra, '::after') : null;
+            const noMeio = { aviso: aviso(), simbolo: depois?.content ?? null, ponteiro: sombra ? getComputedStyle(sombra).pointerEvents : null };
+            ponteiro(window, 'pointerup', ponto);
+            return { ...noMeio, solto: aviso() };
+          };
+          const noCinto = arrastar(botao('core_gear:computer'), doLugar('cinto'), 0.5, 0.5);
+          await new Promise(r => setTimeout(r, 300));
+          const naMochila = arrastar(botao('core_gear:computer'), doLugar('mochila'), 1.5 / 4, 1.5 / 4);
+          await esperar(() => lugar('core_gear:computer') === 'mochila' && ocupacao('mochila') !== antes.mochila);
+          const depois = { bolsos: ocupacao('bolsos'), mochila: ocupacao('mochila'), computador: lugar('core_gear:computer') };
+          // O lugar é só os quadrados (o arraste conta pela caixa dele); a quantidade legível; os atalhos recolhidos.
+          const estilo = getComputedStyle(doLugar('mochila'));
+          const qtd = botao('core_ammo:heavy-pistol-basic')?.querySelector('.qtd');
+          const atalhos = ficha.element.querySelector('.tab.inventario details.atalhos');
+          const forma = { padding: estilo.padding, transform: estilo.transform, celula: Math.round(doLugar('mochila').getBoundingClientRect().width / 4),
+            qtd: qtd ? Number.parseFloat(getComputedStyle(qtd).fontSize) >= 12 : null, atalhos: atalhos ? [atalhos.open, atalhos.querySelector('summary')?.textContent] : null,
+            moldura: getComputedStyle(doLugar('mochila').closest('.grade-bloco')).borderTopStyle };
+          await ficha.close();
+          return { tipos, antes, noCinto, naMochila, depois, forma };
+        } finally {
+          ui.notifications.warn = avisar;
+          if (ator) await ator.delete();
+        }
+      })()`);
+      const bolsosAntes = Number(c129.antes.bolsos?.split('/')[0]);
+      const ok = JSON.stringify(c129.tipos) === JSON.stringify([['arma', 'ARM'], ['arma', 'ARM'], ['equipamento', 'EQP'], ['municao', 'MUN']])
+        && c129.antes.computador === 'bolsos' && /^\d+\/8$/.test(c129.antes.bolsos) && /^\d+\/16$/.test(c129.antes.mochila) && JSON.stringify(c129.antes.aviso) === '["grade-aviso",""]'
+        && JSON.stringify(c129.noCinto) === JSON.stringify({ aviso: ['grade-aviso nao', 'Não cabe: Computer passa da borda de Cinto.'], simbolo: '"✕"', ponteiro: 'none', solto: ['grade-aviso', ''] })
+        && JSON.stringify(c129.naMochila) === JSON.stringify({ aviso: ['grade-aviso ok', 'Cabe'], simbolo: '"✓"', ponteiro: 'none', solto: ['grade-aviso', ''] })
+        && c129.depois.computador === 'mochila' && c129.depois.bolsos === (bolsosAntes - 4) + '/8'
+        && c129.depois.mochila === (Number(c129.antes.mochila.split('/')[0]) + 4) + '/16'
+        && JSON.stringify(c129.forma) === JSON.stringify({ padding: '0px', transform: 'none', celula: 40, qtd: true, atalhos: [false, 'Atalhos'], moldura: 'solid' });
+      return [ok, JSON.stringify(c129)];
+    });
+
     await r.passo('C109 (parte 2): o saque tem a grade do Conteúdo (10×8); com a ficha do personagem ao lado, arrastar do saque para os bolsos pega o item e o põe no quadrado; de volta, ele entra no Conteúdo onde foi solto; onde não serve, recusa e nada sai do saque; o saque menor manda o que não cabe para "Para organizar"; a migração 12 devolve o lugar a quem não tem', async () => {
       const c109b = await edge.evaluate(`(async () => {
         const S = game.system.id;

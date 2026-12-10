@@ -1138,7 +1138,7 @@ mecânica da grade (C107 a C115) não muda. O HTML do item que os testes confere
 atributos); o `.grade-lugar` continua sem padding, gap nem transform. As partes da wiki (a aba Inventário do
 `criador.js` e o `wiki.css`) vão com o ok do usuário ("Vamos com ele").
 
-- [~] **C129. A pele do Espectro na grade:** em andamento (sessão KouArt, 2026-12-10). O `grade.css` no visual novo (o
+- [x] **C129. A pele do Espectro na grade:** feito no ciclo 255 (sessão KouArt, 2026-12-10). O `grade.css` no visual novo (o
   vidro, os pontos nos cantos, a moldura com cantos no `.grade-bloco`, os quadrados maiores, a quantidade legível, a
   sombra que diz "cabe" e "não cabe" com símbolo e texto, o foco visível, o movimento reduzido e as cores forçadas), o
   `data-tipo` e a sigla do item de um quadrado no botão, a ocupação de cada lugar no rótulo ("5/8") e a ajuda curta.

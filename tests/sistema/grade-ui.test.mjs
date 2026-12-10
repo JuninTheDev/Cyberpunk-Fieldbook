@@ -89,6 +89,37 @@ test('C109: o HTML da tela: cada lugar com o data-lugar, o item na grade pela co
   assert.doesNotMatch(soLer, /com-itens/);
 });
 
+test('C129: o visual Espectro: o tipo no data-tipo (depois dos atributos de antes), a sigla do tipo, a ocupação de cada grade e o aviso do destino', () => {
+  const itens = [
+    { ...doCatalogo('core_gear:computer', { id: 'pc', grade: noLugar('mochila', 1, 2) }), name: 'PC' },
+    { id: 'balas', name: 'Balas', type: 'municao', system: { tipo: 'rifle' }, qtd: 20, grade: noLugar('cinto', 3, 0) },
+    { id: 'faca', name: 'Faca', type: 'arma', system: {}, grade: noLugar('cinto', 5, 0, true), tamanho: { l: 1, a: 2 } },
+    doCatalogo('core_weapons:assault-rifle', { id: 'rifle', name: 'Rifle', grade: noLugar('corpo:maoPrincipal') }),
+    // A linha da mesa na wiki diz tipo; sem tipo nenhum, a sigla são as três primeiras letras do nome.
+    { id: 'chip', name: 'Ção-7 chip', tipo: 'programa', qtd: 1, grade: noLugar('bolsos', 0, 0), tamanho: { l: 1, a: 1 } },
+    { id: 'coisa', name: 'Ção-7 coisa', qtd: 1, grade: noLugar('bolsos', 1, 0), tamanho: { l: 1, a: 1 } }
+  ];
+  const html = htmlDaGrade(modeloDaGrade(LUGARES, itens), { editavel: true, titulo: true });
+  // O data-tipo vem depois de tudo o que já havia no botão (os testes de antes leem a ordem).
+  assert.match(html, /class="grade-item" data-item-id="balas" style="[^"]*" aria-label="Balas \(20\)" aria-pressed="false" data-tooltip="Balas \(20\)" title="Balas \(20\)" data-tipo="municao"><span class="sigla" aria-hidden="true">MUN<\/span><span class="nome">Balas<\/span><span class="qtd">20<\/span><\/button>/);
+  assert.match(html, /data-item-id="rifle"[^>]* data-tipo="arma"><img src="[^"]*" alt="" draggable="false"><span class="sigla" aria-hidden="true">ARM<\/span>/);
+  assert.match(html, /data-item-id="pc"[^>]* data-tipo="equipamento"><img src="[^"]*" alt="" draggable="false"><span class="sigla" aria-hidden="true">EQP<\/span>/);
+  assert.match(html, /data-item-id="chip"[^>]* data-tipo="programa"><span class="sigla" aria-hidden="true">PRG<\/span>/);
+  assert.match(html, /data-item-id="coisa"[^>]*title="Ção-7 coisa"><span class="sigla" aria-hidden="true">ÇÃO<\/span>/);
+  assert.doesNotMatch(html, /data-item-id="coisa"[^>]*data-tipo/);
+  // A ocupação: o computador (2×2) na mochila 4×4; no cinto 6×1, as balas e a faca girada (1×2), que passa da borda e
+  // conta só o quadrado de dentro.
+  assert.match(html, /Mochila <small>4×4<\/small><span class="ocupacao">4\/16<\/span><\/span><div class="grade-lugar" data-lugar="mochila"/);
+  assert.match(html, /<small>6×1<\/small><span class="ocupacao">2\/6<\/span><\/span><div class="grade-lugar" data-lugar="cinto"/);
+  assert.match(html, /<small>4×2<\/small><span class="ocupacao">2\/8<\/span><\/span><div class="grade-lugar" data-lugar="bolsos"/);
+  assert.match(html, /<small>8×6<\/small><span class="ocupacao">0\/48<\/span>/);
+  // O aviso do destino: um só, vazio até o arraste, e lido pelo leitor de tela.
+  assert.equal(html.match(/<p class="grade-aviso" aria-live="polite"><\/p>/g).length, 1);
+  assert.match(htmlDaGrade(modeloDaGrade(lugaresDoConteiner({ l: 4, a: 3 }), []), {}), /<p class="grade-aviso" aria-live="polite"><\/p>/);
+  // A sigla escapa o nome do jogador.
+  assert.match(htmlDaGrade(modeloDaGrade(LUGARES, [{ id: 'x', name: '<b>"', qtd: 1, grade: noLugar('bolsos'), tamanho: { l: 1, a: 1 } }])), /<span class="sigla" aria-hidden="true">B<\/span>/);
+});
+
 test('C109: o destino pelo ponto do ponteiro: o quadrado sob ele, menos o quadrado do item onde foi pego', () => {
   const mochila = LUGARES.find(lugar => lugar.id === 'mochila');
   const caixa = { left: 100, top: 50, width: 136, height: 136 };
