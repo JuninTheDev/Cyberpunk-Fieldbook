@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { destinoDoPonto, htmlDaGrade, htmlDoPainel, modeloDaGrade, moverCursor } from '../../foundry-sistema/scripts/compartilhado/grade-ui.mjs';
+import { destinoDoPonto, htmlDaGrade, htmlDoPainel, modeloDaGrade, moverCursor, ocupacaoDoLugar } from '../../foundry-sistema/scripts/compartilhado/grade-ui.mjs';
 import { lugaresDoConteiner, lugaresDoPersonagem } from '../../foundry-sistema/scripts/compartilhado/regras-grade.mjs';
 
 const catalogo = JSON.parse(fs.readFileSync(new URL('../../foundry-sistema/dados/catalogo.json', import.meta.url), 'utf8')).itens;
@@ -182,6 +182,22 @@ test('C131: a silhueta do corpo (só enfeite, só com encaixes) e o estado do en
   // O capacete (só a cabeça): o SP da cabeça no encaixe dela.
   const capacete = htmlDaGrade(modeloDaGrade(LUGARES, [{ id: 'elmo', name: 'Elmo', type: 'armadura', qtd: 1, grade: noLugar('corpo:cabeca'), tamanho: { l: 2, a: 2 }, ocupa: ['corpo:cabeca'], detalhe: { sp: { cabeca: 7, corpo: 0 } } }]));
   assert.match(capacete, /data-lugar="corpo:cabeca">.*?<span class="estado">SP 7<\/span><\/div>/);
+});
+
+test('C132: a ocupação de cada lugar (as abas da wiki contam por ela) e o painel sem Abrir quando ninguém abre, com Cancelar', () => {
+  const itens = [
+    { id: 'rifle', name: 'Rifle', type: 'arma', qtd: 1, grade: noLugar('corpo:maoPrincipal'), tamanho: { l: 4, a: 1 }, ocupa: ['corpo:maoPrincipal', 'corpo:maoSecundaria'] },
+    { id: 'pc', name: 'PC', qtd: 1, grade: noLugar('mochila', 1, 2), tamanho: { l: 2, a: 2 } },
+    { id: 'faca', name: 'Faca', qtd: 1, grade: noLugar('cinto', 5, 0, true), tamanho: { l: 1, a: 2 } },
+    { id: 'agent', name: 'Agent', qtd: 1, grade: noLugar('corpo:emUso'), tamanho: { l: 1, a: 1 } }
+  ];
+  const m = porId(modeloDaGrade(LUGARES, itens));
+  assert.deepEqual(['corpo:maoPrincipal', 'corpo:maoSecundaria', 'corpo:cabeca', 'mochila', 'cinto', 'bolsos', 'corpo:emUso', 'corpo:roupa'].map(id => ocupacaoDoLugar(m[id])), [1, 1, 0, 4, 1, 0, 1, 0]);
+  assert.equal(ocupacaoDoLugar(null), 0);
+  const balas = { id: 'b', name: 'Balas', type: 'municao', qtd: 20, grade: noLugar('bolsos'), tamanho: { l: 1, a: 1 } };
+  const acoes = opcoes => [...htmlDoPainel(balas, opcoes).matchAll(/data-painel="(\w+)">([^<]+)</g)].map(m => `${m[1]}:${m[2]}`);
+  assert.deepEqual(acoes({ lugar: { nome: 'Bolsos', tipo: 'grade' } }), ['dividir:⇅ Dividir', 'abrir:Abrir', 'soltar:✕ Cancelar']);
+  assert.deepEqual(acoes({ lugar: { nome: 'Bolsos', tipo: 'grade' }, abrir: false }), ['dividir:⇅ Dividir', 'soltar:✕ Cancelar']);
 });
 
 test('C109: o destino pelo ponto do ponteiro: o quadrado sob ele, menos o quadrado do item onde foi pego', () => {

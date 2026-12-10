@@ -12061,6 +12061,46 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
   arquivos voltaram pelo md5.
 - **Fica para o próximo:** a wiki e o celular (C132).
 
+### Ciclo 258 (2026-12-10): C132, a grade da wiki e o celular no visual Espectro (sessão KouArt)
+
+- **Origem:** o C132, o último do visual Espectro: a wiki usava a grade do sistema sem os dados que o visual novo lê
+  (o tipo, o pente, o SP), sem o painel do item escolhido e, no celular, sem saber quanto cada aba tem. O usuário pediu
+  o visual nas duas telas (o pedido que escolheu o Espectro); a wiki muda por esse pedido.
+- **Entrega:**
+  - `grade-ui.mjs`: `ocupacaoDoLugar` (exportada; a do rótulo das grades, e a das abas da wiki), o painel com
+    `abrir: false` sem Abrir e o botão de desistir como "✕ Cancelar" (o `data-painel` continua `soltar`), e
+    `acenderOndeCabe` no `ligarGrade`: com um item escolhido (e a grade editável), um `.grade-cabe` em cada posição
+    das grades em que ele cabe sem girar, pelo `conferir` de quem usa (o mesmo do arraste), menos onde ele já está;
+    o Abrir do painel só com o `aoAbrir` dado.
+  - `grade.css`: o `.grade-cabe` (verde tracejado, sem pegar o ponteiro).
+  - `criador.js` (a ficha da wiki): `withTableData` põe nos itens da grade, pelo id, o tipo da linha da mesa no nome
+    do sistema (`GRADE_TIPOS`), o ícone neon (`foundry-sistema/icones/neon/<tipo>.svg`, que o celular instalado já
+    guarda) e o detalhe (o pente, a munição, o dano, o CDT e as mãos da arma; o SP da cabeça e do corpo da armadura);
+    o painel `[data-cc-grade-painel]` vai ao `ligarGrade`; as abas (`groupTabs`) com a ocupação do grupo; a ajuda diz
+    o que o toque faz.
+  - `wiki.css`: as cores da wiki também no painel, o Segurando (`position: sticky` no pé, escondido sem item; no
+    celular, só o nome e os botões, e em cima da barra de baixo, 56 px), os dados em blocos de 7 rem, a contagem das
+    abas.
+- **Testes de referência:** G3, "C132: a ocupação de cada lugar" em `grade-ui.test.mjs` (o encaixe e o par com 1, o
+  vazio com 0, a mochila com 4 do PC, o cinto com 1 da faca que passa da borda; o painel com e sem Abrir, o Cancelar
+  por último). G4, o passo "C132: a grade da wiki no visual Espectro" (no Nomad, com a Grapple Gun levada ao
+  esconderijo pela mesa, onde ela gira: a arma com o tipo, a sigla e o ícone; a silhueta com Vazio na Yukimura e o SP
+  da cabeça e do tronco pela linha da mesa; o Segurando escondido sem item; ao tocar, preso no pé, sem Abrir, com os
+  quadrados acesos iguais aos que a regra diz, um a um; Girar pede e a mesa aplica; no celular, as abas com "n/total",
+  o Segurando em cima da barra de baixo, botões de 44 px e sem os dados; Cancelar apaga a escolha e as luzes; sem erro
+  na página).
+- **Portões:** G1 309 e G2 limpos; G3 992/992; G4 379/379 (741 s). Antes, uma rodada com 377/379: só as duas instáveis
+  conhecidas do C26 (`estados (C26)` e `C26: chaves do Fluxo`, "A nonpersisted Document cannot be updated"), juntas; a
+  seguinte passou inteira. Os testes isolados da wiki que não sobem servidor (a acessibilidade, a catraca do CSS, o cache,
+  a validação estática) passaram.
+- **Mutações:** 14 de 14 caíram: 3 no G3 (o encaixe ocupado contado 0; o Abrir sem olhar o `abrir`; o Soltar de volta)
+  e 11 no passo do G4 (as luzes sem a conferência; as luzes que não acendem ao escolher; a arma como equipamento; a wiki
+  sem o painel; o Segurando sem o `sticky`; sem subir acima da barra de baixo; as abas sem a contagem; o Abrir sempre;
+  os dados no celular; a luz em cima do próprio item; a arma sem o detalhe, que pediu o estado exato dos encaixes no
+  lugar de "algum estado"). Os arquivos voltaram pelo md5.
+- **Fica para o próximo:** a ficha do contêiner (o saque) ainda sem o painel; o "Segurando" e as luzes não giram o
+  item para mostrar onde ele caberia girado (o R gira antes).
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

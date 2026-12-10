@@ -24387,6 +24387,111 @@ module.exports = async ({ edge, servidores, r }) => {
       }
     });
 
+    await r.passo('C132: a grade da wiki no visual Espectro: na ficha do Nomad, o item com o tipo, a sigla e o ícone da linha da mesa; as abas do celular com a ocupação; tocar no item acende os quadrados onde ele cabe (os mesmos que a regra diz) e mostra o "Segurando" no pé da tela (sem Abrir); Girar pede à mesa, que aplica; no celular, o Segurando é o nome e os botões de 44 px; Cancelar desiste', async () => {
+      const regra = await import(pathToFileURL(path.join(servidores.raiz, 'foundry-sistema', 'scripts', 'compartilhado', 'regras-grade.mjs')).href);
+      const atorId = await edge.evaluate(`(async () => (await game.system.api.wiki.importarPersonagem(${JSON.stringify(nomad.id)}, '')).ator.id)()`);
+      let cliente;
+      try {
+        // A Grapple Gun (2×1) sai do cinto (1 de altura, onde ela não gira) para o esconderijo, pela mesa: lá ela gira.
+        const movida = await edge.evaluate(`(async () => {
+          const ator = game.actors.get(${JSON.stringify(atorId)});
+          const item = ator.items.find(i => i.name === 'Grapple Gun');
+          const ok = (await game.system.api.inventario.moverNaGrade(item, { lugar: 'esconderijo', x: 0, y: 0, girado: false })).ok;
+          await game.system.api.wiki.mandarFicha(ator);
+          return ok;
+        })()`);
+        const ops = `/api/personagens/${nomad.id}/inventario/ops`;
+        const { projetado } = await api(ops);
+        const mesa = (await api(`/api/personagens/${nomad.id}`)).personagem.mesa;
+        const body = Number(mesa.stats.BODY) || 0;
+        const grades = mesa.lugares.filter(l => l.tipo === 'grade');
+        const conferir = (item, para) => regra.conferirOperacao(projetado, mesa.lugares, { tipo: 'mover', item: item.id, para }, { body });
+        // O item que gira onde está (numa grade, sem ser quadrado) e uma arma com pente.
+        const giravel = projetado.find(i => i.grade && grades.some(l => l.id === i.grade.lugar) && regra.tamanhoDoItem(i) && regra.tamanhoDoItem(i).l !== regra.tamanhoDoItem(i).a
+          && !conferir(i, { ...i.grade, girado: !i.grade.girado }));
+        const arma = mesa.itens.find(l => l.tipo === 'weapon' && l.pente && l.pente.max > 0 && l.grade);
+        // Onde o giravel cabe como está: as posições que a página deve acender.
+        const cabe = [];
+        for (const l of grades) for (let y = 0; y < l.a; y++) for (let x = 0; x < l.l; x++) {
+          if (l.id === giravel.grade.lugar && x === giravel.grade.x && y === giravel.grade.y) continue;
+          if (!conferir(giravel, { lugar: l.id, x, y, girado: Boolean(giravel.grade.girado) })) cabe.push(`${l.id}:${x}:${y}`);
+        }
+        cliente = await abrirEdge({ porta: 9481, saida: path.join(servidores.raiz, 'tests', '.saida'), prefixo: 'v14-c132-' });
+        await cliente.ir(`${wiki}/#ficha/${nomad.id}`, 1500);
+        const naPagina = async (expressao, ms = 10000) => { const fim = Date.now() + ms; let valor; while (Date.now() < fim && !(valor = await cliente.evaluate(expressao))) await cliente.sleep(50); return valor; };
+        await naPagina(`!!document.querySelector('[data-cc-tab="inventario"]')`);
+        await cliente.evaluate(`document.querySelector('[data-cc-tab="inventario"]').click(), true`);
+        await naPagina(`!!document.querySelector('[data-cc-grade] .grade-inventario.editavel')`);
+        await cliente.evaluate(`(() => {
+          const g = window.__c132 = {};
+          g.botao = id => document.querySelector('[data-cc-grade] .grade-item[data-item-id="' + id + '"]');
+          g.tocar = id => { const el = g.botao(id); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); const p = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, pointerId: 1, isPrimary: true }; el.dispatchEvent(new PointerEvent('pointerdown', p)); window.dispatchEvent(new PointerEvent('pointerup', p)); };
+          g.painel = () => document.querySelector('[data-cc-grade-painel]');
+          g.ler = () => {
+            const painel = g.painel(), estilo = getComputedStyle(painel);
+            return { mostra: estilo.display !== 'none', preso: estilo.position, nome: painel.querySelector('.grade-painel-nome')?.textContent ?? null,
+              acoes: [...painel.querySelectorAll('[data-painel]')].map(b => b.dataset.painel), altura: Math.min(...[...painel.querySelectorAll('[data-painel]')].map(b => b.getBoundingClientRect().height)),
+              dados: painel.querySelector('.grade-painel-dados') ? getComputedStyle(painel.querySelector('.grade-painel-dados')).display : null,
+              cabe: [...document.querySelectorAll('[data-cc-grade] .grade-cabe')].map(el => el.closest('[data-lugar]').dataset.lugar + ':' + (parseInt(el.style.gridColumn) - 1) + ':' + (parseInt(el.style.gridRow) - 1)).sort(),
+              escolhidos: document.querySelectorAll('[data-cc-grade] .grade-item.selecionado').length };
+          };
+          return true;
+        })()`);
+        const desenho = await cliente.evaluate(`(() => {
+          const b = window.__c132.botao(${JSON.stringify(arma.id)});
+          return { tipo: b?.dataset.tipo ?? null, sigla: b?.querySelector('.sigla')?.textContent ?? null, icone: b?.querySelector('img')?.getAttribute('src') ?? null,
+            silhueta: !!document.querySelector('[data-cc-grade] .grade-silhueta'), painel: window.__c132.ler(), estado: [...document.querySelectorAll('[data-cc-grade] .grade-encaixe .estado')].map(el => el.textContent) };
+        })()`);
+        // Tocar no item que gira: o Segurando e onde ele cabe.
+        await cliente.evaluate(`window.__c132.tocar(${JSON.stringify(giravel.id)}), true`);
+        await naPagina(`window.__c132.ler().mostra`);
+        const escolhido = await cliente.evaluate(`window.__c132.ler()`);
+        await cliente.shot('segurando');
+        // Girar pede à mesa, que aplica (o "Mandar a ficha para a wiki" ligado).
+        await cliente.evaluate(`window.__c132.painel().querySelector('[data-painel="girar"]').click(), true`);
+        const fim = Date.now() + 8000;
+        let pedido = null;
+        while (Date.now() < fim && !pedido) { pedido = (await api(ops)).ops.find(op => op.tipo === 'mover' && op.item === giravel.id && Boolean(op.para?.girado) === !giravel.grade.girado) ?? null; if (!pedido) await edge.sleep(100); }
+        let naMesa = null;
+        for (let i = 0; i < 80 && naMesa !== !giravel.grade.girado; i++) { naMesa = await edge.evaluate(`Boolean(game.actors.get(${JSON.stringify(atorId)}).items.get(${JSON.stringify(giravel.id)})?.getFlag('${S}', 'grade')?.girado)`); if (naMesa !== !giravel.grade.girado) await edge.sleep(100); }
+        // No celular: as abas com a ocupação; o Segurando no pé da tela, só o nome e os botões.
+        await cliente.celular(true);
+        await naPagina(`getComputedStyle(document.querySelector('.cc-grade-abas')).display !== 'none'`);
+        await naPagina(`!!window.__c132.botao(${JSON.stringify(giravel.id)})`);
+        const celular = await cliente.evaluate(`(() => {
+          const abas = [...document.querySelectorAll('[data-cc-grade-grupo]')].map(b => b.dataset.ccGradeGrupo + ' ' + (b.querySelector('.cc-grade-conta')?.textContent ?? ''));
+          document.querySelector('[data-cc-grade-grupo="' + ${JSON.stringify(giravel.grade.lugar === 'cinto' ? 'bolsos' : String(giravel.grade.lugar).startsWith('veiculo:') ? 'veiculos' : giravel.grade.lugar)} + '"]').click();
+          if (!window.__c132.botao(${JSON.stringify(giravel.id)}).classList.contains('selecionado')) window.__c132.tocar(${JSON.stringify(giravel.id)});
+          window.__c132.botao(${JSON.stringify(giravel.id)}).scrollIntoView({ block: 'center' });
+          const painel = window.__c132.painel().getBoundingClientRect();
+          // O pé da tela é o topo da barra de baixo da wiki (fixa no celular), que não pode tapar o painel.
+          const barra = document.querySelector('.top-tabs');
+          const pe = barra && getComputedStyle(barra).position === 'fixed' ? barra.getBoundingClientRect().top : innerHeight;
+          return { abas, ...window.__c132.ler(), noPe: painel.bottom <= pe + 1 && painel.bottom >= pe - 2 };
+        })()`);
+        await cliente.shot('segurando-celular');
+        await cliente.evaluate(`window.__c132.painel().querySelector('[data-painel="soltar"]').click(), true`);
+        const cancelado = await cliente.evaluate(`window.__c132.ler()`);
+        await cliente.celular(false);
+        // Os encaixes dizem o pente e o SP pela linha da mesa: a Yukimura (na mão, 0 de 30) vazia; a armadura da cabeça e a do tronco.
+        const linha = nome => mesa.itens.find(i => (i.name || i.nome) === nome) || {};
+        const sp = [linha('Light Armorjack (Head)').cabeca, linha('Light Armorjack (Body)').corpo];
+        const erros = [...cliente.erros];
+        const contaDasAbas = celular.abas.every(aba => /^\w+ \d+\/\d+$/.test(aba));
+        const ok = movida && desenho.tipo === 'arma' && desenho.sigla === 'ARM' && desenho.icone === 'foundry-sistema/icones/neon/arma.svg' && desenho.silhueta
+          && !desenho.painel.mostra && desenho.painel.cabe.length === 0 && sp.every(n => Number(n) > 0) && JSON.stringify(desenho.estado) === JSON.stringify(['Vazio', 'SP ' + sp[0], 'SP ' + sp[1]])
+          && escolhido.mostra && escolhido.preso === 'sticky' && escolhido.nome === giravel.name && escolhido.acoes.includes('girar') && !escolhido.acoes.includes('abrir') && escolhido.acoes.at(-1) === 'soltar'
+          && JSON.stringify(escolhido.cabe) === JSON.stringify([...cabe].sort()) && cabe.length > 0
+          && Boolean(pedido) && naMesa === !giravel.grade.girado
+          && contaDasAbas && celular.abas.length >= 2 && celular.mostra && celular.noPe && celular.altura >= 44 && celular.dados === 'none'
+          && !cancelado.mostra && cancelado.escolhidos === 0 && cancelado.cabe.length === 0 && !erros.length;
+        return [ok, JSON.stringify({ giravel: [giravel.id, giravel.name, giravel.grade], cabe: cabe.length, desenho, escolhido: { ...escolhido, cabe: escolhido.cabe.length }, cabeIgual: JSON.stringify(escolhido.cabe) === JSON.stringify([...cabe].sort()), pedido: Boolean(pedido), naMesa, celular: { ...celular, cabe: celular.cabe.length }, cancelado, erros })];
+      } finally {
+        await cliente?.fechar();
+        await edge.evaluate(`(async () => { await game.actors.get(${JSON.stringify(atorId)})?.delete(); return true; })()`);
+      }
+    });
+
     await r.passo('C113 (parte 1): a munição do Nomad acima do teto da grade entra dividida na importação (e a arma continua carregada); o presente da loja acima do teto chega dividido, cada pilha num lugar do uso ou em "Para organizar"; com a mesa fechada a fila espera e, aberta, esvazia sozinha (a pergunta de 15 s, a mesma de quando o mundo abre), na ordem', async () => {
       const regra = await import(pathToFileURL(path.join(servidores.raiz, 'foundry-sistema', 'scripts', 'compartilhado', 'regras-grade.mjs')).href);
       const atorId = await edge.evaluate(`(async () => (await game.system.api.wiki.importarPersonagem(${JSON.stringify(nomad.id)}, '')).ator.id)()`);

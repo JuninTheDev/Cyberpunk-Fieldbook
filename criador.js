@@ -1914,10 +1914,34 @@
   const GRADE_GROUPS = [['corpo', 'Corpo'], ['bolsos', 'Bolsos e cinto'], ['mochila', 'Mochila'], ['esconderijo', 'Esconderijo'], ['veiculos', 'Veículos']];
   const groupOfPlace = id => (id === 'bolsos' || id === 'cinto' ? 'bolsos' : String(id).startsWith('veiculo:') ? 'veiculos' : id);
   let gradeGroup = 'corpo';
-  const groupTabs = lugares => {
+  // Cada aba com a ocupação do grupo (o C132, o visual Espectro): os encaixes ocupados do corpo, os quadrados das grades.
+  const groupTabs = (lugares, itens = [], body = 0) => {
     const existentes = new Set(['corpo', ...lugares.filter(lugar => lugar.tipo === 'grade').map(lugar => groupOfPlace(lugar.id))]);
-    return `<div class="cc-grade-abas" role="tablist" aria-label="Lugares do inventário">${GRADE_GROUPS.filter(([key]) => existentes.has(key)).map(([key, label]) => `<button type="button" class="map-filter${key === gradeGroup ? ' active' : ''}" role="tab" aria-selected="${key === gradeGroup}" data-cc-grade-grupo="${key}">${label}</button>`).join('')}</div>`;
+    const modelo = gradeUi ? gradeUi.modeloDaGrade(lugares, itens, { body }) : [];
+    const conta = key => {
+      const dele = modelo.filter(lugar => (key === 'corpo' ? lugar.tipo === 'encaixe' : lugar.tipo === 'grade' && groupOfPlace(lugar.id) === key));
+      return dele.length ? `${dele.reduce((soma, lugar) => soma + gradeUi.ocupacaoDoLugar(lugar), 0)}/${dele.reduce((soma, lugar) => soma + (lugar.tipo === 'grade' ? lugar.l * lugar.a : 1), 0)}` : '';
+    };
+    return `<div class="cc-grade-abas" role="tablist" aria-label="Lugares do inventário">${GRADE_GROUPS.filter(([key]) => existentes.has(key)).map(([key, label]) => `<button type="button" class="map-filter${key === gradeGroup ? ' active' : ''}" role="tab" aria-selected="${key === gradeGroup}" data-cc-grade-grupo="${key}">${label}${conta(key) ? ` <small class="cc-grade-conta">${conta(key)}</small>` : ''}</button>`).join('')}</div>`;
   };
+  // O tipo da linha da mesa (o da wiki) no do sistema (o C132): a sigla, o ícone neon e o painel do item.
+  const GRADE_TIPOS = { weapon: 'arma', armor: 'armadura', ammo: 'municao', cyberware: 'cyberware', gear: 'equipamento', clothing: 'roupa', drug: 'droga', cyberdeck: 'cyberdeck', program: 'programa', itemUpgrade: 'upgrade', vehicle: 'veiculo' };
+  // Os itens da grade com o que a linha da mesa diz deles, pelo id: o tipo, o ícone e o detalhe (o pente, a munição, o dano,
+  // o SP), como o Foundry mostra. A regra da grade não lê nada disso (ela lê o tamanho, o lugar e o system).
+  const withTableData = (itens, mesa) => {
+    const linhas = new Map(((mesa && mesa.itens) || []).map(linha => [String(linha.id), linha]));
+    return itens.map(item => {
+      const linha = linhas.get(String(item.id));
+      const tipo = GRADE_TIPOS[(linha && linha.tipo) || item.tipo] || item.type || item.tipo || '';
+      if (!tipo) return item;
+      const pente = linha && linha.pente && Number(linha.pente.max) > 0 ? { atual: Number(linha.pente.atual) || 0, max: Number(linha.pente.max) } : null;
+      const detalhe = !linha ? {} : tipo === 'arma' ? { dano: linha.dano || '', cdt: linha.cdt ?? '', maos: linha.maos ?? '', pente, municao: linha.municao || '' }
+        : tipo === 'armadura' ? { sp: { cabeca: Number(linha.cabeca) || 0, corpo: Number(linha.corpo) || 0 } } : {};
+      return { ...item, tipo, img: item.img || `foundry-sistema/icones/neon/${tipo}.svg`, detalhe };
+    });
+  };
+  // O painel do item escolhido (o C130), que na wiki é o "Segurando", preso no pé da tela.
+  const GRADE_PAINEL = '<div class="grade-painel cc-grade-painel" data-cc-grade-painel aria-label="Item escolhido"></div>';
   // Cada grade da tela ganha o grupo dela (a tela se redesenha inteira a cada mudança).
   const markGroups = holder => { for (const bloco of holder.querySelectorAll('.grade-bloco')) bloco.dataset.grupo = groupOfPlace((bloco.querySelector('[data-lugar]') || {}).dataset?.lugar || ''); };
   // A aba Inventário: a grade como está na mesa do Foundry 14 (o que ele mandou por último). Para o dono e o mestre, o
@@ -1926,7 +1950,7 @@
     const grade = gradeUi && doc.mesa ? gradeUi.gradeDaMesa(doc.mesa) : null;
     // Antes da importação (o C113, parte 2): a grade da criação, que o drawInventory pede ao servidor.
     if (!grade && !doc.mesa && doc.resultado) {
-      return box('Inventário', `<p class="note-status" data-cc-grade-status>Carregando a grade…</p><p class="note-status cc-grade-selo" data-cc-grade-selo></p><div class="cc-grade-abas"></div><div class="cc-inventario" data-cc-grade data-grupo="${gradeGroup}"></div><ul class="cc-grade-recusas" data-cc-grade-recusas></ul>`, ' data-toc="Inventário"');
+      return box('Inventário', `<p class="note-status" data-cc-grade-status>Carregando a grade…</p><p class="note-status cc-grade-selo" data-cc-grade-selo></p><div class="cc-grade-abas"></div><div class="cc-inventario" data-cc-grade data-grupo="${gradeGroup}"></div>${GRADE_PAINEL}<ul class="cc-grade-recusas" data-cc-grade-recusas></ul>`, ' data-toc="Inventário"');
     }
     if (!grade) {
       const why = doc.mesa && Array.isArray(doc.mesa.lugares) && doc.mesa.lugares.length
@@ -1936,7 +1960,7 @@
       return box('Inventário', `<p class="note-status">${why}</p>`, ' data-toc="Inventário"');
     }
     const status = `Como está na mesa do Foundry${doc.mesa.recebido ? `, atualizada em ${when(doc.mesa.recebido)}` : ''}.${grade.emCombate ? ' <b class="cc-bad">Em combate na mesa.</b>' : ''}${grade.organizar ? ` <b class="cc-bad">${grade.organizar} para organizar.</b>` : ''}`;
-    return box('Inventário', `<p class="note-status" data-cc-grade-status>${status}</p><p class="note-status cc-grade-selo" data-cc-grade-selo></p>${groupTabs(grade.lugares)}<div class="cc-inventario" data-cc-grade data-grupo="${gradeGroup}">${gradeUi.htmlDaGrade(gradeUi.modeloDaGrade(grade.lugares, grade.itens), { editavel: false, organizar: grade.organizar, titulo: true })}</div><ul class="cc-grade-recusas" data-cc-grade-recusas></ul>`, ' data-toc="Inventário"');
+    return box('Inventário', `<p class="note-status" data-cc-grade-status>${status}</p><p class="note-status cc-grade-selo" data-cc-grade-selo></p>${groupTabs(grade.lugares, grade.itens)}<div class="cc-inventario" data-cc-grade data-grupo="${gradeGroup}">${gradeUi.htmlDaGrade(gradeUi.modeloDaGrade(grade.lugares, withTableData(grade.itens, doc.mesa)), { editavel: false, organizar: grade.organizar, titulo: true })}</div>${GRADE_PAINEL}<ul class="cc-grade-recusas" data-cc-grade-recusas></ul>`, ' data-toc="Inventário"');
   }
 
   // A grade que se mexe (o C112). O dono e o mestre (a ficha inteira só abre para eles) mexem no estado projetado: a ficha
@@ -1966,7 +1990,7 @@
     };
     if (holder.ccDesligar) holder.ccDesligar();
     holder.ccDesligar = gradeUi.ligarGrade(holder, {
-      lugares, itens: projetado.filter(item => item.grade), body, editavel: true, titulo: true,
+      lugares, itens: withTableData(projetado.filter(item => item.grade), doc.mesa), body, editavel: true, titulo: true, painel: root.querySelector('[data-cc-grade-painel]'),
       selecionado: projetado.some(item => item.id === gradeSelected) ? gradeSelected : '', aoSelecionar: escolhido => { gradeSelected = escolhido; },
       pendentes: pendentes.flatMap(op => [op.item, op.alvo, op.tipo === 'dividir' ? op.id : ''].filter(Boolean)),
       conferir: (item, destino) => (samePlace(item.grade, destino) ? null : regrasGrade.conferirOperacao(projetado, lugares, { tipo: 'mover', item: item.id, para: destino }, { body })),
@@ -1978,11 +2002,11 @@
     markGroups(holder);
     // As abas dos lugares acompanham os lugares (o veículo novo, a mochila).
     const tabs = root.querySelector('.cc-grade-abas');
-    if (tabs) tabs.outerHTML = groupTabs(lugares);
+    if (tabs) tabs.outerHTML = groupTabs(lugares, projetado.filter(item => item.grade), body);
     const grade = (doc.mesa && gradeUi.gradeDaMesa(doc.mesa)) || {};
     const status = root.querySelector('[data-cc-grade-status]');
     if (status && criacao) status.innerHTML = 'Antes da importação: arrume como o personagem chega na mesa (arraste, ou toque no item e depois no lugar; o teclado também). O lugar muda o uso (o corpo equipa, o esconderijo e o porta-malas guardam), e o mestre leva este arranjo ao importar.';
-    else if (status) status.innerHTML = `Arraste para mudar de lugar (ou toque no item e depois no lugar; no teclado, Enter pega, as setas andam e Enter solta); R gira; Shift + clique divide a pilha; soltar uma pilha na outra junta. Apagar, dar, usar e recarregar são na mesa.${grade.emCombate ? ' <b class="cc-bad">Em combate na mesa.</b>' : ''}`;
+    else if (status) status.innerHTML = `Arraste para mudar de lugar (ou toque no item e depois no lugar; no teclado, Enter pega, as setas andam e Enter solta); R gira; Shift + clique divide a pilha; soltar uma pilha na outra junta. Tocar no item acende onde ele cabe e mostra embaixo o que se faz com ele (girar, dividir, cancelar). Apagar, dar, usar e recarregar são na mesa.${grade.emCombate ? ' <b class="cc-bad">Em combate na mesa.</b>' : ''}`;
     // O selo: a mesa aberta ou fechada (quando a wiki sabe) e o que espera a mesa.
     const mesa = estado.status === 200 ? estado.data.mesa : null;
     const selo = criacao ? '' : [mesa && mesa.aberta ? '<b class="cc-ok">Na mesa agora</b>: o mestre aplica em instantes.' : mesa ? '<b>A mesa está fechada</b>: o que você mexer entra quando o mundo abrir.' : '', pendentes.length ? `<b class="cc-wait" data-cc-grade-pendentes>Pendente (${pendentes.length})</b>` : ''].filter(Boolean).join(' · ');

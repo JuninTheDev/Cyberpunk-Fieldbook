@@ -1011,7 +1011,16 @@ E a do navegador de cada um:
   costas à direita), ligados a ela por linhas tracejadas, e a roupa e o que está em uso embaixo; no celular, volta a ser
   a lista. O encaixe diz o estado do item: o pente ("6/8"), **VAZIO** em vermelho na arma sem munição, e o SP da parte
   na cabeça e no tronco. As grades medem a coluna delas: a que não cabe com quadrados de 40 px (o esconderijo e o
-  porta-malas de 12 colunas) os encolhe até caber, até 24 px.
+  porta-malas de 12 colunas) os encolhe até caber, até 24 px. **Onde cabe** (ciclo 258): com um item escolhido, cada
+  posição das grades em que ele cabe como está fica acesa (o quadrado de cima, à esquerda, em verde tracejado), pela
+  mesma conferência do arraste; o botão do painel que desiste da escolha chama **Cancelar**, e o **Abrir** só aparece
+  onde abrir faz alguma coisa (na ficha do Foundry, não na wiki).
+- **A grade da wiki** (o mesmo visual, ciclo 258): o item vem com o que a linha da mesa diz dele (o tipo, a sigla, o
+  ícone neon e o detalhe: o pente, a munição, o dano e o SP), então a wiki mostra a silhueta com o VAZIO e o SP como a
+  ficha. O painel do item escolhido é o **Segurando**, preso no pé da tela enquanto há item escolhido (com Girar,
+  Dividir e Cancelar, que pedem à mesa como o arraste); no celular, só o nome e os botões de 44 px, em cima da barra
+  de baixo da wiki. As abas dos lugares do celular dizem a ocupação de cada grupo ("Esconderijo 2/60"). Dois cliques
+  não abrem nada na wiki: o que se abre (o item, o contêiner) é na mesa.
 - **As trocas entre os jogadores** (o plano em `trocas-plano/PLANO.md`, do C119 ao C123): sem nada na mesa ainda. A
   regra existe desde o ciclo 245, no `scripts/compartilhado/regras-troca.mjs` (sem o Foundry; a wiki vai usar o mesmo):
   a troca com a versão (mudar a oferta sobe a versão e solta as duas travas; travar e fechar o negócio valem só para a

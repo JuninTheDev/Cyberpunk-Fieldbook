@@ -1148,7 +1148,7 @@ atributos); o `.grade-lugar` continua sem padding, gap nem transform. As partes 
 - [x] **C131. A silhueta do corpo:** feito no ciclo 257 (sessão KouArt, 2026-12-10). Os encaixes do corpo em volta de uma
   silhueta, com as linhas de ligação, o "VAZIO" na arma sem munição e o SP nos encaixes da cabeça e do tronco; no
   celular, volta a ser a lista.
-- [~] **C132. A wiki e o celular:** em andamento (sessão KouArt, 2026-12-10). A grade da wiki com os dados da mesa (o
+- [x] **C132. A wiki e o celular:** feito no ciclo 258 (sessão KouArt, 2026-12-10). A grade da wiki com os dados da mesa (o
   tipo, o pente e o SP, pela linha que o Foundry já manda), as abas dos lugares com a contagem, a barra "Segurando" com
   Girar, Dividir e Cancelar, e os quadrados onde o item cabe acesos ao pegá-lo.
 

@@ -54,10 +54,10 @@ const botaoDoItem = (item, { editavel, selecionado, titulo, pendentes }, estilo 
 // O painel do item escolhido (o C130, o "scan" do Espectro): o nome, o tipo, o pente da arma (o anel), a munição, o dano,
 // o CDT, as mãos, o SP da armadura, o tamanho, o lugar e a quantidade, com Girar (na grade, o item que não é quadrado),
 // Dividir (a pilha), Abrir e Soltar. É o caminho do toque para girar e dividir, que antes só existiam pelo R e pelo
-// Shift + clique. item.detalhe: { dano, cdt, maos, pente: { atual, max }, municao, sp: { cabeca, corpo } }, o que quem usa
+// Shift + clique; Cancelar desiste da escolha (o "Segurando" da wiki). abrir: false sem quem abra (a wiki). item.detalhe: { dano, cdt, maos, pente: { atual, max }, municao, sp: { cabeca, corpo } }, o que quem usa
 // souber (o Foundry pelo item; a wiki pela linha da mesa). lugar: o lugar do item ({ nome, tipo }).
 export const NOMES_DO_TIPO = Object.freeze({ arma: 'Arma', municao: 'Munição', armadura: 'Armadura', equipamento: 'Equipamento', cyberdeck: 'Cyberdeck', cyberware: 'Cyberware', roupa: 'Roupa', droga: 'Droga', programa: 'Programa', veiculo: 'Veículo', upgrade: 'Upgrade' });
-export function htmlDoPainel(item, { editavel = true, lugar = null } = {}) {
+export function htmlDoPainel(item, { editavel = true, lugar = null, abrir = true } = {}) {
   if (!item) return '<p class="grade-painel-vazio">Escolha um item para ver os dados dele.</p>';
   const d = item.detalhe ?? {};
   const t = tamanhoDe(item);
@@ -76,7 +76,7 @@ export function htmlDoPainel(item, { editavel = true, lugar = null } = {}) {
 <h3 class="grade-painel-nome">${esc(item.name)}</h3>
 ${anel}${pente ? `<p class="grade-painel-municao">${d.municao ? esc(d.municao) : 'Sem munição no pente'}</p>` : ''}
 <dl class="grade-painel-dados">${dados.map(([rotulo, valor]) => `<div><dt>${rotulo}</dt><dd>${esc(valor)}</dd></div>`).join('')}</dl>
-<div class="grade-painel-acoes">${botao('girar', '↻ Girar', giravel)}${botao('dividir', '⇅ Dividir', editavel && Number(item.qtd) > 1)}${botao('abrir', 'Abrir')}${botao('soltar', '✕ Soltar')}</div>
+<div class="grade-painel-acoes">${botao('girar', '↻ Girar', giravel)}${botao('dividir', '⇅ Dividir', editavel && Number(item.qtd) > 1)}${botao('abrir', 'Abrir', abrir)}${botao('soltar', '✕ Cancelar')}</div>
 </div>`;
 }
 
@@ -96,6 +96,14 @@ function estadoDoEncaixe(lugar) {
   return Number(sp) > 0 ? `<span class="estado">SP ${Number(sp)}</span>` : '';
 }
 
+// Os quadrados ocupados de uma grade do modelo (o item que passa da borda conta só o que está dentro); no encaixe, 1 com
+// item (o par também) e 0 sem; na lista, os itens.
+export function ocupacaoDoLugar(lugar) {
+  if (lugar?.tipo === 'encaixe') return lugar.item ? 1 : 0;
+  if (lugar?.tipo === 'lista') return lugar.itens.length;
+  return (lugar?.itens ?? []).reduce((soma, item) => soma + Math.max(0, Math.min(item.l, lugar.l - item.grade.x)) * Math.max(0, Math.min(item.a, lugar.a - item.grade.y)), 0);
+}
+
 // O HTML da tela, a partir do modelo. Os nomes e as imagens são escapados (o nome vem do jogador).
 export function htmlDaGrade(modelo, { editavel = true, selecionado = '', organizar = 0, titulo = false, pendentes = [] } = {}) {
   const opcoes = { editavel, selecionado, titulo, pendentes: new Set(pendentes) };
@@ -106,9 +114,7 @@ export function htmlDaGrade(modelo, { editavel = true, selecionado = '', organiz
   const encaixe = lugar => `<div class="grade-encaixe${lugar.item ? ' ocupado' : ''}" data-lugar="${esc(lugar.id)}"><span class="rotulo">${esc(lugar.nome)}</span>${
     lugar.item ? (lugar.deOutro ? `<span class="par" data-item-id="${esc(lugar.item.id)}">${esc(lugar.item.name)}</span>` : botaoDoItem(lugar.item, opcoes)) : '<span class="vazio">—</span>'}${lugar.deOutro ? '' : estadoDoEncaixe(lugar)}</div>`;
   const lista = lugar => `<div class="grade-lista" data-lugar="${esc(lugar.id)}"><span class="rotulo">${esc(lugar.nome)}</span><div class="itens">${lugar.itens.map(item => botaoDoItem(item, opcoes)).join('') || '<span class="vazio">—</span>'}</div></div>`;
-  // Os quadrados ocupados (o item que passa da borda conta só o que está dentro).
-  const ocupados = lugar => lugar.itens.reduce((soma, item) => soma + Math.max(0, Math.min(item.l, lugar.l - item.grade.x)) * Math.max(0, Math.min(item.a, lugar.a - item.grade.y)), 0);
-  const grade = lugar => `<div class="grade-bloco"><span class="rotulo">${esc(lugar.nome)} <small>${lugar.l}×${lugar.a}</small><span class="ocupacao">${ocupados(lugar)}/${lugar.l * lugar.a}</span></span><div class="grade-lugar" data-lugar="${esc(lugar.id)}" style="--l: ${lugar.l}; --a: ${lugar.a}">${
+  const grade = lugar => `<div class="grade-bloco"><span class="rotulo">${esc(lugar.nome)} <small>${lugar.l}×${lugar.a}</small><span class="ocupacao">${ocupacaoDoLugar(lugar)}/${lugar.l * lugar.a}</span></span><div class="grade-lugar" data-lugar="${esc(lugar.id)}" style="--l: ${lugar.l}; --a: ${lugar.a}">${
     lugar.itens.map(item => botaoDoItem(item, opcoes, `grid-column: ${item.grade.x + 1} / span ${item.l}; grid-row: ${item.grade.y + 1} / span ${item.a}`)).join('')}</div></div>`;
   // Sem corpo (o contêiner: só o Conteúdo), a tela tem uma coluna só.
   const semCorpo = !encaixes.length && !listas.length;
@@ -162,7 +168,9 @@ export const gradesAbertas = () => GRADES.size;
 // ele junta pede para juntar as pilhas, no lugar de mover. Devolve o que desliga os gestos da janela (o
 // window recebe o arraste) e tira a grade do registro.
 export function ligarGrade(raiz, opcoes) {
-  const { lugares, itens, body = 0, editavel = true, conferir = () => null, aoMover = () => {}, aoDividir = () => {}, aoAbrir = () => {}, aoSelecionar = () => {}, receber = null } = opcoes;
+  const { lugares, itens, body = 0, editavel = true, conferir = () => null, aoMover = () => {}, aoDividir = () => {}, aoSelecionar = () => {}, receber = null } = opcoes;
+  // Sem aoAbrir (a wiki), o painel não oferece Abrir.
+  const aoAbrir = opcoes.aoAbrir ?? (() => {});
   const { titulo = false, pendentes = [], podeJuntar = () => false, aoJuntar = () => {}, painel = null } = opcoes;
   let selecionado = opcoes.selecionado ?? '';
   // Os gestos no elemento saem com o desligar (o C112: a wiki redesenha no mesmo elemento, e um Enter era respondido pelas
@@ -180,16 +188,40 @@ export function ligarGrade(raiz, opcoes) {
   const desenharPainel = () => {
     if (!painel) return;
     const item = itemDe(selecionado);
-    painel.innerHTML = htmlDoPainel(item, { editavel, lugar: item?.grade ? lugarDe(item.grade.lugar) : null });
+    painel.innerHTML = htmlDoPainel(item, { editavel, lugar: item?.grade ? lugarDe(item.grade.lugar) : null, abrir: Boolean(opcoes.aoAbrir) });
   };
-  // Escolher (ou soltar, com '') um item: a marca no botão, quem usa e o painel.
+  // Onde o escolhido cabe (o C132): nas grades, o quadrado de cada posição em que ele cabe como está (sem girar) fica aceso.
+  // Só enfeite: o ponteiro passa (o toque no quadrado é o do lugar).
+  const acenderOndeCabe = () => {
+    for (const el of raiz.querySelectorAll('.grade-cabe')) el.remove();
+    const item = editavel && itemDe(selecionado);
+    if (!item) return;
+    const girado = Boolean(item.grade?.girado);
+    for (const lugar of lugares.filter(outro => outro.tipo === 'grade')) {
+      const el = raiz.querySelector(`.grade-lugar[data-lugar="${globalThis.CSS?.escape ? globalThis.CSS.escape(lugar.id) : lugar.id}"]`);
+      if (!el) continue;
+      for (let y = 0; y < lugar.a; y++) for (let x = 0; x < lugar.l; x++) {
+        const destino = { lugar: lugar.id, x, y, girado };
+        if (item.grade && item.grade.lugar === lugar.id && item.grade.x === x && item.grade.y === y) continue;
+        if (conferir(item, destino)) continue;
+        const marca = doc.createElement('div');
+        marca.className = 'grade-cabe';
+        marca.style.gridColumn = `${x + 1} / span 1`;
+        marca.style.gridRow = `${y + 1} / span 1`;
+        el.prepend(marca);
+      }
+    }
+  };
+  // Escolher (ou soltar, com '') um item: a marca no botão, quem usa, o painel e onde ele cabe.
   const escolher = id => {
     selecionado = id;
     aoSelecionar(selecionado);
     for (const el of raiz.querySelectorAll('.grade-item')) { el.classList.toggle('selecionado', el.dataset.itemId === selecionado); el.setAttribute('aria-pressed', String(el.dataset.itemId === selecionado)); }
     desenharPainel();
+    acenderOndeCabe();
   };
   desenharPainel();
+  acenderOndeCabe();
   GRADES.set(raiz, propria);
   const elementoDoLugar = (id, emQual = raiz) => [...emQual.querySelectorAll('[data-lugar]')].find(el => el.dataset.lugar === id);
   // O aviso do destino, escrito (o C129): "Cabe" ou o motivo, antes de soltar; só muda quando o texto muda (o leitor de

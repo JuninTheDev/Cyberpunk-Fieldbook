@@ -727,6 +727,13 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
 - **O G3 roda de novo depois do registro do ciclo** (ciclo 256): o C63 confere a versão do `system.json` contra o último
   ciclo do MIGRATION_STATUS. O ciclo 255 rodou o G3 antes de escrever o registro e foi ao master com a versão velha. O
   G3 final vem depois da documentação, junto da versão nova.
+- **O SO_PASSOS de um passo da wiki leva os passos que a preparam** (ciclo 258, o C132): o passo novo, rodado só com
+  o "Foundry 14 abre" e o Nomad, falhou com "Não consegui falar com a wiki": quem aponta o `wikiUrl` do Foundry para a
+  wiki do teste é o passo "wiki: importa o Solo". Para iterar num passo que importa da wiki, o filtro leva
+  `^wiki: Solo |^wiki: Nomad|^wiki: importa o Solo`.
+- **O que fica preso no pé da tela se mede contra a barra fixa da wiki** (ciclo 258): o Segurando (`sticky`, `bottom:
+  0`) passou no "está no pé da tela" e, na captura do celular, estava embaixo da barra de baixo da wiki (fixa, 56 px),
+  com os botões tapados. O passo mede contra o topo da `.top-tabs` quando ela é fixa, e só a captura mostrou isso.
 - **Cada fim da máquina de estados tem um passo** (ciclo 252, o C126): o negócio da banca (o C124) desfeito pelo
   executor (a conferência que recusa, sem mudar nada) ficava "executando", porque o `cancelar` não termina a troca em
   execução; nenhum passo levava o negócio por esse caminho, só pelos de recusa do mestre e de sucesso. O passo do C126
