@@ -1145,7 +1145,7 @@ atributos); o `.grade-lugar` continua sem padding, gap nem transform. As partes 
 - [x] **C130. O painel do item:** feito no ciclo 256 (sessão KouArt, 2026-12-10). Escolher um item mostra o "scan" dele (o
   nome, o pente e a munição carregada, o SP, o dano, o tamanho e o lugar) com Girar, Dividir e Abrir, o que também dá
   ao toque o girar e o dividir, que hoje só existem pelo teclado e pelo Shift + clique.
-- [~] **C131. A silhueta do corpo:** em andamento (sessão KouArt, 2026-12-10). Os encaixes do corpo em volta de uma
+- [x] **C131. A silhueta do corpo:** feito no ciclo 257 (sessão KouArt, 2026-12-10). Os encaixes do corpo em volta de uma
   silhueta, com as linhas de ligação, o "VAZIO" na arma sem munição e o SP nos encaixes da cabeça e do tronco; no
   celular, volta a ser a lista.
 - [~] **C132. A wiki e o celular:** em andamento (sessão KouArt, 2026-12-10). A grade da wiki com os dados da mesa (o

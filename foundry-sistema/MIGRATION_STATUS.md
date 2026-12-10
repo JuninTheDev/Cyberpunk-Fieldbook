@@ -12033,6 +12033,34 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Fica para os próximos:** a silhueta do corpo (C131) e a wiki (C132, que dá o `detalhe` pela linha da mesa e o painel
   no celular, a barra "Segurando"). O contêiner (o saque) ainda não tem o painel.
 
+### Ciclo 257 (2026-12-10): C131, a silhueta do corpo no inventário (sessão KouArt)
+
+- **Origem:** o C131 do visual Espectro: o corpo como a silhueta do canvas, com os encaixes em volta e o estado de cada
+  um. No caminho, o quadrado de 40 px do ciclo 255 fazia o esconderijo de 12 colunas (o conapt de luxo, a cobertura) e o
+  porta-malas enorme rolarem de lado na ficha, e a coluna do corpo, mais larga agora, apertava mais.
+- **Entrega:**
+  - `grade-ui.mjs`: a silhueta (`SILHUETA`, um SVG com `aria-hidden`, só quando há encaixes) no começo do `.grade-corpo`,
+    e o estado do encaixe (`estadoDoEncaixe`, pelo `detalhe` do item, o mesmo do painel): o pente que tem munição, "Vazio"
+    (`.estado.sem-municao`) no que não tem, o SP da cabeça na cabeça e o do corpo no tronco; nada no par (a mão
+    secundária do rifle, a cabeça da armadura inteira).
+  - `grade.css`: o `.grade-corpo` em três colunas com `grid-template-areas` (os encaixes pelo `data-lugar`, sem mudar o
+    HTML), a silhueta sem pegar o ponteiro, a linha tracejada de cada encaixe até ela, o nome do item do encaixe em até
+    duas linhas, o encaixe com a arma vazia na borda vermelha; a coluna do corpo de 300 a 340 px; no celular, a lista de
+    antes, sem a silhueta. As grades viraram um contêiner (`container-type: inline-size` no `.grade-grades`) e o quadrado
+    é `clamp(24px, (100cqw - 14px) / --l, 40px)` (no celular, de 20 a 44).
+- **Testes de referência:** G3, "C131: a silhueta do corpo" em `grade-ui.test.mjs` (uma silhueta, escondida do leitor de
+  tela, e nenhuma no contêiner; o Vazio, o 6/8, o SP 9 do tronco, o SP 11 da armadura inteira no tronco, o SP 7 do
+  capacete na cabeça; nada no par, na faca sem pente, no encaixe vazio e no item sem detalhe). G4, o passo "C131: a
+  silhueta do corpo na ficha" (os oito encaixes do lado certo dela pela caixa na tela; a silhueta escondida e sem
+  ponteiro; Vazio, nada no par, 6/8 e SP 11; a borda vermelha do encaixe vazio; o esconderijo 12×10 da cobertura sem
+  rolar, com o quadrado entre 24 e 39 px, e a mochila com 40).
+- **Portões:** G1 309 e G2 limpos; G3 991/991; G4 378/378 (731 s).
+- **Mutações:** 10 de 10 caíram: 5 no G3 (sem a silhueta; o estado no par; o Vazio trocado; o SP do corpo na cabeça, que
+  sobreviveu e pediu o caso do capacete; a silhueta sem o `aria-hidden`) e 5 no passo do G4 (sem as áreas do corpo; a
+  silhueta que pega o ponteiro; as grades sem o contêiner; o quadrado fixo de 40; o encaixe vazio sem a borda). Os
+  arquivos voltaram pelo md5.
+- **Fica para o próximo:** a wiki e o celular (C132).
+
 ## Procedimento da migração da campanha (a fazer numa pausa entre arcos, com o usuário)
 
 O mundo antigo não abre no Foundry 14: o Cyberpunk RED - CORE 0.92.4 só vai até o Foundry 12. Por isso a campanha

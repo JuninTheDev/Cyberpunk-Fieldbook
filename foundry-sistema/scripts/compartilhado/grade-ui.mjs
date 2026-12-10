@@ -80,6 +80,22 @@ ${anel}${pente ? `<p class="grade-painel-municao">${d.municao ? esc(d.municao) :
 </div>`;
 }
 
+// A silhueta do corpo (o C131): os encaixes ficam em volta dela (o grade.css os põe nos lados; no celular, some e o
+// corpo volta a ser a lista). Só enfeite: o leitor de tela e o ponteiro passam por ela.
+const SILHUETA = '<svg class="grade-silhueta" viewBox="0 0 110 300" aria-hidden="true" focusable="false"><circle cx="55" cy="26" r="16"/><path d="M36 52h38l9 10 6 76-9 2-7-58-2 70 4 140H61l-5-110h-2l-5 110H35l4-140-2-70-7 58-9-2 6-76z"/><path class="eixo" d="M55 46v250"/></svg>';
+// O estado do encaixe (o C131), pelo detalhe do item (o do painel): a arma com pente diz quanto tem, ou VAZIO; a armadura,
+// o SP da parte do encaixe (a cabeça na cabeça, o corpo no tronco).
+function estadoDoEncaixe(lugar) {
+  const d = lugar.item?.detalhe;
+  if (!d) return '';
+  if (d.pente && Number(d.pente.max) > 0) {
+    const atual = Math.max(0, Number(d.pente.atual) || 0);
+    return atual ? `<span class="estado">${atual}/${Number(d.pente.max)}</span>` : '<span class="estado sem-municao">Vazio</span>';
+  }
+  const sp = { 'corpo:cabeca': d.sp?.cabeca, 'corpo:tronco': d.sp?.corpo }[lugar.id];
+  return Number(sp) > 0 ? `<span class="estado">SP ${Number(sp)}</span>` : '';
+}
+
 // O HTML da tela, a partir do modelo. Os nomes e as imagens são escapados (o nome vem do jogador).
 export function htmlDaGrade(modelo, { editavel = true, selecionado = '', organizar = 0, titulo = false, pendentes = [] } = {}) {
   const opcoes = { editavel, selecionado, titulo, pendentes: new Set(pendentes) };
@@ -88,7 +104,7 @@ export function htmlDaGrade(modelo, { editavel = true, selecionado = '', organiz
   const grades = modelo.filter(lugar => lugar.tipo === 'grade');
   const aOrganizar = modelo.find(lugar => lugar.id === 'organizar');
   const encaixe = lugar => `<div class="grade-encaixe${lugar.item ? ' ocupado' : ''}" data-lugar="${esc(lugar.id)}"><span class="rotulo">${esc(lugar.nome)}</span>${
-    lugar.item ? (lugar.deOutro ? `<span class="par" data-item-id="${esc(lugar.item.id)}">${esc(lugar.item.name)}</span>` : botaoDoItem(lugar.item, opcoes)) : '<span class="vazio">—</span>'}</div>`;
+    lugar.item ? (lugar.deOutro ? `<span class="par" data-item-id="${esc(lugar.item.id)}">${esc(lugar.item.name)}</span>` : botaoDoItem(lugar.item, opcoes)) : '<span class="vazio">—</span>'}${lugar.deOutro ? '' : estadoDoEncaixe(lugar)}</div>`;
   const lista = lugar => `<div class="grade-lista" data-lugar="${esc(lugar.id)}"><span class="rotulo">${esc(lugar.nome)}</span><div class="itens">${lugar.itens.map(item => botaoDoItem(item, opcoes)).join('') || '<span class="vazio">—</span>'}</div></div>`;
   // Os quadrados ocupados (o item que passa da borda conta só o que está dentro).
   const ocupados = lugar => lugar.itens.reduce((soma, item) => soma + Math.max(0, Math.min(item.l, lugar.l - item.grade.x)) * Math.max(0, Math.min(item.a, lugar.a - item.grade.y)), 0);
@@ -97,7 +113,7 @@ export function htmlDaGrade(modelo, { editavel = true, selecionado = '', organiz
   // Sem corpo (o contêiner: só o Conteúdo), a tela tem uma coluna só.
   const semCorpo = !encaixes.length && !listas.length;
   return `<div class="grade-inventario${editavel ? ' editavel' : ''}${semCorpo ? ' sem-corpo' : ''}">
-${semCorpo ? '' : `<div class="grade-corpo">${encaixes.map(encaixe).join('')}${listas.map(lista).join('')}</div>`}
+${semCorpo ? '' : `<div class="grade-corpo">${encaixes.length ? SILHUETA : ''}${encaixes.map(encaixe).join('')}${listas.map(lista).join('')}</div>`}
 <div class="grade-grades">${grades.map(grade).join('')}</div>
 ${aOrganizar ? `<div class="grade-organizar${organizar ? ' com-itens' : ''}">${lista(aOrganizar)}</div>` : ''}
 <p class="grade-aviso" aria-live="polite"></p>

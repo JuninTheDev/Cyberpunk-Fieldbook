@@ -153,6 +153,37 @@ test('C130: o painel do item escolhido: os dados, o anel do pente, e só os bot�
   assert.doesNotMatch(htmlDoPainel(balas), /grade-painel-pente|SP /);
 });
 
+test('C131: a silhueta do corpo (só enfeite, só com encaixes) e o estado do encaixe: o pente, o VAZIO e o SP da parte, nunca no par', () => {
+  const itens = [
+    { id: 'rifle', name: 'Rifle', type: 'arma', qtd: 1, grade: noLugar('corpo:maoPrincipal'), tamanho: { l: 4, a: 1 }, ocupa: ['corpo:maoPrincipal', 'corpo:maoSecundaria'], detalhe: { pente: { atual: 0, max: 25 } } },
+    { id: 'pistola', name: 'Pistola', type: 'arma', qtd: 1, grade: noLugar('coldre'), tamanho: { l: 2, a: 1 }, detalhe: { pente: { atual: 6, max: 8 } } },
+    { id: 'jaqueta', name: 'Jaqueta', type: 'armadura', qtd: 1, grade: noLugar('corpo:tronco'), tamanho: { l: 2, a: 2 }, detalhe: { sp: { cabeca: 0, corpo: 9 } } },
+    { id: 'faca', name: 'Faca', type: 'arma', qtd: 1, grade: noLugar('costas'), tamanho: { l: 1, a: 2 }, detalhe: { pente: null } }
+  ];
+  const html = htmlDaGrade(modeloDaGrade(LUGARES, itens));
+  assert.equal(html.match(/<svg class="grade-silhueta" viewBox="0 0 110 300" aria-hidden="true" focusable="false">/g).length, 1);
+  assert.match(html, /<div class="grade-corpo"><svg class="grade-silhueta"/);
+  assert.doesNotMatch(htmlDaGrade(modeloDaGrade(lugaresDoConteiner({ l: 4, a: 3 }), [])), /grade-silhueta/);
+  const doLugar = id => html.match(new RegExp(`data-lugar="${id}">(.*?)</div>`))[1];
+  assert.match(doLugar('corpo:maoPrincipal'), /<\/button><span class="estado sem-municao">Vazio<\/span>$/);
+  // A mão secundária mostra o par, sem o estado (o mesmo rifle).
+  assert.doesNotMatch(doLugar('corpo:maoSecundaria'), /estado/);
+  assert.match(doLugar('coldre'), /<\/button><span class="estado">6\/8<\/span>$/);
+  assert.match(doLugar('corpo:tronco'), /<\/button><span class="estado">SP 9<\/span>$/);
+  // A faca sem pente, a cabeça vazia e o item sem detalhe: nada.
+  assert.doesNotMatch(doLugar('costas'), /estado/);
+  assert.doesNotMatch(doLugar('corpo:cabeca'), /estado/);
+  assert.doesNotMatch(htmlDaGrade(modeloDaGrade(LUGARES, [{ ...itens[1], detalhe: undefined }])), /class="estado/);
+  // A armadura inteira: o SP da cabeça na cabeça, o do corpo no tronco.
+  const inteira = htmlDaGrade(modeloDaGrade(LUGARES, [{ id: 'traje', name: 'Traje', type: 'armadura', qtd: 1, grade: noLugar('corpo:tronco'), tamanho: { l: 2, a: 2 }, ocupa: ['corpo:cabeca', 'corpo:tronco'], detalhe: { sp: { cabeca: 7, corpo: 11 } } }]));
+  assert.match(inteira, /data-lugar="corpo:tronco">.*?<span class="estado">SP 11<\/span><\/div>/);
+  // Na cabeça, a armadura inteira é o par (o tronco é o dono): sem o estado.
+  assert.doesNotMatch(inteira.match(/data-lugar="corpo:cabeca">(.*?)<\/div>/)[1], /estado/);
+  // O capacete (só a cabeça): o SP da cabeça no encaixe dela.
+  const capacete = htmlDaGrade(modeloDaGrade(LUGARES, [{ id: 'elmo', name: 'Elmo', type: 'armadura', qtd: 1, grade: noLugar('corpo:cabeca'), tamanho: { l: 2, a: 2 }, ocupa: ['corpo:cabeca'], detalhe: { sp: { cabeca: 7, corpo: 0 } } }]));
+  assert.match(capacete, /data-lugar="corpo:cabeca">.*?<span class="estado">SP 7<\/span><\/div>/);
+});
+
 test('C109: o destino pelo ponto do ponteiro: o quadrado sob ele, menos o quadrado do item onde foi pego', () => {
   const mochila = LUGARES.find(lugar => lugar.id === 'mochila');
   const caixa = { left: 100, top: 50, width: 136, height: 136 };

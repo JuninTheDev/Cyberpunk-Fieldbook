@@ -23806,6 +23806,54 @@ module.exports = async ({ edge, servidores, r }) => {
       return [JSON.stringify(c130) === JSON.stringify(esperado), JSON.stringify(c130)];
     });
 
+    await r.passo('C131: a silhueta do corpo na ficha: os encaixes dos dois lados dela, o VAZIO da arma sem munição, o pente e o SP no encaixe, a silhueta sem pegar o ponteiro, e o esconderijo de 12 colunas (a cobertura) cabe na coluna sem rolar, com os quadrados menores', async () => {
+      const c131 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        let ator;
+        try {
+          ator = await Actor.implementation.create({ name: 'C131 Silhueta', type: 'personagem', ownership: { default: 0 }, system: { moradia: { descricao: 'Cobertura de luxo', custo: 15000 } }, items: [
+            pegar('core_weapons:assault-rifle', { system: { equipada: true, pente: { value: 0 } } }), pegar('core_weapons:heavy-pistol', { system: { pente: { value: 6 } } }),
+            pegar('core_armor:light-armorjack-body', { system: { equipada: true } }), pegar('core_gear:carryall', { system: { uso: 'equipado' } })] });
+          const ficha = ator.sheet;
+          await ficha.render({ force: true });
+          await esperar(() => ficha.rendered);
+          ficha.setPosition({ left: 0, top: 0 });
+          ficha.changeTab('inventario', 'primary');
+          const raiz = () => ficha.element.querySelector('.tab.inventario .grade-montagem');
+          await esperar(() => raiz()?.querySelector('.grade-inventario'));
+          const doLugar = id => [...raiz().querySelectorAll('[data-lugar]')].find(el => el.dataset.lugar === id);
+          const silhueta = raiz().querySelector('.grade-corpo > .grade-silhueta');
+          const s = silhueta.getBoundingClientRect();
+          // Cada encaixe do lado dele: à esquerda, o fim antes do começo da silhueta; à direita, o começo depois do fim dela.
+          const lado = id => { const c = doLugar(id).getBoundingClientRect(); return c.right <= s.left ? 'esquerda' : c.left >= s.right ? 'direita' : 'em cima'; };
+          const lados = ['corpo:cabeca', 'corpo:tronco', 'corpo:maoPrincipal', 'coldre', 'corpo:deck', 'corpo:mochila', 'corpo:maoSecundaria', 'costas'].map(lado);
+          const estado = id => doLugar(id).querySelector(':scope > .estado')?.textContent ?? null;
+          const esconderijo = doLugar('esconderijo');
+          const bloco = esconderijo.closest('.grade-bloco');
+          const info = {
+            oculta: silhueta.getAttribute('aria-hidden'), ponteiro: getComputedStyle(silhueta).pointerEvents, lados,
+            estados: [estado('corpo:maoPrincipal'), estado('corpo:maoSecundaria'), estado('coldre'), estado('corpo:tronco')],
+            // O VAZIO pinta o encaixe (a borda vermelha, diferente da do coldre, que tem munição).
+            vazioVermelho: Boolean(doLugar('corpo:maoPrincipal').querySelector('.estado.sem-municao')) && getComputedStyle(doLugar('corpo:maoPrincipal')).borderTopColor !== getComputedStyle(doLugar('coldre')).borderTopColor,
+            esconderijo: esconderijo.getAttribute('style'), semRolar: bloco.scrollWidth <= bloco.clientWidth + 1,
+            celula: Math.round(esconderijo.getBoundingClientRect().width / 12), mochila: Math.round(doLugar('mochila').getBoundingClientRect().width / 4)
+          };
+          await ficha.close();
+          return info;
+        } finally {
+          if (ator) await ator.delete();
+        }
+      })()`);
+      const ok = c131.oculta === 'true' && c131.ponteiro === 'none'
+        && JSON.stringify(c131.lados) === JSON.stringify(['esquerda', 'esquerda', 'esquerda', 'esquerda', 'direita', 'direita', 'direita', 'direita'])
+        && JSON.stringify(c131.estados) === JSON.stringify(['Vazio', null, '6/8', 'SP 11']) && c131.vazioVermelho
+        && c131.esconderijo === '--l: 12; --a: 10' && c131.semRolar && c131.celula >= 24 && c131.celula < 40 && c131.mochila === 40;
+      return [ok, JSON.stringify(c131)];
+    });
+
     await r.passo('C109 (parte 2): o saque tem a grade do Conteúdo (10×8); com a ficha do personagem ao lado, arrastar do saque para os bolsos pega o item e o põe no quadrado; de volta, ele entra no Conteúdo onde foi solto; onde não serve, recusa e nada sai do saque; o saque menor manda o que não cabe para "Para organizar"; a migração 12 devolve o lugar a quem não tem', async () => {
       const c109b = await edge.evaluate(`(async () => {
         const S = game.system.id;

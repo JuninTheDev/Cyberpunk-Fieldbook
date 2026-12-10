@@ -22,7 +22,7 @@
     linear-gradient(var(--grade-destaque), var(--grade-destaque)) 100% 100% / 1px 10px no-repeat;
 }
 .grade-inventario {
-  display: grid; grid-template-columns: minmax(180px, 240px) 1fr; gap: 14px; color: var(--grade-texto);
+  display: grid; grid-template-columns: minmax(300px, 340px) minmax(0, 1fr); gap: 14px; color: var(--grade-texto);
 }
 .grade-inventario.sem-corpo { grid-template-columns: minmax(0, 1fr); }
 .grade-inventario .rotulo {
@@ -33,7 +33,35 @@
 /* A ocupação do lugar ("5/8"): o que mais se olha no rótulo. */
 .grade-inventario .rotulo .ocupacao { margin-left: auto; color: var(--grade-destaque); font-size: 12px; }
 .grade-inventario .vazio { color: var(--grade-fraco); }
-.grade-corpo { display: flex; flex-direction: column; gap: 6px; }
+/* O corpo (o C131): os encaixes dos dois lados da silhueta (a cabeça, o tronco, a mão principal e o coldre à esquerda; o
+   deck, a mochila, a mão secundária e as costas à direita), com a linha de ligação até ela; a roupa e o que está em uso
+   embaixo. */
+.grade-corpo {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr); gap: 6px 10px; align-content: start;
+  grid-template-areas: "cabeca silhueta deck" "tronco silhueta mochila" "mao1 silhueta mao2" "coldre silhueta costas" "roupa roupa roupa" "uso uso uso";
+}
+.grade-silhueta { grid-area: silhueta; align-self: center; width: 100%; height: auto; max-height: 280px; pointer-events: none; fill: color-mix(in srgb, var(--grade-destaque) 8%, transparent); stroke: var(--grade-borda); stroke-width: 1.2; }
+.grade-silhueta .eixo { fill: none; stroke: var(--grade-moldura); stroke-dasharray: 3 4; }
+.grade-encaixe[data-lugar="corpo:cabeca"] { grid-area: cabeca; }
+.grade-encaixe[data-lugar="corpo:tronco"] { grid-area: tronco; }
+.grade-encaixe[data-lugar="corpo:maoPrincipal"] { grid-area: mao1; }
+.grade-encaixe[data-lugar="coldre"] { grid-area: coldre; }
+.grade-encaixe[data-lugar="corpo:deck"] { grid-area: deck; }
+.grade-encaixe[data-lugar="corpo:mochila"] { grid-area: mochila; }
+.grade-encaixe[data-lugar="corpo:maoSecundaria"] { grid-area: mao2; }
+.grade-encaixe[data-lugar="costas"] { grid-area: costas; }
+.grade-lista[data-lugar="corpo:roupa"] { grid-area: roupa; }
+.grade-lista[data-lugar="corpo:emUso"] { grid-area: uso; }
+/* A linha de ligação: do meio do encaixe até a silhueta, tracejada (a da esquerda sai pela direita). */
+.grade-corpo .grade-encaixe::after {
+  content: ''; position: absolute; top: 50%; width: 10px; border-top: 1px dashed var(--grade-borda); pointer-events: none;
+}
+.grade-corpo .grade-encaixe:is([data-lugar="corpo:cabeca"], [data-lugar="corpo:tronco"], [data-lugar="corpo:maoPrincipal"], [data-lugar="coldre"])::after { right: -11px; }
+.grade-corpo .grade-encaixe:is([data-lugar="corpo:deck"], [data-lugar="corpo:mochila"], [data-lugar="corpo:maoSecundaria"], [data-lugar="costas"])::after { left: -11px; }
+/* O estado do encaixe: o pente, o VAZIO e o SP, embaixo do item. */
+.grade-encaixe .estado { display: block; margin-top: 3px; text-align: right; font-family: var(--grade-dados); font-size: 12px; color: var(--grade-destaque); }
+.grade-encaixe .estado.sem-municao { color: var(--grade-alerta); text-transform: uppercase; letter-spacing: 0.08em; }
+.grade-encaixe:has(.estado.sem-municao) { border-color: var(--grade-alerta); }
 .grade-encaixe, .grade-lista {
   position: relative; min-height: 44px; box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--grade-moldura);
   background: var(--grade-cantos), var(--grade-vidro);
@@ -42,10 +70,13 @@
 .grade-encaixe .par { display: block; color: var(--grade-fraco); font-family: var(--grade-titulo); font-size: 13px; }
 .grade-encaixe .par::before { content: '↳ '; color: var(--grade-destaque); }
 .grade-lista .itens { display: flex; flex-wrap: wrap; gap: 4px; }
-.grade-grades { display: flex; flex-wrap: wrap; gap: 14px; align-content: flex-start; }
+/* As grades medem a coluna delas (o contêiner): a que não cabe com 40 px encolhe o quadrado até caber, até 24 px (o
+   esconderijo e o porta-malas de 12 colunas); a menor fica com 40. */
+.grade-grades { display: flex; flex-wrap: wrap; gap: 14px; align-content: flex-start; container-type: inline-size; }
 .grade-bloco { max-width: 100%; overflow-x: auto; box-sizing: border-box; padding: 6px; border: 1px solid var(--grade-moldura); background: var(--grade-cantos); }
 .grade-lugar {
   position: relative; display: grid; grid-template-columns: repeat(var(--l), var(--grade-celula)); grid-template-rows: repeat(var(--a), var(--grade-celula));
+  --grade-celula: clamp(24px, calc((100cqw - 14px) / var(--l)), var(--grade-celula-tamanho, 40px));
   width: calc(var(--l) * var(--grade-celula)); height: calc(var(--a) * var(--grade-celula));
   background:
     radial-gradient(circle at 0 0, var(--grade-ponto) 1.4px, transparent 2px) 0 0 / var(--grade-celula) var(--grade-celula),
@@ -75,7 +106,10 @@
 .grade-item .sigla { position: relative; font-family: var(--grade-dados); font-size: 11px; font-weight: 400; letter-spacing: 0.04em; color: var(--grade-destaque); }
 .grade-item .nome { position: relative; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Nos encaixes e nas listas, o item é uma linha: a imagem, o nome e a quantidade. */
-:is(.grade-encaixe, .grade-lista) .grade-item { flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; padding-right: 28px; }
+:is(.grade-encaixe, .grade-lista) .grade-item { flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; }
+:is(.grade-encaixe, .grade-lista) .grade-item:has(.qtd) { padding-right: 28px; }
+/* No encaixe, o nome usa até duas linhas (a coluna do corpo é estreita). */
+.grade-encaixe .grade-item .nome { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .grade-encaixe .grade-item { width: 100%; }
 :is(.grade-encaixe, .grade-lista) .grade-item .sigla { display: none; }
 /* O nome aparece no item de dois quadrados de largura ou mais; no menor, a sigla (o nome fica na dica). */
@@ -119,8 +153,11 @@
 .grade-aviso.nao { color: var(--grade-alerta); }
 @media (max-width: 640px) {
   .grade-inventario { grid-template-columns: 1fr; }
-  /* No celular, o quadrado é o maior que cabe na tela (até 44 px): a grade mais larga cabe sem rolar de lado. */
-  .grade-lugar { --grade-celula: min(var(--grade-celula-tamanho, 44px), calc((100vw - 56px) / var(--l))); }
+  /* No celular, o corpo volta a ser a lista, sem a silhueta. */
+  .grade-corpo { display: flex; flex-direction: column; }
+  .grade-silhueta, .grade-corpo .grade-encaixe::after { display: none; }
+  /* No celular, o quadrado é o maior que cabe na coluna (até 44 px): a grade mais larga cabe sem rolar de lado. */
+  .grade-lugar { --grade-celula: clamp(20px, calc((100cqw - 14px) / var(--l)), var(--grade-celula-tamanho, 44px)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .grade-item { transition: none; }
