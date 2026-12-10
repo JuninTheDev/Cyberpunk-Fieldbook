@@ -1128,6 +1128,30 @@ dele.
   contêiner nasce com todos os jogadores donos (como no CORE), então o bloco secreto das notas da banca e do saque
   aparecia ao jogador. Agora o segredo é só do mestre (`secrets: game.user.isGM`).
 
+## O visual Espectro do inventário (C129 a C132)
+
+Pedido do usuário (2026-12-10): retrabalhar o visual do inventário, com tema cyberpunk, na wiki e no Foundry. Uma equipe
+(referências, direção de arte, usabilidade, jogabilidade, viabilidade técnica e uma banca) montou cinco direções num
+canvas; o usuário escolheu a 2, o **Espectro**: o holograma ciano, a grade em vidro com pontos nos cantos, a silhueta do
+corpo com os encaixes em volta, o painel do item ("scan") e, no celular, as abas com a contagem e a barra "Segurando". A
+mecânica da grade (C107 a C115) não muda. O HTML do item que os testes conferem fica (as classes e a ordem dos
+atributos); o `.grade-lugar` continua sem padding, gap nem transform. As partes da wiki (a aba Inventário do
+`criador.js` e o `wiki.css`) vão com o ok do usuário ("Vamos com ele").
+
+- [~] **C129. A pele do Espectro na grade:** em andamento (sessão KouArt, 2026-12-10). O `grade.css` no visual novo (o
+  vidro, os pontos nos cantos, a moldura com cantos no `.grade-bloco`, os quadrados maiores, a quantidade legível, a
+  sombra que diz "cabe" e "não cabe" com símbolo e texto, o foco visível, o movimento reduzido e as cores forçadas), o
+  `data-tipo` e a sigla do item de um quadrado no botão, a ocupação de cada lugar no rótulo ("5/8") e a ajuda curta.
+- [~] **C130. O painel do item:** em andamento (sessão KouArt, 2026-12-10). Escolher um item mostra o "scan" dele (o
+  nome, o pente e a munição carregada, o SP, o dano, o tamanho e o lugar) com Girar, Dividir e Abrir, o que também dá
+  ao toque o girar e o dividir, que hoje só existem pelo teclado e pelo Shift + clique.
+- [~] **C131. A silhueta do corpo:** em andamento (sessão KouArt, 2026-12-10). Os encaixes do corpo em volta de uma
+  silhueta, com as linhas de ligação, o "VAZIO" na arma sem munição e o SP nos encaixes da cabeça e do tronco; no
+  celular, volta a ser a lista.
+- [~] **C132. A wiki e o celular:** em andamento (sessão KouArt, 2026-12-10). A grade da wiki com os dados da mesa (o
+  tipo, o pente e o SP, pela linha que o Foundry já manda), as abas dos lugares com a contagem, a barra "Segurando" com
+  Girar, Dividir e Cancelar, e os quadrados onde o item cabe acesos ao pegá-lo.
+
 ## Fora do plano: o que só existe no CORE 0.93
 
 A pasta `fvtt-cyberpunk-red-core-dev/` é a 0.93, de desenvolvimento; a mesa usa a 0.92.4. Pelo CHANGELOG, isto entrou
