@@ -165,6 +165,23 @@ export function arrumarAtor(ator) {
   });
 }
 
+// O Desfazer da ficha (o C138): volta o que um movimento ou o ARRUMAR mudou, se nada mais mexeu nesses itens depois (o
+// rev de cada um é o que ficou). antes: { id: grade }; revs: { id: rev depois }. O movimento volta pelo moverNaGrade (o uso
+// e as mãos voltam junto); o ARRUMAR não muda o uso, e volta só o lugar. Devolve { ok, motivo }.
+export const MOTIVO_DO_DESFAZER = 'O inventário mudou depois: não dá para desfazer.';
+export async function desfazerNaGrade(ator, antes, revs, { movimento = false } = {}) {
+  const ids = Object.keys(antes);
+  const mudou = () => ids.some(id => !ator.items.has(id) || revDe(ator.items.get(id)) !== revs[id]);
+  if (!comGrade(ator) || !podeMexer(ator)) return { ok: false, motivo: 'Sem permissão para mexer neste inventário.' };
+  if (mudou()) return { ok: false, motivo: MOTIVO_DO_DESFAZER };
+  if (movimento) return moverNaGrade(ator.items.get(ids[0]), antes[ids[0]], { avisar: false });
+  return naFilaDoInventario([ator], async () => {
+    if (mudou()) return { ok: false, motivo: MOTIVO_DO_DESFAZER };
+    await gravar(ator, Object.fromEntries(ids.map(id => [id, { lugar: antes[id].lugar, x: antes[id].x ?? 0, y: antes[id].y ?? 0, girado: Boolean(antes[id].girado), ...(antes[id].uso ? { uso: antes[id].uso } : {}) }])));
+    return { ok: true, motivo: '' };
+  });
+}
+
 // Os itens sem lugar (o contêiner que deixou de ser loja): ganham o seu, sem mexer nos outros.
 export function arrumarOsSemLugar(ator) {
   return naFilaDoInventario([ator], async () => {
@@ -222,7 +239,7 @@ export function juntarNaGrade(origem, destino, { avisar = true } = {}) {
   });
 }
 
-export const API = { moverNaGrade, juntarNaGrade, arrumarAtor, arrumarOsSemLugar, receberNaGrade, reconciliarAtor, lugaresDe, itemNaRegra };
+export const API = { moverNaGrade, juntarNaGrade, arrumarAtor, desfazerNaGrade, arrumarOsSemLugar, receberNaGrade, reconciliarAtor, lugaresDe, itemNaRegra };
 
 // O BODY de antes de uma mudança (o C136): o quadro linear muda o BODY pelo efeito do item vestido, sem mexer no atributo.
 // Mudou, a grade confere de novo (a arma branca de duas mãos que só ia numa mão com o BODY 8 volta a pedir as duas).

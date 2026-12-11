@@ -1021,7 +1021,11 @@ E a do navegador de cada um:
   cabe (as mãos, o coldre, a mochila, o esconderijo, "Para organizar"…); escolher um leva o item ao primeiro espaço livre
   de lá (de cima para baixo e da esquerda para a direita, girado se só assim cabe), pela mesma conferência do arraste, na
   ficha do Foundry e na wiki. No celular, a lista abre a roda de escolha do aparelho; serve também ao teclado e ao leitor
-  de tela. **A silhueta** (ciclo 257): o corpo é uma silhueta em arame com os encaixes
+  de tela. **Desfazer** (ciclo 264): depois de mover um item pela ficha (o arraste, o toque, o teclado ou o "Mover
+  para…") ou de ARRUMAR, o botão **↶ DESFAZER**, ao lado do ARRUMAR, volta o que mudou por 10 s (o item volta ao lugar e
+  ao uso de antes); se o item mudou de novo nesse meio-tempo, ele recusa com o motivo. Na wiki, **↶ Desfazer o último
+  pedido**, ao lado do "Pendente", cancela o último pedido que ainda espera a mesa (só o último: cada um foi conferido
+  sobre os anteriores); o que a mesa já aplicou não volta. **A silhueta** (ciclo 257): o corpo é uma silhueta em arame com os encaixes
   dos dois lados (a cabeça, o tronco, a mão principal e o coldre à esquerda; o deck, a mochila, a mão secundária e as
   costas à direita), ligados a ela por linhas tracejadas, e a roupa e o que está em uso embaixo; no celular, volta a ser
   a lista. O encaixe diz o estado do item: o pente ("6/8"), **VAZIO** em vermelho na arma sem munição, e o SP da parte

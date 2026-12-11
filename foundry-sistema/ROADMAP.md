@@ -1178,7 +1178,7 @@ guardada, o SP, o BODY e o dinheiro; o resto da coluna é ruído nesta aba.
 - [x] **C137. "Mover para…" no painel do item:** feito no ciclo 263 (sessão KouArt, 2026-12-10). O pacote de usabilidade da
   revisão de 2026-12-10 (os itens 6 a 12), que o mestre escolheu: um botão leva o item ao primeiro espaço livre do lugar
   escolhido (as mãos, o coldre, a mochila, o esconderijo), sem arrastar; serve ao celular, ao teclado e ao leitor de tela.
-- [~] **C138. Desfazer:** em andamento (sessão KouArt, 2026-12-10). No Foundry, desfazer o último movimento (e o ARRUMAR)
+- [x] **C138. Desfazer:** feito no ciclo 264 (sessão KouArt, 2026-12-10). No Foundry, desfazer o último movimento (e o ARRUMAR)
   por alguns segundos; na wiki, cancelar um pedido que ainda espera a mesa.
 - [~] **C139. Recarregar pelo quadro de prontidão:** em andamento (sessão KouArt, 2026-12-10). A arma vazia ou com pouca
   munição no quadro ganha o botão de recarregar, na ficha do Foundry.

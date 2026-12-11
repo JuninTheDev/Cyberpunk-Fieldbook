@@ -707,3 +707,61 @@ test('C114: as travas no servidor: em combate (o que a mesa mandou), a wiki só 
   r = await pedir({ tipo: 'mover', item: 'guardadas', para: { lugar: 'bolsos', x: 3, y: 1 } });
   assert.deepEqual([r.status, r.json.erro], [409, regras.MOTIVO_DA_SESSAO]);
 });
+
+test('C138: o Desfazer da wiki: o dono (ou o mestre) cancela o último pedido que espera a mesa; o do meio, o aplicado e o de outro jogador, não; o cancelado sai do estado projetado e a mesa não o aplica mais', async t => {
+  const { pathToFileURL } = require('node:url');
+  const regras = await import(pathToFileURL(path.join(__dirname, '..', '..', 'foundry-sistema', 'scripts', 'compartilhado', 'regras-grade.mjs')).href);
+  const catalogo = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'foundry-sistema', 'dados', 'catalogo.json'), 'utf8')).itens;
+  // O Foundry com o mundo aberto (o /api/status), de nenhuma campanha: na dúvida, a trava vale.
+  const servidor = criarServidorIsolado(t, { env: { FOUNDRY_STATUS: 'http://mesa.teste/api/status' }, fetch: async () => ({ json: async () => ({ active: true, world: 'mundo-teste', users: 2, version: '14' }) }) });
+  const mestre = await servidor.entrarComoMestre();
+  const jogador = await criarJogador(servidor, mestre, 'Ana');
+  const criado = await servidor.pedir('/api/personagens', { method: 'POST', cookie: jogador.cookie, body: { nome: 'Ricky' } });
+  const id = criado.json.personagem.id;
+  const url = `/api/personagens/${id}`;
+  assert.equal((await servidor.pedir(`${url}/foundry`, { method: 'PUT', cookie: mestre, body: { ator: 'ator14', nomeAtor: 'Ricky', geracao: 14 } })).status, 200);
+  const linha = (idDoItem, cat, grade, qtd = 1, sistema = {}) => {
+    const item = { catalogo: cat, ...catalogo[cat], system: { ...catalogo[cat].system, ...sistema } };
+    return { id: idDoItem, nome: item.name, qtd, grade: { ...grade, girado: false, rev: 1 }, tamanho: regras.tamanhoDoItem(item), regra: regras.regraDoItem(item) };
+  };
+  const lugares = regras.lugaresDoPersonagem({ moradia: { descricao: 'Quitinete' }, veiculos: [{ id: 'carro', nome: 'Carro' }] });
+  const ficha = emCombate => ({ ator: 'ator14', geracao: 14, quando: new Date().toISOString(), stats: { BODY: 6 }, lugares, emCombate, itens: [
+    linha('pistola', 'core_weapons:heavy-pistol', { lugar: 'coldre', x: 0, y: 0 }), linha('agent', 'core_gear:agent', { lugar: 'bolsos', x: 0, y: 0 }, 1, { uso: 'carregando' }),
+    linha('guardadas', 'core_ammo:heavy-pistol-basic', { lugar: 'esconderijo', x: 0, y: 0 }, 10),
+    linha('faca', 'core_weapons:light-melee', { lugar: 'mochila', x: 0, y: 0 }),
+    linha('vazia', 'core_ammo:heavy-pistol-basic', { lugar: 'bolsos', x: 1, y: 0 }, 0)
+  ] });
+  const pedir = body => servidor.pedir(`${url}/inventario/ops`, { method: 'POST', cookie: jogador.cookie, body });
+  assert.equal((await servidor.pedir(`${url}/mesa`, { method: 'PUT', cookie: mestre, body: ficha(false) })).status, 200);
+  const aplicado = await pedir({ tipo: 'mover', item: 'agent', para: { lugar: 'bolsos', x: 2, y: 0 } });
+  assert.equal((await servidor.pedir(`${url}/inventario/ops/${aplicado.json.op.id}/aplicada`, { method: 'POST', cookie: mestre, body: { ator: 'ator14' } })).status, 200);
+  const primeiro = await pedir({ tipo: 'mover', item: 'pistola', para: { lugar: 'corpo:maoSecundaria', x: 0, y: 0 } });
+  const segundo = await pedir({ tipo: 'mover', item: 'faca', para: { lugar: 'bolsos', x: 3, y: 0 } });
+  const terceiro = await pedir({ tipo: 'mover', item: 'pistola', para: { lugar: 'corpo:maoPrincipal', x: 0, y: 0 } });
+  assert.deepEqual([primeiro.status, segundo.status, terceiro.status], [201, 201, 201], segundo.json.erro);
+  const cancelar = (op, cookie = jogador.cookie) => servidor.pedir(`${url}/inventario/ops/${op.json.op.id}/cancelada`, { method: 'POST', cookie, body: {} });
+  let r = await cancelar(primeiro);
+  assert.deepEqual([r.status, r.json.erro], [409, 'Só o último pedido pode ser desfeito.']);
+  r = await cancelar(aplicado);
+  assert.deepEqual([r.status, r.json.erro], [409, 'A mesa já aplicou este pedido.']);
+  const outro = await criarJogador(servidor, mestre, 'Bia');
+  assert.equal((await cancelar(terceiro, outro.cookie)).status, 403);
+  r = await cancelar(terceiro);
+  assert.deepEqual([r.status, r.json.op.estado], [200, 'cancelada']);
+  // O projetado volta ao que os outros pendentes pedem: a pistola na mão secundária (o primeiro), a faca nos bolsos.
+  let lista = (await servidor.pedir(`${url}/inventario/ops`, { cookie: jogador.cookie })).json;
+  const lugarDe = id => lista.projetado.find(item => item.id === id)?.grade?.lugar;
+  assert.deepEqual([lugarDe('pistola'), lugarDe('faca')], ['corpo:maoSecundaria', 'bolsos']);
+  assert.deepEqual(lista.ops.filter(op => op.estado === 'pendente').map(op => op.id), [primeiro.json.op.id, segundo.json.op.id]);
+  r = await cancelar(terceiro);
+  assert.deepEqual([r.status, r.json.erro], [409, 'Esta operação já foi cancelada.']);
+  // A mesa não aplica o cancelado (a resposta dela chega tarde): fica cancelado.
+  r = await servidor.pedir(`${url}/inventario/ops/${terceiro.json.op.id}/aplicada`, { method: 'POST', cookie: mestre, body: { ator: 'ator14' } });
+  assert.equal(r.status, 409);
+  // O mestre também desfaz: agora o segundo é o último.
+  r = await cancelar(segundo, mestre);
+  assert.deepEqual([r.status, r.json.op.estado], [200, 'cancelada']);
+  lista = (await servidor.pedir(`${url}/inventario/ops`, { cookie: jogador.cookie })).json;
+  assert.deepEqual([lugarDe('pistola'), lugarDe('faca')], ['corpo:maoSecundaria', 'mochila']);
+  assert.equal((await servidor.pedir(`${url}/inventario/ops/${primeiro.json.op.id}/cancelada`, { method: 'GET', cookie: jogador.cookie })).status, 405);
+});

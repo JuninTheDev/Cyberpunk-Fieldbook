@@ -24,7 +24,7 @@ import { perguntarDivisao } from './pilhas.mjs';
 import { ligarGrade } from './compartilhado/grade-ui.mjs';
 import { htmlDaProntidao, prontidaoDoInventario } from './compartilhado/prontidao.mjs';
 import { conferirLugar, podeJuntar } from './compartilhado/regras-grade.mjs';
-import { arrumarAtor, juntarNaGrade, lugaresDe, moverNaGrade, receberNaGrade } from './inventario-grade.mjs';
+import { arrumarAtor, desfazerNaGrade, juntarNaGrade, lugaresDe, moverNaGrade, receberNaGrade } from './inventario-grade.mjs';
 import { upgradesDaPilha } from './pilhas.mjs';
 import { bodyDoAtor, compatDoItem, detalheDoItem, estadoDe, itemNaRegra } from './regras-grade-ator.mjs';
 import { lugaresDaInstalacao, pedeConfirmacaoAoApagar, podeApagarItem, podeEditarParaApagar } from './exclusao-item.mjs';
@@ -192,6 +192,7 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
       pagarA: FichaPersonagem.#pagarA,
       proporTroca: FichaPersonagem.#proporTroca,
       arrumarInventario: FichaPersonagem.#arrumarInventario,
+      desfazerInventario: FichaPersonagem.#desfazerInventario,
       ablarArmadura: FichaPersonagem.#ablarArmadura,
       escolherArmaduraMonitorada: FichaPersonagem.#escolherArmaduraMonitorada,
       mostrarSPNoToken: FichaPersonagem.#mostrarSPNoToken,
@@ -249,6 +250,10 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
   // A aba Inventário (o C109): o item escolhido pelo toque fica entre um desenho e outro; o que desliga os gestos da janela.
   #escolhidoNaGrade = '';
   #desligarGrade = null;
+  // O Desfazer da aba Inventário (o C138): o último movimento ou ARRUMAR, por PRAZO_DO_DESFAZER ms.
+  static PRAZO_DO_DESFAZER = 10000;
+  #desfazer = null;
+  #prazoDoDesfazer = null;
 
   async _onRender(contexto, opcoes) {
     await super._onRender(contexto, opcoes);
@@ -292,7 +297,14 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
       // O painel do item escolhido (o C130), na coluna da esquerda da aba.
       painel: this.element.querySelector('.tab.inventario .grade-painel'),
       conferir: (item, destino) => conferirLugar(lugares, estadoDe(itens, item.id), item, destino, { body }),
-      aoMover: (item, destino) => (documento(item) ? moverNaGrade(documento(item), destino) : null),
+      aoMover: async (item, destino) => {
+        const doc = documento(item);
+        if (!doc) return null;
+        const antes = doc.getFlag(SISTEMA, 'grade');
+        const feito = await moverNaGrade(doc, destino);
+        if (feito?.ok && antes?.lugar) this.#oferecerDesfazer(`${doc.name} para ${lugares.find(lugar => lugar.id === destino.lugar)?.nome ?? destino.lugar}`, { [doc.id]: antes }, { movimento: true });
+        return feito;
+      },
       aoDividir: item => perguntarDivisao(documento(item)),
       // Soltar uma pilha em outra igual junta as duas (o C136; a wiki já juntava): a mesma conferência do juntarNaGrade.
       podeJuntar: (item, alvo) => Boolean(documento(alvo)) && podeJuntar(item, { ...alvo, upgrades: upgradesDaPilha(documento(alvo)) }),
@@ -302,6 +314,23 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
       // O item de outra grade aberta (o saque, outro personagem) solto nesta (o C109, parte 2).
       receber: this.isEditable ? (item, destino) => receberNaGrade(ator, fromUuidSync(item.uuid), destino) : null
     });
+    this.#desenharDesfazer();
+  }
+
+  // O botão aparece ao lado do ARRUMAR, com o que ele desfaz, e some no prazo (ou quando outro movimento o troca).
+  #oferecerDesfazer(rotulo, antes, { movimento = false } = {}) {
+    const revs = Object.fromEntries(Object.keys(antes).map(id => [id, Number(this.actor.items.get(id)?.getFlag(SISTEMA, 'grade')?.rev) || 0]));
+    clearTimeout(this.#prazoDoDesfazer);
+    this.#desfazer = { rotulo, antes, revs, movimento };
+    this.#prazoDoDesfazer = setTimeout(() => { this.#desfazer = null; this.#desenharDesfazer(); }, FichaPersonagem.PRAZO_DO_DESFAZER);
+    this.#desenharDesfazer();
+  }
+
+  #desenharDesfazer() {
+    const lugar = this.element?.querySelector('.tab.inventario .grade-desfazer');
+    if (!lugar) return;
+    const d = this.#desfazer;
+    lugar.innerHTML = d ? `<button type="button" class="acao" data-action="desfazerInventario" data-tooltip="Desfazer: ${foundry.utils.escapeHTML(d.rotulo)}" aria-label="Desfazer: ${foundry.utils.escapeHTML(d.rotulo)}">↶ DESFAZER</button>` : '';
   }
 
   _onClose(opcoes) {
@@ -901,7 +930,25 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   /** TROCAR (o C122): escolhe o colega conectado e manda o convite; a janela abre quando ele aceita. */
   static #proporTroca() { return this.isEditable ? abrirProporTroca(this.actor) : null; }
-  static #arrumarInventario() { return this.isEditable ? arrumarAtor(this.actor) : null; }
+  static async #arrumarInventario() {
+    if (!this.isEditable) return null;
+    const antes = Object.fromEntries(this.actor.items.filter(item => item.getFlag(SISTEMA, 'grade')?.lugar).map(item => [item.id, item.getFlag(SISTEMA, 'grade')]));
+    const mudados = await arrumarAtor(this.actor);
+    const mudou = Object.fromEntries(Object.entries(antes).filter(([id, grade]) => { const agora = this.actor.items.get(id)?.getFlag(SISTEMA, 'grade'); return agora && agora.rev !== grade.rev; }));
+    if (mudados && Object.keys(mudou).length) this.#oferecerDesfazer('o ARRUMAR', mudou);
+    return mudados;
+  }
+
+  static async #desfazerInventario() {
+    const d = this.#desfazer;
+    clearTimeout(this.#prazoDoDesfazer);
+    this.#desfazer = null;
+    this.#desenharDesfazer();
+    if (!d || !this.isEditable) return null;
+    const feito = await desfazerNaGrade(this.actor, d.antes, d.revs, { movimento: d.movimento });
+    if (!feito.ok) ui.notifications.warn(feito.motivo);
+    return feito;
+  }
   static #ablarArmadura(evento, alvo) { return this.isEditable ? this.actor.ablarArmaduras(alvo.dataset.local) : null; }
   static #mostrarSPNoToken(evento, alvo) { return this.isEditable ? this.actor.mostrarSPNoToken(alvo.dataset.local) : null; }
   static async #escolherArmaduraMonitorada(evento, alvo) {

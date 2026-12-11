@@ -179,6 +179,21 @@ module.exports.createInventory = function createInventory({ charactersDir, write
     });
   }
 
+  // O Desfazer da wiki (o C138): o dono (ou o mestre) cancela o último pedido que ainda espera a mesa. Só o último, porque
+  // cada pedido foi conferido sobre os anteriores; o que a mesa já aplicou ou recusou não volta.
+  function cancel(id, opId) {
+    return lockOn(fileOf(id), async () => {
+      const data = read(id);
+      const op = data.ops.find(item => item.id === opId);
+      if (!op) return { status: 404, data: { erro: 'Operação não encontrada.' } };
+      if (op.estado !== 'pendente') return { status: 409, data: { erro: op.estado === 'aplicada' ? 'A mesa já aplicou este pedido.' : `Esta operação já foi ${op.estado}.`, op } };
+      if (pendingOf(data.ops).at(-1)?.id !== op.id) return { status: 409, data: { erro: 'Só o último pedido pode ser desfeito.', op } };
+      Object.assign(op, { estado: 'cancelada', decidido: new Date().toISOString() });
+      await writeJsonAtomic(fileOf(id), { seq: data.seq, ops: recent(data.ops, Date.now()) });
+      return { status: 200, data: { op } };
+    });
+  }
+
   // As pendentes de todos os personagens: [{ id, ops }], na ordem do seq.
   function allPending() {
     let files = [];
@@ -223,6 +238,6 @@ module.exports.createInventory = function createInventory({ charactersDir, write
     }
   }
 
-  return { view, add, trial, decide, allPending, notify, openStream, onTable, loadCreation, checkCreationMove };
+  return { view, add, trial, decide, cancel, allPending, notify, openStream, onTable, loadCreation, checkCreationMove };
 };
 module.exports.cleanRequest = cleanRequest;

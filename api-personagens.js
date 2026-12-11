@@ -1331,6 +1331,14 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
             if (done.status === 201) { inventory.notify(campaignOf(stored), id); notifySheet(id, done.data.op.quando); }
             return reply(done.status, done.data);
           }
+          // O Desfazer da wiki (o C138): o dono ou o mestre cancela o último pedido que espera a mesa.
+          if (action === 'cancelada' && !more.length) {
+            if (method !== 'POST') return reply(405, { erro: 'Use POST.' });
+            if (!canEdit(identity, stored)) return reply(403, { erro: 'Este personagem é de outro jogador.' });
+            const done = await inventory.cancel(id, opId);
+            if (done.status === 200) notifySheet(id, new Date().toISOString());
+            return reply(done.status, done.data);
+          }
           if (!['aplicada', 'recusada'].includes(action) || more.length) return reply(404, { erro: 'Rota desconhecida.' });
           if (method !== 'POST') return reply(405, { erro: 'Use POST.' });
           // Quem aplica responde: o mestre, ou o dono (o C114, sem o mestre).

@@ -2024,9 +2024,17 @@
     else if (status) status.innerHTML = grade.emCombate ? '<b class="cc-bad">Em combate na mesa.</b>' : '';
     // O selo: a mesa aberta ou fechada (quando a wiki sabe) e o que espera a mesa.
     const mesa = estado.status === 200 ? estado.data.mesa : null;
-    const selo = criacao ? '' : [mesa && mesa.aberta ? '<b class="cc-ok">Na mesa agora</b>: o mestre aplica em instantes.' : mesa ? '<b>A mesa está fechada</b>: o que você mexer entra quando o mundo abrir.' : '', pendentes.length ? `<b class="cc-wait" data-cc-grade-pendentes>Pendente (${pendentes.length})</b>` : ''].filter(Boolean).join(' · ');
+    const selo = criacao ? '' : [mesa && mesa.aberta ? '<b class="cc-ok">Na mesa agora</b>: o mestre aplica em instantes.' : mesa ? '<b>A mesa está fechada</b>: o que você mexer entra quando o mundo abrir.' : '', pendentes.length ? `<b class="cc-wait" data-cc-grade-pendentes>Pendente (${pendentes.length})</b> <button class="action cc-ghost" type="button" data-cc-grade-desfazer="${esc(pendentes.at(-1).id)}">↶ Desfazer o último pedido</button>` : ''].filter(Boolean).join(' · ');
     const seloEl = root.querySelector('[data-cc-grade-selo]');
     if (seloEl) seloEl.innerHTML = selo;
+    // O Desfazer (o C138): cancela o último pedido que ainda espera a mesa; o servidor recusa se ela já o aplicou.
+    const desfazer = seloEl && seloEl.querySelector('[data-cc-grade-desfazer]');
+    if (desfazer) desfazer.addEventListener('click', async () => {
+      desfazer.disabled = true;
+      const resposta = await api(`api/personagens/${id}/inventario/ops/${encodeURIComponent(desfazer.dataset.ccGradeDesfazer)}/cancelada`, { method: 'POST', body: {} });
+      if (resposta.status !== 200) window.wikiPopup.toast(resposta.data.erro || 'Não consegui desfazer o pedido.', { tone: 'bad' });
+      return drawInventory(root, doc, id);
+    });
     // As recusas das últimas 24 h, da mais nova; a que chegou com a página aberta, também num aviso.
     const recusadas = ops.filter(op => op.estado === 'recusada').sort((x, y) => String(y.decidido).localeCompare(String(x.decidido)));
     const lista = root.querySelector('[data-cc-grade-recusas]');

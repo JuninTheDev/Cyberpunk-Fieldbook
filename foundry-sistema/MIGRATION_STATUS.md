@@ -12175,6 +12175,32 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Fica para o próximo:** as decisões do mestre do ciclo 259 (o coldre como "fácil acesso"; o recarregar com a munição
   do esconderijo).
 
+### Ciclo 264 (2026-12-10): C138, o Desfazer (sessão KouArt)
+
+- **Origem:** o pacote de usabilidade da revisão de 2026-12-10 (o item 7), que o mestre escolheu: um movimento errado,
+  e principalmente o ARRUMAR, não tinham volta.
+- **Entrega:**
+  - `inventario-grade.mjs`: `desfazerNaGrade(ator, antes, revs, { movimento })`; recusa com `MOTIVO_DO_DESFAZER` se o
+    rev de algum item não é o que ficou (outra mudança depois); o movimento volta pelo `moverNaGrade` (o uso e as mãos
+    voltam junto); o ARRUMAR, que não muda o uso, volta só o lugar.
+  - `ficha-personagem.mjs` e `templates/personagem/inventario.hbs`: o `aoMover` da grade e o ARRUMAR oferecem o
+    Desfazer (o botão ao lado do ARRUMAR, com o `aria-label` do que ele desfaz), por `PRAZO_DO_DESFAZER` (10 s). Os
+    pedidos da wiki que a mesa aplica não oferecem: só o que a ficha fez.
+  - Na wiki: `api-inventario.js` (`cancel`) e `api-personagens.js` (`POST …/inventario/ops/:op/cancelada`, o dono ou o
+    mestre): só o último pendente; o aplicado, o recusado e o do meio, não. O cancelado sai do estado projetado e da fila
+    da mesa; a resposta tardia da mesa recebe o 409. `criador.js`: o botão "↶ Desfazer o último pedido" no selo do
+    Pendente.
+- **Testes de referência:** o isolado do servidor "C138: o Desfazer da wiki…" (o do meio, o aplicado, o de outro
+  jogador, o cancelado de novo e a resposta da mesa recusados; o projetado sem o cancelado; o mestre também desfaz). G4,
+  "C138: o Desfazer da ficha" (da mão aos bolsos, desequipada; recusa com o item mexido depois; o ARRUMAR desfeito
+  inteiro; o botão some no prazo) e "C138 (wiki)" (a página cancela o pedido do "Mover para…" com a mesa desligada; ligada
+  de novo, ela não o aplica).
+- **Portões:** G1 e G2 limpos; G3 1003/1003; G4 388/388 (774 s); todos os isolados da wiki (247), com os do
+  servidor, do CSS, da acessibilidade e do mapa público.
+- **Mutações:** 9 de 9 caíram: 3 no isolado do servidor (o do meio cancelado; o aplicado cancelado; o de outro jogador) e
+  6 no G4 (sem conferir o rev; o movimento desfeito só no lugar, sem o uso; o ARRUMAR sem o Desfazer; sem o prazo; o
+  movimento sem o Desfazer; a página com a rota errada). Os arquivos voltaram pelo md5.
+
 ### Ciclo 263 (2026-12-10): C137, o "Mover para…" no painel do item (sessão KouArt)
 
 - **Origem:** o pacote de usabilidade da revisão de 2026-12-10 (os itens 6 a 12, C137 a C143), que o mestre escolheu
