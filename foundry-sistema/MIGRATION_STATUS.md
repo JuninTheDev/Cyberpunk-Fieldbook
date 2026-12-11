@@ -12175,6 +12175,33 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Fica para o próximo:** as decisões do mestre do ciclo 259 (o coldre como "fácil acesso"; o recarregar com a munição
   do esconderijo).
 
+### Ciclo 266 (2026-12-11): C143, os detalhes da grade (sessão KouArt)
+
+- **Origem:** o pacote de usabilidade da revisão de 2026-12-10 (o item 12), que o mestre escolheu.
+- **Entrega:**
+  - A busca: o `#filtrar` da ficha marca os itens da grade (`data-busca="sim"` ou `"nao"`; o `grade.css` acende e
+    apaga); sem texto, não há marca (o fim da busca redesenha a ficha). A wiki não tem busca na ficha (só na loja): fica
+    só no Foundry.
+  - A recusa perto do item: o `soltarEm` do `grade-ui.mjs` lê o `{ ok, motivo }` do `aoMover` e põe "Não foi: motivo" no
+    aviso da grade (`aria-live`). A ficha já o devolvia (o `moverNaGrade`); o `pedir` do `criador.js` passou a
+    devolvê-lo (o erro do servidor).
+  - O pendente escolhido: `.grade-item.selecionado.pendente` com os dois sinais (◆⧗); antes, o ◆ do escolhido cobria
+    a ⧗ (o contorno amarelo tracejado já vinha das regras do escolhido e do pendente).
+  - O leitor de tela: `descreverCursor(cursor, lugares)` ("Bolsos, coluna 2, linha 1", ", girado"; no encaixe, só o
+    lugar), no aviso da sombra a cada tecla; ao pegar, "Pegou NOME. …".
+- **Testes de referência:** G3, "C143: o leitor de tela ouve onde o cursor…". G4, "C143: na ficha…" (a busca acende e
+  apaga; Enter pega e diz onde; a seta anda até a pilha ocupada e diz "Não cabe"; Enter solta e o aviso diz "Não foi:")
+  e "C143 (wiki)" (o fetch trocado recusa o pedido, e o aviso da grade da página diz o motivo; o pedido de verdade com a
+  mesa desligada; o item pendente e escolhido com ◆⧗ e o tracejado; o Desfazer do C138 limpa).
+- **Portões:** G1 e G2 limpos; G3 1006/1006; G4 392/392 (766 s); os isolados da wiki (247) passaram. A rodada de
+  antes caiu no passo "nenhum aviso": a recusa do teclado no C143 avisava no console do mestre. O passo passou a
+  guardar o aviso esperado (como o C98 e o C108) e a conferir que o aviso da grade diz o mesmo motivo.
+- **Mutações:** 9 de 9 caíram: 3 no G3 (a coluna a contar de 0; sem o girado; o encaixe com coluna e linha) e 6 no G4
+  (sem a recusa no aviso; o teclado sem dizer onde, ao andar e ao pegar; sem os dois sinais; a busca que acende tudo;
+  o `pedir` da wiki sem o resultado). Duas outras sobreviveram e mostraram código sem efeito, que saiu: a regra do
+  contorno tracejado do pendente escolhido (ele já vinha das outras duas) e o ramo que tirava a marca da busca sem texto
+  (o fim da busca redesenha a ficha, e a grade nova vem sem marca). Os arquivos voltaram pelo md5.
+
 ### Ciclo 265 (2026-12-10): C139 a C142, o quadro de prontidão mais útil (sessão KouArt)
 
 - **Origem:** o pacote de usabilidade da revisão de 2026-12-10 (os itens 8 a 11), que o mestre escolheu. Os quatro

@@ -350,6 +350,13 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
       const nome = (linha.querySelector('[data-action="editarItem"]') ?? linha.querySelector('.nome'))?.textContent ?? '';
       linha.hidden = !passaNaBusca(nome, this.#busca);
     }
+    // Na grade (o C143), o item não some: o achado acende, e os outros apagam. Sem texto, nada a marcar: o começo e o fim
+    // da busca redesenham a ficha, e a grade nova vem sem marca.
+    if (this.#busca.trim()) {
+      for (const el of raiz.querySelectorAll('.tab.inventario .grade-item[data-item-id]')) {
+        el.setAttribute('data-busca', passaNaBusca(this.actor.items.get(el.dataset.itemId)?.name ?? '', this.#busca) ? 'sim' : 'nao');
+      }
+    }
     for (const lista of raiz.querySelectorAll('.lista-pericias')) {
       let grupo = null, algum = false;
       for (const li of [...lista.children, null]) {

@@ -136,6 +136,11 @@
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--grade-destaque) 14%, var(--grade-fundo)) 0 5px, var(--grade-fundo) 5px 10px);
 }
 .grade-item.pendente::after { content: '⧗'; position: absolute; top: 1px; right: 3px; font-size: 11px; color: var(--grade-texto); pointer-events: none; }
+/* Escolhido e pendente (o C143): os dois sinais, o losango e a ampulheta (o contorno amarelo tracejado já vem das duas). */
+.grade-item.selecionado.pendente::after { content: '◆⧗'; color: var(--grade-equipado); }
+/* A busca da ficha (o C143): o item achado aceso; os outros apagados. */
+.grade-item[data-busca="sim"] { box-shadow: 0 0 0 2px var(--grade-destaque); z-index: 2; }
+.grade-item[data-busca="nao"] { opacity: 0.3; }
 /* A pilha onde soltar junta. */
 .grade-item.alvo-ok { border-color: var(--grade-ok); box-shadow: inset 0 0 0 2px var(--grade-ok); }
 .grade-inventario:not(.editavel) .grade-item { cursor: default; }

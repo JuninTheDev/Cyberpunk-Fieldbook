@@ -316,3 +316,12 @@ test('C137: o "Mover para…": cada lugar em que o item cabe, fora o dele, com o
   assert.doesNotMatch(htmlDoPainel(pistola, { editavel: false, destinos }), /grade-painel-mover/);
   assert.doesNotMatch(htmlDoPainel(pistola), /grade-painel-mover/);
 });
+
+test('C143: o leitor de tela ouve onde o cursor do teclado está: o lugar, a coluna e a linha (a contar de 1) e o girado; no encaixe e na lista, só o lugar', async () => {
+  const { descreverCursor } = await import('../../foundry-sistema/scripts/compartilhado/grade-ui.mjs');
+  assert.equal(descreverCursor({ lugar: 'bolsos', x: 1, y: 0, girado: false }, LUGARES), 'Bolsos, coluna 2, linha 1');
+  assert.equal(descreverCursor({ lugar: 'mochila', x: 0, y: 2, girado: true }, LUGARES), 'Mochila, coluna 1, linha 3, girado');
+  assert.equal(descreverCursor({ lugar: 'coldre', x: 0, y: 0 }, LUGARES), 'Coldre');
+  assert.equal(descreverCursor({ lugar: 'nenhum', x: 0, y: 0 }, LUGARES), '');
+  assert.equal(descreverCursor(null, LUGARES), '');
+});

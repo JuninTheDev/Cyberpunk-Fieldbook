@@ -163,6 +163,16 @@ export function destinoDoPonto(lugar, caixa, ponto, pega = { x: 0, y: 0 }, girad
   return { lugar: lugar.id, x: coluna - pega.x, y: linha - pega.y, girado };
 }
 
+// Onde o cursor do teclado está, para o leitor de tela (o C143): "Bolsos, coluna 2, linha 1", e ", girado"; no encaixe e
+// na lista, só o nome do lugar.
+export function descreverCursor(cursor, lugares) {
+  const lugar = lugares.find(outro => outro.id === cursor?.lugar);
+  if (!lugar) return '';
+  const nome = lugar.nome ?? lugar.id;
+  if (lugar.tipo !== 'grade') return nome;
+  return `${nome}, coluna ${(Number(cursor.x) || 0) + 1}, linha ${(Number(cursor.y) || 0) + 1}${cursor.girado ? ', girado' : ''}`;
+}
+
 // O cursor do teclado: as setas andam dentro do lugar (sem passar da borda), PageUp e PageDown trocam de lugar (o
 // primeiro quadrado do outro), R gira. Devolve o cursor novo, ou null para a tecla que não é do cursor.
 export function moverCursor(cursor, tecla, lugares) {
@@ -269,7 +279,7 @@ export function ligarGrade(raiz, opcoes) {
     }
   };
   // A sombra do destino, na grade dele (esta ou outra): na grade, o retângulo; no encaixe e na lista, o lugar aceso.
-  const sombra = (item, destino, grade = propria) => {
+  const sombra = (item, destino, grade = propria, onde = '') => {
     limparSombra();
     const el = destino && elementoDoLugar(destino.lugar, grade.raiz);
     if (!el) return null;
@@ -283,11 +293,16 @@ export function ligarGrade(raiz, opcoes) {
       if (motivo) s.title = motivo;
       el.append(s);
     } else el.classList.add(motivo ? 'alvo-nao' : 'alvo-ok');
-    avisar(grade.raiz, motivo ? `Não cabe: ${motivo}` : 'Cabe', motivo ? 'nao' : 'ok');
+    avisar(grade.raiz, `${onde ? `${onde}: ` : ''}${motivo ? `Não cabe: ${motivo}` : 'Cabe'}`, motivo ? 'nao' : 'ok');
     return motivo;
   };
   // Soltar pede sempre: quem usa confere de novo e diz o motivo da recusa (a sombra vermelha só avisa antes).
-  const soltarEm = (item, destino) => { limparSombra(); if (destino) aoMover(item, destino); };
+  // A recusa de quem aplica (o C143): o motivo também no aviso da grade, perto do item, além do aviso do canto.
+  const soltarEm = (item, destino) => {
+    limparSombra();
+    if (!destino) return;
+    Promise.resolve(aoMover(item, destino)).then(feito => { if (feito && feito.ok === false && feito.motivo && raiz.isConnected) avisar(raiz, `Não foi: ${feito.motivo}`, 'nao'); }, () => {});
+  };
 
   // O destino sob um ponto da tela, nesta grade ou noutra aberta: { grade, destino }.
   const destinoNoPonto = (ponto, pega, girado) => {
@@ -412,7 +427,7 @@ export function ligarGrade(raiz, opcoes) {
       if (!novo) return;
       evento.preventDefault();
       cursor = { ...novo, item: cursor.item };
-      sombra(cursor.item, cursor);
+      sombra(cursor.item, cursor, propria, descreverCursor(cursor, lugares));
       return;
     }
     if (!el || (evento.key !== 'Enter' && evento.key !== ' ')) return;
@@ -420,7 +435,7 @@ export function ligarGrade(raiz, opcoes) {
     const item = itemDe(el.dataset.itemId);
     if (!item?.grade) return;
     cursor = { item, lugar: item.grade.lugar, x: item.grade.x ?? 0, y: item.grade.y ?? 0, girado: Boolean(item.grade.girado) };
-    sombra(item, cursor);
+    sombra(item, cursor, propria, `Pegou ${item.name}. ${descreverCursor(cursor, lugares)}`);
   }, naRaiz);
 
   janela.addEventListener('pointermove', mover);

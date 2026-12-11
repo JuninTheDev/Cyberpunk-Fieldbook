@@ -1025,7 +1025,11 @@ E a do navegador de cada um:
   para…") ou de ARRUMAR, o botão **↶ DESFAZER**, ao lado do ARRUMAR, volta o que mudou por 10 s (o item volta ao lugar e
   ao uso de antes); se o item mudou de novo nesse meio-tempo, ele recusa com o motivo. Na wiki, **↶ Desfazer o último
   pedido**, ao lado do "Pendente", cancela o último pedido que ainda espera a mesa (só o último: cada um foi conferido
-  sobre os anteriores); o que a mesa já aplicou não volta. **A silhueta** (ciclo 257): o corpo é uma silhueta em arame com os encaixes
+  sobre os anteriores); o que a mesa já aplicou não volta. **Os detalhes** (ciclo 266): a busca da ficha do Foundry
+  acende na grade o item achado e apaga os outros (eles não somem: o lugar deles continua ocupado); a recusa de quem
+  aplica (a ficha ou o servidor da wiki) aparece também no aviso da grade, perto do item ("Não foi: …"), além do aviso
+  do canto; o item escolhido e pendente mostra os dois sinais (◆⧗) e o contorno amarelo tracejado; e, pelo teclado, o
+  leitor de tela ouve onde o cursor está ("Pegou Faca. Bolsos, coluna 2, linha 1: Cabe"). **A silhueta** (ciclo 257): o corpo é uma silhueta em arame com os encaixes
   dos dois lados (a cabeça, o tronco, a mão principal e o coldre à esquerda; o deck, a mochila, a mão secundária e as
   costas à direita), ligados a ela por linhas tracejadas, e a roupa e o que está em uso embaixo; no celular, volta a ser
   a lista. O encaixe diz o estado do item: o pente ("6/8"), **VAZIO** em vermelho na arma sem munição, e o SP da parte

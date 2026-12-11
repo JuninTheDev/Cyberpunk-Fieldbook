@@ -24243,6 +24243,65 @@ module.exports = async ({ edge, servidores, r }) => {
       return [ok, JSON.stringify(c139)];
     });
 
+    await r.passo('C143: na ficha, a busca acende na grade o item achado e apaga os outros; o teclado diz onde o cursor está; a recusa de quem aplica aparece no aviso da grade', async () => {
+      const c143 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const api = game.system.api.inventario;
+        // O aviso esperado (a recusa) fica aqui (não conta no passo "nenhum aviso").
+        const avisar = ui.notifications.warn;
+        const avisos = [];
+        ui.notifications.warn = mensagem => { avisos.push(String(mensagem)); };
+        let ator, ficha;
+        try {
+          ator = await Actor.implementation.create({ name: 'C143 Detalhes', type: 'personagem', ownership: { default: 0 }, items: [
+            foundry.utils.mergeObject(foundry.utils.deepClone(cat['core_ammo:heavy-pistol-basic']), { system: { quantidade: 10 } }),
+            foundry.utils.mergeObject(foundry.utils.deepClone(cat['core_ammo:heavy-pistol-armor-piercing']), { system: { quantidade: 10 } })] });
+          const basica = ator.items.find(i => /Basic/.test(i.name)), ap = ator.items.find(i => /Armor-Piercing/.test(i.name));
+          const primeiroLivre = async item => { for (let x = 0; x < 6; x++) if ((await api.moverNaGrade(item, { lugar: 'bolsos', x, y: 0, girado: false }, { avisar: false })).ok) return x; return null; };
+          const xs = [await primeiroLivre(basica), await primeiroLivre(ap)];
+          ficha = ator.sheet;
+          await ficha.render({ force: true });
+          await esperar(() => ficha.rendered);
+          ficha.setPosition({ left: 0, top: 0 });
+          ficha.changeTab('inventario', 'primary');
+          const el = id => ficha.element.querySelector('.tab.inventario .grade-item[data-item-id="' + id + '"]');
+          await esperar(() => el(basica.id) && el(ap.id));
+          // A busca: o achado aceso, o outro apagado; sem texto, nenhum.
+          const buscar = async texto => { const campo = ficha.element.querySelector('input.busca-da-ficha'); campo.value = texto; campo.dispatchEvent(new Event('input', { bubbles: true })); };
+          await buscar('armor');
+          await esperar(() => el(ap.id)?.dataset.busca === 'sim');
+          const busca = [el(ap.id)?.dataset.busca ?? null, el(basica.id)?.dataset.busca ?? null];
+          await buscar('');
+          await esperar(() => !el(ap.id)?.hasAttribute('data-busca'));
+          const semBusca = [el(ap.id)?.hasAttribute('data-busca'), el(basica.id)?.hasAttribute('data-busca')];
+          // O teclado: Enter pega a básica, a seta anda até a AP (o lugar ocupado), Enter solta: o moverNaGrade recusa.
+          const aviso = () => ficha.element.querySelector('.tab.inventario .grade-aviso')?.textContent ?? '';
+          const tecla = (alvo, key) => alvo.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+          el(basica.id).focus();
+          tecla(el(basica.id), 'Enter');
+          const pegou = aviso();
+          for (let i = 0; i < Math.abs(xs[1] - xs[0]); i++) tecla(el(basica.id), xs[1] > xs[0] ? 'ArrowRight' : 'ArrowLeft');
+          const andou = aviso();
+          tecla(el(basica.id), 'Enter');
+          await esperar(() => aviso().startsWith('Não foi:'));
+          return { xs, busca, semBusca, pegou, andou, recusa: aviso(), avisos, ficou: basica.getFlag(S, 'grade')?.x };
+        } finally {
+          ui.notifications.warn = avisar;
+          await ficha?.close();
+          if (ator) await ator.delete();
+        }
+      })()`);
+      const { xs, busca, semBusca, pegou, andou, recusa, avisos, ficou } = c143;
+      const ok = xs[0] !== null && xs[1] !== null && xs[1] !== xs[0]
+        && JSON.stringify(busca) === JSON.stringify(['sim', 'nao']) && JSON.stringify(semBusca) === JSON.stringify([false, false])
+        && pegou === `Pegou Heavy Pistol (Basic). Bolsos, coluna ${xs[0] + 1}, linha 1: Cabe`
+        && andou.startsWith(`Bolsos, coluna ${xs[1] + 1}, linha 1: Não cabe: `)
+        && /^Não foi: ./.test(recusa) && avisos.length === 1 && recusa === `Não foi: ${avisos[0]}` && ficou === xs[0];
+      return [ok, JSON.stringify(c143)];
+    });
+
     await r.passo('C109 (parte 2): o saque tem a grade do Conteúdo (10×8); com a ficha do personagem ao lado, arrastar do saque para os bolsos pega o item e o põe no quadrado; de volta, ele entra no Conteúdo onde foi solto; onde não serve, recusa e nada sai do saque; o saque menor manda o que não cabe para "Para organizar"; a migração 12 devolve o lugar a quem não tem', async () => {
       const c109b = await edge.evaluate(`(async () => {
         const S = game.system.id;
@@ -25233,6 +25292,65 @@ module.exports = async ({ edge, servidores, r }) => {
         await cliente?.fechar();
         // Sem os dois itens, a ficha volta à wiki como era (os passos seguintes contam com o Nomad).
         await edge.evaluate(`(async () => { const a = game.actors.get(${JSON.stringify(atorId)}); if (a) { await a.deleteEmbeddedDocuments('Item', (window.__c140ids || []).filter(id => a.items.has(id))); await game.system.api.wiki.mandarFicha(a); await a.delete(); } delete window.__c140; delete window.__c140ids; return true; })()`);
+      }
+    });
+
+    await r.passo('C143 (wiki): a recusa do servidor aparece no aviso da grade da página; o item escolhido e pendente mostra os dois sinais (◆ e ⧗)', async () => {
+      const atorId = await edge.evaluate(`(async () => { const { ator } = await game.system.api.wiki.importarPersonagem(${JSON.stringify(nomad.id)}, ''); await game.system.api.wiki.mandarFicha(ator); return ator.id; })()`);
+      let cliente;
+      await edge.evaluate(`game.settings.set('${S}', 'wikiMesa', false).then(() => true)`);
+      try {
+        const mesa = (await api(`/api/personagens/${nomad.id}`)).personagem.mesa;
+        const pequeno = mesa.itens.find(l => ['bolsos', 'cinto'].includes(l.grade?.lugar) && l.tamanho?.l === 1 && l.tamanho?.a === 1);
+        cliente = await abrirEdge({ porta: 9490, saida: path.join(servidores.raiz, 'tests', '.saida'), prefixo: 'v14-c143-' });
+        await cliente.ir(`${wiki}/#ficha/${nomad.id}`, 1500);
+        const naPagina = async (expressao, ms = 10000) => { const fim = Date.now() + ms; let valor; while (Date.now() < fim && !(valor = await cliente.evaluate(expressao))) await cliente.sleep(50); return valor; };
+        await naPagina(`!!document.querySelector('[data-cc-tab="inventario"]')`);
+        await cliente.evaluate(`document.querySelector('[data-cc-tab="inventario"]').click(), true`);
+        await naPagina(`!!document.querySelector('[data-cc-grade] .grade-inventario.editavel')`);
+        const escolherEMover = `(lugar => {
+          const el = document.querySelector('[data-cc-grade] [data-item-id=' + JSON.stringify(${JSON.stringify(pequeno?.id ?? '')}) + ']');
+          el.scrollIntoView({ block: 'center' });
+          const r = el.getBoundingClientRect();
+          const p = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, pointerId: 1, isPrimary: true };
+          // Escolhe só se ainda não está escolhido (tocar no escolhido o solta).
+          if (!el.classList.contains('selecionado')) { el.dispatchEvent(new PointerEvent('pointerdown', p)); window.dispatchEvent(new PointerEvent('pointerup', p)); }
+          const lista = document.querySelector('[data-cc-grade-painel] [data-painel-mover]');
+          lista.value = lugar;
+          lista.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        })`;
+        // A recusa: o fetch trocado recusa o pedido (409, com o motivo); o aviso da grade o diz.
+        const recusa = await cliente.evaluate(`(async () => {
+          const original = window.fetch;
+          window.fetch = async (url, opcoes = {}) => (String(url).includes('/inventario/ops') && opcoes.method === 'POST'
+            ? new Response(JSON.stringify({ erro: 'C143: recusado pelo teste.' }), { status: 409, headers: { 'Content-Type': 'application/json' } })
+            : original(url, opcoes));
+          try {
+            (${escolherEMover})('esconderijo');
+            const fim = Date.now() + 8000;
+            let aviso = '';
+            while (Date.now() < fim && !(aviso = document.querySelector('[data-cc-grade] .grade-aviso')?.textContent ?? '').startsWith('Não foi')) await new Promise(r => setTimeout(r, 50));
+            return aviso;
+          } finally { window.fetch = original; }
+        })()`);
+        // Escolhido e pendente: o pedido de verdade espera a mesa (desligada); o item segue escolhido.
+        await cliente.evaluate(`(${escolherEMover})('esconderijo')`);
+        // O Mover para solta a escolha (o C137): toca de novo no item, agora pendente.
+        await naPagina(`!!document.querySelector('[data-cc-grade] .grade-item.pendente')`);
+        await cliente.evaluate(`(() => { const el = document.querySelector('[data-cc-grade] .grade-item.pendente'); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); const p = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, pointerId: 1, isPrimary: true }; el.dispatchEvent(new PointerEvent('pointerdown', p)); window.dispatchEvent(new PointerEvent('pointerup', p)); return true; })()`);
+        await naPagina(`!!document.querySelector('[data-cc-grade] .grade-item.pendente.selecionado')`);
+        const sinais = await cliente.evaluate(`(() => { const el = document.querySelector('[data-cc-grade] .grade-item.pendente.selecionado'); if (!el) return { conteudo: '', borda: '', pendentes: document.querySelectorAll('[data-cc-grade] .grade-item.pendente').length, escolhidos: document.querySelectorAll('[data-cc-grade] .grade-item.selecionado').length }; const s = getComputedStyle(el, '::after'); return { conteudo: s.content, borda: getComputedStyle(el).borderTopStyle }; })()`);
+        // Desfaz o pedido (o C138), para o Nomad ficar como estava.
+        await cliente.evaluate(`document.querySelector('[data-cc-grade-selo] [data-cc-grade-desfazer]')?.click(), true`);
+        await naPagina(`!document.querySelector('[data-cc-grade] .grade-item.pendente')`);
+        const resultado = { pequeno: pequeno?.nome, recusa, sinais };
+        const ok = Boolean(pequeno) && recusa === 'Não foi: C143: recusado pelo teste.' && sinais.conteudo.includes('◆') && sinais.conteudo.includes('⧗') && sinais.borda === 'dashed';
+        return [ok, JSON.stringify(resultado)];
+      } finally {
+        await edge.evaluate(`game.settings.set('${S}', 'wikiMesa', true).then(() => true)`);
+        await cliente?.fechar();
+        await edge.evaluate(`(async () => { await game.actors.get(${JSON.stringify(atorId)})?.delete(); return true; })()`);
       }
     });
 

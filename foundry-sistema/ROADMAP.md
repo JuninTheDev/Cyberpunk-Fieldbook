@@ -1188,7 +1188,7 @@ guardada, o SP, o BODY e o dinheiro; o resto da coluna é ruído nesta aba.
   drogas e os kits que estão com o personagem.
 - [x] **C142. A munição à mão por tipo:** feito no ciclo 265 (sessão KouArt, 2026-12-10). No quadro, a munição à mão de cada
   arma separada por tipo ("18 básica · 12 AP"), porque a recarga usa um tipo só.
-- [~] **C143. Os detalhes da grade:** em andamento (sessão KouArt, 2026-12-10). A busca da ficha marca os itens da grade;
+- [x] **C143. Os detalhes da grade:** feito no ciclo 266 (sessão KouArt, 2026-12-11). A busca da ficha marca os itens da grade;
   o motivo da recusa aparece perto do item; o selo de pendente não some com o item escolhido; o leitor de tela diz onde o
   cursor está.
 

@@ -1992,10 +1992,13 @@
     const body = criacao ? Number(answer.data.body) || 0 : Number((doc.mesa.stats || {}).BODY) || 0;
     const pendentes = ops.filter(op => op.estado === 'pendente');
     const travas = criacao ? {} : { emCombate: doc.mesa.emCombate === true, mesaAberta: answer.data.mesaAberta === true };
+    // Devolve { ok, motivo }: a grade mostra a recusa também no aviso dela, perto do item (o C143).
     const pedir = async corpo => {
       const resposta = await api(`api/personagens/${id}/inventario/ops`, { method: 'POST', body: corpo });
-      if (resposta.status !== 201 && resposta.status !== 200) window.wikiPopup.toast(resposta.data.erro || 'Não consegui pedir a mudança.', { tone: 'bad' });
-      return drawInventory(root, doc, id);
+      const erro = resposta.status !== 201 && resposta.status !== 200 ? (resposta.data.erro || 'Não consegui pedir a mudança.') : '';
+      if (erro) window.wikiPopup.toast(erro, { tone: 'bad' });
+      await drawInventory(root, doc, id);
+      return erro ? { ok: false, motivo: erro } : { ok: true, motivo: '' };
     };
     if (holder.ccDesligar) holder.ccDesligar();
     const itens = withTableData(projetado.filter(item => item.grade), doc.mesa);
