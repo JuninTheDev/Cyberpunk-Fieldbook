@@ -1991,6 +1991,7 @@
     const lugares = criacao ? answer.data.lugares : doc.mesa.lugares;
     const body = criacao ? Number(answer.data.body) || 0 : Number((doc.mesa.stats || {}).BODY) || 0;
     const pendentes = ops.filter(op => op.estado === 'pendente');
+    const travas = criacao ? {} : { emCombate: doc.mesa.emCombate === true, mesaAberta: answer.data.mesaAberta === true };
     const pedir = async corpo => {
       const resposta = await api(`api/personagens/${id}/inventario/ops`, { method: 'POST', body: corpo });
       if (resposta.status !== 201 && resposta.status !== 200) window.wikiPopup.toast(resposta.data.erro || 'Não consegui pedir a mudança.', { tone: 'bad' });
@@ -2006,7 +2007,8 @@
       lugares, itens, body, editavel: true, titulo: true, painel: root.querySelector('[data-cc-grade-painel]'),
       selecionado: projetado.some(item => item.id === gradeSelected) ? gradeSelected : '', aoSelecionar: escolhido => { gradeSelected = escolhido; },
       pendentes: pendentes.flatMap(op => [op.item, op.alvo, op.tipo === 'dividir' ? op.id : ''].filter(Boolean)),
-      conferir: (item, destino) => (samePlace(item.grade, destino) ? null : regrasGrade.conferirOperacao(projetado, lugares, { tipo: 'mover', item: item.id, para: destino }, { body })),
+      // A sombra do arraste com as travas do pedido (o C136): em combate e com a mesa aberta, o servidor recusaria.
+      conferir: (item, destino) => (samePlace(item.grade, destino) ? null : regrasGrade.conferirOperacao(projetado, lugares, { tipo: 'mover', item: item.id, para: destino }, { body, ...travas })),
       aoMover: (item, destino) => (samePlace(item.grade, destino) ? null : pedir({ tipo: 'mover', item: item.id, para: destino })),
       aoDividir: item => (criacao ? window.wikiPopup.toast('Antes da importação, a grade só muda de lugar: dividir e juntar são na mesa.', { tone: 'bad' }) : splitStack(item, projetado, lugares, body, pedir)),
       podeJuntar: (item, alvo) => regrasGrade.podeJuntar(item, alvo),

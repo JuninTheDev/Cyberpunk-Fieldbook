@@ -126,6 +126,10 @@ export function pilhasDoItem(item, quantidade) {
 }
 // Soltar uma pilha na outra (que o mesmaPilha já aceitou): o destino enche até o teto, e o resto fica na origem. Null: o
 // destino já está cheio.
+// A quantidade de uma pilha (o C136): sem número (a arma, a armadura, o item sem o campo), 1; 0 é 0 (a caixa de munição que
+// o recarregar esvaziou continua na ficha). Antes, o "|| 1" fazia da caixa vazia uma bala, ao juntar.
+export const quantidadeDaPilha = valor => (valor === undefined || valor === null || valor === '' ? 1 : Math.max(0, Number(valor) || 0));
+
 export function juntarPilhas(origem, destino, limite) {
   const cabe = Math.min(Math.max(0, limite - destino), Math.max(0, origem));
   return cabe > 0 ? { destino: destino + cabe, origem: origem - cabe } : null;
@@ -460,6 +464,7 @@ const estadoDosItens = itens => itens.filter(item => item.grade && tamanhoDoItem
 // coldre é "fácil acesso", a decisão do mestre de 2026-12-10, o C135; o system-rules.js, "Não custa Ação": sacar arma de
 // fácil acesso numa mão livre); guardar custa.
 export const MOTIVO_DO_COMBATE = 'Em combate, mudar o uso (sacar, guardar) custa uma Ação: faça na mesa.';
+export const MOTIVO_DA_VAZIA = nome => `${nome} está vazia: não há o que juntar.`;
 const MAOS = ['corpo:maoPrincipal', 'corpo:maoSecundaria'];
 export const MOTIVO_DA_SESSAO = 'Com a mesa aberta, o esconderijo e o porta-malas são na mesa: ir para casa ou ao carro faz parte da sessão.';
 const guardaLonge = lugar => lugar === 'esconderijo' || String(lugar ?? '').startsWith('veiculo:');
@@ -485,7 +490,7 @@ function conferirRegra(itens, lugares, op, { body = 0 } = {}) {
   const item = itens.find(outro => outro.id === op.item);
   if (!item) return 'Esse item não está mais na ficha da mesa.';
   if (!tamanhoDoItem(item)) return `${item.name} não ocupa lugar no inventário.`;
-  const quantidade = Number(item.qtd) || 1;
+  const quantidade = quantidadeDaPilha(item.qtd);
   if (op.tipo === 'mover') {
     const para = lugarDoPedido(op.para);
     if (!para) return 'Para onde?';
@@ -503,7 +508,8 @@ function conferirRegra(itens, lugares, op, { body = 0 } = {}) {
   if (!alvo || alvo.id === item.id) return 'Juntar com qual pilha?';
   if (item.upgrades > 0) return `Retire os upgrades de ${item.name} antes de juntar.`;
   if (!podeJuntar(item, alvo)) return `${item.name} não junta com ${alvo.name}.`;
-  return juntarPilhas(quantidade, Number(alvo.qtd) || 1, limiteDaPilha(alvo)) ? null : `${alvo.name} já está cheia.`;
+  if (!quantidade) return MOTIVO_DA_VAZIA(item.name);
+  return juntarPilhas(quantidade, quantidadeDaPilha(alvo.qtd), limiteDaPilha(alvo)) ? null : `${alvo.name} já está cheia.`;
 }
 
 // O estado depois da operação (já conferida): a cópia dos itens, com o lugar, a quantidade e a pilha nova (o id dela é o da
@@ -514,11 +520,11 @@ export function aplicarOperacao(itens, op) {
   if (!item) return copia;
   if (op.tipo === 'mover') item.grade = { ...item.grade, ...lugarDoPedido(op.para) };
   else if (op.tipo === 'dividir') {
-    item.qtd = (Number(item.qtd) || 1) - op.qtd;
+    item.qtd = quantidadeDaPilha(item.qtd) - op.qtd;
     copia.push({ ...item, id: op.id, qtd: op.qtd, grade: lugarDoPedido(op.para) });
   } else if (op.tipo === 'juntar') {
     const alvo = copia.find(outro => outro.id === op.alvo);
-    const juntou = alvo && juntarPilhas(Number(item.qtd) || 1, Number(alvo.qtd) || 1, limiteDaPilha(alvo));
+    const juntou = alvo && juntarPilhas(quantidadeDaPilha(item.qtd), quantidadeDaPilha(alvo.qtd), limiteDaPilha(alvo));
     if (juntou) {
       alvo.qtd = juntou.destino;
       item.qtd = juntou.origem;

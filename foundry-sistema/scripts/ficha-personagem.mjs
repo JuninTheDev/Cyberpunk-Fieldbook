@@ -23,8 +23,9 @@ import { abrirProporTroca } from './trocas/janela.mjs';
 import { perguntarDivisao } from './pilhas.mjs';
 import { ligarGrade } from './compartilhado/grade-ui.mjs';
 import { htmlDaProntidao, prontidaoDoInventario } from './compartilhado/prontidao.mjs';
-import { conferirLugar } from './compartilhado/regras-grade.mjs';
-import { arrumarAtor, lugaresDe, moverNaGrade, receberNaGrade } from './inventario-grade.mjs';
+import { conferirLugar, podeJuntar } from './compartilhado/regras-grade.mjs';
+import { arrumarAtor, juntarNaGrade, lugaresDe, moverNaGrade, receberNaGrade } from './inventario-grade.mjs';
+import { upgradesDaPilha } from './pilhas.mjs';
 import { bodyDoAtor, compatDoItem, detalheDoItem, estadoDe, itemNaRegra } from './regras-grade-ator.mjs';
 import { lugaresDaInstalacao, pedeConfirmacaoAoApagar, podeApagarItem, podeEditarParaApagar } from './exclusao-item.mjs';
 import { alternarRecolhida, apagarComInstalados, descarregaAoApagar, divisaoDaPilha, marcarRecolhidas, passaNaBusca } from './regras-inventario.mjs';
@@ -293,6 +294,9 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
       conferir: (item, destino) => conferirLugar(lugares, estadoDe(itens, item.id), item, destino, { body }),
       aoMover: (item, destino) => (documento(item) ? moverNaGrade(documento(item), destino) : null),
       aoDividir: item => perguntarDivisao(documento(item)),
+      // Soltar uma pilha em outra igual junta as duas (o C136; a wiki já juntava): a mesma conferência do juntarNaGrade.
+      podeJuntar: (item, alvo) => Boolean(documento(alvo)) && podeJuntar(item, { ...alvo, upgrades: upgradesDaPilha(documento(alvo)) }),
+      aoJuntar: (item, alvo) => (documento(item) && documento(alvo) ? juntarNaGrade(documento(item), documento(alvo)) : null),
       aoAbrir: item => documento(item)?.sheet.render(true),
       aoSelecionar: id => { this.#escolhidoNaGrade = id; },
       // O item de outra grade aberta (o saque, outro personagem) solto nesta (o C109, parte 2).

@@ -727,6 +727,14 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
 - **O G3 roda de novo depois do registro do ciclo** (ciclo 256): o C63 confere a versão do `system.json` contra o último
   ciclo do MIGRATION_STATUS. O ciclo 255 rodou o G3 antes de escrever o registro e foi ao master com a versão velha. O
   G3 final vem depois da documentação, junto da versão nova.
+- **O padrão com `||` engole o zero** (ciclo 262, o C136): o `Number(qtd) || 1` dava 1 à arma sem quantidade, como
+  devia, e também à caixa de munição que o recarregar esvaziou: ao juntar, ela virava uma bala. O padrão vale só para o
+  que não tem número (`undefined`, `null`, `''`); o 0 é um valor. Uma função só (`quantidadeDaPilha`), em todos os lugares
+  que liam a pilha, e o teste com a pilha vazia.
+- **A mutação que "sobrevive" com o G4 pulado não diz nada** (ciclo 262, o C136): na primeira rodada, cinco mutações do
+  G4 sobreviveram; a wiki online não respondeu a tempo, e o G4 pulou a parte do Foundry (o "PULADO"), sem nenhum "✗".
+  Rodadas de novo, quatro caíram. O executor das mutações separa agora o "pulou" do "sobreviveu": uma mutação só
+  sobrevive com a parte do Foundry rodada.
 - **A decisão nova do mestre muda o esperado, não a conferência** (ciclo 261, o C135): o teste do C114 dizia que sacar
   do coldre em combate era recusado, e a decisão de 2026-12-10 diz o contrário. O esperado mudou (aceito), com a decisão
   citada no teste, e a conferência da recusa foi para um caso que continua recusado (a faca na mochila): nenhuma

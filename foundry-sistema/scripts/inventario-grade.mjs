@@ -8,7 +8,7 @@
 // onde tudo está guardado; mexer nela é do mestre, ou do jogador com "Mudar os itens". De uma grade para a de outro ator,
 // o item vai pelo caminho de sempre (o levarItem, o "Pegar" do contêiner) e chega no quadrado escolhido (receberNaGrade).
 import { SISTEMA } from './config.mjs';
-import { ehCarryall as ehCarryallDaRegra, arrumar, conferirLugar, gradeParaUso, juntarPilhas, limiteDaPilha, mudancasDoUso, reconciliar, tamanhoDoItem, usoDoLugar } from './compartilhado/regras-grade.mjs';
+import { ehCarryall as ehCarryallDaRegra, arrumar, conferirLugar, gradeParaUso, juntarPilhas, limiteDaPilha, maosDaArma, MOTIVO_DA_VAZIA, mudancasDoUso, quantidadeDaPilha, reconciliar, tamanhoDoItem, usoDoLugar } from './compartilhado/regras-grade.mjs';
 import { arrumarDadosDoAtor, bodyDoAtor, estadoDe, FLAG_DA_GRADE, FLAG_DA_MOCHILA, itemNaRegra, lugaresDoAtor, temGrade, usoNoAtor } from './regras-grade-ator.mjs';
 import { levarItem, pegarDoConteiner } from './conteiner.mjs';
 import { naFilaDoInventario, upgradesDaPilha } from './pilhas.mjs';
@@ -138,6 +138,16 @@ export function moverNaGrade(item, destino, { avisar = true } = {}) {
     const motivo = conferirLugar(lugaresDoAtor(ator, itens), estadoDe(itens, item.id), atual, pedido, { body: bodyDoAtor(ator) });
     if (motivo) { if (avisar) ui.notifications.warn(motivo); return { ok: false, motivo }; }
     const uso = usoDoLugar(pedido.lugar, usoNoAtor(ator, atual));
+    // As mãos do Foundry contam a arma equipada fora das mãos da grade (em "Para organizar"), o escudo e os braços a mais:
+    // sem mãos livres, o motivo diz quantas (o C136; antes, só "a mesa não deixou").
+    const empunha = uso === 'equipado' && (documento.type === 'arma' || (documento.type === 'armadura' && documento.system.escudo)) && !documento.system.equipada;
+    if (empunha && ator.podeEmpunhar && !ator.podeEmpunhar(documento)) {
+      const precisa = documento.type === 'armadura' ? 1 : maosDaArma(documento.system, ator.system.atributos.body.valor);
+      const livres = Math.max(0, ator.maosLivres);
+      const motivoDasMaos = `${documento.name} não foi para lá: ${ator.name} não tem mãos livres para equipar ${documento.name} (pede ${precisa === 1 ? '1 mão' : `${precisa} mãos`}, ${livres ? `${livres} livre${livres === 1 ? '' : 's'}` : 'nenhuma livre'}; a arma equipada em "Para organizar" também segura uma mão).`;
+      if (avisar) ui.notifications.warn(motivoDasMaos);
+      return { ok: false, motivo: motivoDasMaos };
+    }
     const grade = { ...pedido, ...(pedido.lugar === 'organizar' ? { uso } : {}), rev: revDe(documento) + 1 };
     await documento.update({ ...mudancasDoUso(atual, uso), [CAMINHO]: grade });
     const ficou = ator.items.get(item.id)?.getFlag(SISTEMA, FLAG_DA_GRADE);
@@ -201,7 +211,9 @@ export function juntarNaGrade(origem, destino, { avisar = true } = {}) {
     if (!de || !para || de.id === para.id) return recusar('Juntar com qual pilha?');
     if (upgradesDaPilha(de)) return recusar(`Retire os upgrades de ${de.name} antes de juntar.`);
     if (!mesmaPilha(de, { type: para.type, name: para.name, upgrades: upgradesDaPilha(para) })) return recusar(`${de.name} não junta com ${para.name}.`);
-    const juntou = juntarPilhas(Number(de.system.quantidade) || 1, Number(para.system.quantidade) || 1, limiteDaPilha(itemNaRegra(para)));
+    const [deQtd, paraQtd] = [quantidadeDaPilha(de.system.quantidade), quantidadeDaPilha(para.system.quantidade)];
+    if (!deQtd) return recusar(MOTIVO_DA_VAZIA(de.name));
+    const juntou = juntarPilhas(deQtd, paraQtd, limiteDaPilha(itemNaRegra(para)));
     if (!juntou) return recusar(`${para.name} já está cheia.`);
     await para.update({ 'system.quantidade': juntou.destino });
     if (juntou.origem) await de.update({ 'system.quantidade': juntou.origem });
@@ -212,15 +224,35 @@ export function juntarNaGrade(origem, destino, { avisar = true } = {}) {
 
 export const API = { moverNaGrade, juntarNaGrade, arrumarAtor, arrumarOsSemLugar, receberNaGrade, reconciliarAtor, lugaresDe, itemNaRegra };
 
+// O BODY de antes de uma mudança (o C136): o quadro linear muda o BODY pelo efeito do item vestido, sem mexer no atributo.
+// Mudou, a grade confere de novo (a arma branca de duas mãos que só ia numa mão com o BODY 8 volta a pedir as duas).
+const bodyAntes = new Map();
+const guardarBody = ator => { if (ator && comGrade(ator)) bodyAntes.set(ator.uuid, bodyDoAtor(ator)); };
+function conferirBody(ator, usuario) {
+  if (!ator || usuario !== game.user.id || !bodyAntes.has(ator.uuid)) return;
+  const antes = bodyAntes.get(ator.uuid);
+  bodyAntes.delete(ator.uuid);
+  if (comGrade(ator) && antes !== bodyDoAtor(ator)) reconciliarAtor(ator).catch(avisarErro(ator));
+}
+const atorDoEfeito = efeito => (efeito.parent?.documentName === 'Actor' ? efeito.parent : efeito.parent?.parent ?? null);
+
 export function registrarInventarioGrade() {
+  Hooks.on('preUpdateItem', item => guardarBody(item.parent));
+  Hooks.on('preDeleteItem', item => guardarBody(item.parent));
+  Hooks.on('preUpdateActor', ator => guardarBody(ator));
+  for (const fase of ['Create', 'Update', 'Delete']) {
+    Hooks.on(`pre${fase}ActiveEffect`, efeito => guardarBody(atorDoEfeito(efeito)));
+    Hooks.on(`${fase.toLowerCase()}ActiveEffect`, (efeito, ...resto) => conferirBody(atorDoEfeito(efeito), resto.at(-1)));
+  }
   Hooks.on('preCreateItem', aoCriar);
   Hooks.on('createItem', aoChegar);
   Hooks.on('preUpdateItem', aoMudar);
-  Hooks.on('updateItem', (item, mudancas, _opcoes, usuario) => depoisDoItem(item, mudancas, usuario));
-  Hooks.on('deleteItem', (item, _opcoes, usuario) => depoisDoItem(item, null, usuario));
+  Hooks.on('updateItem', (item, mudancas, _opcoes, usuario) => { depoisDoItem(item, mudancas, usuario); conferirBody(item.parent, usuario); });
+  Hooks.on('deleteItem', (item, _opcoes, usuario) => { depoisDoItem(item, null, usuario); conferirBody(item.parent, usuario); });
   Hooks.on('preCreateActor', aoCriarAtor);
   // A moradia nova e o contêiner de outro tamanho reconciliam; o contêiner que deixou de ser loja arruma o que não tem lugar.
   Hooks.on('updateActor', (ator, mudancas, _opcoes, usuario) => {
+    conferirBody(ator, usuario);
     if (usuario !== game.user.id || !comGrade(ator)) return;
     if (foundry.utils.hasProperty(mudancas, 'system.tipo')) arrumarOsSemLugar(ator).catch(avisarErro(ator));
     if (['system.moradia', 'system.grade'].some(campo => foundry.utils.hasProperty(mudancas, campo))) reconciliarAtor(ator).catch(avisarErro(ator));

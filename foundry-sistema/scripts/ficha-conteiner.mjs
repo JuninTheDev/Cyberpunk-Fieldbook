@@ -11,8 +11,9 @@ import { lugaresDaInstalacao, pedeConfirmacaoAoApagar, podeApagarItem } from './
 import { apagarComInstalados, divisaoDaPilha } from './regras-inventario.mjs';
 import { config } from './configuracoes.mjs';
 import { ligarGrade } from './compartilhado/grade-ui.mjs';
-import { conferirLugar, conteinerTemGrade, LADO_DO_CONTEINER } from './compartilhado/regras-grade.mjs';
-import { arrumarAtor, lugaresDe, moverNaGrade, receberNaGrade } from './inventario-grade.mjs';
+import { conferirLugar, conteinerTemGrade, LADO_DO_CONTEINER, podeJuntar } from './compartilhado/regras-grade.mjs';
+import { arrumarAtor, juntarNaGrade, lugaresDe, moverNaGrade, receberNaGrade } from './inventario-grade.mjs';
+import { upgradesDaPilha } from './pilhas.mjs';
 import { estadoDe, itemNaRegra } from './regras-grade-ator.mjs';
 import { compraDoModelo, JEITOS, MODELOS } from './trocas/regras-banca.mjs';
 import { abrirNegociar } from './trocas/negociar.mjs';
@@ -137,6 +138,9 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
       conferir: (item, destino) => conferirLugar(lugares, estadoDe(itens, item.id), item, destino),
       aoMover: (item, destino) => (documento(item) ? moverNaGrade(documento(item), destino) : null),
       aoDividir: item => perguntarDivisao(documento(item)),
+      // Soltar uma pilha em outra igual junta as duas (o C136; a wiki já juntava): a mesma conferência do juntarNaGrade.
+      podeJuntar: (item, alvo) => Boolean(documento(alvo)) && podeJuntar(item, { ...alvo, upgrades: upgradesDaPilha(documento(alvo)) }),
+      aoJuntar: (item, alvo) => (documento(item) && documento(alvo) ? juntarNaGrade(documento(item), documento(alvo)) : null),
       aoAbrir: item => documento(item)?.sheet.render(true),
       aoSelecionar: id => { this.#escolhidoNaGrade = id; },
       receber: ator.isOwner ? (item, destino) => receberNaGrade(ator, fromUuidSync(item.uuid), destino) : null

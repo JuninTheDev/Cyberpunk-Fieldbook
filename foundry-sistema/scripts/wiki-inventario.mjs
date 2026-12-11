@@ -8,7 +8,7 @@
 // acabou de abrir, a fila que esperou). Cada resposta fica marcada no ator (a flag inventario: o último seq e as últimas
 // respostas): se a confirmação se perder, a volta seguinte confirma de novo, sem aplicar duas vezes.
 import { SISTEMA } from './config.mjs';
-import { conferirOperacao } from './compartilhado/regras-grade.mjs';
+import { conferirOperacao, quantidadeDaPilha } from './compartilhado/regras-grade.mjs';
 import { juntarNaGrade, lugaresDe, moverNaGrade } from './inventario-grade.mjs';
 import { upgradesDaPilha } from './pilhas.mjs';
 import { bodyDoAtor, itemNaRegra } from './regras-grade-ator.mjs';
@@ -23,7 +23,7 @@ const souQuemAplica = () => game.settings.get(SISTEMA, 'wikiMesa') && (game.user
 const emCombateNaMesa = ator => Boolean(game.combats?.some(combate => combate.started && combate.combatants.some(dele => dele.actorId === ator.id)));
 
 // O ator como a regra das operações o lê: cada item com a quantidade e os upgrades da pilha.
-const itensDaRegra = ator => ator.items.map(item => ({ ...itemNaRegra(item), qtd: Number(item.system.quantidade) || 1, upgrades: upgradesDaPilha(item) }));
+const itensDaRegra = ator => ator.items.map(item => ({ ...itemNaRegra(item), qtd: quantidadeDaPilha(item.system.quantidade), upgrades: upgradesDaPilha(item) }));
 
 // Aplica uma operação da wiki no ator. Devolve { ok, motivo }. O item que mudou na mesa depois que o jogador o viu (o rev
 // não é o da base) ainda vale, se o pedido couber; se não, o motivo diz que ele mudou.

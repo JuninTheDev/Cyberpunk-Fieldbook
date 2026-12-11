@@ -23963,6 +23963,92 @@ module.exports = async ({ edge, servidores, r }) => {
       return [ok, JSON.stringify(c135)];
     });
 
+    await r.passo('C136: os erros do inventário na mesa: a caixa de munição vazia não vira bala ao juntar (recusa com o motivo; juntar nela a enche); tocar numa pilha e depois noutra igual junta na ficha; a recusa das mãos diz quantas; o BODY da grade é o do quadro linear, e a grade confere de novo quando ele sai', async () => {
+      const c136 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const api = game.system.api.inventario;
+        const { bodyDoAtor, gradeParaAWiki, itemNaRegra } = await import('/systems/' + S + '/scripts/regras-grade-ator.mjs');
+        const avisar = ui.notifications.warn;
+        ui.notifications.warn = () => {};
+        const g = item => { const x = item?.getFlag(S, 'grade'); return x ? [x.lugar, x.x, x.y] : null; };
+        let ator, forte, beta;
+        try {
+          ator = await Actor.implementation.create({ name: 'C136 Pilhas', type: 'personagem', ownership: { default: 0 }, system: { moradia: { descricao: 'Cobertura de luxo', custo: 15000 } }, items: [
+            pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 0 } }), pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 20 } }),
+            pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 10 } }),
+            pegar('core_weapons:heavy-pistol'), pegar('core_weapons:medium-pistol'), pegar('core_weapons:light-melee')] });
+          const balas = qtd => ator.items.find(item => item.type === 'municao' && item.system.quantidade === qtd);
+          const mover = (item, lugar, x = 0, y = 0) => api.moverNaGrade(item, { lugar, x, y, girado: false }, { avisar: false });
+          const [vazia, vinte, dez] = [balas(0), balas(20), balas(10)];
+          await mover(vazia, 'cinto', 0, 0); await mover(vinte, 'cinto', 1, 0); await mover(dez, 'bolsos', 0, 0);
+          // 1. A vazia na de 20: recusa com o motivo, e as 20 continuam 20; a de 20 na vazia: a vazia fica com as 20.
+          const recusa = await api.juntarNaGrade(vazia, vinte, { avisar: false });
+          const depoisDaRecusa = [vinte.system.quantidade, ator.items.has(vazia.id)];
+          const encheu = await api.juntarNaGrade(vinte, vazia, { avisar: false });
+          const vazio = { recusa, depoisDaRecusa, encheu: encheu.ok, ficou: ator.items.filter(i => i.type === 'municao').map(i => i.system.quantidade).sort((a, b) => a - b) };
+          // 2. Na ficha: tocar nas 10 e depois nas 20 junta as duas (30).
+          const ficha = ator.sheet;
+          await ficha.render({ force: true });
+          await esperar(() => ficha.rendered);
+          ficha.setPosition({ left: 0, top: 0 });
+          ficha.changeTab('inventario', 'primary');
+          const el = id => ficha.element.querySelector('.tab.inventario .grade-item[data-item-id="' + id + '"]');
+          await esperar(() => el(dez.id) && el(vazia.id));
+          const tocar = alvo => { const r = alvo.getBoundingClientRect(); const p = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, pointerId: 1, isPrimary: true }; alvo.dispatchEvent(new PointerEvent('pointerdown', p)); window.dispatchEvent(new PointerEvent('pointerup', p)); };
+          tocar(el(dez.id));
+          await esperar(() => el(dez.id)?.classList.contains('selecionado'), 20);
+          tocar(el(vazia.id));
+          await esperar(() => !ator.items.has(dez.id));
+          const juntouNaFicha = { dezSaiu: !ator.items.has(dez.id), total: ator.items.get(vazia.id)?.system.quantidade };
+          await ficha.close();
+          // 3. As mãos: a pistola média equipada e posta em "Para organizar" segura uma mão; a pesada vai à outra; a faca
+          // não tem mão, e o motivo diz quantas.
+          const media = ator.items.find(i => i.name === 'Medium Pistol'), pesada = ator.items.find(i => i.name === 'Heavy Pistol'), faca = ator.items.find(i => i.name === 'Light Melee');
+          await mover(media, 'corpo:maoPrincipal'); await mover(media, 'organizar'); await mover(pesada, 'corpo:maoPrincipal');
+          const maos = await mover(faca, 'corpo:maoSecundaria');
+          // 4. O BODY: 6 sem o quadro, 12 com ele (o efeito no body.quadro, como o Linear Frame vestido). A arma branca de
+          // duas mãos vai numa mão só com o 12, e a pistola na outra; sem o quadro, a grade confere de novo.
+          forte = await Actor.implementation.create({ name: 'C136 Quadro', type: 'personagem', ownership: { default: 0 }, system: { atributos: { body: { valor: 6 } } }, items: [
+            pegar('core_weapons:very-heavy-melee', { system: { maos: 2 } }), pegar('core_weapons:heavy-pistol')] });
+          const [efeito] = await forte.createEmbeddedDocuments('ActiveEffect', [{ name: 'C136 Quadro', type: 'base', system: { changes: [{ key: 'system.atributos.body.quadro', type: 'override', value: '12', phase: 'initial' }] } }]);
+          const marreta = forte.items.find(i => i.type === 'arma' && i.name !== 'Heavy Pistol'), pistola = forte.items.find(i => i.name === 'Heavy Pistol');
+          const comQuadro = { body: bodyDoAtor(forte), marreta: (await api.moverNaGrade(marreta, { lugar: 'corpo:maoPrincipal', x: 0, y: 0, girado: false }, { avisar: false })).ok };
+          comQuadro.encaixes = gradeParaAWiki(itemNaRegra(marreta), bodyDoAtor(forte))?.ocupa ?? null;
+          comQuadro.pistola = (await api.moverNaGrade(pistola, { lugar: 'corpo:maoSecundaria', x: 0, y: 0, girado: false }, { avisar: false })).ok;
+          await efeito.delete();
+          await esperar(() => [g(marreta), g(pistola)].some(x => x?.[0] === 'organizar'));
+          const semQuadro = { body: bodyDoAtor(forte), lugares: [g(marreta)?.[0], g(pistola)?.[0]] };
+          // 5. O Linear Frame β de verdade (BODY 14), vestido ao nascer e tirado pela ficha (o uso): a grade confere de novo.
+          beta = await Actor.implementation.create({ name: 'C136 Beta', type: 'personagem', ownership: { default: 0 }, system: { atributos: { body: { valor: 6 } } }, items: [
+            pegar('core_gear:linear-frame-beta', { system: { uso: 'equipado' } }), pegar('core_weapons:very-heavy-melee', { system: { maos: 2 } }), pegar('core_weapons:heavy-pistol')] });
+          const quadro = beta.items.find(i => i.name.startsWith('Linear Frame')), marreta2 = beta.items.find(i => i.name === 'Very Heavy Melee'), pistola2 = beta.items.find(i => i.name === 'Heavy Pistol');
+          const vestido = { body: bodyDoAtor(beta), marreta: (await api.moverNaGrade(marreta2, { lugar: 'corpo:maoPrincipal', x: 0, y: 0, girado: false }, { avisar: false })).ok, pistola: (await api.moverNaGrade(pistola2, { lugar: 'corpo:maoSecundaria', x: 0, y: 0, girado: false }, { avisar: false })).ok };
+          await quadro.update({ 'system.uso': 'carregando' });
+          await esperar(() => [g(marreta2), g(pistola2)].some(x => x?.[0] === 'organizar'));
+          const tirado = { body: bodyDoAtor(beta), lugares: [g(marreta2)?.[0], g(pistola2)?.[0]] };
+          return { vazio, juntouNaFicha, maos, comQuadro, semQuadro, vestido, tirado };
+        } finally {
+          ui.notifications.warn = avisar;
+          if (ator) await ator.delete();
+          if (forte) await forte.delete();
+          if (beta) await beta.delete();
+        }
+      })()`);
+      const { vazio, juntouNaFicha, maos, comQuadro, semQuadro, vestido, tirado } = c136;
+      const ok = vazio.recusa.ok === false && vazio.recusa.motivo === 'Heavy Pistol (Basic) está vazia: não há o que juntar.'
+        && JSON.stringify(vazio.depoisDaRecusa) === JSON.stringify([20, true]) && vazio.encheu && JSON.stringify(vazio.ficou) === JSON.stringify([10, 20])
+        && juntouNaFicha.dezSaiu && juntouNaFicha.total === 30
+        && maos.ok === false && maos.motivo === 'Light Melee não foi para lá: C136 Pilhas não tem mãos livres para equipar Light Melee (pede 1 mão, nenhuma livre; a arma equipada em "Para organizar" também segura uma mão).'
+        && comQuadro.body === 12 && comQuadro.marreta && JSON.stringify(comQuadro.encaixes) === JSON.stringify(['corpo:maoPrincipal']) && comQuadro.pistola
+        && semQuadro.body === 6 && semQuadro.lugares.includes('organizar') && semQuadro.lugares.some(lugar => String(lugar).startsWith('corpo:mao'))
+        && vestido.body === 14 && vestido.marreta && vestido.pistola
+        && tirado.body === 6 && tirado.lugares.includes('organizar') && tirado.lugares.some(lugar => String(lugar).startsWith('corpo:mao'));
+      return [ok, JSON.stringify(c136)];
+    });
+
     await r.passo('C109 (parte 2): o saque tem a grade do Conteúdo (10×8); com a ficha do personagem ao lado, arrastar do saque para os bolsos pega o item e o põe no quadrado; de volta, ele entra no Conteúdo onde foi solto; onde não serve, recusa e nada sai do saque; o saque menor manda o que não cabe para "Para organizar"; a migração 12 devolve o lugar a quem não tem', async () => {
       const c109b = await edge.evaluate(`(async () => {
         const S = game.system.id;
@@ -24728,6 +24814,81 @@ module.exports = async ({ edge, servidores, r }) => {
       } finally {
         await cliente?.fechar();
         await edge.evaluate(`(async () => { await game.settings.set('${S}', 'wikiMesa', true); await game.actors.get(${JSON.stringify(atorId)})?.delete(); return true; })()`);
+      }
+    });
+
+    await r.passo('C136 (wiki): em combate na mesa, a sombra do arraste na wiki já recusa a mudança de uso, com o motivo do combate (antes dizia "Cabe", e o servidor recusava depois); mudar de lugar no mesmo uso continua "Cabe"', async () => {
+      const atorId = await edge.evaluate(`(async () => (await game.system.api.wiki.importarPersonagem(${JSON.stringify(nomad.id)}, '')).ator.id)()`);
+      let cliente;
+      try {
+        // O combate começa com o Nomad (como no C114), e a ficha vai à wiki com o "em combate".
+        await edge.evaluate(`(async () => {
+          const ator = game.actors.get(${JSON.stringify(atorId)});
+          const nova = canvas.scene ? null : await Scene.implementation.create({ name: 'C136 Cena', width: 3000, height: 3000 });
+          const cena = canvas.scene ?? nova;
+          const [token] = await cena.createEmbeddedDocuments('Token', [(await ator.getTokenDocument({ x: 1600, y: 1600 })).toObject()]);
+          const combate = await Combat.implementation.create({ scene: cena.id, active: true });
+          await combate.createEmbeddedDocuments('Combatant', [{ tokenId: token.id, sceneId: cena.id, actorId: ator.id }]);
+          await combate.startCombat();
+          window.__c136 = { token: token.id, combate: combate.id, cena: cena.id, nova: nova?.id ?? null };
+          await game.system.api.wiki.mandarFicha(ator);
+          return true;
+        })()`);
+        const mesa = (await api(`/api/personagens/${nomad.id}`)).personagem.mesa;
+        cliente = await abrirEdge({ porta: 9486, saida: path.join(servidores.raiz, 'tests', '.saida'), prefixo: 'v14-c136-' });
+        await cliente.ir(`${wiki}/#ficha/${nomad.id}`, 1500);
+        const naPagina = async (expressao, ms = 10000) => { const fim = Date.now() + ms; let valor; while (Date.now() < fim && !(valor = await cliente.evaluate(expressao))) await cliente.sleep(50); return valor; };
+        await naPagina(`!!document.querySelector('[data-cc-tab="inventario"]')`);
+        await cliente.evaluate(`document.querySelector('[data-cc-tab="inventario"]').click(), true`);
+        await naPagina(`!!document.querySelector('[data-cc-grade] .grade-inventario.editavel') && /Em combate/.test(document.querySelector('[data-cc-grade-status]')?.textContent || '')`);
+        // Um item de 1×1 dos bolsos ou do cinto (o uso carregando): arrastado para o esconderijo (guardar) e para um quadrado
+        // livre do mesmo lugar; o aviso da grade durante o arraste, sem soltar (o Esc desiste).
+        const pequeno = mesa.itens.find(l => ['bolsos', 'cinto'].includes(l.grade?.lugar) && l.tamanho?.l === 1 && l.tamanho?.a === 1);
+        const arrastarSemSoltar = (lugar, x, y) => cliente.evaluate(`(async () => {
+          const fire = (el, tipo, px, py) => el.dispatchEvent(new PointerEvent(tipo, { bubbles: true, cancelable: true, clientX: px, clientY: py, button: 0, pointerId: 1, isPrimary: true }));
+          const el = document.querySelector('[data-cc-grade] [data-item-id=' + JSON.stringify(${JSON.stringify(pequeno?.id ?? '')}) + ']');
+          const destino = document.querySelector('[data-cc-grade] .grade-lugar[data-lugar=' + JSON.stringify(${JSON.stringify(lugar)}) + ']');
+          if (!el || !destino) return null;
+          destino.scrollIntoView({ block: 'center' });
+          const caixa = destino.getBoundingClientRect();
+          const alvo = { x: caixa.left + (${x} + 0.5) * caixa.width / Number(destino.style.getPropertyValue('--l')), y: caixa.top + (${y} + 0.5) * caixa.height / Number(destino.style.getPropertyValue('--a')) };
+          el.scrollIntoView({ block: 'nearest' });
+          const r = el.getBoundingClientRect();
+          fire(el, 'pointerdown', r.left + r.width / 2, r.top + r.height / 2);
+          fire(window, 'pointermove', r.left + r.width / 2 + 8, r.top + r.height / 2 + 8);
+          // O destino pode ter saído da tela com o scroll do item: de volta, e o ponto de novo.
+          destino.scrollIntoView({ block: 'center' });
+          const c2 = destino.getBoundingClientRect();
+          fire(window, 'pointermove', c2.left + (${x} + 0.5) * c2.width / Number(destino.style.getPropertyValue('--l')), c2.top + (${y} + 0.5) * c2.height / Number(destino.style.getPropertyValue('--a')));
+          const aviso = destino.closest('[data-cc-grade]').querySelector('.grade-aviso')?.textContent ?? null;
+          const sombra = destino.querySelector('.grade-sombra')?.className ?? null;
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          return { aviso, sombra };
+        })()`);
+        const ops = `/api/personagens/${nomad.id}/inventario/ops`;
+        const antes = (await api(ops)).ops.length;
+        const guardar = await arrastarSemSoltar('esconderijo', 9, 5);
+        const lugar = mesa.lugares.find(l => l.id === pequeno?.grade?.lugar);
+        const ocupados = new Set(mesa.itens.filter(l => l.grade?.lugar === lugar?.id).flatMap(l => Array.from({ length: (l.tamanho?.l || 1) * (l.tamanho?.a || 1) }, (_, i) => `${l.grade.x + (i % (l.tamanho?.l || 1))},${l.grade.y + Math.floor(i / (l.tamanho?.l || 1))}`)));
+        let livre = null;
+        for (let y = 0; lugar && y < lugar.a && !livre; y++) for (let x = 0; x < lugar.l && !livre; x++) if (!ocupados.has(`${x},${y}`)) livre = { x, y };
+        const mesmoUso = livre ? await arrastarSemSoltar(lugar.id, livre.x, livre.y) : null;
+        const depois = (await api(ops)).ops.length;
+        const resultado = { emCombate: mesa.emCombate === true, guardar, mesmoUso, semPedido: antes === depois };
+        const ok = Boolean(pequeno) && resultado.emCombate && guardar?.aviso === 'Não cabe: Em combate, mudar o uso (sacar, guardar) custa uma Ação: faça na mesa.' && /\bnao\b/.test(guardar?.sombra ?? '')
+          && (!livre || (mesmoUso?.aviso === 'Cabe' && /\bok\b/.test(mesmoUso?.sombra ?? ''))) && resultado.semPedido;
+        return [ok, JSON.stringify({ resultado, pequeno: pequeno?.nome, livre })];
+      } finally {
+        await cliente?.fechar();
+        await edge.evaluate(`(async () => {
+          const c = window.__c136 || {};
+          await game.combats.get(c.combate)?.delete();
+          const cena = game.scenes.get(c.cena);
+          if (c.nova) await cena?.delete(); else await cena?.deleteEmbeddedDocuments('Token', [c.token].filter(id => cena.tokens.has(id)));
+          await game.actors.get(${JSON.stringify(atorId)})?.delete();
+          delete window.__c136;
+          return true;
+        })()`);
       }
     });
 

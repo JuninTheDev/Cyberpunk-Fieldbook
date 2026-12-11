@@ -84,7 +84,9 @@ export function lugaresDoAtor(ator, itens, { previsto = false } = {}) {
   const fonte = ator?._source ?? ator ?? {};
   return lugaresDoPersonagem({ moradia: fonte.system?.moradia ?? {}, veiculos, mochila });
 }
-export const bodyDoAtor = ator => Number((ator?._source ?? ator)?.system?.atributos?.body?.valor) || 0;
+// O BODY da grade (o C136): o do documento é o preparado, com o quadro linear (o body.quadro do dados.mjs), o mesmo que a
+// ficha, as mãos (o podeEmpunhar) e a wiki usam; nos dados (a migração, a criação), o gravado.
+export const bodyDoAtor = ator => Number((ator?.system ?? ator?._source?.system)?.atributos?.body?.valor) || 0;
 
 // O que a linha do item leva para a wiki (o "Na mesa", o C110): o lugar, o tamanho e, no corpo, os encaixes que ele ocupa
 // (a arma de duas mãos, as duas mãos). A wiki desenha a grade com isso, sem os dados do item. Sem tamanho (o montado, o

@@ -988,7 +988,13 @@ E a do navegador de cada um:
   mestre mudam os itens de lugar (só mover), e a importação põe cada item onde a wiki o mostrava. **As travas** (ciclo 240): em
   combate, a wiki só muda de lugar no mesmo uso (sacar e guardar são na mesa; desde o ciclo 261, sacar do coldre para a
   mão livre vale também na wiki: o coldre é "fácil acesso" e não custa Ação); com a mesa aberta, o esconderijo e o
-  porta-malas são na mesa. **Sem o mestre** (ciclo 240), o primeiro jogador dono conectado aplica o que veio da wiki nos
+  porta-malas são na mesa; a sombra do arraste na wiki já mostra essas recusas (ciclo 262), e o servidor diz se a mesa está
+  aberta. **Juntar pilhas** (ciclo 262): soltar ou tocar numa pilha e depois noutra igual junta as duas também na ficha do
+  Foundry (a do personagem e a do contêiner), como na wiki; a caixa de munição vazia continua com 0 (antes, ao juntar,
+  virava uma bala) e não se junta a outra (o motivo diz que está vazia), mas recebe. **As mãos** (ciclo 262): a recusa diz
+  quantas a arma pede e quantas estão livres (a arma equipada em "Para organizar" também segura uma). **O BODY da grade**
+  (ciclo 262) é o da ficha, com o quadro linear; vestir ou tirar o quadro (ou mudar o BODY) confere a grade de novo.
+  **Sem o mestre** (ciclo 240), o primeiro jogador dono conectado aplica o que veio da wiki nos
   atores dele, e a mesa recusa, ao aplicar, a mudança de uso em combate. **A mochila** (ciclo 241, a regra da casa): o Carryall do
   CORE é a P (4×4 nas costas, 20eb); a média (`casa:carryall-media`, 5×5, 50eb) e a grande (`casa:carryall-grande`, 6×6,
   100eb) estão no catálogo e na loja; guardadas, 2×2, 2×3 e 3×3. **Da wiki para a mesa** (ciclo 236): o pedido de mover, dividir ou

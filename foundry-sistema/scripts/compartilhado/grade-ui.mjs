@@ -6,7 +6,7 @@
 // Como se mexe: arrastar com o mouse ou o dedo (a sombra verde onde cabe, vermelha onde não; R gira no meio do arraste);
 // tocar no item e tocar no destino (no celular, o arraste de dedo erra muito); pelo teclado, Enter pega o item, as setas
 // andam, PageUp e PageDown trocam de lugar, R gira, Enter solta e Esc desiste. Dois cliques abrem o item.
-import { dimensoes, encaixesDoItem, ENCAIXES, tamanhoDoItem } from './regras-grade.mjs';
+import { dimensoes, encaixesDoItem, ENCAIXES, quantidadeDaPilha, tamanhoDoItem } from './regras-grade.mjs';
 
 // ---------------- O modelo (puro) ----------------
 const esc = texto => String(texto ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -37,7 +37,7 @@ export function modeloDaGrade(lugares, itens, { body = 0 } = {}) {
 export function gradeDaMesa(mesa) {
   if (!Array.isArray(mesa?.lugares) || !mesa.lugares.length) return null;
   const itens = (Array.isArray(mesa.itens) ? mesa.itens : []).filter(linha => linha?.grade?.lugar && linha.tamanho)
-    .map(linha => ({ id: String(linha.id ?? ''), name: String(linha.nome ?? ''), qtd: Number(linha.qtd) || 1, grade: linha.grade, tamanho: linha.tamanho, ...(Array.isArray(linha.ocupa) ? { ocupa: linha.ocupa } : {}) }));
+    .map(linha => ({ id: String(linha.id ?? ''), name: String(linha.nome ?? ''), qtd: quantidadeDaPilha(linha.qtd), grade: linha.grade, tamanho: linha.tamanho, ...(Array.isArray(linha.ocupa) ? { ocupa: linha.ocupa } : {}) }));
   return { lugares: mesa.lugares, itens, organizar: itens.filter(item => item.grade.lugar === 'organizar').length, emCombate: Boolean(mesa.emCombate) };
 }
 

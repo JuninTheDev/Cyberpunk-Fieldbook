@@ -267,3 +267,14 @@ test('C110: a wiki serve ao jogador a tela e a regra da grade (o módulo e o que
   assert.match(criador, /href: 'foundry-sistema\/styles\/grade\.css'/);
   assert.match(criador, /\['inventario', 'Inventário'\]/);
 });
+
+test('C136: a grade da mesa na wiki mantém a caixa vazia com 0 (a arma, sem quantidade, 1); a prévia da página confere com as travas do pedido (o combate e a mesa aberta, que o servidor manda)', async () => {
+  const { gradeDaMesa } = await import('../../foundry-sistema/scripts/compartilhado/grade-ui.mjs');
+  const linha = (id, qtd) => ({ id, nome: id, ...(qtd === undefined ? {} : { qtd }), grade: { lugar: 'cinto', x: 0, y: 0 }, tamanho: { l: 1, a: 1 } });
+  const grade = gradeDaMesa({ lugares: [{ id: 'cinto', tipo: 'grade', l: 6, a: 1 }], itens: [linha('vazia', 0), linha('arma'), linha('cheia', 20)] });
+  assert.deepEqual(grade.itens.map(item => [item.id, item.qtd]), [['vazia', 0], ['arma', 1], ['cheia', 20]]);
+  // A mesa aberta só existe com o Foundry da mesa no ar: o G4 não a liga. A página passa as duas travas ao conferir.
+  const criador = fs.readFileSync(new URL('../../criador.js', import.meta.url), 'utf8');
+  assert.match(criador, /const travas = criacao \? \{\} : \{ emCombate: doc\.mesa\.emCombate === true, mesaAberta: answer\.data\.mesaAberta === true \};/);
+  assert.match(criador, /conferirOperacao\(projetado, lugares, \{ tipo: 'mover', item: item\.id, para: destino \}, \{ body, \.\.\.travas \}\)/);
+});

@@ -12175,6 +12175,45 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Fica para o próximo:** as decisões do mestre do ciclo 259 (o coldre como "fácil acesso"; o recarregar com a munição
   do esconderijo).
 
+### Ciclo 262 (2026-12-10): C136, os erros do inventário que a equipe achou (sessão KouArt)
+
+- **Origem:** a revisão da equipe de 2026-12-10 (jogabilidade, mecânicas, mestre, usabilidade e QA, só leitura) achou
+  cinco erros; o mestre escolheu corrigir estes antes das melhorias.
+- **Entrega:**
+  - **A pilha vazia:** `quantidadeDaPilha` em `compartilhado/regras-grade.mjs` (sem número, 1; o 0 é 0), no lugar do
+    `Number(x) || 1` da regra, do `juntarNaGrade`, da ficha que vai à wiki (`wiki-inventario.mjs`), da grade da mesa na
+    página (`grade-ui.mjs`) e do servidor (`api-inventario.js`, com a mesma conta, porque ele não importa a regra ali).
+    Juntar uma vazia é recusado com `MOTIVO_DA_VAZIA`; juntar numa vazia a enche, sem criar unidade.
+  - **Juntar na ficha do Foundry:** `ficha-personagem.mjs` e `ficha-conteiner.mjs` passam o `podeJuntar` (com os upgrades
+    da pilha de destino) e o `aoJuntar` (o `juntarNaGrade`) à grade, como a wiki já fazia.
+  - **O BODY da grade:** `bodyDoAtor` lê o BODY preparado do documento (com o `body.quadro` do quadro linear), o mesmo da
+    ficha e do `podeEmpunhar`; nos dados (a migração, a criação), o gravado. A grade confere de novo quando o BODY muda: o
+    `inventario-grade.mjs` guarda o BODY antes da mudança do item, do ator e do efeito, e reconcilia se ele mudou.
+  - **A recusa das mãos:** o `moverNaGrade` confere as mãos do Foundry antes de pedir, e o motivo diz quantas a arma pede
+    e quantas estão livres (a arma equipada em "Para organizar" segura uma); antes, só "a mesa não deixou".
+  - **A prévia da wiki:** o `GET /inventario/ops` devolve `mesaAberta`, e o `criador.js` confere a sombra do arraste com o
+    combate e a mesa aberta (fora da criação), as mesmas travas do pedido.
+- **Testes de referência:** G3, "C136: a pilha vazia continua vazia…", "C136: o BODY da grade é o da ficha…" e "C136: a
+  grade da mesa na wiki mantém a caixa vazia…"; o isolado das travas do servidor (`api.test.js`) confere o `mesaAberta`,
+  a caixa vazia com 0 e o juntar dela recusado. G4, "C136: os erros do inventário na mesa" (a vazia recusada e enchida; o
+  toque numa pilha e noutra na ficha junta 10 e 20 em 30; o motivo das mãos; o BODY 12 por um efeito no `body.quadro` e o
+  Linear Frame β de verdade, vestido e tirado pela ficha, com a arma branca de duas mãos e a pistola: sem o quadro, uma
+  vai para "Para organizar") e "C136 (wiki)" (em combate, a sombra de guardar diz o motivo do combate, e a do mesmo uso,
+  "Cabe", sem pedido nenhum).
+- **Portões:** G1 e G2 limpos; G3 1002/1002; G4 384/384 (744 s); os isolados do servidor e do mapa público, 39/39. O
+  primeiro G4 inteiro deu 383/384: o C108 conferia o aviso antigo das mãos ("não tem mãos livres para equipar"), que a
+  recusa nova trocava; a recusa nova passou a dizer a mesma frase, com as contas entre parênteses, e o C108 ficou como
+  estava.
+- **Mutações:** 16 de 17 caíram: 9 no G3 e nos isolados (a quantidade com o `|| 1`; sem a recusa da vazia; a vazia de
+  destino contando 1; o BODY gravado no documento; sem o `mesaAberta` no servidor; a quantidade do servidor e da grade
+  da página com o `|| 1`; a sombra sem as travas; a mesa aberta sempre falsa) e 7 no G4 (sem a recusa da vazia no
+  `juntarNaGrade`; a vazia de destino contando 1; a ficha sem o `podeJuntar` e sem o `aoJuntar`; sem a conferência das
+  mãos; sem a reconciliação do BODY; sem guardar o BODY antes da mudança do item). Uma equivalente: a quantidade com o
+  `|| 1` no `wiki-inventario.mjs`, porque o `juntarNaGrade` confere a vazia de novo, com o mesmo motivo, e no dividir e
+  no mover o 0 e o 1 dão o mesmo resultado; ficou, para a regra ler a mesma quantidade em todo lugar. Na primeira
+  rodada, quatro das do G4 só pareciam sobreviver: o G4 tinha pulado a parte do Foundry (a lição no QUALITY_GATES). Os
+  arquivos voltaram pelo md5.
+
 ### Ciclo 261 (2026-12-10): C135, o saque do coldre e o recarregar com o que está junto (sessão KouArt)
 
 - **Origem:** as duas decisões do mestre que o ciclo 259 deixou abertas, respondidas em 2026-12-10: o coldre conta como

@@ -48,10 +48,12 @@ module.exports.createInventory = function createInventory({ charactersDir, write
   const recent = (ops, now) => ops.filter(op => op.estado === 'pendente' || !(Date.parse(op.decidido) <= now - DIA));
   const pendingOf = ops => ops.filter(op => op.estado === 'pendente').sort((x, y) => x.seq - y.seq);
 
+  // A quantidade da linha (o quantidadeDaPilha da regra, o C136): sem número, 1; 0 é 0 (a caixa vazia).
+  const qtyOf = valor => (valor === undefined || valor === null || valor === '' ? 1 : Math.max(0, Number(valor) || 0));
   // A ficha da mesa como a regra a lê: os itens com a regra (o Foundry 14 manda desde o C111), os lugares e o BODY.
   const itemsOf = mesa => (Array.isArray(mesa && mesa.itens) ? mesa.itens : [])
     .filter(linha => linha && linha.regra && typeof linha.regra === 'object')
-    .map(linha => ({ ...linha.regra, id: String(linha.id ?? ''), name: String(linha.nome ?? ''), qtd: Number(linha.qtd) || 1, grade: linha.grade || null }));
+    .map(linha => ({ ...linha.regra, id: String(linha.id ?? ''), name: String(linha.nome ?? ''), qtd: qtyOf(linha.qtd), grade: linha.grade || null }));
   const bodyOf = mesa => Number(mesa && mesa.stats && mesa.stats.BODY) || 0;
   const onTable = doc => Boolean(doc.mesa && Number(doc.mesa.geracao) === 14 && Array.isArray(doc.mesa.lugares) && doc.mesa.lugares.length && itemsOf(doc.mesa).length);
 
@@ -87,7 +89,8 @@ module.exports.createInventory = function createInventory({ charactersDir, write
     }
     if (!onTable(doc)) return { seq, ops: shown, projetado: null };
     const r = await loadRules();
-    return { seq, ops: shown, projetado: r.projetar(itemsOf(doc.mesa), pendingOf(shown), doc.mesa.lugares, { body: bodyOf(doc.mesa) }) };
+    // A mesa aberta vai junto (o C136): a página confere a sombra do arraste com as mesmas travas do pedido.
+    return { seq, ops: shown, projetado: r.projetar(itemsOf(doc.mesa), pendingOf(shown), doc.mesa.lugares, { body: bodyOf(doc.mesa) }), mesaAberta: await mesaAberta(doc) };
   }
 
   // Uma operação nova. autor: o nome de quem pediu ('mestre' para o mestre). Devolve { status, data }.

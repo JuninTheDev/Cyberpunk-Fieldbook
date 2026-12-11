@@ -204,3 +204,29 @@ test('C114: quem aplica no Foundry: o mestre ativo; sem ele, o primeiro jogador 
   aplicadorDaFila({ donos });
   assert.deepEqual(donos, ['c', 'a']);
 });
+
+test('C136: a pilha vazia continua vazia: a quantidade sem número é 1 e o 0 é 0; juntar uma vazia é recusado com o motivo, e juntar numa vazia a enche sem criar unidade', async () => {
+  const regras = await import('../../foundry-sistema/scripts/compartilhado/regras-grade.mjs');
+  assert.deepEqual([undefined, null, '', 0, '0', 3, '12', -2, 'x'].map(regras.quantidadeDaPilha), [1, 1, 1, 0, 0, 3, 12, 0, 0]);
+  const itens = [
+    doCatalogo('core_ammo:heavy-pistol-basic', { id: 'vazia', qtd: 0, grade: noLugar('cinto', 0, 0) }),
+    doCatalogo('core_ammo:heavy-pistol-basic', { id: 'cheia', qtd: 20, grade: noLugar('cinto', 1, 0) })
+  ].map(resumido);
+  const juntar = (item, alvo) => ({ tipo: 'juntar', item, alvo });
+  assert.equal(conferirOperacao(itens, LUGARES, juntar('vazia', 'cheia')), regras.MOTIVO_DA_VAZIA('Heavy Pistol (Basic)'));
+  assert.equal(regras.MOTIVO_DA_VAZIA('Heavy Pistol (Basic)'), 'Heavy Pistol (Basic) está vazia: não há o que juntar.');
+  assert.equal(conferirOperacao(itens, LUGARES, juntar('cheia', 'vazia')), null);
+  const depois = regras.aplicarOperacao(itens, { id: 'j', ...juntar('cheia', 'vazia') });
+  assert.deepEqual(depois.map(item => [item.id, item.qtd]), [['vazia', 20]]);
+  // A soma não muda (antes, a vazia contava 1: 21).
+  const projetado = projetar(itens, [{ id: 'j', seq: 1, ...juntar('cheia', 'vazia') }], LUGARES);
+  assert.equal(projetado.filter(item => item.type === 'municao').reduce((soma, item) => soma + item.qtd, 0), 20);
+});
+
+test('C136: o BODY da grade é o da ficha: no documento, o preparado (com o quadro linear); nos dados (a migração, a criação), o gravado', async () => {
+  const { bodyDoAtor } = await import('../../foundry-sistema/scripts/regras-grade-ator.mjs');
+  const documento = { _source: { system: { atributos: { body: { valor: 6 } } } }, system: { atributos: { body: { valor: 12, quadro: 12 } } } };
+  assert.equal(bodyDoAtor(documento), 12);
+  assert.equal(bodyDoAtor({ system: { atributos: { body: { valor: 6 } } } }), 6);
+  assert.equal(bodyDoAtor(null), 0);
+});
