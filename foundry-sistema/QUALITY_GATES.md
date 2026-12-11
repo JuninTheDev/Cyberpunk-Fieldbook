@@ -36,6 +36,9 @@ mudança (ou a rodada seguinte passa). O C59 é para consertá-las.
   duas na mesma rodada (2 de 4 rodadas do master; 1 das 5 mutações do G4).
 - **`inventário (C16)`, a luz da lanterna nos dois clientes:** 1 de 4 rodadas do master.
 - **`tokens dinâmicos (o C45, parte 2)`:** 2 de 4 rodadas do master; e o `andar do token dinâmico (o C52)`, junto, uma vez.
+- **`jogador ataca` (o passo do "sem mestre não gasta bala"):** 1 vez, no ciclo 263 ("Cannot read properties of undefined
+  (reading 'system')": a pistola criada pelo mestre ainda não tinha chegado ao cliente do jogador); a rodada seguinte
+  passou.
 
 **O ciclo 201 (o C60):** os portões de uma vez, com a lista dos arquivos num lugar só: `node tests/portoes.js` (o G1 a G3),
 `--g4` (o G4, com o Foundry 14 e o Node 24 da pasta descartável) e `--servidor` (o teste dos scripts do servidor). O
@@ -727,6 +730,10 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
 - **O G3 roda de novo depois do registro do ciclo** (ciclo 256): o C63 confere a versão do `system.json` contra o último
   ciclo do MIGRATION_STATUS. O ciclo 255 rodou o G3 antes de escrever o registro e foi ao master com a versão velha. O
   G3 final vem depois da documentação, junto da versão nova.
+- **O cenário confere o ponto de partida** (ciclo 263, o C137): o passo novo movia os itens para a posição de saída com
+  o `moverNaGrade` sem olhar a resposta; o ator não tinha o Carryall (sem mochila), o computador foi sozinho para os
+  bolsos, e a pistola não saiu do coldre. O passo caiu por isso, e não pelo código. Agora ele confere a posição de saída
+  (`inicio`) antes de agir, e o executor das mutações repete o G4 que pulou a parte do Foundry.
 - **O padrão com `||` engole o zero** (ciclo 262, o C136): o `Number(qtd) || 1` dava 1 à arma sem quantidade, como
   devia, e também à caixa de munição que o recarregar esvaziou: ao juntar, ela virava uma bala. O padrão vale só para o
   que não tem número (`undefined`, `null`, `''`); o 0 é um valor. Uma função só (`quantidadeDaPilha`), em todos os lugares

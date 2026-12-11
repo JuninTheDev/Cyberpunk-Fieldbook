@@ -57,7 +57,31 @@ const botaoDoItem = (item, { editavel, selecionado, titulo, pendentes }, estilo 
 // Shift + clique; Cancelar desiste da escolha (o "Segurando" da wiki). abrir: false sem quem abra (a wiki). item.detalhe: { dano, cdt, maos, pente: { atual, max }, municao, sp: { cabeca, corpo } }, o que quem usa
 // souber (o Foundry pelo item; a wiki pela linha da mesa). lugar: o lugar do item ({ nome, tipo }).
 export const NOMES_DO_TIPO = Object.freeze({ arma: 'Arma', municao: 'Munição', armadura: 'Armadura', equipamento: 'Equipamento', cyberdeck: 'Cyberdeck', cyberware: 'Cyberware', roupa: 'Roupa', droga: 'Droga', programa: 'Programa', veiculo: 'Veículo', upgrade: 'Upgrade' });
-export function htmlDoPainel(item, { editavel = true, lugar = null, abrir = true } = {}) {
+// Para onde o item vai sem arrastar (o C137, o "Mover para…"): cada lugar em que ele cabe, fora o dele, com o primeiro
+// espaço livre (nas grades, de cima para baixo e da esquerda para a direita, como está e depois girado). conferir: a mesma
+// do arraste (o motivo ou null). Devolve [{ id, nome, destino }], na ordem dos lugares.
+export function destinosDoItem(item, lugares, conferir) {
+  if (!item) return [];
+  const t = tamanhoDe(item);
+  const quadrado = !t || dimensoes(t, false).l === dimensoes(t, true).l;
+  const giros = quadrado ? [Boolean(item.grade?.girado)] : [Boolean(item.grade?.girado), !item.grade?.girado];
+  const destinos = [];
+  for (const lugar of lugares) {
+    if (lugar.id === item.grade?.lugar) continue;
+    let destino = null;
+    if (lugar.tipo !== 'grade') destino = conferir(item, { lugar: lugar.id, x: 0, y: 0, girado: false }) ? null : { lugar: lugar.id, x: 0, y: 0, girado: false };
+    else {
+      for (const girado of giros) {
+        for (let y = 0; y < lugar.a && !destino; y++) for (let x = 0; x < lugar.l && !destino; x++) if (!conferir(item, { lugar: lugar.id, x, y, girado })) destino = { lugar: lugar.id, x, y, girado };
+        if (destino) break;
+      }
+    }
+    if (destino) destinos.push({ id: lugar.id, nome: lugar.nome ?? lugar.id, destino });
+  }
+  return destinos;
+}
+
+export function htmlDoPainel(item, { editavel = true, lugar = null, abrir = true, destinos = null } = {}) {
   if (!item) return '<p class="grade-painel-vazio">Escolha um item para ver os dados dele.</p>';
   const d = item.detalhe ?? {};
   const t = tamanhoDe(item);
@@ -76,9 +100,14 @@ export function htmlDoPainel(item, { editavel = true, lugar = null, abrir = true
 <h3 class="grade-painel-nome">${esc(item.name)}</h3>
 ${anel}${pente ? `<p class="grade-painel-municao">${d.municao ? esc(d.municao) : 'Sem munição no pente'}</p>` : ''}
 <dl class="grade-painel-dados">${dados.map(([rotulo, valor]) => `<div><dt>${rotulo}</dt><dd>${esc(valor)}</dd></div>`).join('')}</dl>
-<div class="grade-painel-acoes">${botao('girar', '↻ Girar', giravel)}${botao('dividir', '⇅ Dividir', editavel && Number(item.qtd) > 1)}${botao('abrir', 'Abrir', abrir)}${botao('soltar', '✕ Cancelar')}</div>
+${editavel && destinos ? htmlDoMover(destinos) : ''}<div class="grade-painel-acoes">${botao('girar', '↻ Girar', giravel)}${botao('dividir', '⇅ Dividir', editavel && Number(item.qtd) > 1)}${botao('abrir', 'Abrir', abrir)}${botao('soltar', '✕ Cancelar')}</div>
 </div>`;
 }
+
+// O "Mover para…" do painel (o C137): a lista do aparelho (no celular, a roda de escolha), com os lugares em que o item cabe.
+const htmlDoMover = destinos => (destinos.length
+  ? `<label class="grade-painel-mover"><span>Mover para</span><select data-painel-mover><option value="">Escolha o lugar…</option>${destinos.map(d => `<option value="${esc(d.id)}">${esc(d.nome)}</option>`).join('')}</select></label>`
+  : '<p class="grade-painel-mover vazio">Não cabe em outro lugar.</p>');
 
 // A silhueta do corpo (o C131): os encaixes ficam em volta dela (o grade.css os põe nos lados; no celular, some e o
 // corpo volta a ser a lista). Só enfeite: o leitor de tela e o ponteiro passam por ela.
@@ -188,7 +217,7 @@ export function ligarGrade(raiz, opcoes) {
   const desenharPainel = () => {
     if (!painel) return;
     const item = itemDe(selecionado);
-    painel.innerHTML = htmlDoPainel(item, { editavel, lugar: item?.grade ? lugarDe(item.grade.lugar) : null, abrir: Boolean(opcoes.aoAbrir) });
+    painel.innerHTML = htmlDoPainel(item, { editavel, lugar: item?.grade ? lugarDe(item.grade.lugar) : null, abrir: Boolean(opcoes.aoAbrir), destinos: editavel && item ? destinosDoItem(item, lugares, conferir) : null });
   };
   // Onde o escolhido cabe (o C132): nas grades, o quadrado de cada posição em que ele cabe como está (sem girar) fica aceso.
   // Só enfeite: o ponteiro passa (o toque no quadrado é o do lugar).
@@ -356,6 +385,15 @@ export function ligarGrade(raiz, opcoes) {
       if (motivo) return avisar(raiz, `Não gira aqui: ${motivo}`, 'nao');
       soltarEm(item, destino);
     }
+  }, naRaiz);
+  // O "Mover para…" (o C137): o lugar escolhido leva o item ao primeiro espaço livre dele, pelo mesmo aoMover do arraste.
+  painel?.addEventListener('change', evento => {
+    const lista = evento.target.closest?.('[data-painel-mover]');
+    const item = itemDe(selecionado);
+    if (!lista || !item || !editavel || !lista.value) return;
+    const escolhido = destinosDoItem(item, lugares, conferir).find(d => d.id === lista.value);
+    escolher('');
+    soltarEm(item, escolhido?.destino ?? null);
   }, naRaiz);
   raiz.addEventListener('dblclick', evento => {
     const el = evento.target.closest('.grade-item, .par');

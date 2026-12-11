@@ -278,3 +278,41 @@ test('C136: a grade da mesa na wiki mantém a caixa vazia com 0 (a arma, sem qua
   assert.match(criador, /const travas = criacao \? \{\} : \{ emCombate: doc\.mesa\.emCombate === true, mesaAberta: answer\.data\.mesaAberta === true \};/);
   assert.match(criador, /conferirOperacao\(projetado, lugares, \{ tipo: 'mover', item: item\.id, para: destino \}, \{ body, \.\.\.travas \}\)/);
 });
+
+test('C137: o "Mover para…": cada lugar em que o item cabe, fora o dele, com o primeiro espaço livre (girado quando só assim cabe); o painel só o mostra para quem edita', async () => {
+  const { destinosDoItem } = await import('../../foundry-sistema/scripts/compartilhado/grade-ui.mjs');
+  const { conferirOperacao } = await import('../../foundry-sistema/scripts/compartilhado/regras-grade.mjs');
+  const itens = [
+    doCatalogo('core_weapons:heavy-pistol', { id: 'pistola', qtd: 1, grade: noLugar('bolsos', 0, 0) }),
+    doCatalogo('core_weapons:assault-rifle', { id: 'rifle', qtd: 1, grade: noLugar('costas') }),
+    doCatalogo('core_gear:computer', { id: 'pc', qtd: 1, grade: noLugar('mochila', 0, 0) }),
+    doCatalogo('core_gear:flashlight', { id: 'lanterna', qtd: 1, grade: noLugar('cinto', 0, 0) })
+  ];
+  const conferir = (item, destino) => conferirOperacao(itens, LUGARES, { tipo: 'mover', item: item.id, para: destino }, { body: 6 });
+  const pistola = itens[0];
+  const destinos = destinosDoItem(pistola, LUGARES, conferir);
+  const porLugar = Object.fromEntries(destinos.map(d => [d.id, d.destino]));
+  // As duas mãos e o coldre (vazios), a mochila depois do computador, o esconderijo e "Para organizar"; não os bolsos
+  // (é onde ela está), nem a cabeça, o tronco, as costas (o fuzil) ou o cinto (ela tem 2×2; o cinto, uma linha).
+  assert.deepEqual(destinos.map(d => d.id), ['corpo:maoPrincipal', 'corpo:maoSecundaria', 'coldre', 'mochila', 'esconderijo', 'organizar']);
+  assert.deepEqual(porLugar.coldre, { lugar: 'coldre', x: 0, y: 0, girado: false });
+  assert.deepEqual(porLugar.mochila, { lugar: 'mochila', x: 2, y: 0, girado: false });
+  // Cada destino é aceito pela mesma conferência do arraste.
+  for (const d of destinos) assert.equal(conferir(pistola, d.destino), null, d.id);
+  // A faca (1×2) só cabe no cinto deitada: o primeiro espaço livre depois da lanterna, girado.
+  const faca = doCatalogo('core_weapons:light-melee', { id: 'faca', qtd: 1, grade: noLugar('esconderijo', 0, 0) });
+  const comFaca = [...itens, faca];
+  const conferirFaca = (item, destino) => conferirOperacao(comFaca, LUGARES, { tipo: 'mover', item: item.id, para: destino }, { body: 6 });
+  assert.deepEqual(destinosDoItem(faca, LUGARES, conferirFaca).find(d => d.id === 'cinto')?.destino, { lugar: 'cinto', x: 1, y: 0, girado: true });
+  // Nos bolsos, a faca cabe reta (o primeiro livre, depois da pistola 2×2).
+  assert.deepEqual(destinosDoItem(faca, LUGARES, conferirFaca).find(d => d.id === 'bolsos')?.destino, { lugar: 'bolsos', x: 2, y: 0, girado: false });
+  // Sem item, nada.
+  assert.deepEqual(destinosDoItem(null, LUGARES, conferir), []);
+  // O painel: a lista com os nomes, para quem edita; sem destinos, o aviso; sem editar, nada.
+  const html = htmlDoPainel(pistola, { lugar: { nome: 'Bolsos', tipo: 'grade' }, destinos });
+  assert.match(html, /<label class="grade-painel-mover"><span>Mover para<\/span><select data-painel-mover><option value="">Escolha o lugar…<\/option><option value="corpo:maoPrincipal">Mão principal<\/option>/);
+  assert.deepEqual([...html.matchAll(/<option value="([^"]+)">/g)].map(m => m[1]), destinos.map(d => d.id));
+  assert.match(htmlDoPainel(pistola, { destinos: [] }), /<p class="grade-painel-mover vazio">Não cabe em outro lugar.<\/p>/);
+  assert.doesNotMatch(htmlDoPainel(pistola, { editavel: false, destinos }), /grade-painel-mover/);
+  assert.doesNotMatch(htmlDoPainel(pistola), /grade-painel-mover/);
+});

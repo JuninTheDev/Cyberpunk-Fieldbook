@@ -1175,7 +1175,7 @@ guardada, o SP, o BODY e o dinheiro; o resto da coluna é ruído nesta aba.
 - [x] **C136. Os erros do inventário que a equipe achou:** feito no ciclo 262 (sessão KouArt, 2026-12-10). A revisão da
   equipe de 2026-12-10: a pilha vazia que vira uma unidade ao juntar; juntar pilhas na ficha do Foundry; o BODY da grade
   sem o quadro linear; a recusa das mãos sem o motivo; e a prévia da wiki sem as travas de combate e da mesa aberta.
-- [~] **C137. "Mover para…" no painel do item:** em andamento (sessão KouArt, 2026-12-10). O pacote de usabilidade da
+- [x] **C137. "Mover para…" no painel do item:** feito no ciclo 263 (sessão KouArt, 2026-12-10). O pacote de usabilidade da
   revisão de 2026-12-10 (os itens 6 a 12), que o mestre escolheu: um botão leva o item ao primeiro espaço livre do lugar
   escolhido (as mãos, o coldre, a mochila, o esconderijo), sem arrastar; serve ao celular, ao teclado e ao leitor de tela.
 - [~] **C138. Desfazer:** em andamento (sessão KouArt, 2026-12-10). No Foundry, desfazer o último movimento (e o ARRUMAR)

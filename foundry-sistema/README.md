@@ -1017,7 +1017,11 @@ E a do navegador de cada um:
   mostra, na coluna da esquerda da aba, o "scan" dele: a sigla e o tipo, o nome, o anel do pente com a munição carregada
   (vermelho quando vazio), o dano, o CDT, as mãos, o SP da armadura, o tamanho, o lugar e a quantidade, com **Girar** (na
   grade, o item que não é quadrado; onde não gira, o aviso diz o motivo), **Dividir** (a pilha), **Abrir** e **Soltar**.
-  É o caminho do toque para girar e dividir. **A silhueta** (ciclo 257): o corpo é uma silhueta em arame com os encaixes
+  É o caminho do toque para girar e dividir. **Mover para…** (ciclo 263): no painel, a lista dos lugares em que o item
+  cabe (as mãos, o coldre, a mochila, o esconderijo, "Para organizar"…); escolher um leva o item ao primeiro espaço livre
+  de lá (de cima para baixo e da esquerda para a direita, girado se só assim cabe), pela mesma conferência do arraste, na
+  ficha do Foundry e na wiki. No celular, a lista abre a roda de escolha do aparelho; serve também ao teclado e ao leitor
+  de tela. **A silhueta** (ciclo 257): o corpo é uma silhueta em arame com os encaixes
   dos dois lados (a cabeça, o tronco, a mão principal e o coldre à esquerda; o deck, a mochila, a mão secundária e as
   costas à direita), ligados a ela por linhas tracejadas, e a roupa e o que está em uso embaixo; no celular, volta a ser
   a lista. O encaixe diz o estado do item: o pente ("6/8"), **VAZIO** em vermelho na arma sem munição, e o SP da parte

@@ -214,6 +214,12 @@
 .grade-painel-acoes button:hover { border-color: var(--grade-destaque); background: color-mix(in srgb, var(--grade-destaque) 18%, var(--grade-fundo)); }
 .grade-painel-acoes button:focus-visible { outline: 2px solid var(--grade-texto); outline-offset: 2px; }
 @media (max-width: 640px) { .grade-painel-acoes button { min-height: 44px; } }
+/* O "Mover para…" (o C137): o rótulo e a lista na mesma linha, com a altura dos botões. */
+.grade-painel-mover { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-family: var(--grade-dados); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--grade-texto); }
+.grade-painel-mover select { flex: 1 1 auto; min-width: 0; min-height: 36px; margin: 0; border: 1px solid var(--grade-borda); border-radius: 0; background: var(--grade-vidro); color: var(--grade-texto); font: inherit; text-transform: none; letter-spacing: 0; }
+.grade-painel-mover select:focus-visible { outline: 2px solid var(--grade-texto); outline-offset: 2px; }
+.grade-painel-mover.vazio { color: var(--grade-fraco); text-transform: none; letter-spacing: 0; }
+@media (max-width: 640px) { .grade-painel-mover select { min-height: 44px; } }
 @media (forced-colors: active) { .grade-painel-pente { forced-color-adjust: none; border: 2px solid CanvasText; } }
 /* O tamanho da grade nas configurações do contêiner: os dois números e o × na mesma linha. */
 .cpr-fieldbook.ficha-conteiner .tamanho-da-grade { display: flex; align-items: center; gap: 6px; }

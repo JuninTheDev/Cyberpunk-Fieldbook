@@ -12175,6 +12175,31 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Fica para o próximo:** as decisões do mestre do ciclo 259 (o coldre como "fácil acesso"; o recarregar com a munição
   do esconderijo).
 
+### Ciclo 263 (2026-12-10): C137, o "Mover para…" no painel do item (sessão KouArt)
+
+- **Origem:** o pacote de usabilidade da revisão de 2026-12-10 (os itens 6 a 12, C137 a C143), que o mestre escolheu
+  em 2026-12-10. O primeiro: mover sem arrastar, o pedido de dois especialistas de jogo e do de usabilidade (no celular,
+  o jogador troca de aba no meio do movimento).
+- **Entrega:** `compartilhado/grade-ui.mjs`: `destinosDoItem(item, lugares, conferir)`, cada lugar em que o item cabe
+  (fora o dele) com o primeiro espaço livre, conferido pela mesma função do arraste (a do Foundry e a projetada da wiki,
+  com as travas); o painel (`htmlDoPainel`, opção `destinos`) mostra a lista "Mover para" só para quem edita, ou "Não
+  cabe em outro lugar."; o `ligarGrade` leva o item ao destino escolhido pelo `aoMover` de sempre e desfaz a escolha.
+  `styles/grade.css`: a lista na altura dos botões (44 px no celular). A ficha do contêiner não tem painel: fica como
+  estava.
+- **Testes de referência:** G3, "C137: o "Mover para…"…" (os lugares da pistola 2×2 nos bolsos, sem o cinto de uma
+  linha; o primeiro livre da mochila; cada destino aceito pela conferência; a faca 1×2 deitada no cinto e reta nos
+  bolsos; o painel com a lista, o aviso sem destinos e nada sem editar). G4, "C137: o "Mover para…" do painel na ficha"
+  (a pistola para o coldre, a faca para o cinto deitada, o computador para os bolsos, com o ponto de partida conferido) e
+  "C137 (wiki)" (a página pede a mudança para o primeiro espaço livre do esconderijo; um fetch trocado guarda o pedido e o
+  recusa, para o estado do Nomad ficar).
+- **Portões:** G1 e G2 limpos; G3 1003/1003; G4 386/386 (738 s); os isolados do servidor, do CSS, da acessibilidade e
+  do mapa público passaram. A primeira rodada do G4 deu 385/386: caiu o "jogador ataca" (no cliente do jogador, a
+  pistola que o mestre acabara de criar ainda não tinha chegado: `items.getName` vazio), que não passa pelo painel; a
+  rodada seguinte passou inteira. Ficou nas instáveis do QUALITY_GATES.
+- **Mutações:** 9 de 9 caíram: 5 no G3 (o lugar do item na lista; sem o giro; o último espaço livre no lugar do
+  primeiro; o encaixe sem conferir; a lista para quem não edita) e 4 no G4 (a lista sem efeito; o painel sem a lista; a
+  escolha que fica; o destino no canto 0,0 em vez do livre). Os arquivos voltaram pelo md5.
+
 ### Ciclo 262 (2026-12-10): C136, os erros do inventário que a equipe achou (sessão KouArt)
 
 - **Origem:** a revisão da equipe de 2026-12-10 (jogabilidade, mecânicas, mestre, usabilidade e QA, só leitura) achou

@@ -24049,6 +24049,61 @@ module.exports = async ({ edge, servidores, r }) => {
       return [ok, JSON.stringify(c136)];
     });
 
+    await r.passo('C137: o "Mover para…" do painel na ficha: escolher o item e o lugar na lista leva o item ao primeiro espaço livre de lá, sem arrastar; a lista só tem os lugares em que ele cabe', async () => {
+      const c137 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = id => foundry.utils.deepClone(cat[id]);
+        const api = game.system.api.inventario;
+        const g = item => { const x = item?.getFlag(S, 'grade'); return x ? [x.lugar, x.x, x.y, Boolean(x.girado)] : null; };
+        let ator;
+        try {
+          ator = await Actor.implementation.create({ name: 'C137 Mover', type: 'personagem', ownership: { default: 0 }, system: { moradia: { descricao: 'Cobertura de luxo', custo: 15000 } }, items: [
+            pegar('core_weapons:heavy-pistol'), pegar('core_gear:computer'), pegar('core_weapons:light-melee')] });
+          const pistola = ator.items.find(i => i.name === 'Heavy Pistol'), pc = ator.items.find(i => i.type === 'equipamento'), faca = ator.items.find(i => i.name === 'Light Melee');
+          const mover = (item, lugar, x = 0, y = 0) => api.moverNaGrade(item, { lugar, x, y, girado: false }, { avisar: false });
+          // Sem o Carryall, sem mochila: o computador e a faca no esconderijo, a pistola nos bolsos (vazios).
+          await mover(pc, 'esconderijo', 0, 0); await mover(faca, 'esconderijo', 2, 0); await mover(pistola, 'bolsos', 0, 0);
+          const inicio = [g(pistola), g(pc), g(faca)];
+          const ficha = ator.sheet;
+          await ficha.render({ force: true });
+          await esperar(() => ficha.rendered);
+          ficha.setPosition({ left: 0, top: 0 });
+          ficha.changeTab('inventario', 'primary');
+          const el = id => ficha.element.querySelector('.tab.inventario .grade-item[data-item-id="' + id + '"]');
+          const lista = () => ficha.element.querySelector('.tab.inventario .grade-painel [data-painel-mover]');
+          const tocar = alvo => { const r = alvo.getBoundingClientRect(); const p = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, pointerId: 1, isPrimary: true }; alvo.dispatchEvent(new PointerEvent('pointerdown', p)); window.dispatchEvent(new PointerEvent('pointerup', p)); };
+          const escolherLugar = async (item, lugar) => {
+            await esperar(() => el(item.id));
+            tocar(el(item.id));
+            await esperar(() => lista());
+            const opcoes = [...(lista()?.options ?? [])].map(o => o.value).filter(Boolean);
+            const antes = g(item);
+            lista().value = lugar;
+            lista().dispatchEvent(new Event('change', { bubbles: true }));
+            await esperar(() => JSON.stringify(g(item)) !== JSON.stringify(antes));
+            return { opcoes, depois: g(item), selecionado: Boolean(ficha.element.querySelector('.tab.inventario .grade-item.selecionado')) };
+          };
+          await esperar(() => el(pistola.id));
+          // A pistola (2×2) nos bolsos: o coldre; o cinto (uma linha) não está na lista.
+          const pistolaNoColdre = await escolherLugar(pistola, 'coldre');
+          // A faca (1×2) do esconderijo para o cinto: deitada, no primeiro espaço livre.
+          const facaNoCinto = await escolherLugar(faca, 'cinto');
+          // O computador (2×2) da mochila para os bolsos, agora vazios.
+          const pcNosBolsos = await escolherLugar(pc, 'bolsos');
+          await ficha.close();
+          return { inicio, pistolaNoColdre, facaNoCinto, pcNosBolsos };
+        } finally { if (ator) await ator.delete(); }
+      })()`);
+      const { pistolaNoColdre: p, facaNoCinto: f, pcNosBolsos: c } = c137;
+      const ok = JSON.stringify(c137.inicio) === JSON.stringify([['bolsos', 0, 0, false], ['esconderijo', 0, 0, false], ['esconderijo', 2, 0, false]])
+        && p.opcoes.includes('coldre') && !p.opcoes.includes('cinto') && !p.opcoes.includes('bolsos') && JSON.stringify(p.depois) === JSON.stringify(['coldre', 0, 0, false]) && !p.selecionado
+        && f.opcoes.includes('cinto') && JSON.stringify(f.depois) === JSON.stringify(['cinto', 0, 0, true])
+        && c.opcoes.includes('bolsos') && JSON.stringify(c.depois) === JSON.stringify(['bolsos', 0, 0, false]) && !c.selecionado;
+      return [ok, JSON.stringify(c137)];
+    });
+
     await r.passo('C109 (parte 2): o saque tem a grade do Conteúdo (10×8); com a ficha do personagem ao lado, arrastar do saque para os bolsos pega o item e o põe no quadrado; de volta, ele entra no Conteúdo onde foi solto; onde não serve, recusa e nada sai do saque; o saque menor manda o que não cabe para "Para organizar"; a migração 12 devolve o lugar a quem não tem', async () => {
       const c109b = await edge.evaluate(`(async () => {
         const S = game.system.id;
@@ -24889,6 +24944,58 @@ module.exports = async ({ edge, servidores, r }) => {
           delete window.__c136;
           return true;
         })()`);
+      }
+    });
+
+    await r.passo('C137 (wiki): o "Mover para…" do painel na página da wiki pede a mudança para o primeiro espaço livre do lugar escolhido, pelo mesmo pedido do arraste', async () => {
+      const atorId = await edge.evaluate(`(async () => { const { ator } = await game.system.api.wiki.importarPersonagem(${JSON.stringify(nomad.id)}, ''); await game.system.api.wiki.mandarFicha(ator); return ator.id; })()`);
+      let cliente;
+      try {
+        const mesa = (await api(`/api/personagens/${nomad.id}`)).personagem.mesa;
+        cliente = await abrirEdge({ porta: 9487, saida: path.join(servidores.raiz, 'tests', '.saida'), prefixo: 'v14-c137-' });
+        await cliente.ir(`${wiki}/#ficha/${nomad.id}`, 1500);
+        const naPagina = async (expressao, ms = 10000) => { const fim = Date.now() + ms; let valor; while (Date.now() < fim && !(valor = await cliente.evaluate(expressao))) await cliente.sleep(50); return valor; };
+        await naPagina(`!!document.querySelector('[data-cc-tab="inventario"]')`);
+        await cliente.evaluate(`document.querySelector('[data-cc-tab="inventario"]').click(), true`);
+        await naPagina(`!!document.querySelector('[data-cc-grade] .grade-inventario.editavel')`);
+        // Um item 1×1 dos bolsos ou do cinto, para o esconderijo (fora de combate e com a mesa fechada, vale). O pedido
+        // não chega ao servidor: a página o manda por um fetch trocado, que o guarda e recusa (o estado do Nomad fica).
+        const pequeno = mesa.itens.find(l => ['bolsos', 'cinto'].includes(l.grade?.lugar) && l.tamanho?.l === 1 && l.tamanho?.a === 1);
+        const resultado = await cliente.evaluate(`(async () => {
+          const pedidos = [];
+          const original = window.fetch;
+          window.fetch = async (url, opcoes = {}) => {
+            if (String(url).includes('/inventario/ops') && opcoes.method === 'POST') { pedidos.push(JSON.parse(opcoes.body)); return new Response(JSON.stringify({ erro: 'C137: o teste guardou o pedido.' }), { status: 409, headers: { 'Content-Type': 'application/json' } }); }
+            return original(url, opcoes);
+          };
+          try {
+            const el = document.querySelector('[data-cc-grade] [data-item-id=' + JSON.stringify(${JSON.stringify(pequeno?.id ?? '')}) + ']');
+            if (!el) return null;
+            el.scrollIntoView({ block: 'center' });
+            const r = el.getBoundingClientRect();
+            const p = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, pointerId: 1, isPrimary: true };
+            el.dispatchEvent(new PointerEvent('pointerdown', p));
+            window.dispatchEvent(new PointerEvent('pointerup', p));
+            const lista = document.querySelector('[data-cc-grade-painel] [data-painel-mover]');
+            if (!lista) return { lista: false };
+            const opcoes = [...lista.options].map(o => o.value).filter(Boolean);
+            lista.value = 'esconderijo';
+            lista.dispatchEvent(new Event('change', { bubbles: true }));
+            for (let i = 0; i < 50 && !pedidos.length; i++) await new Promise(res => setTimeout(res, 100));
+            return { lista: true, opcoes, pedidos };
+          } finally { window.fetch = original; }
+        })()`);
+        const ocupado = new Set(mesa.itens.filter(l => l.grade?.lugar === 'esconderijo').flatMap(l => Array.from({ length: (l.tamanho?.l || 1) * (l.tamanho?.a || 1) }, (_, i) => `${l.grade.x + (i % (l.tamanho?.l || 1))},${l.grade.y + Math.floor(i / (l.tamanho?.l || 1))}`)));
+        const esconderijo = mesa.lugares.find(l => l.id === 'esconderijo');
+        let livre = null;
+        for (let y = 0; esconderijo && y < esconderijo.a && !livre; y++) for (let x = 0; x < esconderijo.l && !livre; x++) if (!ocupado.has(`${x},${y}`)) livre = { x, y };
+        const pedido = resultado?.pedidos?.[0];
+        const ok = Boolean(pequeno) && resultado?.lista && resultado.opcoes.includes('esconderijo') && !resultado.opcoes.includes(pequeno.grade.lugar)
+          && resultado.pedidos.length === 1 && pedido.tipo === 'mover' && pedido.item === pequeno.id && pedido.para?.lugar === 'esconderijo' && pedido.para.x === livre?.x && pedido.para.y === livre?.y;
+        return [ok, JSON.stringify({ resultado, pequeno: pequeno?.nome, livre })];
+      } finally {
+        await cliente?.fechar();
+        await edge.evaluate(`(async () => { await game.actors.get(${JSON.stringify(atorId)})?.delete(); return true; })()`);
       }
     });
 
