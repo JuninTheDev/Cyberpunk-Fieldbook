@@ -1175,6 +1175,22 @@ guardada, o SP, o BODY e o dinheiro; o resto da coluna é ruído nesta aba.
 - [x] **C136. Os erros do inventário que a equipe achou:** feito no ciclo 262 (sessão KouArt, 2026-12-10). A revisão da
   equipe de 2026-12-10: a pilha vazia que vira uma unidade ao juntar; juntar pilhas na ficha do Foundry; o BODY da grade
   sem o quadro linear; a recusa das mãos sem o motivo; e a prévia da wiki sem as travas de combate e da mesa aberta.
+- [~] **C137. "Mover para…" no painel do item:** em andamento (sessão KouArt, 2026-12-10). O pacote de usabilidade da
+  revisão de 2026-12-10 (os itens 6 a 12), que o mestre escolheu: um botão leva o item ao primeiro espaço livre do lugar
+  escolhido (as mãos, o coldre, a mochila, o esconderijo), sem arrastar; serve ao celular, ao teclado e ao leitor de tela.
+- [~] **C138. Desfazer:** em andamento (sessão KouArt, 2026-12-10). No Foundry, desfazer o último movimento (e o ARRUMAR)
+  por alguns segundos; na wiki, cancelar um pedido que ainda espera a mesa.
+- [~] **C139. Recarregar pelo quadro de prontidão:** em andamento (sessão KouArt, 2026-12-10). A arma vazia ou com pouca
+  munição no quadro ganha o botão de recarregar, na ficha do Foundry.
+- [~] **C140. A munição que serve acende:** em andamento (sessão KouArt, 2026-12-10). Tocar na arma do quadro marca na
+  grade a munição compatível, onde quer que esteja (para achar as "+N guardadas").
+- [~] **C141. Os consumíveis no quadro:** em andamento (sessão KouArt, 2026-12-10). Uma linha "À mão" com as granadas, as
+  drogas e os kits que estão com o personagem.
+- [~] **C142. A munição à mão por tipo:** em andamento (sessão KouArt, 2026-12-10). No quadro, a munição à mão de cada
+  arma separada por tipo ("18 básica · 12 AP"), porque a recarga usa um tipo só.
+- [~] **C143. Os detalhes da grade:** em andamento (sessão KouArt, 2026-12-10). A busca da ficha marca os itens da grade;
+  o motivo da recusa aparece perto do item; o selo de pendente não some com o item escolhido; o leitor de tela diz onde o
+  cursor está.
 
 ## Fora do plano: o que só existe no CORE 0.93
 
