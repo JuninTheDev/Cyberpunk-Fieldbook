@@ -1172,6 +1172,9 @@ guardada, o SP, o BODY e o dinheiro; o resto da coluna é ruído nesta aba.
   duas decisões do mestre do ciclo 259 (2026-12-10): o coldre é "fácil acesso", e sacar dele para uma mão livre não custa
   Ação (a wiki deixa em combate; guardar continua custando); e o recarregar usa só a munição que está com o personagem
   (a mesma conta do quadro de prontidão: nem o esconderijo, nem o porta-malas, nem "Para organizar").
+- [~] **C136. Os erros do inventário que a equipe achou:** em andamento (sessão KouArt, 2026-12-10). A revisão da
+  equipe de 2026-12-10: a pilha vazia que vira uma unidade ao juntar; juntar pilhas na ficha do Foundry; o BODY da grade
+  sem o quadro linear; a recusa das mãos sem o motivo; e a prévia da wiki sem as travas de combate e da mesa aberta.
 
 ## Fora do plano: o que só existe no CORE 0.93
 
