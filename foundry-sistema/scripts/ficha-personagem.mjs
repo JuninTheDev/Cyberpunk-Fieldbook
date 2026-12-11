@@ -22,7 +22,7 @@ import { abrirEntregar, abrirPagar } from './trocas/entregar.mjs';
 import { abrirProporTroca } from './trocas/janela.mjs';
 import { perguntarDivisao } from './pilhas.mjs';
 import { ligarGrade } from './compartilhado/grade-ui.mjs';
-import { htmlDaProntidao, prontidaoDoInventario } from './compartilhado/prontidao.mjs';
+import { htmlDaProntidao, ligarProntidao, prontidaoDoInventario } from './compartilhado/prontidao.mjs';
 import { conferirLugar, podeJuntar } from './compartilhado/regras-grade.mjs';
 import { arrumarAtor, desfazerNaGrade, juntarNaGrade, lugaresDe, moverNaGrade, receberNaGrade } from './inventario-grade.mjs';
 import { upgradesDaPilha } from './pilhas.mjs';
@@ -289,7 +289,8 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
     const lugares = lugaresDe(ator);
     // O quadro de prontidão (o C133), na coluna da esquerda da aba.
     const prontidao = this.element.querySelector('.tab.inventario .grade-prontidao-painel');
-    if (prontidao) prontidao.innerHTML = htmlDaProntidao(prontidaoDoInventario(itens, lugares));
+    if (prontidao) prontidao.innerHTML = htmlDaProntidao(prontidaoDoInventario(itens, lugares), { recarregar: this.isEditable });
+    ligarProntidao(prontidao, raiz);
     const body = bodyDoAtor(ator);
     const documento = item => ator.items.get(item?.id);
     this.#desligarGrade = ligarGrade(raiz, {

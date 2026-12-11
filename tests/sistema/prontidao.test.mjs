@@ -48,15 +48,17 @@ test('C133: o resumo: as mãos, o coldre e as costas primeiro; a reserva à mão
   const { armas, paraOrganizar } = prontidaoDoInventario(itens, LUGARES);
   assert.deepEqual(armas.map(a => [a.nome, a.lugar]), [['Pistola', 'Mão principal'], ['Só o pente', 'Mão secundária'], ['Sem nada', 'Coldre'], ['Faca', 'Costas'], ['Na mochila', 'Mochila']]);
   const por = nome => armas.find(a => a.nome === nome);
-  assert.deepEqual(por('Pistola'), { id: 'Pistola', nome: 'Pistola', lugar: 'Mão principal', pente: { atual: 6, max: 8 }, municao: 'Basic', aMao: 17, guardada: 35, recargas: 2, aviso: null });
+  assert.deepEqual(por('Pistola'), { id: 'Pistola', nome: 'Pistola', lugar: 'Mão principal', pente: { atual: 6, max: 8 }, municao: 'Basic', aMao: 17, guardada: 35, recargas: 2, aviso: null,
+    porTipo: [{ nome: 'Média no cinto', qtd: 17 }],
+    servem: [{ id: 'Média no cinto', qtd: 17, lugar: 'cinto' }, { id: 'Média em casa', qtd: 30, lugar: 'Esconderijo' }, { id: 'Média a organizar', qtd: 5, lugar: 'organizar' }] });
   assert.deepEqual([por('Só o pente').aMao, por('Só o pente').recargas, por('Só o pente').aviso], [0, 0, 'sem-reserva']);
   assert.deepEqual([por('Sem nada').aMao, por('Sem nada').guardada, por('Sem nada').aviso], [0, 0, 'vazia']);
-  assert.deepEqual(por('Faca'), { id: 'faca', nome: 'Faca', lugar: 'Costas', pente: null, municao: '', aMao: 0, guardada: 0, recargas: 0, aviso: null });
+  assert.deepEqual(por('Faca'), { id: 'faca', nome: 'Faca', lugar: 'Costas', pente: null, municao: '', aMao: 0, guardada: 0, recargas: 0, aviso: null, porTipo: [], servem: [] });
   assert.deepEqual([por('Na mochila').aMao, por('Na mochila').recargas, por('Na mochila').aviso], [25, 2, null]);
   assert.equal(paraOrganizar, 2);
   // O lugar sem nome no modelo fica pelo id.
   assert.equal(prontidaoDoInventario([arma('X', 'bolsos', { atual: 1, max: 1 })], []).armas[0].lugar, 'bolsos');
-  assert.deepEqual(prontidaoDoInventario(), { armas: [], paraOrganizar: 0 });
+  assert.deepEqual(prontidaoDoInventario(), { armas: [], consumiveis: [], paraOrganizar: 0 });
 });
 
 test('C133: o HTML do quadro: uma linha por arma, com o pente, a carregada, a reserva, a guardada e o aviso; nada vazio; o nome escapado', () => {
@@ -104,4 +106,86 @@ test('C135: a munição que o recarregar usa é a que está com o personagem, a 
   assert.equal(estaComOPersonagem(municao()), true);
   // A mesma conta do quadro: o que ele soma "à mão" é o que o recarregar pode usar.
   for (const lugar of ['cinto', 'esconderijo', 'organizar', 'veiculo:carro']) assert.equal(estaComOPersonagem(municao(lugar)), estaAMao(lugar), lugar);
+});
+
+test('C139 a C142: o quadro: a munição à mão por tipo (o nome curto); onde está a que serve (à mão e guardada, com o lugar); as drogas e as granadas à mão; o ↻ só com o pente incompleto e munição à mão, e só quando pedido; o ⌖ só com munição que serve', async () => {
+  const { rotuloDaMunicao } = await import('../../foundry-sistema/scripts/compartilhado/prontidao.mjs');
+  assert.deepEqual(['Heavy Pistol (Armor-Piercing)', 'Heavy Pistol (Basic) ', 'Balas', '', null].map(rotuloDaMunicao), ['Armor-Piercing', 'Basic', 'Balas', '', '']);
+  const itens = [
+    arma('Pistola', 'corpo:maoPrincipal', { atual: 3, max: 8 }, ['heavyPistol']),
+    balas('Heavy Pistol (Basic)', 'cinto', 18, 'heavyPistol'),
+    { ...balas('Heavy Pistol (Armor-Piercing)', 'bolsos', 12, 'heavyPistol'), id: 'ap' },
+    { ...balas('Heavy Pistol (Basic)', 'esconderijo', 60, 'heavyPistol'), id: 'casa' },
+    { ...balas('Heavy Pistol (Basic)', 'mochila', 2, 'heavyPistol'), id: 'mais' },
+    arma('Cheia', 'coldre', { atual: 8, max: 8 }, ['heavyPistol']),
+    arma('Rifle', 'costas', { atual: 0, max: 25 }, ['rifle']),
+    { id: 'speed1', name: 'Speedheal', type: 'droga', qtd: 2, grade: em('bolsos') },
+    { id: 'speed2', name: 'Speedheal', tipo: 'droga', qtd: 1, grade: em('cinto') },
+    { ...balas('Grenade (Flashbang)', 'cinto', 2, 'grenade'), id: 'flash' },
+    { id: 'emcasa', name: 'Stim', type: 'droga', qtd: 4, grade: em('esconderijo') },
+    { id: 'kit', name: 'Medtech Bag', type: 'equipamento', qtd: 1, grade: em('mochila') }
+  ];
+  const quadro = prontidaoDoInventario(itens, LUGARES);
+  const pistola = quadro.armas.find(a => a.nome === 'Pistola');
+  // 18 + 2 Basic (somados pelo nome curto) e 12 AP à mão; as 60 de casa só na lista de onde está.
+  assert.deepEqual(pistola.porTipo, [{ nome: 'Basic', qtd: 20 }, { nome: 'Armor-Piercing', qtd: 12 }]);
+  assert.deepEqual(pistola.servem.map(m => [m.id, m.qtd, m.lugar]), [['Heavy Pistol (Basic)', 18, 'cinto'], ['ap', 12, 'bolsos'], ['casa', 60, 'Esconderijo'], ['mais', 2, 'Mochila']]);
+  assert.deepEqual(quadro.armas.find(a => a.nome === 'Rifle').servem, []);
+  // As drogas somadas pelo nome e as granadas; a droga do esconderijo e o kit não.
+  assert.deepEqual(quadro.consumiveis, [{ nome: 'Speedheal', qtd: 3 }, { nome: 'Grenade (Flashbang)', qtd: 2 }]);
+  const html = htmlDaProntidao(quadro, { recarregar: true });
+  const linha = nome => new RegExp(`<li [^>]*data-item-id="${nome}"[^]*?</li>`).exec(html)?.[0] ?? '';
+  assert.match(linha('Pistola'), /<span class="tipos">20 Basic · 12 Armor-Piercing<\/span>/);
+  assert.match(linha('Pistola'), /data-servem="Heavy Pistol \(Basic\) ap casa mais"/);
+  assert.match(linha('Pistola'), /<span class="servem" hidden>Munição que serve: 18 em cinto · 12 em bolsos · 60 em Esconderijo · 2 em Mochila<\/span>/);
+  assert.match(linha('Pistola'), /<span class="botoes"><button type="button" class="acender" data-acender aria-pressed="false" aria-label="Mostrar na grade a munição de Pistola" title="Onde está a munição">⌖<\/button><button type="button" class="recarregar" data-action="recarregar" aria-label="Recarregar Pistola" data-tooltip="Recarregar">↻<\/button><\/span><\/li>/);
+  // A cheia: ⌖ sim, ↻ não; o rifle sem munição: nenhum dos dois, e sem o tipo.
+  assert.match(linha('Cheia'), /class="acender"/);
+  assert.doesNotMatch(linha('Cheia'), /recarregar/);
+  assert.doesNotMatch(linha('Rifle'), /botoes|data-servem|tipos/);
+  // Com um tipo só, sem a linha dos tipos.
+  assert.doesNotMatch(htmlDaProntidao(prontidaoDoInventario(itens.filter(i => i.id !== 'ap'), LUGARES)), /class="tipos"/);
+  // Sem o recarregar (a wiki), nenhum ↻.
+  assert.doesNotMatch(htmlDaProntidao(quadro), /data-action="recarregar"/);
+  assert.match(html, /<p class="grade-prontidao-consumiveis"><b>À mão:<\/b> 3 Speedheal · 2 Grenade \(Flashbang\)<\/p>/);
+  assert.doesNotMatch(htmlDaProntidao(prontidaoDoInventario([arma('X', 'coldre', { atual: 1, max: 8 })], LUGARES)), /consumiveis/);
+});
+
+test('C140: o ⌖ acende na grade a munição que serve (o data-serve) e mostra os lugares; de novo, apaga; outra arma troca', async () => {
+  const { ligarProntidao } = await import('../../foundry-sistema/scripts/compartilhado/prontidao.mjs');
+  // Um DOM de mentira, com o que o ligarProntidao usa.
+  const elemento = (atributos = {}, filhos = []) => {
+    const el = { atributos: { ...atributos }, filhos, dataset: {},
+      getAttribute: nome => (nome in el.atributos ? el.atributos[nome] : null), setAttribute: (nome, valor) => { el.atributos[nome] = String(valor); }, removeAttribute: nome => { delete el.atributos[nome]; },
+      todos: () => [el, ...filhos.flatMap(f => f.todos())],
+      querySelectorAll: sel => el.todos().slice(1).filter(f => f.casa(sel)), querySelector: sel => el.querySelectorAll(sel)[0] ?? null,
+      closest: sel => { for (let x = el; x; x = x.pai) if (x.casa(sel)) return x; return null; },
+      casa: sel => sel.split(',').some(parte => parte.trim().split(/(?=\[)|(?=\.)/).every(p => (p.startsWith('.') ? (el.atributos.class ?? '').split(' ').includes(p.slice(1)) : p.startsWith('[') ? (([n, v]) => (v === undefined ? n in el.atributos : el.atributos[n] === v.replace(/"/g, '')))(p.slice(1, -1).split('=')) : p === el.atributos.tag)))
+    };
+    for (const f of filhos) f.pai = el;
+    return el;
+  };
+  const item = id => { const el = elemento({ tag: 'button', class: 'grade-item', 'data-item-id': id }); el.dataset.itemId = id; return el; };
+  const grade = elemento({ tag: 'div' }, [item('a'), item('b'), item('c')]);
+  const linhaDe = (ids, id) => {
+    const botao = elemento({ tag: 'button', 'data-acender': '', 'aria-pressed': 'false' });
+    const servem = elemento({ tag: 'span', class: 'servem', hidden: '' });
+    const li = elemento({ tag: 'li', 'data-servem': ids, 'data-item-id': id }, [servem, botao]);
+    li.dataset.servem = ids;
+    return { li, botao, servem };
+  };
+  const um = linhaDe('a b', 'p1'), dois = linhaDe('c', 'p2');
+  const quadro = elemento({ tag: 'div' }, [um.li, dois.li]);
+  ligarProntidao(quadro, grade);
+  const acesos = () => grade.querySelectorAll('.grade-item').filter(el => 'data-serve' in el.atributos).map(el => el.dataset.itemId);
+  quadro.onclick({ target: um.botao });
+  assert.deepEqual([acesos(), um.botao.getAttribute('aria-pressed'), 'hidden' in um.servem.atributos], [['a', 'b'], 'true', false]);
+  quadro.onclick({ target: dois.botao });
+  assert.deepEqual([acesos(), um.botao.getAttribute('aria-pressed'), 'hidden' in um.servem.atributos, dois.botao.getAttribute('aria-pressed')], [['c'], 'false', true, 'true']);
+  quadro.onclick({ target: dois.botao });
+  assert.deepEqual([acesos(), dois.botao.getAttribute('aria-pressed'), 'hidden' in dois.servem.atributos], [[], 'false', true]);
+  // Um clique fora de um ⌖ não muda nada.
+  quadro.onclick({ target: um.li });
+  assert.deepEqual(acesos(), []);
+  ligarProntidao(null, grade);
 });

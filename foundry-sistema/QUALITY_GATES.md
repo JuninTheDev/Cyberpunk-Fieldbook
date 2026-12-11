@@ -730,6 +730,12 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
 - **O G3 roda de novo depois do registro do ciclo** (ciclo 256): o C63 confere a versão do `system.json` contra o último
   ciclo do MIGRATION_STATUS. O ciclo 255 rodou o G3 antes de escrever o registro e foi ao master com a versão velha. O
   G3 final vem depois da documentação, junto da versão nova.
+- **O passo da wiki monta o que confere, e cabe no Nomad da suíte inteira** (ciclo 265, o C140): o passo novo contava
+  com uma munição do Nomad que servisse na arma; ela não existe, e o passo caiu. A primeira correção dava a ele uma
+  pistola nova: passou no G4 filtrado e caiu na suíte inteira, onde os passos de antes ocupam o coldre e as costas e ele
+  está sem mochila (a pistola não coube em lugar nenhum). Ficou a munição que serve na arma que ele já tem na mão,
+  guardada no esconderijo, tirada no fim. O passo que monta o personagem confere na suíte inteira, e a saída dele diz
+  primeiro onde cada coisa ficou.
 - **O cenário confere o ponto de partida** (ciclo 263, o C137): o passo novo movia os itens para a posição de saída com
   o `moverNaGrade` sem olhar a resposta; o ator não tinha o Carryall (sem mochila), o computador foi sozinho para os
   bolsos, e a pistola não saiu do coldre. O passo caiu por isso, e não pelo código. Agora ele confere a posição de saída

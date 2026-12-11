@@ -24190,6 +24190,59 @@ module.exports = async ({ edge, servidores, r }) => {
       return [ok, JSON.stringify(c138)];
     });
 
+    await r.passo('C139 a C142: o quadro de prontidão na ficha: a munição à mão por tipo, as drogas e as granadas à mão, o ⌖ que acende na grade a munição que serve (também a guardada) e o ↻ que recarrega a arma', async () => {
+      const c139 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const api = game.system.api.inventario;
+        let ator, ficha;
+        try {
+          ator = await Actor.implementation.create({ name: 'C139 Quadro', type: 'personagem', ownership: { default: 0 }, system: { moradia: { descricao: 'Cobertura de luxo', custo: 15000 } }, items: [
+            pegar('core_weapons:heavy-pistol'), pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 18 } }), pegar('core_ammo:heavy-pistol-armor-piercing', { system: { quantidade: 12 } }),
+            pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 60 } }), pegar('core_drugs:speedheal', { system: { quantidade: 2 } }), pegar('core_ammo:grenade-flashbang', { system: { quantidade: 2 } })] });
+          const pistola = ator.items.find(i => i.type === 'arma');
+          const basicas = ator.items.filter(i => i.type === 'municao' && /Basic/.test(i.name)).sort((a, b) => a.system.quantidade - b.system.quantidade);
+          const [cinto, casa] = basicas, ap = ator.items.find(i => /Armor-Piercing/.test(i.name)), speed = ator.items.find(i => i.type === 'droga'), flash = ator.items.find(i => /Flashbang/.test(i.name));
+          const mover = (item, lugar, x = 0, y = 0) => api.moverNaGrade(item, { lugar, x, y, girado: false }, { avisar: false });
+          await mover(pistola, 'corpo:maoPrincipal'); await mover(cinto, 'cinto', 0, 0); await mover(flash, 'cinto', 1, 0); await mover(ap, 'bolsos', 0, 0); await mover(speed, 'bolsos', 1, 0); await mover(casa, 'esconderijo', 0, 0);
+          const lugares = [pistola, cinto, ap, casa, speed, flash].map(i => i.getFlag(S, 'grade')?.lugar);
+          await pistola.recarregar({ municao: cinto });
+          await pistola.update({ 'system.pente.value': 3 });
+          ficha = ator.sheet;
+          await ficha.render({ force: true });
+          await esperar(() => ficha.rendered);
+          ficha.setPosition({ left: 0, top: 0 });
+          ficha.changeTab('inventario', 'primary');
+          const linha = () => ficha.element.querySelector('.tab.inventario .grade-prontidao-painel .grade-pronta[data-item-id="' + pistola.id + '"]');
+          await esperar(() => linha());
+          const texto = sel => linha()?.querySelector(sel)?.textContent ?? null;
+          const antes = { pente: texto('.pente'), tipos: texto('.tipos'), consumiveis: ficha.element.querySelector('.tab.inventario .grade-prontidao-consumiveis')?.textContent ?? null, servemOculto: linha()?.querySelector('.servem')?.hidden ?? null };
+          // ⌖: acende os itens da munição que serve (o esconderijo também) e mostra os lugares.
+          linha().querySelector('[data-acender]').click();
+          const acesos = [...ficha.element.querySelectorAll('.tab.inventario .grade-item[data-serve]')].map(el => el.dataset.itemId).sort();
+          const servem = { acesos: JSON.stringify(acesos) === JSON.stringify([cinto.id, ap.id, casa.id].sort()), texto: texto('.servem'), visivel: linha()?.querySelector('.servem')?.hidden === false, pressionado: linha()?.querySelector('[data-acender]')?.getAttribute('aria-pressed') };
+          linha().querySelector('[data-acender]').click();
+          const apagou = ficha.element.querySelectorAll('.tab.inventario .grade-item[data-serve]').length === 0;
+          // ↻: recarrega (a ação da ficha), e o quadro mostra o pente cheio, sem o ↻.
+          linha().querySelector('[data-action="recarregar"]').click();
+          await esperar(() => pistola.system.pente.value === 8 && texto('.pente') === '8/8');
+          const depois = { pente: texto('.pente'), semRecarregar: !linha()?.querySelector('[data-action="recarregar"]') };
+          return { lugares, antes, servem, apagou, depois };
+        } finally {
+          await ficha?.close();
+          if (ator) await ator.delete();
+        }
+      })()`);
+      const { lugares, antes, servem, apagou, depois } = c139;
+      const ok = JSON.stringify(lugares) === JSON.stringify(['corpo:maoPrincipal', 'cinto', 'bolsos', 'esconderijo', 'bolsos', 'cinto'])
+        && antes.pente === '3/8' && antes.tipos === '10 Basic · 12 Armor-Piercing' && antes.consumiveis === 'À mão: 2 Speedheal · 2 Grenade (Flashbang)' && antes.servemOculto === true
+        && servem.acesos && servem.texto === 'Munição que serve: 10 em Cinto · 12 em Bolsos · 60 em Esconderijo' && servem.visivel && servem.pressionado === 'true'
+        && apagou && depois.pente === '8/8' && depois.semRecarregar;
+      return [ok, JSON.stringify(c139)];
+    });
+
     await r.passo('C109 (parte 2): o saque tem a grade do Conteúdo (10×8); com a ficha do personagem ao lado, arrastar do saque para os bolsos pega o item e o põe no quadrado; de volta, ele entra no Conteúdo onde foi solto; onde não serve, recusa e nada sai do saque; o saque menor manda o que não cabe para "Para organizar"; a migração 12 devolve o lugar a quem não tem', async () => {
       const c109b = await edge.evaluate(`(async () => {
         const S = game.system.id;
@@ -25129,6 +25182,57 @@ module.exports = async ({ edge, servidores, r }) => {
         await edge.evaluate(`game.settings.set('${S}', 'wikiMesa', true).then(() => true)`);
         await cliente?.fechar();
         await edge.evaluate(`(async () => { await game.actors.get(${JSON.stringify(atorId)})?.delete(); return true; })()`);
+      }
+    });
+
+    await r.passo('C140 (wiki): no quadro da wiki, o ⌖ acende na grade da página a munição que serve; a wiki não recarrega (sem o ↻)', async () => {
+      // A arma de pente que o Nomad tem na mão e uma munição que serve nela, guardada (no esconderijo), na mesa e na wiki.
+      // (Na suíte inteira, o coldre e as costas dele estão ocupados e ele não tem mochila: o passo não põe arma nova.)
+      const atorId = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const { ator } = await game.system.api.wiki.importarPersonagem(${JSON.stringify(nomad.id)}, '');
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const arma = ator.items.find(i => i.type === 'arma' && String(i.getFlag(S, 'grade')?.lugar ?? '').startsWith('corpo:mao') && Number(i.system.pente?.max) > 0);
+        const aceita = arma?.system.municoes ?? [], soSmart = Boolean(arma?.perfil2077?.soSmartMelhorada);
+        const modelo = Object.values(cat).find(e => e.type === 'municao' && aceita.includes(e.system?.tipo) && (!soSmart || e.flags?.[S]?.arma2077?.smartMelhorada));
+        window.__c140ids = [];
+        window.__c140 = [arma?.name ?? null, null, modelo?.name ?? null];
+        if (!arma || !modelo) return ator.id;
+        const [balas] = await ator.createEmbeddedDocuments('Item', [foundry.utils.mergeObject(foundry.utils.deepClone(modelo), { system: { quantidade: 30 } })]);
+        window.__c140ids = [balas.id];
+        const api = game.system.api.inventario;
+        const lugar = api.lugaresDe(ator).find(l => l.id === 'esconderijo');
+        for (let n = 0; lugar && n < lugar.l * lugar.a && !window.__c140[1]; n++) if ((await api.moverNaGrade(balas, { lugar: 'esconderijo', x: n % lugar.l, y: Math.floor(n / lugar.l), girado: false }, { avisar: false })).ok) window.__c140[1] = 'esconderijo';
+        await game.system.api.wiki.mandarFicha(ator);
+        return ator.id;
+      })()`);
+      const ondeFicou = await edge.evaluate('window.__c140');
+      let cliente;
+      try {
+        cliente = await abrirEdge({ porta: 9489, saida: path.join(servidores.raiz, 'tests', '.saida'), prefixo: 'v14-c140-' });
+        await cliente.ir(`${wiki}/#ficha/${nomad.id}`, 1500);
+        const naPagina = async (expressao, ms = 10000) => { const fim = Date.now() + ms; let valor; while (Date.now() < fim && !(valor = await cliente.evaluate(expressao))) await cliente.sleep(50); return valor; };
+        await naPagina(`!!document.querySelector('[data-cc-tab="inventario"]')`);
+        await cliente.evaluate(`document.querySelector('[data-cc-tab="inventario"]').click(), true`);
+        await naPagina(`!!document.querySelector('[data-cc-grade] .grade-inventario.editavel') && !!document.querySelector('[data-cc-prontidao] [data-acender]')`);
+        const resultado = await cliente.evaluate(`(() => {
+          const linha = document.querySelector('[data-cc-prontidao] .grade-pronta[data-servem]');
+          if (!linha) return { semLinha: true };
+          const ids = linha.dataset.servem.split(' ').sort();
+          linha.querySelector('[data-acender]').click();
+          const acesos = [...document.querySelectorAll('[data-cc-grade] .grade-item[data-serve]')].map(el => el.dataset.itemId).sort();
+          const visivel = linha.querySelector('.servem').hidden === false;
+          linha.querySelector('[data-acender]').click();
+          return { ids, acesos, visivel, apagou: !document.querySelector('[data-cc-grade] .grade-item[data-serve]'), semRecarregar: !document.querySelector('[data-cc-prontidao] [data-action="recarregar"]') };
+        })()`);
+        resultado.ondeFicou = ondeFicou;
+        if (resultado.semLinha) return [false, JSON.stringify({ ondeFicou })];
+        const ok = Boolean(ondeFicou?.[0] && ondeFicou?.[1]) && (resultado.ids?.length ?? 0) > 0 && JSON.stringify(resultado.acesos) === JSON.stringify(resultado.ids) && resultado.visivel && resultado.apagou && resultado.semRecarregar;
+        return [ok, JSON.stringify(resultado)];
+      } finally {
+        await cliente?.fechar();
+        // Sem os dois itens, a ficha volta à wiki como era (os passos seguintes contam com o Nomad).
+        await edge.evaluate(`(async () => { const a = game.actors.get(${JSON.stringify(atorId)}); if (a) { await a.deleteEmbeddedDocuments('Item', (window.__c140ids || []).filter(id => a.items.has(id))); await game.system.api.wiki.mandarFicha(a); await a.delete(); } delete window.__c140; delete window.__c140ids; return true; })()`);
       }
     });
 

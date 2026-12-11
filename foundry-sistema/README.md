@@ -1046,7 +1046,11 @@ E a do navegador de cada um:
   guardadas"). A compatível é a mesma do recarregar: o tipo que a arma aceita e, na que só aceita a Smart melhorada, só
   essa. Avisa a arma de pente vazio sem munição à mão (em vermelho: o erro de sair com a pistola e deixar as balas em
   casa) e a que só tem o que está no pente; a corpo a corpo vem "Sem pente". Embaixo, quantos itens esperam em "Para
-  organizar".
+  organizar". Desde o ciclo 265: com mais de um tipo de munição à mão, a linha diz cada um ("20 Basic · 12
+  Armor-Piercing"), porque a recarga usa um tipo só; o **⌖** acende na grade a munição que serve, onde estiver (a
+  guardada também), e diz os lugares ("10 em Cinto · 60 em Esconderijo"); de novo, apaga; o **↻** (só na ficha do
+  Foundry, com o pente incompleto e munição à mão) recarrega como o botão da aba Combate; e a linha **À mão** soma as
+  drogas e as granadas que vão com o personagem ("2 Speedheal · 2 Grenade (Flashbang)").
 - **O inventário da wiki em largura total** (ciclo 260): na aba Inventário da ficha da wiki, a coluna do retrato, dos
   STATs e dos Vitais some (ela volta nas outras abas), e o inventário fica com a largura toda. Em cima, a faixa diz o HP,
   o SP, o BODY e os eddies (no celular também, no lugar da Sorte e da Humanidade); logo abaixo, o mesmo quadro de

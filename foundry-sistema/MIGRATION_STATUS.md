@@ -12175,6 +12175,35 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Fica para o próximo:** as decisões do mestre do ciclo 259 (o coldre como "fácil acesso"; o recarregar com a munição
   do esconderijo).
 
+### Ciclo 265 (2026-12-10): C139 a C142, o quadro de prontidão mais útil (sessão KouArt)
+
+- **Origem:** o pacote de usabilidade da revisão de 2026-12-10 (os itens 8 a 11), que o mestre escolheu. Os quatro
+  mexem no mesmo quadro, e foram juntos.
+- **Entrega:** `compartilhado/prontidao.mjs`:
+  - C142: `rotuloDaMunicao` (o nome entre parênteses) e `porTipo` em cada arma (a munição à mão somada pelo tipo);
+    com mais de um tipo, a linha `.tipos`.
+  - C140: `servem` em cada arma (cada munição que serve, à mão ou guardada, com o lugar); o `data-servem` na linha, o
+    botão ⌖ (`data-acender`, `aria-pressed`) e a linha `.servem` com os lugares; `ligarProntidao(quadro, raiz)` acende
+    os itens na grade (o atributo `data-serve`; `grade.css` o desenha) e mostra os lugares, um de cada vez.
+  - C141: `consumiveis` (as drogas e as granadas à mão, somadas pelo nome) e a linha "À mão". O kit médico do
+    catálogo não se gasta, e ficou de fora.
+  - C139: `htmlDaProntidao(…, { recarregar })`, o ↻ com a ação `recarregar` da ficha (a mesma da aba Combate, que acha
+    a arma pelo `data-item-id` da linha), só com o pente incompleto e munição à mão; a wiki não recarrega e não o
+    pede.
+  - `ficha-personagem.mjs` e `criador.js`: o `ligarProntidao` depois de desenhar o quadro; a ficha pede o ↻.
+- **Testes de referência:** G3, "C139 a C142: o quadro…" (os tipos, os lugares, os consumíveis, os botões) e "C140: o ⌖
+  acende…" (com um DOM de mentira: acende, troca de arma e apaga); o teste do resumo do C133 confere os campos novos com
+  o valor exato. G4, "C139 a C142: o quadro de prontidão na ficha" (os tipos, a linha À mão, o ⌖ com a munição do
+  esconderijo acesa, o ↻ que enche o pente) e "C140 (wiki)" (uma munição que serve na arma da mão do Nomad, guardada no esconderijo;
+  o ⌖ acende na página; sem ↻; a ficha volta como era no fim).
+- **Portões:** G1 e G2 limpos; G3 1005/1005; G4 390/390 (753 s); os isolados da wiki (247) passaram. Antes,
+  duas rodadas do G4 caíram no "C140 (wiki)" (o QUALITY_GATES, a lição do ciclo); numa delas, também o C134 (a
+  página sem um botão no clique, "reading 'click'"), que passou nas outras duas, sem mudança nele.
+- **Mutações:** 11 de 11 caíram: 8 no G3 (o rótulo com o nome inteiro; os tipos com a guardada; os consumíveis
+  guardados; sem as granadas; o ↻ com o pente cheio; a linha dos tipos com um tipo só; o ⌖ que não apaga a outra arma;
+  a lista sem a guardada) e 3 no G4 (a ficha sem o ↻; a ficha sem o ⌖ ligado; a wiki sem o ⌖ ligado). Os arquivos
+  voltaram pelo md5.
+
 ### Ciclo 264 (2026-12-10): C138, o Desfazer (sessão KouArt)
 
 - **Origem:** o pacote de usabilidade da revisão de 2026-12-10 (o item 7), que o mestre escolheu: um movimento errado,

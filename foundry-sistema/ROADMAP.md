@@ -1180,13 +1180,13 @@ guardada, o SP, o BODY e o dinheiro; o resto da coluna é ruído nesta aba.
   escolhido (as mãos, o coldre, a mochila, o esconderijo), sem arrastar; serve ao celular, ao teclado e ao leitor de tela.
 - [x] **C138. Desfazer:** feito no ciclo 264 (sessão KouArt, 2026-12-10). No Foundry, desfazer o último movimento (e o ARRUMAR)
   por alguns segundos; na wiki, cancelar um pedido que ainda espera a mesa.
-- [~] **C139. Recarregar pelo quadro de prontidão:** em andamento (sessão KouArt, 2026-12-10). A arma vazia ou com pouca
+- [x] **C139. Recarregar pelo quadro de prontidão:** feito no ciclo 265 (sessão KouArt, 2026-12-10). A arma vazia ou com pouca
   munição no quadro ganha o botão de recarregar, na ficha do Foundry.
-- [~] **C140. A munição que serve acende:** em andamento (sessão KouArt, 2026-12-10). Tocar na arma do quadro marca na
+- [x] **C140. A munição que serve acende:** feito no ciclo 265 (sessão KouArt, 2026-12-10). Tocar na arma do quadro marca na
   grade a munição compatível, onde quer que esteja (para achar as "+N guardadas").
-- [~] **C141. Os consumíveis no quadro:** em andamento (sessão KouArt, 2026-12-10). Uma linha "À mão" com as granadas, as
+- [x] **C141. Os consumíveis no quadro:** feito no ciclo 265 (sessão KouArt, 2026-12-10). Uma linha "À mão" com as granadas, as
   drogas e os kits que estão com o personagem.
-- [~] **C142. A munição à mão por tipo:** em andamento (sessão KouArt, 2026-12-10). No quadro, a munição à mão de cada
+- [x] **C142. A munição à mão por tipo:** feito no ciclo 265 (sessão KouArt, 2026-12-10). No quadro, a munição à mão de cada
   arma separada por tipo ("18 básica · 12 AP"), porque a recarga usa um tipo só.
 - [~] **C143. Os detalhes da grade:** em andamento (sessão KouArt, 2026-12-10). A busca da ficha marca os itens da grade;
   o motivo da recusa aparece perto do item; o selo de pendente não some com o item escolhido; o leitor de tela diz onde o

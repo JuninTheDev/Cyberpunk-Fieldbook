@@ -2001,6 +2001,8 @@
     const itens = withTableData(projetado.filter(item => item.grade), doc.mesa);
     const quadro = root.querySelector('[data-cc-prontidao]');
     if (quadro) quadro.innerHTML = readiness(itens, lugares);
+    // O ⌖ do quadro (o C140): acende na grade a munição que serve.
+    if (quadro && prontidao && prontidao.ligarProntidao) prontidao.ligarProntidao(quadro, holder);
     const ajuda = root.querySelector('[data-cc-grade-ajuda-lugar]');
     if (ajuda && !ajuda.firstElementChild) ajuda.innerHTML = GRADE_AJUDA(criacao);
     holder.ccDesligar = gradeUi.ligarGrade(holder, {
