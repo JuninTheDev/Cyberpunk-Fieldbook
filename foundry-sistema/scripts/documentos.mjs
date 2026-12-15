@@ -35,7 +35,8 @@ import { vezesNaCabeca } from './regras-lesoes.mjs';
 import { danoNaEstase, desfazerDanoNaEstase } from './cryo.mjs';
 import { gravarNoItemDoVeiculo, limparVinculosCopiados } from './vinculo-veiculo.mjs';
 import { veiculoDirigidoPor } from './tripulacao.mjs';
-import { estaComOPersonagem, motivoDeLonge } from './regras-grade-ator.mjs';
+import { estaComOPersonagem, itemNaRegra, motivoDeLonge } from './regras-grade-ator.mjs';
+import { armasAbertas } from './regras-armas-abertas.mjs';
 
 // Os botões do mestre no cartão do dano da NET (net.mjs, aplicarDanoDeNet).
 const ROTULOS_DA_NET = { cerebro: 'No cérebro dos alvos', programa: 'Num programa do alvo', rez: 'Na REZ do Black ICE ou demônio alvo' };
@@ -75,16 +76,18 @@ export class AtorCPR extends Actor {
   receberDanoVeicular(dados) { return veiculos.receberDanoVeicular(this, dados); }
   desfazerDanoVeicular(dados) { return veiculos.desfazerDanoVeicular(this, dados); }
   dirigirVeiculo(dirigindo = true) { return veiculos.dirigirVeiculo(this, dirigindo); }
+  // As armas do cyberware abertas, com a mão de cada uma (o C150; regras-armas-abertas.mjs).
+  get armasAbertas() { return armasAbertas(this.items.map(itemNaRegra)); }
   get maosLivres() {
     const armas = this.items.filter(item => item.type === 'arma' && !item.system.instaladoEm).map(item => item.system);
     const escudos = this.items.filter(item => item.type === 'armadura' && item.system.escudo && item.system.equipada).length;
-    return maosLivres({ armas, escudos, bonus: this.system.bonus.maos, body: this.system.atributos.body.valor });
+    return maosLivres({ armas, escudos, abertas: this.armasAbertas.length, bonus: this.system.bonus.maos, body: this.system.atributos.body.valor });
   }
   // As mãos para agarrar (regras.maosParaAgarrar): as livres, sem contar os punhos equipados.
   get maosParaAgarrar() {
     const armas = this.items.filter(item => item.type === 'arma' && !item.system.instaladoEm).map(item => item.system);
     const escudos = this.items.filter(item => item.type === 'armadura' && item.system.escudo && item.system.equipada).length;
-    return maosParaAgarrar({ armas, escudos, bonus: this.system.bonus.maos, body: this.system.atributos.body.valor });
+    return maosParaAgarrar({ armas, escudos, abertas: this.armasAbertas.length, bonus: this.system.bonus.maos, body: this.system.atributos.body.valor });
   }
   // Um cyberbraço (a fundação) instalado: a Briga dá pelo menos 2d6 (regras.danoDesarmado).
   get temCyberbraco() {
@@ -901,7 +904,8 @@ export class ItemCPR extends Item {
     if (!(this.type === 'arma' || (this.type === 'armadura' && sistema.escudo)) || !this.actor || this.system.equipada || mudancas.system?.equipada !== true) return;
     const arma = { type: this.type, system: sistema };
     if (!this.actor.podeEmpunhar(arma)) {
-      ui.notifications.warn(`${this.actor.name} não tem mãos livres para equipar ${this.name}.`);
+      const abertas = this.actor.armasAbertas.map(aberta => aberta.nome);
+      ui.notifications.warn(`${this.actor.name} não tem mãos livres para equipar ${this.name}.${abertas.length ? ` ${abertas.join(' e ')}: aberta no braço; fechar não gasta Ação.` : ''}`);
       mudancas.system.equipada = false;
     }
   }

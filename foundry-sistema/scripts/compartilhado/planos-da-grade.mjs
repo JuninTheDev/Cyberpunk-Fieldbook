@@ -19,10 +19,14 @@ export function planoDeEmpunhar(item, itens, lugares, { body = 0 } = {}) {
   const estado = outros.map(outro => ({ item: outro, grade: outro.grade }));
   if (MAOS.includes(item.grade?.lugar)) return { motivo: `${item.name} já está na mão.` };
   for (const mao of MAOS) if (!conferirLugar(lugares, estado, item, noEncaixe(mao), { body })) return { grades: { [item.id]: noEncaixe(mao) }, sai: [] };
-  const precisa = encaixesDoItem(item, MAOS[0], body);
+  // A mão com a arma de cyberware aberta (o C150) não troca: vai a outra.
+  const aberta = mao => encaixesDoItem(item, mao, body).some(id => lugares.find(lugar => lugar.id === id)?.aberta);
+  const mao = MAOS.find(uma => !aberta(uma));
+  if (!mao) return { motivo: conferirLugar(lugares, [], item, noEncaixe(MAOS[0]), { body }) ?? conferirLugar(lugares, [], item, noEncaixe(MAOS[1]), { body }) };
+  const precisa = encaixesDoItem(item, mao, body);
   const saem = outros.filter(outro => (encaixesDoItem(outro, outro.grade.lugar, body) ?? [outro.grade.lugar]).some(lugar => precisa.includes(lugar)));
   const ficam = estado.filter(({ item: outro }) => !saem.includes(outro));
-  const grades = { [item.id]: noEncaixe(MAOS[0]) };
+  const grades = { [item.id]: noEncaixe(mao) };
   ficam.push({ item, grade: grades[item.id] });
   for (const sai of saem) {
     const ondeEstava = item.grade && item.grade.lugar !== 'organizar' ? semRev(item.grade) : null;

@@ -9,6 +9,7 @@
 //   campanhas.json                    → a lista (nome, cor e o mundo do Foundry de cada uma);
 //   campanhas/<id>/publicar.json      → o Publicar: o que o mestre guarda e o que os jogadores veem;
 //   campanhas/<id>/regras-loja.json   → o que a loja de criação esconde nesta campanha;
+//   campanhas/<id>/segredos.json      → o nome real dos itens com segredo (o C157 do sistema do Foundry 14): só o mestre;
 //   campanhas/<id>/defeitos.json      → os defeitos escondidos das armas (o C71 do sistema do Foundry 14): só o mestre;
 //   noticias-night-city.json          → as notícias que todas as campanhas veem;
 //   agenda.json                       → as sessões marcadas de todas as campanhas.
@@ -254,6 +255,33 @@ function createCampaigns({ dataDir, legacyDir = dataDir, writeJsonAtomic, docsDi
     return data;
   }
 
+  // ---------------- O item com segredo ----------------
+  // O C157 do sistema do Foundry 14: o nome real e o que o item é, que só o mestre sabe até revelar. Fora do Foundry e do
+  // mesa.json pelos mesmos motivos do defeito escondido. A chave é a marca do item (um código sem sentido, que o item leva).
+  //   campanhas/<id>/segredos.json → { segredos: { marca: { nome, descricao, item, ator, sabem, quando } }, atualizado }
+  const SECRET_KEY_RE = /^[A-Za-z0-9]{16}$/;
+  const MAX_SECRETS = 500;
+  const readItemSecrets = id => { const data = readFile(path.join(folder(id), 'segredos.json')) || {}; return { segredos: data.segredos && typeof data.segredos === 'object' ? data.segredos : {}, atualizado: data.atualizado || null }; };
+  async function writeItemSecret(id, input) {
+    const { chave, segredo } = input && typeof input === 'object' ? input : {};
+    if (!SECRET_KEY_RE.test(String(chave || ''))) throw Object.assign(new Error('A chave do segredo é a marca do item.'), { status: 400 });
+    const data = readItemSecrets(id);
+    if (segredo === null || segredo === undefined) delete data.segredos[chave];
+    else {
+      const nome = typeof segredo === 'object' ? String(segredo.nome || '').trim().slice(0, 120) : '';
+      if (!nome) throw Object.assign(new Error('Mande { chave, segredo: { nome, descricao, item, ator, sabem } } (segredo null apaga).'), { status: 400 });
+      if (!data.segredos[chave] && Object.keys(data.segredos).length >= MAX_SECRETS) throw Object.assign(new Error(`No máximo ${MAX_SECRETS} itens com segredo por campanha.`), { status: 400 });
+      data.segredos[chave] = {
+        nome, descricao: String(segredo.descricao || '').slice(0, 1000), item: String(segredo.item || '').slice(0, 120), ator: String(segredo.ator || '').slice(0, 80),
+        sabem: (Array.isArray(segredo.sabem) ? segredo.sabem : []).slice(0, 30).map(name => String(name).slice(0, 80)), quando: new Date().toISOString()
+      };
+    }
+    data.atualizado = new Date().toISOString();
+    fs.mkdirSync(folder(id), { recursive: true });
+    await writeJsonAtomic(path.join(folder(id), 'segredos.json'), data);
+    return data;
+  }
+
   // O que os jogadores veem: os relógios marcados, com o valor de agora.
   const publicClocks = id => { const table = readTable(id); return Object.entries(table.publicos).map(([name, clock]) => ({ id: name, nome: clock.nome, passos: clock.passos, valor: table.relogios[name] || 0 })); };
 
@@ -375,7 +403,7 @@ function createCampaigns({ dataDir, legacyDir = dataDir, writeJsonAtomic, docsDi
     return item ? { id: item.id, inicio: item.inicio, ate: new Date(endOf(item)).toISOString(), titulo: item.titulo || '' } : null;
   }
 
-  return { first: FIRST.id, list, get, create, update, remove, byWorld, readPublish, writePublish, readNews, writeNews, readShopRules, writeShopRules, readTable, writeTable, readDefects, writeDefect, publicClocks, readScript, readScriptImage, writeScript, listScripts, readAgenda, agendaView, addSession, updateSession, removeSession, upcoming, sessionNow, agendaUpdated, validId: id => ID_RE.test(String(id || '')) };
+  return { first: FIRST.id, list, get, create, update, remove, byWorld, readPublish, writePublish, readNews, writeNews, readShopRules, writeShopRules, readTable, writeTable, readDefects, writeDefect, readItemSecrets, writeItemSecret, publicClocks, readScript, readScriptImage, writeScript, listScripts, readAgenda, agendaView, addSession, updateSession, removeSession, upcoming, sessionNow, agendaUpdated, validId: id => ID_RE.test(String(id || '')) };
 }
 
 module.exports = { createCampaigns, publishedOf };

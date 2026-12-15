@@ -733,6 +733,14 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
 - **A rodada parcial do G4 leva os passos da preparação** (ciclo 267): o `SO_PASSOS` sem o "Foundry 14 abre" e sem os
   passos que criam os atores dá "game is not defined" ou falhas que não existem. E a parcial sai com o código 2: serve
   para consertar, nunca como portão.
+- **O passo com o jogador, na rodada parcial, precisa dele** (ciclo 268): além do "Foundry 14 abre", o `SO_PASSOS` leva
+  "personagem novo: HP 10", "cena: Atiradora" e "jogador: entra no mesmo mundo", nesta ordem, e só então os passos novos
+  têm o Alvo, o Capanga e o navegador do jogador.
+- **A ordem dos tokens criados juntos varia** (ciclo 268): o C152 criava cinco de uma vez e lia a resposta, e depois a
+  lista, na ordem do pedido; passou sozinho e caiu na suíte inteira. O passo acha o token pela posição, e a lista da
+  janela passou a ter ordem própria (os derrotados, e pelo nome).
+- **Na suíte inteira, o passo do fim não tem cena na tela** (ciclo 268): o C150 atacava o Capanga da cena do começo, que
+  os passos do meio apagam. O passo que precisa de alvo cria a cena e o token dele.
 - **O desenho que muda de lugar muda a geometria dos testes** (ciclo 267): com duas fichas lado a lado, o coldre foi
   para baixo da outra janela, e o passo soltava no que estava por cima. O ponto do arraste se escolhe no que se vê; a
   conferência fica a mesma.

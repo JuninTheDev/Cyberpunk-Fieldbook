@@ -14,6 +14,11 @@ Sou o roteirista da campanha. **O mestre decide; eu proponho.** As regras do rot
   feche-a primeiro (skill `fechar-sessao`).
 - **O estado vivo, no servidor (só leitura):** os relógios em `campanhas/morana/mesa.json` e a ficha "Na mesa" de cada
   personagem: HP, lesões, dinheiro, munição e Humanidade.
+- **O que mudou desde a última sessão:** com uma cópia nova dos personagens do servidor (a `fechar-sessao` diz como), rode
+  `node .claude/skills/fechar-sessao/mudancas.mjs comparar <pasta temporária> morana rascunhos-do-roteirista/retrato-sessao-NN.json`
+  (NN: a sessão que acabou) e ponha a lista no começo do rascunho: os eddies, as compras, as trocas, o que cada um
+  gastou e o que guardou. Sem o retrato daquela sessão, diga ao mestre que não há com o que comparar. Só mostre a lista
+  quando ele pedir para preparar a sessão.
 - **Os rascunhos:** `rascunhos-do-roteirista/`, com as consequências agendadas e as pontas soltas das sessões
   anteriores.
 - **A sessão seguinte:**

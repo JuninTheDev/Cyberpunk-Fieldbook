@@ -212,10 +212,11 @@ export const CLASSE_DO_VEICULO = {
 export const classeDoVeiculo = ({ catalogo = '', tipo = '' } = {}) => CLASSE_DO_VEICULO[catalogo] ?? (tipo === 'maritimo' ? 'compacto' : 'carro');
 
 // Os lugares de um personagem: moradia { custo, descricao }; veiculos [{ id, nome, catalogo, tipo }]; mochila: o tamanho
-// (P, M ou G) do Carryall no encaixe "Mochila nas costas", ou null sem ele.
-export function lugaresDoPersonagem({ moradia = {}, veiculos = [], mochila = null } = {}) {
+// (P, M ou G) do Carryall no encaixe "Mochila nas costas", ou null sem ele; abertas: { [mão]: { id, nome } }, a arma de
+// cyberware aberta no braço dela (o C150): nada mais vai nessa mão.
+export function lugaresDoPersonagem({ moradia = {}, veiculos = [], mochila = null, abertas = {} } = {}) {
   const lugares = [
-    ...Object.entries(ENCAIXES).map(([id, nome]) => ({ id, nome, tipo: 'encaixe', uso: usoDoLugar(id) })),
+    ...Object.entries(ENCAIXES).map(([id, nome]) => ({ id, nome, tipo: 'encaixe', uso: usoDoLugar(id), ...(abertas[id] ? { aberta: abertas[id] } : {}) })),
     ...['corpo:roupa', 'corpo:emUso'].map(id => ({ id, nome: LISTAS[id], tipo: 'lista', uso: usoDoLugar(id) })),
     ...Object.entries(GRADES_FIXAS).map(([id, g]) => ({ id, nome: g.nome, tipo: 'grade', uso: usoDoLugar(id), l: g.l, a: g.a }))
   ];
@@ -305,6 +306,8 @@ export function conferirLugar(lugares, estado, item, destino, { body = 0 } = {})
   if (lugar.tipo === 'encaixe') {
     const ocupa = encaixesDoItem(item, lugar.id, body);
     if (!ocupa) return `${lugar.nome}: não serve para ${item.name}.`;
+    const comAberta = lugares.find(outro => outro.aberta && ocupa.includes(outro.id));
+    if (comAberta) return `${comAberta.nome}: ${comAberta.aberta.nome} está aberta nesse braço. Feche antes (não gasta Ação).`;
     for (const outro of outros.filter(outro => ENCAIXES[outro.grade.lugar])) {
       const dele = encaixesDoItem(outro.item, outro.grade.lugar, body) ?? [outro.grade.lugar];
       const comum = ocupa.find(id => dele.includes(id));

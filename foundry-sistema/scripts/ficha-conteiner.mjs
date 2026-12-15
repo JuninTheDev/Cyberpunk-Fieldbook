@@ -18,6 +18,8 @@ import { upgradesDaPilha } from './pilhas.mjs';
 import { estadoDe, itemNaRegra } from './regras-grade-ator.mjs';
 import { compraDoModelo, JEITOS, MODELOS } from './trocas/regras-banca.mjs';
 import { abrirNegociar } from './trocas/negociar.mjs';
+import { devolver, FLAG_DA_APREENSAO } from './revista.mjs';
+import { abrirSaque, dividirDoSaque, FLAG_DO_SAQUE, saqueAberto } from './saque-da-cena.mjs';
 
 const { HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -50,7 +52,10 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
       arrumarInventario: FichaConteiner.#arrumarInventario,
       abrirBanca: FichaConteiner.#abrirBanca,
       fecharBanca: FichaConteiner.#fecharBanca,
-      negociar: FichaConteiner.#negociar
+      negociar: FichaConteiner.#negociar,
+      alternarSaque: FichaConteiner.#alternarSaque,
+      dividirDoSaque: FichaConteiner.#dividirDoSaque,
+      devolverApreendido: FichaConteiner.#devolverApreendido
     }
   };
 
@@ -95,6 +100,9 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
       gerais: MARCAVEIS[s.tipo].filter(chave => !DOS_JOGADORES.includes(chave)).map(marcavel),
       dosJogadores: MARCAVEIS[s.tipo].filter(chave => DOS_JOGADORES.includes(chave)).map(marcavel),
       parceiros: parceirosDoUsuario().map(p => ({ id: p.id, nome: p.name, escolhido: p.id === parceiro?.id })),
+      // O saque (o C152): o mestre o abre e o fecha para os jogadores, e divide os eddies dos derrotados; o apreendido (o
+      // C154) volta para o dono.
+      saque: mestre && s.tipo === 'saque' && !ator.isToken ? this.#doSaque() : null,
       categorias, podeCriar, podeApagar: mestre || s.permissoes.apagar, deGraca: s.permissoes.deGraca,
       // A loja que compra dos jogadores: a dica para o jogador e, para o mestre, o "Configurar a compra" (o "Configurar a
       // loja" do CORE, na loja e no personalizado que compra).
@@ -157,6 +165,14 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   static #arrumarInventario() { return arrumarAtor(this.actor); }
+
+  #doSaque() {
+    const ator = this.actor, dono = ator.getFlag(SISTEMA, FLAG_DA_APREENSAO), { dinheiro = 0, de = [] } = ator.getFlag(SISTEMA, FLAG_DO_SAQUE) ?? {};
+    return { apreendidoDe: dono ? fromUuidSync(dono)?.name ?? 'quem não existe mais' : '', aberto: saqueAberto(ator), dinheiro, de: de.join(', ') };
+  }
+  static #alternarSaque() { return abrirSaque(this.actor, !saqueAberto(this.actor)); }
+  static #dividirDoSaque() { return dividirDoSaque(this.actor); }
+  static #devolverApreendido() { return devolver(this.actor); }
 
   // Arrastar um item para o contêiner: o mestre, ou o jogador com "Criar e pôr itens" (o players-create do CORE). Da
   // ficha de outro ator, o item sai de lá (levarItem); do diretório ou de um compêndio, entra uma cópia. Reordenar na

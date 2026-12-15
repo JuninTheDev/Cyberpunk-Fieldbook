@@ -50,6 +50,7 @@ import { netrunnerDo, temPortaDoDeck } from './netrun/regras-da-net.mjs';
 import { ARMAS_VEICULARES } from './armas-veiculos.mjs';
 import { manobra } from './direcao.mjs';
 import { porVeiculoNaCena } from './vinculo-veiculo.mjs';
+import { alternarArma, cyberwareQueAbre, estaAberta, fecharArma } from './armas-abertas.mjs';
 import { armaDaCombinacao, armaDoAcessorio, armaMontadaPronta, ehArmaDoCyberware, ehArmaMontadaEmItem } from './armas-cyberware.mjs';
 import { alternarItemFavorito, alternarPericiaFavorita, arrastoDaPericia, FLAG_FAVORITAS, FLAG_FAVORITO, listaCurta, perguntarLocalMirado } from './macros.mjs';
 import { ESTADOS_MENTAIS, estadoMental, fazerTerapia, TRACOS_DE_HARE } from './terapia.mjs';
@@ -63,6 +64,8 @@ const parte = arquivo => ({ template: caminho(`templates/personagem/${arquivo}.h
 const aba = arquivo => ({ ...parte(arquivo), scrollable: [''] });
 // Os blocos que a ficha do capanga também usa (partials: o Foundry os carrega e registra pelo caminho).
 export const bloco = arquivo => caminho(`templates/personagem/bloco-${arquivo}.hbs`);
+// A arma do cyberware que ocupa a mão (o C150): se abre, se está aberta e o braço.
+const estadoDaMao = arma => { const cyber = cyberwareQueAbre(arma); return cyber ? { abre: true, aberta: estaAberta(cyber), braco: nomeDoLado(cyber.ladoDoCyberware) } : { abre: false }; };
 const porcento = (valor, max) => (max > 0 ? Math.max(0, Math.min(100, Math.round((valor / max) * 100))) : 0);
 const slug = texto => String(texto).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 // A janela de rolagem abre no clique; Ctrl (ou ⌘) + clique rola direto. "Rolar direto" (deste navegador) inverte.
@@ -174,6 +177,7 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
       recarregar: FichaPersonagem.#recarregar,
       trocarMunicao: FichaPersonagem.#trocarMunicao,
       descarregar: FichaPersonagem.#descarregar,
+      alternarArma: FichaPersonagem.#alternarArma,
       usarVeiculo: FichaPersonagem.#usarVeiculo,
       porVeiculoNaCena: FichaPersonagem.#porVeiculoNaCena,
       dirigirVeiculo: FichaPersonagem.#dirigirVeiculo,
@@ -317,6 +321,7 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
       podeJuntar: (item, alvo) => Boolean(documento(alvo)) && podeJuntar(item, { ...alvo, upgrades: upgradesDaPilha(documento(alvo)) }),
       aoJuntar: (item, alvo) => (documento(item) && documento(alvo) ? juntarNaGrade(documento(item), documento(alvo)) : null),
       aoAbrir: item => documento(item)?.sheet.render(true),
+      aoFechar: id => fecharArma(ator.items.get(id)),
       // A ação principal (o C147): Usar a droga e o item de uso, Recarregar a arma da mão e Empunhar trocando; o resto é a
       // da grade.
       principal: item => this.#principalDoItem(documento(item), item, itens, lugares, body),
@@ -424,6 +429,8 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
         dicaAtaque: de2077.dicaAtaque, balasAutofogo: de2077.balasAutofogo, soAutofogo: Boolean(arma.getFlag(SISTEMA, 'armaVeicular')?.soAutofogo),
         // A arma do cyberware instalado (o C11) está sempre pronta, sem ocupar as mãos; a do acessório, com a arma onde ele
         // está equipada.
+        // A que ocupa a mão (o C150): Abrir e Fechar, e em que braço está.
+        ...estadoDaMao(arma),
         doCyberware: ehArmaDoCyberware(arma), doAcessorio: armaDoAcessorio(arma)?.name ?? '', daCombinacao: armaDaCombinacao(arma)?.name ?? '', pronta: arma.system.equipada || armaMontadaPronta(arma),
         resumo: [arma.danoDaArma, `CDT ${arma.system.cdt}`, arma.system.pente.max ? `${arma.system.pente.value}/${arma.system.pente.max}` : ''].filter(Boolean).join(' // ') };
     };
@@ -887,6 +894,8 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
   // load e o unload do CORE, cpr-loadable.js:57-62 e :131-134).
   static #trocarMunicao(evento, alvo) { const item = this.#item(alvo); return item ? trocarMunicao(this.actor, item.id) : null; }
   static #descarregar(evento, alvo) { return this.#item(alvo)?.descarregar(); }
+  // Abrir e fechar a arma do cyberware que ocupa a mão (o C150; armas-abertas.mjs).
+  static #alternarArma(evento, alvo) { const cyber = cyberwareQueAbre(this.#item(alvo)); return cyber && this.isEditable ? alternarArma(cyber) : null; }
   // Um veículo em uso por vez; o motorista pode começar ou parar de dirigir sem trocar a escolha.
   static #usarVeiculo(evento, alvo) {
     const item = this.#item(alvo);

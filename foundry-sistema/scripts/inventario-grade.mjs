@@ -117,6 +117,8 @@ function aoCriarAtor(ator, _dados, _opcoes, usuario) {
 // A mochila (o Carryall nas costas, e o tamanho dela) e os veículos fazem lugares: mudou um deles, confere tudo.
 function mexeNosLugares(item, mudancas) {
   if (item.type === 'veiculo') return !mudancas || foundry.utils.hasProperty(mudancas, 'system.tipo');
+  // A arma de cyberware que abriu (o C150) toma a mão dela.
+  if (item.type === 'cyberware') return Boolean(mudancas) && foundry.utils.hasProperty(mudancas, `flags.${SISTEMA}.aberta`);
   return ehCarryall(item) && (!mudancas || foundry.utils.hasProperty(mudancas, CAMINHO) || foundry.utils.hasProperty(mudancas, `flags.${SISTEMA}.${FLAG_DA_MOCHILA}`));
 }
 function depoisDoItem(item, mudancas, usuario) {

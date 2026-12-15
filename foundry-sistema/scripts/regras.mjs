@@ -102,8 +102,9 @@ export const passouNoMovimento = (total, dv) => Number(total) > Number(dv);
 
 // CORE 0.92.4 (_getHands e _getFreeHands): duas mãos + os efeitos, menos as armas empunhadas.
 // Wiki, Escudos (p. 183–184): cada escudo equipado ocupa uma mão, mesmo sem HP.
-export const maosLivres = ({ armas = [], bonus = 0, body = 0, escudos = 0 } = {}) =>
-  2 + bonus - escudos - armas.filter(arma => arma.equipada).reduce((soma, arma) => soma + maosDaArma(arma, body), 0);
+// abertas: as armas de cyberware abertas, uma mão cada (o C150; regras-armas-abertas.mjs).
+export const maosLivres = ({ armas = [], bonus = 0, body = 0, escudos = 0, abertas = 0 } = {}) =>
+  2 + bonus - escudos - abertas - armas.filter(arma => arma.equipada).reduce((soma, arma) => soma + maosDaArma(arma, body), 0);
 
 // Os quatro critFailEffect do CORE 0.92.4. A wiki detalha o emperramento (qualidade ruim) e os dois tipos de quebra.
 // O cartão informa a consequência; a moeda e o estado da arma ficam com a mesa.

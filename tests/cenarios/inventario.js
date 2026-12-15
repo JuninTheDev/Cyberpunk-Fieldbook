@@ -160,4 +160,25 @@ module.exports = async ({ edge, servidores, r }) => {
     await edge.send('Emulation.clearDeviceMetricsOverride');
     return [ok, js({ acoes, op, teclado })];
   });
+
+  await r.passo('C151: o painel Grupo na página Personagens do mestre, com a última ficha que a mesa mandou: a arma, a munição, as curas e os avisos; quem não foi para a mesa fica de fora; o nome abre a ficha; cabe no celular', async () => {
+    const { dados: { personagem: semMesa } } = await pedir('/api/personagens', 'POST', { nome: 'Sem Mesa' });
+    const quadro = `document.querySelector('[data-cc-grupo] .grupo-ficha[data-personagem="${id}"]')`;
+    const telas = {};
+    for (const [nome, l, a, celular] of [['celular', 390, 844, true], ['fullhd', 1920, 1080]]) {
+      await tela(l, a, Boolean(celular));
+      await edge.ir(`${wiki}/#personagens`, 1200);
+      const veio = await espere(`!!${quadro}`);
+      await edge.sleep(400);
+      telas[nome] = [veio, await edge.evaluate(`(() => { const el = ${quadro}; return [document.documentElement.scrollWidth <= innerWidth, getComputedStyle(el).display !== 'inline' && el.getBoundingClientRect().width > 200]; })()`)];
+      await edge.shot(`grupo-${nome}`);
+    }
+    const texto = await edge.evaluate(`${quadro}.textContent.replace(/\\s+/g, ' ').trim()`);
+    const semMesaFora = await edge.evaluate(`!document.querySelector('[data-cc-grupo] [data-personagem="${semMesa.id}"]')`);
+    await edge.evaluate(`${quadro}.querySelector('[data-grupo-abrir]').click(), true`);
+    const abriuFicha = await espere(`location.hash === '#ficha/${id}'`);
+    await edge.send('Emulation.clearDeviceMetricsOverride');
+    return [js(Object.values(telas)) === js([[true, [true, true]], [true, [true, true]]]) && /Kaz Inventário/.test(texto) && /HP 32\/45/.test(texto) && /2× Speedheal/.test(texto) && /1 para organizar/.test(texto) && /A mesa mandou em/.test(texto) && semMesaFora && abriuFicha,
+      js({ telas, texto, semMesaFora, abriuFicha })];
+  });
 };

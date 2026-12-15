@@ -173,14 +173,16 @@ export function ocupacaoDoLugar(lugar) {
 }
 
 // O HTML da tela, a partir do modelo. Os nomes e as imagens são escapados (o nome vem do jogador).
-export function htmlDaGrade(modelo, { editavel = true, selecionado = '', organizar = 0, titulo = false, pendentes = [] } = {}) {
+export function htmlDaGrade(modelo, { editavel = true, selecionado = '', organizar = 0, titulo = false, pendentes = [], fechar = false } = {}) {
   const opcoes = { editavel, selecionado, titulo, pendentes: new Set(pendentes) };
   const encaixes = modelo.filter(lugar => lugar.tipo === 'encaixe');
   const listas = modelo.filter(lugar => lugar.tipo === 'lista' && lugar.id !== 'organizar');
   const grades = modelo.filter(lugar => lugar.tipo === 'grade');
   const aOrganizar = modelo.find(lugar => lugar.id === 'organizar');
-  const encaixe = lugar => `<div class="grade-encaixe${lugar.item ? ' ocupado' : ''}" data-lugar="${esc(lugar.id)}"><span class="rotulo">${esc(lugar.nome)}</span>${
-    lugar.item ? (lugar.deOutro ? `<span class="par" data-item-id="${esc(lugar.item.id)}">${esc(lugar.item.name)}</span>` : botaoDoItem(lugar.item, opcoes, '', emPe(lugar.item) ? 'data-deitar' : '')) : '<span class="vazio">—</span>'}${lugar.deOutro ? '' : estadoDoEncaixe(lugar)}</div>`;
+  // A mão com a arma de cyberware aberta (o C150): o nome dela e, com quem feche (a ficha do Foundry), o botão.
+  const comAberta = lugar => `<span class="aberta"><b>${esc(lugar.aberta.nome)}</b>${fechar && editavel ? `<button type="button" data-fechar-arma="${esc(lugar.aberta.id)}" aria-label="Fechar ${esc(lugar.aberta.nome)}" title="Não gasta Ação">Fechar</button>` : ''}</span><span class="estado">Aberta</span>`;
+  const encaixe = lugar => `<div class="grade-encaixe${lugar.item || lugar.aberta ? ' ocupado' : ''}${lugar.aberta && !lugar.item ? ' com-aberta' : ''}" data-lugar="${esc(lugar.id)}"><span class="rotulo">${esc(lugar.nome)}</span>${
+    lugar.item ? (lugar.deOutro ? `<span class="par" data-item-id="${esc(lugar.item.id)}">${esc(lugar.item.name)}</span>` : botaoDoItem(lugar.item, opcoes, '', emPe(lugar.item) ? 'data-deitar' : '')) : lugar.aberta ? comAberta(lugar) : '<span class="vazio">—</span>'}${lugar.deOutro ? '' : estadoDoEncaixe(lugar)}</div>`;
   const lista = lugar => `<div class="grade-lista" data-lugar="${esc(lugar.id)}"><span class="rotulo">${esc(lugar.nome)}</span><div class="itens">${lugar.itens.map(item => botaoDoItem(item, opcoes)).join('') || '<span class="vazio">—</span>'}</div></div>`;
   const ocupado = lugar => Math.round((100 * ocupacaoDoLugar(lugar)) / (lugar.l * lugar.a));
   const grade = lugar => `<div class="grade-bloco" style="--ocupado: ${ocupado(lugar)}%"><span class="rotulo">${esc(lugar.nome)} <small>${lugar.l}×${lugar.a}</small><span class="ocupacao">${ocupacaoDoLugar(lugar)}/${lugar.l * lugar.a}</span></span><div class="grade-lugar" data-lugar="${esc(lugar.id)}" style="--l: ${lugar.l}; --a: ${lugar.a}">${
@@ -255,7 +257,8 @@ export const gradesAbertas = () => GRADES.size;
 // htmlDoPainel), fora da grade; sem ele, nada de painel. receber: o item de outra grade solto nesta (sem ele, esta não
 // recebe). podeJuntar e aoJuntar (a wiki, o C112): soltar o item em cima de outro (ou tocar num e depois no outro) com que
 // ele junta pede para juntar as pilhas, no lugar de mover. principal(item, destinos) e aoPrincipal(item) (o C147): a ação
-// principal de quem usa ({ texto, motivo }), no lugar da acaoPrincipal; null deixa a de sempre. Devolve o que desliga os gestos da janela (o
+// principal de quem usa ({ texto, motivo }), no lugar da acaoPrincipal; null deixa a de sempre. aoFechar(id) (o C150): o
+// botão Fechar da arma de cyberware aberta na mão. Devolve o que desliga os gestos da janela (o
 // window recebe o arraste) e tira a grade do registro.
 export function ligarGrade(raiz, opcoes) {
   const { lugares, itens, body = 0, editavel = true, conferir = () => null, aoMover = () => {}, aoDividir = () => {}, aoSelecionar = () => {}, receber = null } = opcoes;
@@ -270,7 +273,8 @@ export function ligarGrade(raiz, opcoes) {
   const modelo = modeloDaGrade(lugares, itens, { body });
   // O foco que estava num item continua nele depois do redesenho.
   const focado = raiz.contains(raiz.ownerDocument.activeElement) ? raiz.ownerDocument.activeElement?.dataset?.itemId ?? '' : '';
-  raiz.innerHTML = htmlDaGrade(modelo, { editavel, selecionado, titulo, pendentes, organizar: modelo.find(lugar => lugar.id === 'organizar')?.itens.length ?? 0 });
+  raiz.innerHTML = htmlDaGrade(modelo, { editavel, selecionado, titulo, pendentes, fechar: Boolean(opcoes.aoFechar), organizar: modelo.find(lugar => lugar.id === 'organizar')?.itens.length ?? 0 });
+  for (const botao of raiz.querySelectorAll('[data-fechar-arma]')) botao.addEventListener('click', evento => { evento.stopPropagation(); opcoes.aoFechar(botao.dataset.fecharArma); }, naRaiz);
   const doc = raiz.ownerDocument;
   const janela = doc.defaultView;
   const itemDe = id => itens.find(item => item.id === id);

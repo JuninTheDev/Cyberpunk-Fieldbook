@@ -44,6 +44,16 @@ ao mestre um resumo e o caminho do arquivo. O rascunho tem:
 7. **Para os jogadores (opcional):** uma notícia para o mural "Notícias de Night City" e um recap curto, contado de
    dentro do mundo. Nenhum dos dois pode ter segredo.
 
+### O retrato do grupo
+
+Ao fechar, guarde como o grupo ficou: é com ele que a `preparar-sessao` mostra o que mudou até a sessão seguinte (a
+escolha do mestre, 2026-12-15). Copie do servidor, só leitura, `personagens/*.json` e `personagens/trocas/trocas.json`
+para uma pasta temporária, com os mesmos nomes de pasta, e rode:
+
+`node .claude/skills/fechar-sessao/mudancas.mjs guardar <pasta temporária> morana rascunhos-do-roteirista/retrato-sessao-NN.json`
+
+Apague a cópia depois. Não mostre o retrato ao mestre: ele só quer a lista quando pede a próxima sessão.
+
 ## 3. Depois do "ok" do mestre
 
 - Grave o registro da sessão no diário.

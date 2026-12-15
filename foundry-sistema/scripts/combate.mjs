@@ -17,6 +17,7 @@ import { impedimentoDoBlackChrome } from './regras-black-chrome.mjs';
 import { parteDoTeto } from './regras-modificacoes.mjs';
 import { ehDono } from './regras-identidade.mjs';
 import { anotarSessao } from './identidade.mjs';
+import { abrirArma, conferirAbrir, cyberwareQueAbre } from './armas-abertas.mjs';
 import { CANAL, combateDe, conferirArmaVeicular, conferirDestinos, distancia, esc, montadaNoVeiculo, tokenNaCena } from './combate/apoio.mjs';
 import { resolver } from './combate/modos.mjs';
 import { naFila } from './combate/socket.mjs';
@@ -105,6 +106,10 @@ export async function atacar(arma, { alvos = null, alvo = null, local = 'corpo',
   const pedidoDoToken = tokenAtirador?.document ?? tokenAtirador;
   const tokenAtq = pedidoDoToken?.actor?.uuid === atacante.uuid ? pedidoDoToken : tokenNaCena(atacante, lista[0]?.parent ?? canvas.scene);
   if (!conferirArmaVeicular(arma, modo, { atacante, tokenAtq })) return null;
+  // A arma de cyberware que ocupa a mão (o C150): fechada, abre sozinha se a mão do braço dela está livre (não gasta Ação).
+  const abre = cyberwareQueAbre(arma);
+  const impedidaDeAbrir = abre && conferirAbrir(abre).motivo;
+  if (impedidaDeAbrir) { ui.notifications.warn(`${arma.name} não abre: ${impedidaDeAbrir}`); return null; }
   const montada = Boolean(arma.system.instaladoEm || arma.getFlag(SISTEMA, 'armaVeicular'));
   if (resolverAtaques && !lista.length && modo !== 'supressivo') { ui.notifications.warn('Marque um alvo (tecla T sobre o token) antes de atacar.'); return null; }
   if (resolverAtaques && modo === 'supressivo' && !tokenAtq) { ui.notifications.warn(`Ponha o token de ${atacante.name} na cena para o fogo supressivo.`); return null; }
@@ -168,6 +173,7 @@ export async function atacar(arma, { alvos = null, alvo = null, local = 'corpo',
   const teto = parteDoTeto([...partes, ...extras].filter(parte => daArma.has(parte.rotulo)).map(parte => parte.valor));
   if (teto) extras.push(teto);
   if (!conferirArmaVeicular(arma, modo, { atacante, tokenAtq }) || !conferirDestinos(lista, destinos, { modo, local })) return null;
+  if (abre && !(await abrirArma(abre))) return null;
   if (balas && !montada) await arma.update({ 'system.pente.value': arma.system.pente.value - balas });
   // O ataque gasta a carga (a Omaha fica carregada até o fim do turno em que disparou); a Grad pede o ferrolho. O
   // "Desfazer" do mestre devolve os dois. Na montada, as marcas esperam a conferência depois da rolagem.

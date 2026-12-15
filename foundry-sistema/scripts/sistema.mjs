@@ -10,6 +10,7 @@ import { registrarDiceSoNice } from './dice-so-nice.mjs';
 import * as artesMarciais from './artes-marciais.mjs';
 import * as desarmado from './desarmado.mjs';
 import * as avanco from './avanco.mjs';
+import * as armasAbertas from './armas-abertas.mjs';
 import { registrarArmasDoCyberware, sincronizarArmaMontada } from './armas-cyberware.mjs';
 import * as neuroport from './neuroport.mjs';
 import * as combate from './combate.mjs';
@@ -67,6 +68,11 @@ import * as tokenDinamico from './token-dinamico.mjs';
 import { aoMudarTurno, redesenharFichas } from './turnos.mjs';
 import * as wiki from './wiki.mjs';
 import * as filaDaWiki from './wiki-inventario.mjs';
+import * as grupo from './grupo-mesa.mjs';
+import * as saqueDaCena from './saque-da-cena.mjs';
+import * as recompensa from './recompensa.mjs';
+import * as revista from './revista.mjs';
+import * as segredos from './segredo-do-item.mjs';
 import * as trocasDaWiki from './trocas/wiki-trocas.mjs';
 import * as vinculoVeiculo from './vinculo-veiculo.mjs';
 import * as tripulacao from './tripulacao.mjs';
@@ -156,6 +162,7 @@ Hooks.once('init', () => {
   registrarMesa();
   // O cyberware e o acessório que são arma (o C11): instalados, a arma ligada a eles; tirados ou apagados, ela sai.
   registrarArmasDoCyberware();
+  armasAbertas.registrarArmasAbertas();
   // A régua com Andar e Correr (o C44), antes da DV: o rótulo fica "12 m · Correr · DV: 15 Pistol".
   registrarReguaMovimento();
   reguaDv.registrarReguaDv();
@@ -193,9 +200,19 @@ Hooks.once('init', () => {
   game.system.api.quebra = quebra.API;
   // Pôr o upgrade na arma sem o arrasto (o C75): o "Escolher do inventário" e o "Instalar em…".
   game.system.api.montagem = montagem.API;
+  // O painel Grupo do mestre (o C151): os personagens lado a lado.
+  grupo.registrarGrupo();
+  // Dele se abrem a revista (o C154), o saque da cena (o C152) e a recompensa (o C155).
+  revista.registrarRevista();
+  saqueDaCena.registrarSaqueDaCena();
+  recompensa.registrarRecompensa();
+  game.system.api.grupo = { ...grupo.API, ...saqueDaCena.API, ...recompensa.API, ...revista.API };
+  // O item com segredo (o C157): o nome real, só do mestre, no servidor da wiki.
+  segredos.registrarSegredos();
+  game.system.api.segredos = segredos.API;
   // Os efeitos na mesa (o C79): o diretor, que toca o evento do cartão do resultado em cada navegador.
   game.system.api.efeitos = coreografia.API;
-  game.system.api.inventario = { ...inventarioGrade.API, ...kits.API, aplicarDaWiki: filaDaWiki.aplicarDaWiki };
+  game.system.api.inventario = { ...inventarioGrade.API, ...kits.API, ...armasAbertas.API, aplicarDaWiki: filaDaWiki.aplicarDaWiki };
   Object.assign(game.system.api.trocas, { aplicarDaWiki: trocasDaWiki.aplicarTrocasDaWiki, respostaDaMesa: trocasDaWiki.respostaDaMesa });
   // O Entregar e o Pagar (o C121): os botões do cartão e o arraste do item até o token do colega.
   entregas.registrarEntregas();

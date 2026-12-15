@@ -1075,6 +1075,33 @@ E a do navegador de cada um:
     kits) e aplica de novo. Antes, a janela diz o que vai, o que fica guardado, o que não cabe e o que falta; o
     DESFAZER volta tudo de uma vez. Em combate, não aplica. Pela macro: `game.system.api.inventario.aplicarKit(ator,
     id)`.
+- **As ferramentas do mestre para o grupo** (ciclo 268; as escolhas do usuário de 2026-12-15, do C150 ao C157):
+  - **O painel Grupo:** o botão **Grupo** na aba de Atores (ou no Balcão), só do mestre. Um quadro por personagem de
+    jogador: o HP, os eddies, a arma na mão com o pente e as recargas, as curas e as granadas à mão, e os avisos (ferido,
+    sem munição, sem cura, coisas para organizar). Atualiza sozinho; o nome abre a ficha. A wiki mostra o mesmo em
+    **Personagens e códigos**, com a última ficha que a mesa mandou.
+  - **O saque da cena** (no painel Grupo): lista os NPCs da cena com o que carregam, os derrotados já marcados. O que
+    ficar marcado vira um contêiner de saque que só o mestre vê, com um token escondido no lugar; o cyberware instalado
+    fica no corpo. Na ficha dele, **Abrir para os jogadores** e **Fechar**, e **Dividir** os eddies dos derrotados pelo
+    grupo.
+  - **A recompensa** (no painel Grupo): os eddies divididos por igual (a sobra vai 1eb para os primeiros), com o motivo
+    no extrato de cada um, e os itens arrastados do compêndio ou da aba de Itens num saque já aberto.
+  - **Revistar** (em cada quadro do Grupo): o que está à vista (as mãos, as costas, o que está vestido, e o que não se
+    esconde no coldre, nos bolsos e no cinto), o que está escondido sob a roupa, o que está na mochila e a arma do
+    cyberware fechada. **Apreender** leva os marcados para um contêiner só do mestre; **Devolver** põe cada coisa de
+    volta no lugar e no uso de antes.
+  - **O item com segredo:** na ficha do item, o mestre guarda o nome real e o que ele é. O jogador vê só o nome público.
+    **Contar** mostra a um jogador conectado, e só a ele; **Revelar a todos** troca o nome do item e avisa a mesa. O nome
+    real fica no servidor da wiki, só do mestre (o mundo precisa da Campanha da wiki). O item leva só um código. Um item
+    empilhável com o mesmo nome público junta na pilha que já existe: dê um nome próprio ao que tem segredo.
+- **As travas das drogas e dos remédios** (ciclo 268): o jogador só usa uma droga com um Airhypo à mão (ou o Cyberdedo
+  Airhypo instalado); os remédios do Medtech, só um Medtech aplica, com o limite de cada um (o Speedheal e o Stim, 1 por
+  dia; o Surge, 1 por semana; o Antibiotic, um efeito por vez, que dura uma semana; o Speedheal não serve para quem está
+  Mortalmente Ferido). O que trava vira um pedido ao mestre, com os motivos, para liberar ou não. O mestre usa direto, e o
+  cartão diz o que ele liberou. O dia é o do relógio do mundo. O capanga não tem travas.
+- **A arma do cyberware e a mão** (ciclo 268): a Mantis Blade, o Projectile Launch System e as Popup, abertas, ocupam a mão
+  do braço delas (o direito é a mão principal). **Abrir** e **Fechar** estão na aba Combate e no encaixe da mão; atacar
+  abre sozinho, se a mão está livre. Não gasta Ação. As outras (Wolvers, Rippers, Monowire…) não ocupam a mão.
 - **As trocas entre os jogadores** (o plano em `trocas-plano/PLANO.md`, do C119 ao C123): sem nada na mesa ainda. A
   regra existe desde o ciclo 245, no `scripts/compartilhado/regras-troca.mjs` (sem o Foundry; a wiki vai usar o mesmo):
   a troca com a versão (mudar a oferta sobe a versão e solta as duas travas; travar e fechar o negócio valem só para a

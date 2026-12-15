@@ -15,6 +15,22 @@ botões. --}}
       {{#if naCena}}<p class="dica" data-tooltip="A ficha deste token: o que muda aqui não muda os outros tokens do mesmo ator">ESTE TOKEN</p>{{/if}}
     </section>
 
+    {{#if saque}}
+    <section class="painel corte saque-do-mestre">
+      {{#if saque.apreendidoDe}}
+      <div class="titulo">APREENDIDO<span>SÓ O MESTRE VÊ</span></div>
+      <div class="botoes-resumo"><button type="button" class="acao principal" data-action="devolverApreendido" data-tooltip="Cada item volta para onde estava">Devolver a {{saque.apreendidoDe}}</button></div>
+      {{else}}
+      <div class="titulo">JOGADORES<span>{{#if saque.aberto}}VEEM E PEGAM{{else}}NÃO VEEM{{/if}}</span></div>
+      {{#if saque.de}}<p class="dica">De: {{saque.de}}</p>{{/if}}
+      <div class="botoes-resumo">
+        <button type="button" class="acao{{#unless saque.aberto}} principal{{/unless}}" data-action="alternarSaque">{{#if saque.aberto}}Fechar para os jogadores{{else}}Abrir para os jogadores{{/if}}</button>
+        {{#if saque.dinheiro}}<button type="button" class="acao" data-action="dividirDoSaque" data-tooltip="Os eddies dos derrotados, por igual, para o grupo">Dividir {{saque.dinheiro}}eb</button>{{/if}}
+      </div>
+      {{/if}}
+    </section>
+    {{/if}}
+
     <section class="painel corte trocar">
       <div class="titulo">TROCAR COM<span>QUEM RECEBE</span></div>
       <select class="parceiro" aria-label="Trocar com">

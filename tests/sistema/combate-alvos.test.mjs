@@ -39,7 +39,7 @@ test('C55: a área do explosivo, o supressivo sem alvo e os alvos marcados passa
 });
 
 test('C56: nenhum ouvinte do socket tira quem pediu da mensagem; todos usam o remetente do Foundry', () => {
-  const arquivos = ['combate/socket.mjs', 'netrun/socket.mjs', 'agarrao.mjs', 'artes-marciais.mjs', 'neuroport.mjs', 'tripulacao.mjs', 'vinculo-veiculo.mjs', 'pedido-teste.mjs', 'instalacao-mod.mjs', 'coreografia.mjs', 'trocas/entregar.mjs', 'trocas/troca.mjs'];
+  const arquivos = ['combate/socket.mjs', 'netrun/socket.mjs', 'agarrao.mjs', 'artes-marciais.mjs', 'neuroport.mjs', 'tripulacao.mjs', 'vinculo-veiculo.mjs', 'pedido-teste.mjs', 'instalacao-mod.mjs', 'coreografia.mjs', 'liberar-droga.mjs', 'trocas/entregar.mjs', 'trocas/troca.mjs'];
   for (const arquivo of arquivos) {
     const fonte = ler(`foundry-sistema/scripts/${arquivo}`);
     assert.match(fonte, /game\.socket\.on\(CANAL, (async )?\(mensagem, remetente\) =>/, `${arquivo}: o ouvinte recebe o remetente`);
@@ -58,6 +58,11 @@ test('C56: nenhum ouvinte do socket tira quem pediu da mensagem; todos usam o re
   assert.match(combate, /\{ de: usuario\.id \}/);
   // Os efeitos na mesa (o C79): o evento pelo socket só vale vindo do mestre ativo.
   assert.match(ler('foundry-sistema/scripts/coreografia.mjs'), /mensagem\?\.tipo === 'efeito' && quem\?\.isGM && remetente === game\.users\.activeGM\?\.id/);
+  // A trava das drogas (o C153): o mestre ativo confere o dono pelo remetente, e a recusa só vale vinda de um mestre.
+  const droga = ler('foundry-sistema/scripts/liberar-droga.mjs');
+  assert.match(droga, /usuario = game\.users\.get\(remetente\);/);
+  assert.match(droga, /testUserPermission\(usuario, 'OWNER'\)\) return;/);
+  assert.match(droga, /mensagem\.para === game\.user\.id && game\.users\.get\(remetente\)\?\.isGM/);
   // A NET: a resposta vai para quem pediu de verdade e só vale vinda de um mestre.
   const net = ler('foundry-sistema/scripts/netrun/socket.mjs');
   assert.match(net, /executar\(mensagem\.op, mensagem\.dados, game\.users\.get\(remetente\)\)/);

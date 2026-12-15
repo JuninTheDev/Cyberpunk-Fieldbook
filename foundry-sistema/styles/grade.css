@@ -6,7 +6,7 @@
    O que os testes e o arraste pedem: o .grade-lugar é só os quadrados (sem padding, gap nem transform: o ponteiro vira
    quadrado pela caixa dele), a moldura vai no .grade-bloco, e os enfeites por cima não pegam o ponteiro. */
 /* As variáveis valem na grade e no painel do item escolhido (o C130), que fica fora dela. */
-.grade-inventario, .grade-painel, .grade-prontidao {
+.grade-inventario, .grade-painel, .grade-prontidao, .grupo-painel, .lista-de-itens-do-mestre {
   --grade-celula: var(--grade-celula-tamanho, 40px);
   --grade-fundo: #0a090d; --grade-texto: #f5f0ff; --grade-fraco: #b3a6cc; --grade-lugar: #1d1a25; --grade-chapa: #2c2739; --grade-chapa2: #221e2d;
   --grade-destaque: var(--cp-ciano, #02d7f2); --grade-alerta: var(--cp-vermelho, #ff3158); --grade-equipado: var(--cp-amarelo, #fcee09);
@@ -73,6 +73,10 @@
 .grade-encaixe .estado.sem-municao { color: var(--grade-alerta); text-transform: uppercase; }
 .grade-encaixe.ocupado:has(.estado.sem-municao) { border-color: var(--grade-alerta); }
 .grade-encaixe .par { position: relative; display: block; margin-top: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--grade-fraco); font-family: var(--grade-titulo); font-size: 13px; }
+.grade-encaixe .aberta { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; min-width: 0; font-family: var(--grade-titulo); font-size: 14px; color: var(--grade-texto); }
+.grade-encaixe .aberta b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grade-encaixe .aberta button { flex: 0 0 auto; width: auto; min-height: 28px; padding: 0 8px; border: 1px solid var(--grade-destaque); background: transparent; color: var(--grade-destaque); font: inherit; cursor: pointer; }
+.grade-encaixe.com-aberta { border-color: var(--grade-destaque); }
 .grade-encaixe .par::before { content: '↳ '; color: var(--grade-destaque); }
 .grade-lista .itens { display: flex; flex-wrap: wrap; gap: 4px; }
 .grade-corpo .grade-lista .itens { max-height: 92px; overflow: hidden auto; }
@@ -365,3 +369,47 @@
 .plano-do-kit ul { max-height: 180px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .plano-do-kit li { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 2px 0; }
 .plano-do-kit li span { text-align: right; opacity: 0.8; }
+
+/* O painel Grupo do mestre (o C151; compartilhado/grupo.mjs), na mesa e na wiki: uma coluna por personagem. */
+.grupo-painel { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; max-width: 1500px; align-items: start; color: var(--grade-texto); font-family: var(--grade-titulo); font-size: 15px; line-height: 1.3; }
+.grupo-painel .nada, .grupo-painel small, .grupo-painel footer { color: var(--grade-fraco); }
+.grupo-ficha { display: grid; gap: 8px; height: 100%; align-content: start; padding: 10px 12px; background: var(--grade-chapa2); }
+.grupo-ficha header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.grupo-ficha .nome { all: unset; cursor: pointer; font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+.grupo-ficha .nome:hover { color: var(--grade-destaque); }
+.grupo-ficha .nome:focus-visible { outline: 2px solid var(--grade-destaque); outline-offset: 2px; }
+.grupo-ficha .eddies { flex: none; color: var(--grade-equipado); font-weight: 600; }
+.grupo-ficha .hp { display: flex; justify-content: space-between; margin: 0; padding-bottom: 5px; background: linear-gradient(to right, var(--grade-ok) var(--hp, 0%), var(--grade-chapa) var(--hp, 0%)) left bottom / 100% 4px no-repeat; }
+.grupo-ficha.ferido .hp { background-image: linear-gradient(to right, var(--grade-alerta) var(--hp, 0%), #4a2230 var(--hp, 0%)); }
+.grupo-ficha dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; margin: 0; }
+.grupo-ficha dt { color: var(--grade-fraco); font-weight: 500; }
+.grupo-ficha dd { margin: 0; overflow-wrap: anywhere; }
+.grupo-ficha .arma, .grupo-ficha dd small { display: block; }
+.grupo-ficha .arma.falta { color: #ff8a9e; }
+.grupo-ficha .avisos { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0; padding: 0; list-style: none; }
+.grupo-ficha .avisos li { margin: 0; padding: 1px 8px; background: var(--grade-chapa); color: var(--grade-fraco); font-size: 14px; }
+.grupo-ficha .avisos .ruim { background: #4a2230; color: #ffd6dd; }
+.grupo-ficha .botoes { display: flex; gap: 6px; margin: 0; }
+.grupo-ficha > footer { font-size: 13px; }
+.janela-do-grupo .acoes-do-grupo { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.janela-do-grupo :is(.acoes-do-grupo, .botoes) button { flex: 0 1 auto; width: auto; }
+
+/* As listas de itens do mestre (o saque da cena, a revista e a recompensa; o C152, o C154 e o C155): uma caixa por dono. */
+.lista-de-itens-do-mestre { max-height: 60vh; margin: 8px 0; overflow-y: auto; }
+.lista-de-itens-do-mestre fieldset { margin: 0 0 8px; padding: 4px 10px 8px; border: 1px solid var(--grade-linha); }
+.lista-de-itens-do-mestre legend { padding: 0 4px; font-weight: 700; }
+.lista-de-itens-do-mestre small { color: var(--grade-fraco); font-weight: 400; }
+.lista-de-itens-do-mestre ul { margin: 0; padding: 0; list-style: none; columns: 2 200px; }
+.lista-de-itens-do-mestre li { margin: 0; break-inside: avoid; }
+.lista-de-itens-do-mestre label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 5px; min-height: 28px; cursor: pointer; }
+.soltar-itens { padding: 10px; border: 1px dashed var(--grade-borda); }
+.soltar-itens ul { columns: 1; }
+.soltar-itens li { display: flex; align-items: center; gap: 8px; }
+.soltar-itens li span { flex: 1; }
+.soltar-itens li input { flex: none; width: 4.5em; }
+.soltar-itens li button { flex: none; width: 28px; }
+.grupo-painel .grupo-ficha { max-width: 460px; }
+.recompensa-do-mestre fieldset > label { display: flex; align-items: center; gap: 6px; margin: 0; min-height: 28px; }
+.recompensa-do-mestre .partes { min-height: 1.3em; margin: 4px 0; }
+.segredo-do-item textarea { display: block; width: 100%; resize: vertical; }
+.item-ficha .segredo { margin: 4px 0 0; }

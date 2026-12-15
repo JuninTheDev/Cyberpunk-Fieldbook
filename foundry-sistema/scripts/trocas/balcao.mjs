@@ -8,6 +8,7 @@ import { caminho, SISTEMA } from '../config.mjs';
 import { esc } from '../combate/apoio.mjs';
 import * as B from './regras-balcao.mjs';
 import { totalComDesconto } from './regras-banca.mjs';
+import { abrirGrupo } from '../grupo-mesa.mjs';
 import { comJanela } from '../painel/acoes.mjs';
 import { abrirJanelaDaTroca } from './janela.mjs';
 import { ativa, CHAVE, descreverLado, modoDasTrocas, naFila, pedir, registroDasTrocas, todasAsTrocas, trocaPorId } from './troca.mjs';
@@ -29,7 +30,7 @@ export class Balcao extends HandlebarsApplicationMixin(foundry.applications.side
     window: { title: 'Balcão' },
     actions: {
       aprovar: Balcao.#aprovar, recusar: Balcao.#recusar, estornar: Balcao.#estornar, abrir: Balcao.#abrir,
-      rolarVendedor: Balcao.#rolarVendedor, desconto: Balcao.#desconto, contrapropor: Balcao.#contrapropor
+      abrirGrupo: () => abrirGrupo(), rolarVendedor: Balcao.#rolarVendedor, desconto: Balcao.#desconto, contrapropor: Balcao.#contrapropor
     }
   };
 

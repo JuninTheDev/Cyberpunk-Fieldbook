@@ -12175,6 +12175,50 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Fica para o próximo:** as decisões do mestre do ciclo 259 (o coldre como "fácil acesso"; o recarregar com a munição
   do esconderijo).
 
+### Ciclo 268 (2026-12-15): C150 a C157, os dois pacotes do mestre (sessão KouArt)
+
+- **Origem:** os itens 13 a 20 da revisão do inventário de 2026-12-10, que esperavam o mestre. Ele viu as opções e
+  escolheu 13B, 14B, 15B, 16B, 17A, 18A, 19A e 20B (2026-12-15). Os oito foram num ciclo só: o saque, a recompensa e a
+  revista se abrem do painel Grupo e usam o mesmo executor.
+- **Entrega:**
+  - C150 (18A): `regras-armas-abertas.mjs` (as sete que a fonte diz que ocupam a mão, e em que braço) e
+    `armas-abertas.mjs` (a flag `aberta`); o `maosLivres`, o encaixe da mão e o `planoDeEmpunhar` a contam; o ataque
+    abre sozinho.
+  - C151 (13B): `compartilhado/grupo.mjs` (a conta e a marcação, as mesmas na mesa e na wiki), `grupo-mesa.mjs` (a
+    janela, o botão na aba de Atores e no Balcão) e o quadro Grupo na página Personagens do `criador.js`.
+  - C152 (14B): `regras-saque.mjs` (o que sai do corpo, e o plano com ids novos: dois tokens do mesmo capanga têm os
+    mesmos), `mudar-de-maos.mjs` (cria no destino, confere, tira da origem; a falha desfaz tudo) e
+    `saque-da-cena.mjs`.
+  - C153 (20B): `regras-remedios.mjs` e `liberar-droga.mjs` (o pedido ao mestre ativo, pelo remetente do Foundry; a
+    flag `remedios` do personagem guarda a hora de cada uso).
+  - C154 (19A): `regras-revista.mjs` e `revista.mjs`; o item apreendido leva o lugar e o uso de antes.
+  - C155 (15B): `recompensa.mjs`.
+  - C156 (16B): `.claude/skills/fechar-sessao/mudancas.mjs` (o retrato ao fechar a sessão; a lista quando o mestre pede
+    a seguinte) e o passo nas duas skills. Nada aparece na wiki nem no Foundry.
+  - C157 (17A): `segredo-do-item.mjs` e, na wiki, `/api/campanhas/<id>/segredos` (`segredos.json`, só do mestre, como o
+    `defeitos.json`). O item leva só a marca, um código sem sentido, e os outros itens do mesmo dono também ganham uma,
+    para ela não denunciar qual é.
+- **A fonte das travas (C153):** `system-catalog.js` (Equipamento médico, "Farmacêuticos do Medtech") e o Airhypo nas
+  "Drogas de rua" do `system-rules.js`. **A da mão (C150):** `system-2077.js`, `system-blackchrome.js` e a descrição do
+  CORE 0.92.4.
+- **Leituras minhas, para o mestre corrigir se quiser:**
+  - o braço direito é o da mão principal; a arma do cyberware sem braço escolhido abre na mão livre, a secundária antes;
+  - o "dia" é de 24 horas do relógio do mundo, contadas do último uso, e o limite é de quem toma;
+  - quem aplica é o próprio personagem que está com a droga: o Medtech que aplica num colega passa pelo mestre;
+  - o Rapidetox e o Antibiotic também são remédios do Medtech; o Rapidetox não tem limite;
+  - a munição, a droga, o programa e o acessório não têm o campo "ocultável" e contam como escondidos sob a roupa;
+  - do NPC derrotado não sai o que está em casa ou no veículo, e os eddies dele ficam anotados até o mestre dividir.
+- **Testes de referência:** G3, `armas-abertas.test.mjs`, `grupo.test.mjs` e `mestre-e-grupo.test.mjs`. Isolado,
+  `segredos-api.test.js`. A wiki, "C151" no cenário `inventario`. G4, "C150" a "C155" e "C157", com o navegador do jogador
+  no saque, nas travas e no segredo.
+- **Portões:** G1 e G2 limpos; G3 1046/1046; G4 403/403 (763 s; as duas rodadas inteiras de antes caíram em passos novos e em dois
+  antigos: o QUALITY_GATES, as lições do ciclo); os isolados, 273 de 274 (um pulado); o cenário `inventario`, 6/6.
+- **Mutações:** 69 de 70 caíram: 35 no G3, 27 no G4, 5 no isolado do servidor e 2 no cenário da wiki. Três tinham sobrevivido na primeira rodada, e os testes foram reforçados: a arma do cyberware sem ele na ficha, o grupo da arma fechada na revista e o contêiner que some ao devolver. A que sobrou não muda o resultado: o `drawGroup` que não separa antes quem nunca foi para a mesa (o `resumoDaWiki` já o descarta; a separação só poupa pedidos). Os arquivos voltaram pelo md5.
+- **Dois passos antigos** (o cyberware que é arma do Kit e as regras do Kit) passaram a largar a arma da mão antes de
+  atacar, e a pegá-la de volta no fim: abertas, a Mantis Blade e o lançador agora precisam da mão. As conferências são as
+  mesmas.
+- **Aberto:** o segredo contado a um jogador fica no navegador dele: noutro aparelho, o mestre conta de novo.
+
 ### Ciclo 267 (2026-12-15): C144 a C149, o inventário refeito, a Vitrine (sessão KouArt)
 
 - **Origem:** o usuário achou o inventário feio e mal distribuído na página (2026-12-15). A equipe do inventário

@@ -6742,6 +6742,9 @@ module.exports = async ({ edge, servidores, r }) => {
         const hp = capanga.system.hp.value;
         const granada = foundry.utils.deepClone(cat['core_ammo:grenade-armor-piercing']);
         granada.system.quantidade = 2;
+        // A lâmina e o lançador, abertos, ocupam a mão (o C150): a Atiradora larga o que segura, e o pega de volta no fim.
+        const naMao = a.items.filter(i => i.type === 'arma' && i.system.equipada).map(i => i.id);
+        await a.updateEmbeddedDocuments('Item', naMao.map(_id => ({ _id, 'system.equipada': false })));
         const criados = await a.createEmbeddedDocuments('Item', [foundry.utils.deepClone(cat['cyberware-2077:mantis-blade']), foundry.utils.deepClone(cat['cyberware-2077:projectile-launch-system']), granada]);
         const mantis = criados.find(i => i.name === 'Mantis Blade'), pls = criados.find(i => i.name === 'Projectile Launch System'), municao = criados.find(i => i.type === 'municao');
         const armaDe = cyber => a.items.find(i => i.type === 'arma' && i.getFlag('${S}', 'armaDoCyberware') === cyber.id);
@@ -6763,6 +6766,7 @@ module.exports = async ({ edge, servidores, r }) => {
           // Só o que o passo criou (a Atiradora pode ter itens de mesmo nome de outros passos).
           const sobras = a.items.filter(i => criados.some(c => c.id === i.id) || [mantis.id, pls.id].includes(i.getFlag('${S}', 'armaDoCyberware'))).map(i => i.id);
           if (sobras.length) await a.deleteEmbeddedDocuments('Item', sobras);
+          await a.updateEmbeddedDocuments('Item', naMao.map(_id => ({ _id, 'system.equipada': true })));
           await a.update({ 'system.humanidade.value': humanidade });
           await capanga.update({ 'system.hp.value': hp });
         }
@@ -6788,6 +6792,9 @@ module.exports = async ({ edge, servidores, r }) => {
         granada.system.quantidade = 2;
         const foguete = pegar('core_ammo:rocket-armor-piercing');
         foguete.system.quantidade = 1;
+        // A lâmina e o lançador, abertos, ocupam a mão (o C150): a Atiradora larga o que segura, e o pega de volta no fim.
+        const naMao = a.items.filter(i => i.type === 'arma' && i.system.equipada).map(i => i.id);
+        await a.updateEmbeddedDocuments('Item', naMao.map(_id => ({ _id, 'system.equipada': false })));
         const criados = await a.createEmbeddedDocuments('Item', [pegar('cyberware-2077:projectile-launch-system'), pegar('cyberware-2077:monowire'), granada, foguete]);
         const pls = criados.find(i => i.name === 'Projectile Launch System'), mono = criados.find(i => i.name === 'Monowire');
         const gr = criados.find(i => i.type === 'municao' && i.system.tipo === 'grenade'), fo = criados.find(i => i.type === 'municao' && i.system.tipo === 'rocket');
@@ -6826,6 +6833,7 @@ module.exports = async ({ edge, servidores, r }) => {
         } finally {
           const sobras = a.items.filter(i => criados.some(c => c.id === i.id) || [pls.id, mono.id].includes(i.getFlag('${S}', 'armaDoCyberware'))).map(i => i.id);
           if (sobras.length) await a.deleteEmbeddedDocuments('Item', sobras);
+          await a.updateEmbeddedDocuments('Item', naMao.map(_id => ({ _id, 'system.equipada': true })));
           const lesoesNovas = capanga.items.filter(i => i.type === 'lesao' && !lesoesAntes.includes(i.id)).map(i => i.id);
           if (lesoesNovas.length) await capanga.deleteEmbeddedDocuments('Item', lesoesNovas);
           await a.update({ 'system.humanidade.value': humanidade });
@@ -24546,6 +24554,465 @@ module.exports = async ({ edge, servidores, r }) => {
         && JSON.stringify(c.uso) === JSON.stringify([true, false, 'equipado', 'carregando']) && c.rotulo === 'Desfazer: o kit Infiltração'
         && JSON.stringify(c.voltou) === JSON.stringify([true, false, true, 'guardado']) && JSON.stringify(c.apagou) === JSON.stringify([true, 0, 5]) && c.avisos.length === 0;
       return [ok, JSON.stringify(c149)];
+    });
+
+    await r.passo('C150: a arma do cyberware que ocupa a mão: fechada, não conta; a Mantis Blade abre pelo botão da aba Combate na mão do braço dela, o inventário mostra o encaixe e recusa outra arma ali, o Fechar do encaixe libera; com a mão ocupada, não abre nem ataca; atacar abre sozinho; tirar e trocar de braço fecham; o Wolvers não ocupa', async () => {
+      const c150 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const api = game.system.api.inventario;
+        const avisos = [], [avisar, informar] = [ui.notifications.warn, ui.notifications.info];
+        const capanga = __ator('Capanga'), hp = capanga.system.hp.value;
+        let ator, ficha, cena;
+        try {
+          // Na suíte inteira não há cena na tela: uma só deste passo, com o alvo.
+          if (!canvas.scene) {
+            cena = await Scene.implementation.create({ name: 'C150 Cena', width: 1000, height: 1000 });
+            await cena.activate();
+            await esperar(() => canvas.ready && canvas.scene?.id === cena.id);
+            await cena.createEmbeddedDocuments('Token', [(await capanga.getTokenDocument({ x: 500, y: 500 })).toObject()]);
+            await esperar(() => __token('Capanga')?.object);
+          }
+          ui.notifications.warn = texto => { avisos.push(String(texto)); };
+          ui.notifications.info = texto => { avisos.push(String(texto)); };
+          ator = await Actor.implementation.create({ name: 'C150 Lâmina', type: 'personagem', ownership: { default: 0 }, system: { moradia: { descricao: 'Apartamento' } }, items: [
+            pegar('core_weapons:heavy-pistol'), pegar('core_weapons:assault-rifle'), pegar('cyberware-2077:mantis-blade', { system: { instalado: true, lado: 'braco-direito' } }), pegar('core_cyberware:wolvers', { system: { instalado: true, lado: 'braco-esquerdo' } }), pegar('black-chrome_cyberware:popup-shotgun', { system: { instalado: true } })] });
+          const por = id => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+          const [pistola, rifle, mantis, wolvers, popup] = ['core_weapons:heavy-pistol', 'core_weapons:assault-rifle', 'cyberware-2077:mantis-blade', 'core_cyberware:wolvers', 'black-chrome_cyberware:popup-shotgun'].map(por);
+          for (const cyber of [mantis, wolvers, popup]) await game.system.api.armasMontadas.sincronizarArmaMontada(ator, cyber.id);
+          const armaDe = cyber => ator.items.find(i => i.type === 'arma' && i.getFlag(S, 'armaDoCyberware') === cyber.id);
+          const mover = async (item, lugar, x = 0, y = 0) => (await api.moverNaGrade(item, { lugar, x, y, girado: false }, { avisar: false }));
+          await mover(rifle, 'costas'); await mover(pistola, 'coldre');
+          const aberta = cyber => Boolean(cyber.getFlag(S, 'aberta'));
+          const fechadas = [ator.maosLivres, aberta(mantis), aberta(popup)];
+          // 1. Pela aba Combate.
+          ficha = ator.sheet;
+          await ficha.render({ force: true });
+          await esperar(() => ficha.rendered);
+          ficha.setPosition({ left: 0, top: 0, width: 1060, height: 900 });
+          ficha.bringToFront();
+          const linha = cyber => ficha.element.querySelector('.tab.combate tr[data-item-id="' + armaDe(cyber).id + '"]');
+          const texto = cyber => linha(cyber)?.querySelector('.mao-da-arma')?.textContent ?? null;
+          const botao = cyber => linha(cyber)?.querySelector('[data-action="alternarArma"]');
+          const naAba = [texto(mantis), botao(mantis)?.textContent ?? null, texto(wolvers), Boolean(botao(wolvers))];
+          botao(mantis).click();
+          await esperar(() => aberta(mantis) && botao(mantis)?.textContent === 'Fechar');
+          const abriu = [aberta(mantis), ator.maosLivres, ator.maosParaAgarrar, texto(mantis), botao(mantis).getAttribute('aria-pressed')];
+          // 2. No inventário: o encaixe, a recusa, a outra mão e o Fechar.
+          ficha.changeTab('inventario', 'primary');
+          const encaixe = () => ficha.element.querySelector('.tab.inventario .grade-encaixe[data-lugar="corpo:maoPrincipal"]');
+          await esperar(() => encaixe()?.querySelector('.aberta'));
+          const doEncaixe = [encaixe().querySelector('.aberta b').textContent, encaixe().querySelector('.estado').textContent, encaixe().classList.contains('ocupado')];
+          const recusas = [(await mover(pistola, 'corpo:maoPrincipal')).motivo, (await mover(rifle, 'corpo:maoSecundaria')).motivo];
+          const naOutra = [(await mover(pistola, 'corpo:maoSecundaria')).ok, pistola.system.equipada, ator.maosLivres];
+          await rifle.update({ 'system.equipada': true });
+          const semMaos = [rifle.system.equipada, avisos.splice(0)];
+          // A Popup sem braço escolhido, com as duas mãos ocupadas: não abre.
+          const semLugar = [await api.abrirArma(popup), aberta(popup), avisos.splice(0)];
+          const naWiki = game.system.api.wiki.inventarioParaAWiki(ator).lugares.filter(lugar => lugar.aberta).map(lugar => [lugar.id, lugar.aberta.nome]);
+          encaixe().querySelector('[data-fechar-arma]').click();
+          await esperar(() => !aberta(mantis) && encaixe() && !encaixe().querySelector('.aberta'));
+          const fechou = [aberta(mantis), ator.maosLivres];
+          // 3. O ataque: com a mão dela ocupada, recusa; livre, abre sozinha.
+          await mover(pistola, 'corpo:maoPrincipal');
+          const impedida = [await armaDe(mantis).atacar({ alvo: __token('Capanga') }), aberta(mantis), avisos.splice(0)];
+          await mover(pistola, 'coldre');
+          window.__fila = [[1, 10], [1, 10]];
+          const ataque = await armaDe(mantis).atacar({ alvo: __token('Capanga') });
+          window.__fila = [];
+          const atacou = [Boolean(ataque), aberta(mantis), avisos.splice(0)];
+          // O Wolvers ataca sem ocupar a mão.
+          const antesDasGarras = ator.maosLivres;
+          window.__fila = [[1, 10], [1, 10]];
+          await armaDe(wolvers).atacar({ alvo: __token('Capanga') });
+          window.__fila = [];
+          const garras = [ator.maosLivres === antesDasGarras, await api.abrirArma(wolvers)];
+          // 4. A Popup sem braço: vai para a mão livre, e o aviso diz qual.
+          const popupAbriu = [await api.abrirArma(popup), popup.system.lado, ator.maosLivres, avisos.splice(0)];
+          // 5. Trocar de braço e tirar fecham.
+          await popup.update({ 'system.lado': 'braco-direito' });
+          const trocou = [aberta(popup), popup.system.lado];
+          await mantis.update({ 'system.instalado': false });
+          const tirou = [aberta(mantis), ator.maosLivres];
+          return { fechadas, naAba, abriu, doEncaixe, recusas, naOutra, semMaos, semLugar, naWiki, fechou, impedida, atacou, garras, popupAbriu, trocou, tirou, avisos };
+        } finally {
+          window.__fila = [];
+          [ui.notifications.warn, ui.notifications.info] = [avisar, informar];
+          await ficha?.close();
+          if (ator) await ator.delete();
+          await capanga.update({ 'system.hp.value': hp });
+          if (cena) { await cena.delete(); await esperar(() => canvas.scene?.id !== cena.id); }
+        }
+      })()`);
+      const presa = 'Mão principal: Mantis Blade está aberta nesse braço. Feche antes (não gasta Ação).';
+      const esperado = { fechadas: [2, false, false], naAba: ['Fechada · Braço direito', 'Abrir', null, false], abriu: [true, 1, 1, 'Aberta · Braço direito', 'true'],
+        doEncaixe: ['Mantis Blade', 'Aberta', true], recusas: [presa, presa], naOutra: [true, true, 0],
+        semMaos: [false, ['C150 Lâmina não tem mãos livres para equipar Assault Rifle. Mantis Blade: aberta no braço; fechar não gasta Ação.']],
+        semLugar: [false, false, ['Popup Shotgun não abre: as duas mãos estão ocupadas. Largue (não gasta Ação) ou guarde uma arma antes de abrir.']],
+        naWiki: [['corpo:maoPrincipal', 'Mantis Blade']], fechou: [false, 1],
+        impedida: [null, false, ['Mantis Blade não abre: a mão desse braço está com Heavy Pistol. Largue (não gasta Ação) ou guarde antes de abrir.']],
+        atacou: [true, true, []], garras: [true, false],
+        popupAbriu: [true, 'braco-esquerdo', 0, ['Popup Shotgun: ficou no braço esquerdo (a mão secundária). Troque o lado na ficha do item.']],
+        trocou: [false, 'braco-direito'], tirou: [false, 2], avisos: [] };
+      return [JSON.stringify(c150) === JSON.stringify(esperado), JSON.stringify(c150)];
+    });
+
+    // O que os passos do mestre e do grupo (o C151 a C157) usam nos dois navegadores.
+    const DO_GRUPO = `
+        const S = game.system.id, api = game.system.api;
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !(await teste()); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const cat = await api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const criar = (nome, items = [], mudar = {}) => Actor.implementation.create({ name: nome, type: 'personagem', items, ...mudar });
+        const por = (ator, id) => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+        const g = item => item?.getFlag(S, 'grade')?.lugar ?? null;
+        const mover = async (item, lugar, x = 0, y = 0) => (await api.inventario.moverNaGrade(item, { lugar, x, y, girado: false }, { avisar: false })).ok;
+        const janela = classe => document.querySelector('.application.' + classe);
+        const botao = (classe, acao) => janela(classe)?.querySelector('button[data-action="' + acao + '"]');
+        const DONO = { [game.users.getName('Jogador').id]: 3 };
+        const limpar = async padrao => {
+          for (const app of [...foundry.applications.instances.values()]) if (/^C15/.test(app.actor?.name ?? app.item?.actor?.name ?? '') || app.id === S + '-grupo') await app.close();
+          for (const ator of game.actors.filter(a => padrao.test(a.name))) await ator.delete();
+        };
+    `;
+
+    await r.passo('C151: a janela Grupo do mestre: o botão na aba de Atores, um quadro por personagem de jogador (o NPC fica de fora), com a arma, as recargas, a cura, a granada e os eddies; redesenha quando um muda; o nome abre a ficha; o jogador não tem', async () => {
+      const c151 = await edge.evaluate(`(async () => {
+        ${DO_GRUPO}
+        try {
+          const ana = await criar('C151 Ana', [pegar('core_weapons:heavy-pistol', { system: { pente: { value: 3 } } }), pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 17 } }), pegar('core_drugs:speedheal', { system: { quantidade: 2 } }), pegar('core_ammo:grenade-flashbang', { system: { quantidade: 1 } })], { ownership: DONO, system: { dinheiro: 1500 } });
+          const npc = await criar('C151 NPC', []);
+          await mover(por(ana, 'core_weapons:heavy-pistol'), 'corpo:maoPrincipal');
+          await mover(por(ana, 'core_drugs:speedheal'), 'bolsos', 3, 1);
+          await ui.actors.render({ force: true });
+          await esperar(() => ui.actors.element.querySelector('[data-painel-do-grupo]'));
+          const botoes = ui.actors.element.querySelectorAll('[data-painel-do-grupo]').length;
+          ui.actors.element.querySelector('[data-painel-do-grupo]').click();
+          const raiz = () => document.getElementById(S + '-grupo');
+          const dela = () => raiz()?.querySelector('[data-personagem="' + ana.id + '"]');
+          await esperar(() => dela());
+          const texto = sel => dela().querySelector(sel)?.textContent.replace(/\\s+/g, ' ').trim() ?? null;
+          const campos = [...dela().querySelectorAll('dd')].map(dd => dd.textContent.replace(/\\s+/g, ' ').trim());
+          const inicio = { nome: texto('.nome'), eddies: texto('.eddies'), campos, npc: Boolean(raiz().querySelector('[data-personagem="' + npc.id + '"]')), acoes: [...raiz().querySelectorAll('.acoes-do-grupo button')].map(b => b.dataset.acaoDoGrupo), revistar: Boolean(dela().querySelector('[data-acao-do-grupo="revistar"]')) };
+          await ana.update({ 'system.hp.value': 0 });
+          await esperar(() => /Mortalmente ferido/.test(texto('.avisos') ?? ''));
+          const ferido = [dela().classList.contains('ferido'), /Mortalmente ferido/.test(texto('.avisos'))];
+          await por(ana, 'core_drugs:speedheal').delete();
+          await esperar(() => /Sem cura à mão/.test(texto('.avisos') ?? ''));
+          const semCura = /Sem cura à mão/.test(texto('.avisos'));
+          dela().querySelector('[data-grupo-abrir]').click();
+          await esperar(() => ana.sheet.rendered);
+          const abriu = ana.sheet.rendered;
+          const r = raiz().getBoundingClientRect(), conteudo = raiz().querySelector('.window-content');
+          return { botoes, inicio, ferido, semCura, abriu, cabe: r.width <= innerWidth && conteudo.scrollWidth <= conteudo.clientWidth + 1 };
+        } finally { await limpar(/^C151 /); }
+      })()`);
+      const doJogador = jogador ? await jogador.evaluate(`(async () => {
+        await ui.actors.render({ force: true });
+        await new Promise(r => setTimeout(r, 300));
+        const avisar = ui.notifications.warn, avisos = [];
+        ui.notifications.warn = texto => { avisos.push(String(texto)); };
+        try { return [Boolean(ui.actors.element.querySelector('[data-painel-do-grupo]')), game.system.api.grupo.abrirGrupo(), avisos.length]; } finally { ui.notifications.warn = avisar; }
+      })()`) : [false, null, 1];
+      const esperado = { botoes: 1, inicio: { nome: 'C151 Ana', eddies: '1.500eb', campos: ['Heavy Pistol 3/8 · 2 recargas', '2× Speedheal', '1× Flashbang'], npc: false, acoes: ['saque', 'recompensa'], revistar: true }, ferido: [true, true], semCura: true, abriu: true, cabe: true };
+      return [JSON.stringify(c151) === JSON.stringify(esperado) && JSON.stringify(doJogador) === '[false,null,1]', JSON.stringify({ c151, doJogador })];
+    });
+
+    await r.passo('C152: o saque da cena: a janela traz os NPCs com os derrotados marcados; os marcados viram um saque fechado, sem o cyberware instalado, com as pilhas juntas e a arma ligada à munição; o jogador só o vê depois de aberto, e os eddies se dividem pelo grupo uma vez só; a falha no meio não perde nada', async () => {
+      const c152 = await edge.evaluate(`(async () => {
+        ${DO_GRUPO}
+        let cena;
+        try {
+          const itens = () => [{ ...pegar('core_weapons:heavy-pistol', { system: { pente: { value: 4 }, carregada: 'c152balas0000000' } }), _id: 'c152pistola00000' }, { ...pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 10 } }), _id: 'c152balas0000000' }, pegar('core_cyberware:wolvers', { system: { instalado: true } })];
+          const morto = await Actor.implementation.create({ name: 'C152 Morto', type: 'capanga', items: itens(), prototypeToken: { actorLink: false } }, { keepEmbeddedIds: true });
+          const vivo = await Actor.implementation.create({ name: 'C152 Vivo', type: 'capanga', items: [pegar('core_gear:flashlight')], prototypeToken: { actorLink: true } });
+          const npc = await criar('C152 NPC', [pegar('core_gear:agent')], { system: { dinheiro: 101 }, prototypeToken: { actorLink: true } });
+          const ana = await criar('C152 Ana', [pegar('core_gear:computer')], { ownership: DONO, prototypeToken: { actorLink: true } });
+          cena = await Scene.implementation.create({ name: 'C152 Beco', width: 1000, height: 1000 });
+          const token = async (ator, x) => (await ator.getTokenDocument({ x, y: 100 }, { parent: cena })).toObject();
+          // Dois tokens do mesmo capanga: os itens têm os mesmos ids.
+          await cena.createEmbeddedDocuments('Token', [await token(morto, 100), await token(morto, 200), await token(vivo, 300), await token(npc, 400), await token(ana, 500)]);
+          // Pela posição: a ordem da resposta não é a do pedido.
+          const tokens = [100, 200, 300, 400, 500].map(x => cena.tokens.find(t => t.x === x));
+          for (const t of [tokens[0], tokens[1], tokens[3]]) await t.actor.update({ 'system.hp.value': 0 });
+          const espera = api.grupo.abrirSaqueDaCena(cena);
+          await esperar(() => botao('saque-da-cena', 'juntar'));
+          const lista = [...janela('saque-da-cena').querySelectorAll('fieldset')].map(f => [f.querySelector('legend label').textContent.trim(), f.querySelector('legend input').checked, [...f.querySelectorAll('li')].map(li => li.textContent.replace(/\\s+/g, ' ').trim())]);
+          botao('saque-da-cena', 'juntar').click();
+          const saque = await espera;
+          const arma = saque.items.filter(i => i.type === 'arma'), balas = saque.items.filter(i => i.type === 'municao');
+          const tokenDoSaque = () => cena.tokens.find(t => t.actorId === saque.id);
+          const juntou = { itens: saque.items.map(i => i.name).sort(), balas: balas.map(i => i.system.quantidade), ligadas: arma.every(a => a.system.carregada === balas[0].id && a.system.pente.value === 4), padrao: saque.ownership.default, escondido: tokenDoSaque()?.hidden, noLugar: saque.items.every(i => g(i) && g(i) !== 'organizar') };
+          const ficou = [tokens[0].actor.items.map(i => i.type), tokens[1].actor.items.map(i => i.type), npc.items.size, npc.system.dinheiro, vivo.items.size, ana.items.size, morto.items.size];
+          const doMeio = () => saque.sheet.element?.querySelector('.saque-do-mestre');
+          await esperar(() => doMeio()?.querySelector('[data-action="dividirDoSaque"]'));
+          const ficha = doMeio().textContent.replace(/\\s+/g, ' ').trim();
+          doMeio().querySelector('[data-action="alternarSaque"]').click();
+          await esperar(() => saque.ownership.default === 3 && !tokenDoSaque().hidden);
+          const aberto = [saque.ownership.default, tokenDoSaque().hidden, game.messages.contents.some(m => /saque-aberto/.test(m.content) && m.content.includes(saque.uuid))];
+          // Os eddies do NPC, pelo grupo da mesa, uma vez só.
+          const antes = api.grupo.grupoDaMesa().map(a => [a.id, a.system.dinheiro]);
+          const dividir = api.grupo.dividirDoSaque(saque);
+          await esperar(() => botao('dividir-eddies', 'yes'));
+          botao('dividir-eddies', 'yes').click();
+          const partes = await dividir;
+          const dividiu = [partes.reduce((a, b) => a + b, 0), antes.every(([id, eb], i) => game.actors.get(id).system.dinheiro === eb + partes[i]), (await api.grupo.dividirDoSaque(saque)).length, JSON.stringify(ana.toObject()).includes('Saque: C152 Beco')];
+          // A falha no meio (o item que não sai): nada se perde nem dobra.
+          const original = vivo.deleteEmbeddedDocuments, atoresAntes = game.actors.size;
+          vivo.deleteEmbeddedDocuments = async () => { throw new Error('C152 de propósito'); };
+          const erro = console.error, avisar = ui.notifications.warn, avisos = [];
+          console.error = () => {}; ui.notifications.warn = texto => { avisos.push(String(texto)); };
+          let falha;
+          try { falha = await api.grupo.juntarSaque([{ token: tokens[2], ator: vivo, itens: vivo.items.map(i => i.id), dinheiro: 0 }], { nome: 'C152 Falha', cena }); } finally { vivo.deleteEmbeddedDocuments = original; console.error = erro; ui.notifications.warn = avisar; }
+          const falhou = [falha, vivo.items.size, game.actors.size === atoresAntes, avisos];
+          window.__c152 = { saque: saque.id, cena: cena.id };
+          return { id: saque.id, lista, juntou, ficou, ficha, aberto, dividiu, falhou };
+        } catch (erro) { await limpar(/^C152 |^Saque: C152/); await cena?.delete(); throw erro; }
+      })()`);
+      try {
+        const pega = jogador ? await jogador.evaluate(`(async () => {
+          for (let i = 0; i < 50 && !game.actors.get('${c152.id}')?.isOwner; i++) await new Promise(r => setTimeout(r, 100));
+          const saque = game.actors.get('${c152.id}');
+          await saque.sheet.render({ force: true });
+          for (let i = 0; i < 50 && !saque.sheet.rendered; i++) await new Promise(r => setTimeout(r, 100));
+          const resultado = [saque.isOwner, Boolean(saque.sheet.element?.querySelector('.saque-do-mestre'))];
+          await saque.sheet.close();
+          return resultado;
+        })()`) : [true, false];
+        const fechado = await edge.evaluate(`(async () => {
+          const saque = game.actors.get('${c152.id}'), cena = game.scenes.get(window.__c152.cena);
+          await game.system.api.grupo.abrirSaque(saque, false);
+          return [saque.ownership.default, cena.tokens.find(t => t.actorId === saque.id).hidden];
+        })()`);
+        const esperado = {
+          lista: [['C152 Morto', true, ['Heavy Pistol', '10× Heavy Pistol (Basic)']], ['C152 Morto', true, ['Heavy Pistol', '10× Heavy Pistol (Basic)']], ['C152 NPC', true, ['Agent']], ['C152 Vivo', false, ['Flashlight']]],
+          juntou: { itens: ['Agent', 'Heavy Pistol', 'Heavy Pistol', 'Heavy Pistol (Basic)'], balas: [20], ligadas: true, padrao: 0, escondido: true, noLugar: true },
+          ficou: [['cyberware'], ['cyberware'], 0, 0, 1, 1, 3], aberto: [3, false, true], falhou: [null, 1, true, ['Nada mudou de mãos: C152 de propósito']]
+        };
+        const certo = Object.entries(esperado).every(([campo, valor]) => JSON.stringify(c152[campo]) === JSON.stringify(valor));
+        return [certo && /NÃO VEEM De: C152 Morto, C152 NPC Abrir para os jogadores Dividir 101eb$/.test(c152.ficha) && c152.dividiu[0] === 101 && c152.dividiu[1] && c152.dividiu[2] === 0 && c152.dividiu[3]
+          && JSON.stringify(pega) === '[true,false]' && JSON.stringify(fechado) === '[0,true]', JSON.stringify({ c152, pega, fechado })];
+      } finally {
+        await edge.evaluate(`(async () => { ${DO_GRUPO} await limpar(/^C152 |^Saque: C152/); await game.scenes.get(window.__c152?.cena)?.delete(); delete window.__c152; return true; })()`);
+      }
+    });
+
+    await r.passo('C153: as travas dos remédios: o jogador sem Airhypo e sem Medtech não usa, e o mestre recebe o pedido com os motivos (recusar avisa; liberar usa, e o cartão diz); o Medtech com Airhypo usa; o segundo Speedheal do dia trava, e no dia seguinte não', async () => {
+      if (!jogador) return [false, 'sem o navegador do jogador'];
+      const id = await edge.evaluate(`(async () => {
+        ${DO_GRUPO}
+        const ana = await criar('C153 Ana', [pegar('core_drugs:speedheal', { system: { quantidade: 5 } }), pegar('core_drugs:stim', { system: { quantidade: 2 } })], { ownership: DONO });
+        await mover(por(ana, 'core_drugs:speedheal'), 'bolsos', 0, 0); await mover(por(ana, 'core_drugs:stim'), 'bolsos', 1, 0);
+        return ana.id;
+      })()`);
+      const noJogador = corpo => jogador.evaluate(`(async () => {
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const api = game.system.api;
+        await esperar(() => game.actors.get('${id}')?.isOwner && game.actors.get('${id}').items.size >= 2);
+        const ana = game.actors.get('${id}');
+        const droga = id => ana.items.find(i => i.getFlag(game.system.id, 'catalogo') === 'core_drugs:' + id);
+        ${corpo}
+      })()`);
+      const tentar = remedio => noJogador(`
+        window.__c153 = [];
+        window.__c153avisar ??= ui.notifications.warn;
+        ui.notifications.warn = texto => { window.__c153.push(String(texto)); };
+        const feito = await api.drogas.usarDroga(droga('${remedio}'));
+        return { usou: Boolean(feito), avisos: [...window.__c153] };
+      `);
+      const responder = acao => edge.evaluate(`(async () => {
+        ${DO_GRUPO}
+        await esperar(() => botao('liberar-droga', '${acao}'));
+        const texto = janela('liberar-droga')?.textContent.replace(/\\s+/g, ' ').trim() ?? '';
+        const antes = game.messages.size;
+        botao('liberar-droga', '${acao}')?.click();
+        await esperar(() => ('${acao}' === 'yes' ? game.messages.size > antes : !janela('liberar-droga')));
+        const ana = game.actors.get('${id}');
+        return { texto, cartao: game.messages.size > antes ? game.messages.contents.at(-1).content.replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim() : '', doses: por(ana, 'core_drugs:speedheal').system.quantidade };
+      })()`);
+      const mudar = corpo => edge.evaluate(`(async () => { ${DO_GRUPO} const ana = game.actors.get('${id}'); ${corpo} return true; })()`);
+      const passou = {};
+      try {
+        passou.travada = await tentar('speedheal');
+        passou.recusa = await responder('no');
+        passou.soube = await noJogador(`await esperar(() => window.__c153.length >= 2); return window.__c153.at(-1);`);
+        await tentar('speedheal');
+        passou.libera = await responder('yes');
+        await mudar(`await ana.createEmbeddedDocuments('Item', [pegar('core_gear:airhypo')]); await mover(por(ana, 'core_gear:airhypo'), 'bolsos', 2, 0); await ana.update({ 'system.role.nome': 'Medtech', 'system.role.rank': 4, ['flags.' + S + '.remedios.speedheal']: game.time.worldTime });`);
+        await noJogador(`await esperar(() => ana.system.roles.some(r => r.nome === 'Medtech') && ana.items.size === 3); return true;`);
+        passou.stim = await tentar('stim');
+        passou.segundo = await tentar('speedheal');
+        passou.deNovo = await responder('no');
+        await mudar(`await ana.setFlag(S, 'remedios', { speedheal: game.time.worldTime - 86400 });`);
+        await noJogador(`await esperar(() => ana.getFlag(game.system.id, 'remedios').speedheal <= game.time.worldTime - 86400); return true;`);
+        passou.outroDia = await tentar('speedheal');
+        passou.anotou = await edge.evaluate(`(() => { const ana = game.actors.get('${id}'); return ana.getFlag(game.system.id, 'remedios').speedheal === game.time.worldTime; })()`);
+        // No Airhypo em casa, não conta.
+        await mudar(`await mover(por(ana, 'core_gear:airhypo'), 'esconderijo', 0, 0);`);
+        passou.longe = await edge.evaluate(`(() => { const ana = game.actors.get('${id}'); return game.system.api.drogas.travasDa(ana.items.find(i => i.name === 'Stim')); })()`);
+      } finally {
+        await noJogador(`if (window.__c153avisar) ui.notifications.warn = window.__c153avisar; delete window.__c153avisar; delete window.__c153; return true;`);
+        await edge.evaluate(`(async () => { ${DO_GRUPO} await limpar(/^C153 /); return true; })()`);
+      }
+      const MOTIVOS = 'falta um Airhypo com o personagem; só um Medtech sabe aplicar';
+      return [!passou.travada.usou && passou.travada.avisos[0] === `Speedheal: ${MOTIVOS}. Pedi ao mestre para liberar.` && /Jogador quer usar Speedheal em C153 Ana\. ?falta um Airhypo com o personagem ?só um Medtech sabe aplicar/.test(passou.recusa.texto) && passou.recusa.doses === 5 && passou.recusa.cartao === ''
+        && passou.soube === 'O mestre não liberou Speedheal.' && passou.libera.doses === 4 && passou.libera.cartao.includes(`O mestre liberou. Speedheal: ${MOTIVOS}.`)
+        && passou.stim.usou && passou.stim.avisos.length === 0 && !passou.segundo.usou && /^Speedheal: só 1 por dia \(falta 1 dia\)\./.test(passou.segundo.avisos[0]) && passou.deNovo.doses === 4
+        && passou.outroDia.usou && passou.anotou && JSON.stringify(passou.longe) === JSON.stringify(['falta um Airhypo com o personagem', 'só 1 por dia (falta 1 dia)']), JSON.stringify(passou)];
+    });
+
+    await r.passo('C154: revistar e apreender: à vista, escondido e na mochila; o apreendido sai do personagem para um contêiner que o jogador não vê; devolver põe cada item de volta no lugar e no uso de antes, e o contêiner some', async () => {
+      const c154 = await edge.evaluate(`(async () => {
+        ${DO_GRUPO}
+        try {
+          const ana = await criar('C154 Ana', [pegar('core_gear:carryall'), pegar('core_weapons:heavy-pistol', { system: { pente: { value: 2 } } }), pegar('core_weapons:assault-rifle'), pegar('core_weapons:light-melee'), pegar('core_gear:computer')], { ownership: DONO, system: { moradia: { descricao: 'Apartamento' } } });
+          const item = nome => por(ana, 'core_weapons:' + nome) ?? por(ana, 'core_gear:' + nome);
+          await api.inventario.vestirMochila?.(item('carryall'));
+          if (g(item('carryall')) !== 'corpo:mochila') await mover(item('carryall'), 'corpo:mochila');
+          await mover(item('assault-rifle'), 'corpo:maoPrincipal'); await mover(item('heavy-pistol'), 'coldre'); await mover(item('computer'), 'mochila', 0, 0); await mover(item('light-melee'), 'cinto', 0, 0);
+          const onde = () => Object.fromEntries(ana.items.map(i => [i.name, g(i)]).sort());
+          const antes = onde();
+          const espera = api.grupo.abrirRevista(ana);
+          await esperar(() => botao('revista', 'apreender'));
+          const grupos = Object.fromEntries([...janela('revista').querySelectorAll('fieldset')].map(f => [f.dataset.grupo, [...f.querySelectorAll('li')].map(li => li.textContent.trim()).sort()]));
+          for (const caixa of janela('revista').querySelectorAll('[name="item"]')) if ([item('assault-rifle').id, item('heavy-pistol').id, item('computer').id].includes(caixa.value)) caixa.click();
+          const meio = janela('revista').querySelector('[data-grupo="vista"] legend input').indeterminate;
+          botao('revista', 'apreender').click();
+          const preso = await espera;
+          const levou = [ana.items.map(i => i.name).sort(), preso.items.map(i => i.name).sort(), preso.ownership.default, preso.items.some(i => i.system.equipada), game.messages.contents.at(-1).content.includes('Apreendido: ')];
+          await ana.sheet.render({ force: true });
+          preso.sheet.render({ force: true });
+          await esperar(() => preso.sheet.element?.querySelector('[data-action="devolverApreendido"]'));
+          const rotulo = preso.sheet.element.querySelector('[data-action="devolverApreendido"]').textContent.trim();
+          const id = preso.id;
+          preso.sheet.element.querySelector('[data-action="devolverApreendido"]').click();
+          await esperar(() => !game.actors.get(id));
+          const sumiu = !game.actors.get(id);
+          const rifle = ana.items.getName('Assault Rifle');
+          return { grupos, meio, levou, rotulo, sumiu, voltou: JSON.stringify(onde()) === JSON.stringify(antes), empunhado: [rifle.system.equipada, g(rifle)], pente: ana.items.getName('Heavy Pistol').system.pente.value, sobra: ana.items.some(i => i.getFlag(S, 'apreensao')), antes };
+        } finally { await limpar(/^C154 |de C154 /); }
+      })()`);
+      const esperado = {
+        grupos: { vista: ['Assault Rifle', 'Carryall'], escondido: ['Heavy Pistol', 'Light Melee'], mochila: ['Computer'] }, meio: true,
+        levou: [['Carryall', 'Light Melee'], ['Assault Rifle', 'Computer', 'Heavy Pistol'], 0, false, true], rotulo: 'Devolver a C154 Ana', sumiu: true, voltou: true, empunhado: [true, 'corpo:maoPrincipal'], pente: 2, sobra: false
+      };
+      const { antes, ...visto } = c154;
+      return [JSON.stringify(visto) === JSON.stringify(esperado), JSON.stringify({ visto, antes })];
+    });
+
+    await r.passo('C155: a recompensa do mestre: os eddies divididos por igual entre os marcados, com a linha no extrato, e os itens soltos na janela num saque aberto; o item de um personagem é recusado', async () => {
+      const c155 = await edge.evaluate(`(async () => {
+        ${DO_GRUPO}
+        const avisar = ui.notifications.warn, avisos = [];
+        try {
+          ui.notifications.warn = texto => { avisos.push(String(texto)); };
+          const [ana, beto] = [await criar('C155 Ana', [pegar('core_gear:agent')], { ownership: DONO, system: { dinheiro: 10 } }), await criar('C155 Beto', [], { ownership: DONO, system: { dinheiro: 0 } })];
+          const solto = await Item.implementation.create({ ...pegar('core_weapons:heavy-pistol'), name: 'C155 Pistola' });
+          const balas = await Item.implementation.create({ ...pegar('core_ammo:heavy-pistol-basic'), name: 'C155 Balas' });
+          const espera = api.grupo.abrirRecompensa();
+          await esperar(() => botao('recompensa-do-mestre', 'dar'));
+          const raiz = janela('recompensa-do-mestre'), campo = nome => raiz.querySelector('[name="' + nome + '"]');
+          for (const caixa of raiz.querySelectorAll('[name="ator"]')) if (![ana.id, beto.id].includes(caixa.value) === caixa.checked) caixa.click();
+          campo('motivo').value = 'C155 Trabalho';
+          campo('eddies').value = '501';
+          campo('eddies').dispatchEvent(new Event('input', { bubbles: true }));
+          const conta = raiz.querySelector('.partes').textContent;
+          const soltar = async item => {
+            const dataTransfer = new DataTransfer();
+            dataTransfer.setData('text/plain', JSON.stringify({ type: 'Item', uuid: item.uuid }));
+            raiz.querySelector('.soltar-itens').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+            await new Promise(r => setTimeout(r, 200));
+          };
+          await soltar(solto); await soltar(solto); await soltar(balas); await soltar(ana.items.contents[0]);
+          const quantos = raiz.querySelectorAll('[data-quantos]')[1];
+          quantos.value = '30';
+          quantos.dispatchEvent(new Event('input', { bubbles: true }));
+          const lista = [...raiz.querySelectorAll('.soltar-itens li')].map(li => [li.querySelector('span').textContent, li.querySelector('input').value]);
+          botao('recompensa-do-mestre', 'dar').click();
+          const { partes, saque } = await espera;
+          const textos = game.messages.contents.slice(-2).map(m => m.content.replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim());
+          await solto.delete(); await balas.delete();
+          return { conta, lista, recusou: avisos.some(a => /está com C155 Ana/.test(a)), partes, dinheiro: [ana.system.dinheiro, beto.system.dinheiro], extrato: JSON.stringify(ana.toObject()).includes('Recompensa: C155 Trabalho'),
+            saque: [saque.name, saque.ownership.default, saque.items.map(i => [i.name, i.system.quantidade ?? 1]).sort((a, b) => a[0].localeCompare(b[0]))], cartao: textos.some(t => /Recompensa: C155 Trabalho: 501eb para o grupo\\. C155 Ana: \\+251eb C155 Beto: \\+250eb/.test(t)), textos };
+        } finally {
+          ui.notifications.warn = avisar;
+          await limpar(/^C155 |^Recompensa: C155/);
+          for (const item of game.items.filter(i => /^C155 /.test(i.name))) await item.delete();
+        }
+      })()`);
+      const esperado = {
+        conta: '250eb para cada um; a sobra vai 1eb para o primeiro.', lista: [['C155 Pistola', '2'], ['C155 Balas', '30']], recusou: true, partes: [251, 250], dinheiro: [261, 250], extrato: true,
+        saque: ['Recompensa: C155 Trabalho', 3, [['C155 Balas', 30], ['C155 Pistola', 1], ['C155 Pistola', 1]]], cartao: true
+      };
+      const { textos, ...visto } = c155;
+      return [JSON.stringify(visto) === JSON.stringify(esperado), JSON.stringify({ visto, textos })];
+    });
+
+    await r.passo('C157: o item com segredo: o nome real fica no servidor da wiki, fora do Foundry do jogador; contar a um jogador mostra só para ele; a marca vai com o item para outro dono; revelar a todos troca o nome, com o cartão, e o servidor esquece', async () => {
+      if (!jogador) return [false, 'sem o navegador do jogador'];
+      await edge.evaluate(`game.settings.set('${S}', 'wikiUrl', ${JSON.stringify(wiki)})`);
+      const info = await edge.evaluate(`(async () => {
+        ${DO_GRUPO}
+        const ana = await criar('C157 Ana', [pegar('core_gear:agent', { name: 'Caixa preta' }), pegar('core_gear:flashlight')], { ownership: DONO });
+        const beto = await criar('C157 Beto', [], { ownership: DONO });
+        const item = ana.items.getName('Caixa preta');
+        await item.sheet.render({ force: true });
+        await esperar(() => item.sheet.element?.querySelector('[data-segredo-do-item]'));
+        item.sheet.element.querySelector('[data-segredo-do-item]').click();
+        await esperar(() => botao('segredo-do-item', 'guardar'));
+        janela('segredo-do-item').querySelector('[name="nome"]').value = 'Engrama do Relicário';
+        janela('segredo-do-item').querySelector('[name="descricao"]').value = 'Um pedaço de gente gravado num chip.';
+        botao('segredo-do-item', 'guardar').click();
+        await esperar(() => /Engrama/.test(item.sheet.element?.querySelector('.segredo')?.textContent ?? ''));
+        const naFicha = item.sheet.element.querySelector('.segredo').textContent.replace(/\\s+/g, ' ').trim();
+        return { campanha: (await api.wiki.campanhaDoMundo())?.id, ana: ana.id, beto: beto.id, item: item.id, marcas: ana.items.map(i => i.getFlag(S, 'marca')).filter(m => /^[A-Za-z0-9]{16}$/.test(m ?? '')).length, naFicha, noItem: JSON.stringify(item.toObject()).includes('Engrama') };
+      })()`);
+      const doServidor = async () => Object.values((await api(`/api/campanhas/${info.campanha}/segredos`)).segredos || {});
+      const noJogador = corpo => jogador.evaluate(`(async () => {
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const item = game.actors.get('${info.ana}')?.items.get('${info.item}');
+        ${corpo}
+      })()`);
+      try {
+        const guardado = await doServidor();
+        const antes = await noJogador(`
+          await item.sheet.render({ force: true });
+          await esperar(() => item.sheet.rendered);
+          const r = [item.name, game.system.api.segredos.segredoDo(item), Boolean(item.sheet.element.querySelector('.segredo')), JSON.stringify([...game.actors, ...game.messages].map(d => d.toObject())).includes('Engrama')];
+          await item.sheet.close();
+          return r;`);
+        const contou = await edge.evaluate(`(async () => { const item = game.actors.get('${info.ana}').items.get('${info.item}'); return game.system.api.segredos.contarPara(item, game.users.getName('Jogador')); })()`);
+        const soube = await noJogador(`
+          await esperar(() => document.querySelector('.application.segredo-contado'));
+          const dialogo = document.querySelector('.application.segredo-contado'), texto = dialogo.textContent.replace(/\\s+/g, ' ');
+          dialogo.querySelector('button[data-action="ok"]').click();
+          await item.sheet.render({ force: true });
+          await esperar(() => item.sheet.element?.querySelector('.segredo'));
+          const r = [/Caixa preta é, na verdade, Engrama do Relicário/.test(texto), item.name, item.sheet.element.querySelector('.segredo').textContent.replace(/\\s+/g, ' ').trim(), Boolean(item.sheet.element.querySelector('[data-segredo-do-item]')), game.messages.contents.some(m => /Engrama/.test(m.content))];
+          await item.sheet.close();
+          return r;`);
+        const sabem = (await doServidor())[0]?.sabem;
+        const revelado = await edge.evaluate(`(async () => {
+          ${DO_GRUPO}
+          const ana = game.actors.get('${info.ana}'), beto = game.actors.get('${info.beto}'), item = ana.items.get('${info.item}');
+          // Na mão de outro: o item novo leva a marca, e o mestre ainda sabe.
+          const [copia] = await beto.createEmbeddedDocuments('Item', [item.toObject()]);
+          await item.delete();
+          const aindaSabe = api.segredos.segredoDo(copia)?.nome;
+          const feito = await api.segredos.revelar(copia);
+          return [aindaSabe, feito, copia.name, /Um pedaço de gente/.test(copia.system.descricao), /Caixa preta é, na verdade, <b>Engrama do Relicário/.test(game.messages.contents.at(-1).content), game.messages.contents.at(-1).whisper.length, api.segredos.segredoDo(copia)];
+        })()`);
+        const depois = await doServidor();
+        const naFichaCerto = /^Nome real: Engrama do Relicário\. Um pedaço de gente gravado num chip\. Segredo$/.test(info.naFicha);
+        return [naFichaCerto && info.marcas === 2 && !info.noItem && guardado.length === 1 && guardado[0].nome === 'Engrama do Relicário' && guardado[0].item === 'Caixa preta'
+          && JSON.stringify(antes) === JSON.stringify(['Caixa preta', null, false, false]) && contou === true
+          && JSON.stringify(soube) === JSON.stringify([true, 'Caixa preta', 'Você sabe: Engrama do Relicário. Um pedaço de gente gravado num chip.', false, false]) && JSON.stringify(sabem) === '["Jogador"]'
+          && JSON.stringify(revelado) === JSON.stringify(['Engrama do Relicário', true, 'Engrama do Relicário', true, true, 0, null]) && depois.length === 0, JSON.stringify({ info, guardado, antes, contou, soube, sabem, revelado, depois })];
+      } finally {
+        await edge.evaluate(`(async () => { ${DO_GRUPO} await limpar(/^C157 /); return true; })()`);
+      }
     });
 
     await r.passo('C139 a C142: o quadro de prontidão na ficha: a munição à mão por tipo, as drogas e as granadas à mão, o ⌖ que acende na grade a munição que serve (também a guardada) e o ↻ que recarrega a arma', async () => {

@@ -17,6 +17,7 @@ import { bonusDoCritico, ehDesarmada, FALHAS_DA_ARMA, FAMILIA_ARTES_MARCIAIS, la
 import { abrirEscolha, compatibilidadeDoAcessorio } from './montagem-da-arma.mjs';
 import { opcoesDaLesao, tratarLesao, voltouALesao } from './tratamento.mjs';
 import { acabouOEfeito, usarDroga } from './drogas.mjs';
+import { desenharNaFicha } from './segredo-do-item.mjs';
 import { ARMAS_VEICULARES } from './armas-veiculos.mjs';
 import { TIPOS_DE_VEICULO } from './regras-veiculos.mjs';
 import { porVeiculoNaCena } from './vinculo-veiculo.mjs';
@@ -132,6 +133,7 @@ export class FichaItem extends HandlebarsApplicationMixin(ItemSheetV2) {
 
   async _onRender(contexto, opcoes) {
     await super._onRender(contexto, opcoes);
+    desenharNaFicha(this);
     prepararAcessibilidade(this.element);
   }
 

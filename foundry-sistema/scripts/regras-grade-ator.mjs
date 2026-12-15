@@ -3,6 +3,7 @@
 // _source) e aos dados do toObject, sem o game.
 import { ehArmaMontadaEmItem } from './armas-cyberware.mjs';
 import { SISTEMA } from './config.mjs';
+import { armasAbertas } from './regras-armas-abertas.mjs';
 import { estaAMao } from './compartilhado/prontidao.mjs';
 import { arrumar, conteinerTemGrade, ehCarryall, ENCAIXES, encaixesDoItem, lugaresDoConteiner, lugaresDoPersonagem, regraDoItem, tamanhoDaMochila, tamanhoDoItem, usoDoItem } from './compartilhado/regras-grade.mjs';
 
@@ -19,7 +20,8 @@ export function itemNaRegra(item) {
   const system = fonte.system ?? {};
   return {
     id: fonte._id ?? item?.id ?? '', name: fonte.name ?? '', type: fonte.type ?? '', catalogo: flags.catalogo ?? '', system,
-    montada: Boolean(system.instaladoEm) || ehArmaMontadaEmItem(fonte), grade: flags[FLAG_DA_GRADE] ?? null, mochila: flags[FLAG_DA_MOCHILA] ?? null
+    montada: Boolean(system.instaladoEm) || ehArmaMontadaEmItem(fonte), grade: flags[FLAG_DA_GRADE] ?? null, mochila: flags[FLAG_DA_MOCHILA] ?? null,
+    ...(flags.aberta ? { aberta: true } : {})
   };
 }
 
@@ -84,7 +86,9 @@ export function lugaresDoAtor(ator, itens, { previsto = false } = {}) {
     ?? (previsto ? itens.filter(item => ehCarryall(item) && !item.grade && usoDoItem(item) === 'equipado').sort((x, y) => (x.id < y.id ? -1 : 1))[0] : null);
   const mochila = nasCostas ? tamanhoDaMochila(nasCostas) : null;
   const fonte = ator?._source ?? ator ?? {};
-  return lugaresDoPersonagem({ moradia: fonte.system?.moradia ?? {}, veiculos, mochila });
+  // A mão da arma de cyberware aberta (o C150): o encaixe diz qual é, e o conferirLugar recusa outra arma ali.
+  const abertas = Object.fromEntries(armasAbertas(itens).filter(arma => arma.mao).map(({ id, nome, mao }) => [mao, { id, nome }]));
+  return lugaresDoPersonagem({ moradia: fonte.system?.moradia ?? {}, veiculos, mochila, abertas });
 }
 // O BODY da grade (o C136): o do documento é o preparado, com o quadro linear (o body.quadro do dados.mjs), o mesmo que a
 // ficha, as mãos (o podeEmpunhar) e a wiki usam; nos dados (a migração, a criação), o gravado.

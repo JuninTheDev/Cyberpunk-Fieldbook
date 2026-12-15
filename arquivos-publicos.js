@@ -25,6 +25,8 @@
     ...['arma', 'municao', 'armadura', 'upgrade', 'equipamento', 'cyberdeck', 'cyberware', 'roupa', 'droga', 'programa', 'veiculo'].map(nome => `/foundry-sistema/icones/neon/${nome}.svg`),
     // A troca pela wiki na ficha (o C127): o que entra numa oferta é a regra do sistema (ela importa a regras-grade).
     '/foundry-sistema/scripts/compartilhado/regras-troca.mjs',
+    // O painel Grupo do mestre (o C151): só a conta e a marcação; os personagens, o servidor só manda a quem pode ver.
+    '/foundry-sistema/scripts/compartilhado/grupo.mjs',
     // A wiki instalada no celular: o manifesto e os ícones.
     '/manifest.webmanifest', '/icones/icone-192.png', '/icones/icone-512.png'
   ],

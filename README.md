@@ -278,6 +278,7 @@ Os jogadores criam os personagens pela wiki, sem abrir o Foundry. Os personagens
    - **Montagem:** o **Atualizar da wiki** também mostra o que da montagem da wiki falta na ficha (arma sem munição carregada, acessório, programa ou opção fora do lugar) e aplica. Serve para os atores importados antes da montagem existir, que chegaram com as armas descarregadas.
    - **Retrato:** tirar o retrato na wiki não apaga a imagem do Foundry.
 7. **Na mesa: a ficha do Foundry volta para a wiki.**
+   - **O grupo, para o mestre:** no alto de **Personagens e códigos**, o quadro **Grupo** põe os personagens lado a lado, com a última ficha que a mesa mandou: o HP, os eddies, a arma na mão, as curas, as granadas e os avisos. O nome abre a ficha.
    - **Como chega:** a cada mudança num ator que veio da wiki, o Foundry do mestre manda a ficha para a wiki, uns 4 segundos depois da última mudança. Isso vale para HP, Humanidade, Sorte, dinheiro, Pontos de Melhoria, reputação, lesões críticas, itens, munição no pente e o que está instalado.
    - **O que aparece:** a ficha da wiki passa a mostrar a mesa ("Na mesa", com a hora) e se atualiza sozinha a cada 30 segundos. Na lista de Personagens aparece o HP da mesa.
    - **Ao entrar no mundo,** o Foundry manda a ficha de todos os atores da wiki uma vez, inclusive os importados antes.

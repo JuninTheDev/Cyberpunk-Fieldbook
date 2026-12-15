@@ -805,6 +805,16 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
           return json(response, erro.status || 500, { erro: erro.message }, corsHeaders);
         }
       }
+      // Os itens com segredo (o C157 do sistema do Foundry 14), do mesmo jeito: PUT { chave, segredo } (segredo null apaga).
+      if (part === 'segredos') {
+        if (method === 'GET') return json(response, 200, campaigns.readItemSecrets(id), corsHeaders);
+        if (method !== 'PUT') return json(response, 405, { erro: 'Use GET ou PUT.' }, corsHeaders);
+        try {
+          return json(response, 200, await campaigns.writeItemSecret(id, await readJson(request, 16 * 1024)), corsHeaders);
+        } catch (erro) {
+          return json(response, erro.status || 500, { erro: erro.message }, corsHeaders);
+        }
+      }
       if (part === 'publicar') {
         if (method === 'GET') { const { mestre, atualizado } = campaigns.readPublish(id); return json(response, 200, { ...mestre, atualizado }); }
         if (method !== 'POST') return json(response, 405, { erro: 'Use POST.' });

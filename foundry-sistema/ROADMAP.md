@@ -1213,18 +1213,18 @@ Depois liberou as imagens do Meshy (até 96 créditos), a regra dos itens de uso
 Os dois pacotes que esperavam o mestre (2026-12-15): ele escolheu 13B, 14B, 15B, 16B, 17A, 18A, 19A e 20B entre as opções
 de cada um.
 
-- [~] em andamento (sessão KouArt, 2026-12-15) **C150. A arma do cyberware e a mão (18A):** aberta, a arma do cyberware que a regra diz ("a mão do braço não segura
+- [x] **C150. A arma do cyberware e a mão (18A):** feito no ciclo 268 (sessão KouArt, 2026-12-15). Aberta, a arma do cyberware que a regra diz ("a mão do braço não segura
   nada") ocupa a mão do braço dela; abrir e fechar não gasta Ação.
-- [~] em andamento (sessão KouArt, 2026-12-15) **C151. O painel Grupo (13B):** todos os personagens lado a lado, para o mestre, no Foundry e na wiki.
-- [~] em andamento (sessão KouArt, 2026-12-15) **C152. O saque da cena (14B):** juntar num saque o que os NPCs derrotados carregam; o mestre confere antes de abrir.
-- [~] em andamento (sessão KouArt, 2026-12-15) **C153. As travas das drogas e dos remédios (20B):** o Airhypo, o Medtech e o limite por dia travam o Usar, e só o
+- [x] **C151. O painel Grupo (13B):** feito no ciclo 268 (sessão KouArt, 2026-12-15). Todos os personagens lado a lado, para o mestre, no Foundry e na wiki.
+- [x] **C152. O saque da cena (14B):** feito no ciclo 268 (sessão KouArt, 2026-12-15). Juntar num saque o que os NPCs derrotados carregam; o mestre confere antes de abrir.
+- [x] **C153. As travas das drogas e dos remédios (20B):** feito no ciclo 268 (sessão KouArt, 2026-12-15). O Airhypo, o Medtech e o limite por dia travam o Usar, e só o
   mestre libera.
-- [~] em andamento (sessão KouArt, 2026-12-15) **C154. À vista ou escondido, Revistar e Apreender (19A):** mãos e costas à vista; coldre e bolsos escondem só o que é
+- [x] **C154. À vista ou escondido, Revistar e Apreender (19A):** feito no ciclo 268 (sessão KouArt, 2026-12-15). Mãos e costas à vista; coldre e bolsos escondem só o que é
   ocultável; a mochila esconde tudo até revistarem. Apreender tem devolução.
-- [~] em andamento (sessão KouArt, 2026-12-15) **C155. O pacote de recompensa (15B):** os eddies divididos e os itens num saque para o grupo repartir.
-- [~] em andamento (sessão KouArt, 2026-12-15) **C156. O que mudou desde a última sessão (16B):** a foto do inventário ao fechar a sessão e a lista ao preparar a
+- [x] **C155. O pacote de recompensa (15B):** feito no ciclo 268 (sessão KouArt, 2026-12-15). Os eddies divididos e os itens num saque para o grupo repartir.
+- [x] **C156. O que mudou desde a última sessão (16B):** feito no ciclo 268 (sessão KouArt, 2026-12-15). A foto do inventário ao fechar a sessão e a lista ao preparar a
   próxima.
-- [~] em andamento (sessão KouArt, 2026-12-15) **C157. O item com segredo (17A):** o nome público na ficha e o verdadeiro só com o mestre, que revela a um ou a todos.
+- [x] **C157. O item com segredo (17A):** feito no ciclo 268 (sessão KouArt, 2026-12-15). O nome público na ficha e o verdadeiro só com o mestre, que revela a um ou a todos.
 
 ## Fora do plano: o que só existe no CORE 0.93
 

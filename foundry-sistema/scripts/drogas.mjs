@@ -6,8 +6,12 @@
 // dura, o vício fica suspenso (o "Addicted Primary" do CORE, que faz a mesma conta no Synthcoke, não é usado). As outras
 // drogas (Speedheal, Stim...) não têm efeito secundário: "Usar" gasta a dose e liga o efeito, se houver.
 import { SISTEMA } from './config.mjs';
+import { anotarUso, pedirLiberacao, registrarLiberacao, travasDa } from './liberar-droga.mjs';
 import { estaComOPersonagem, motivoDeLonge } from './regras-grade-ator.mjs';
+import { textoDasTravas } from './regras-remedios.mjs';
 import { chaveDaDroga, dependenciaTratada, FLAG_DEPENDENCIAS } from './terapia.mjs';
+
+export { travasDa };
 
 // As drogas de rua da wiki: a DV do efeito secundário, se o vício só vale fora do efeito, e a Humanidade que custam.
 export const DROGAS_DE_RUA = {
@@ -60,6 +64,9 @@ async function tomar(droga) {
   if (droga.system.quantidade < 1) { ui.notifications.warn(`${droga.name}: sem doses.`); return null; }
   // Só a que está com o personagem (o C148, a decisão do mestre de 2026-12-15), como a munição do recarregar.
   if (!estaComOPersonagem(droga)) { ui.notifications.warn(motivoDeLonge(droga)); return null; }
+  // As travas (o C153, a escolha 20B do usuário): só o mestre passa por elas; o jogador pede.
+  const travas = travasDa(droga);
+  if (travas.length && !game.user.isGM) { pedirLiberacao(droga, travas); return null; }
   const rua = DROGAS_DE_RUA[droga.getFlag(SISTEMA, 'catalogo')] ?? null;
   const { primario, vicio } = efeitosDaDroga(droga.effects.contents, droga.system.consumo);
   const jaSobEfeito = Boolean(droga.getFlag(SISTEMA, 'sobEfeito'));
@@ -78,8 +85,10 @@ async function tomar(droga) {
     await ator.update({ 'system.humanidade.value': Math.max(0, ator.system.humanidade.value - humanidade) });
   }
   await droga.setFlag(SISTEMA, 'sobEfeito', { humanidade, fim });
+  await anotarUso(droga);
   const texto = `<b>${esc(ator.name)}</b> tomou ${esc(droga.name)}${jaSobEfeito ? ': a dose estende o efeito' : primario ? `: ${esc(primario.name)}` : ''}${!jaSobEfeito && humanidade ? `, e perdeu ${humanidade} de Humanidade (volta se passar no teste)` : ''}.`;
-  return ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ actor: ator }), ...cartao('usou', texto, { droga: droga.name, humanidade, estendeu: jaSobEfeito }), ...(rolagem ? { rolls: [rolagem] } : {}) });
+  const liberado = travas.length ? `</p><p class="liberado">O mestre liberou. ${esc(textoDasTravas(droga.name, travas))}` : '';
+  return ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ actor: ator }), ...cartao('usou', `${texto}${liberado}`, { droga: droga.name, humanidade, estendeu: jaSobEfeito }), ...(rolagem ? { rolls: [rolagem] } : {}) });
 }
 
 // "O efeito acabou": desliga o primário e, na droga de rua, rola o teste do efeito secundário. Passou: o Black Lace devolve
@@ -137,4 +146,5 @@ export function registrarDrogas() {
   const conferir = () => { expiracao = expiracao.then(expirarDrogas).catch(erro => console.error(`${SISTEMA} | drogas`, erro)); };
   Hooks.on('updateWorldTime', conferir);
   Hooks.once('ready', conferir);
+  registrarLiberacao(usarDroga);
 }

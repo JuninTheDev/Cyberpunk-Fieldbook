@@ -802,6 +802,27 @@
     const linha = troca => `<li class="cc-troca-gm" data-cc-troca="${esc(troca.id)}"><span><b>${esc(troca.lados.a.nome)} ⇄ ${esc(troca.lados.b.nome)}</b> <span class="cc-troca-estado">${TRADE_STATE[troca.estado]}</span><small class="note-status">${['a', 'b'].map(l => `${esc(troca.lados[l].nome)} dá: ${esc(offerParts(troca.lados[l].oferta).join(', ') || 'nada')}`).join(' · ')}${troca.recado ? ` · “${esc(troca.recado)}”` : ''}</small><small class="note-status">${esc(tradeSentence(troca))}</small></span><button class="action ghost cc-danger" type="button" data-cc-troca-gm-cancelar>Cancelar</button></li>`;
     holder.innerHTML = ativas.length ? box(`Trocas da campanha<span class="ref">${ativas.length} em andamento</span>`, `<ul class="cc-trocas-gm">${ativas.map(linha).join('')}</ul><p class="note-status">Os jogadores combinam a troca na ficha, entre as sessões.${prontas ? ` ${prontas === 1 ? 'A pronta espera' : `As ${prontas} prontas esperam`} o seu Foundry: o mundo da campanha faz a troca quando abrir, e o Balcão segura o que precisa de você.` : ''}</p>`, ' data-cc-trades-gm-box') : '';
   }
+  // O painel Grupo, para o mestre (o C151; a conta e a marcação são as da mesa, compartilhado/grupo.mjs): os personagens
+  // lado a lado, com a última ficha que a mesa mandou. O clique no nome abre a ficha. Quem ainda não foi para a mesa fica de
+  // fora. Sem rede (ou sem ninguém na mesa), não aparece.
+  let grupoCarregando = null;
+  const loadGroupRules = () => grupoCarregando || (grupoCarregando = import(new URL('foundry-sistema/scripts/compartilhado/grupo.mjs', document.baseURI).href)
+    .catch(() => { grupoCarregando = null; return null; }));
+  async function drawGroup(holder, characters, helpers) {
+    const naMesa = characters.filter(item => item.numeros && item.numeros.naMesa);
+    if (!holder || !naMesa.length) return;
+    loadGrade();
+    const [regras, ...respostas] = await Promise.all([loadGroupRules(), ...naMesa.map(item => api(`api/personagens/${item.id}`))]);
+    if (!regras || !holder.isConnected) return;
+    const resumos = respostas.filter(resposta => resposta.status === 200)
+      .map(({ data }) => { const doc = data.personagem || data; return regras.resumoDaWiki(doc, doc.mesa ? `A mesa mandou em ${when(doc.mesa.quando)}` : ''); }).filter(Boolean);
+    if (!resumos.length) return;
+    holder.innerHTML = box('Grupo', regras.htmlDoGrupo(resumos));
+    holder.onclick = event => {
+      const open = event.target.closest('[data-grupo-abrir]');
+      if (open) helpers.openPage('ficha', { section: open.dataset.grupoAbrir });
+    };
+  }
   async function gmTradeClick(event, holder) {
     const button = event.target.closest('[data-cc-troca-gm-cancelar]');
     if (!holder || !button || !holder.contains(button)) return false;
@@ -866,12 +887,13 @@
     // Para o mestre preparar a sessão: as anotações que os jogadores escreveram nas fichas, as mais novas primeiro.
     const withNotes = papel === 'mestre' ? mine.filter(item => item.temAnotacoes).sort((x, y) => String(y.anotacoesEm || '').localeCompare(String(x.anotacoesEm || ''))) : [];
     const notesBoxGm = withNotes.length ? box('Anotações dos jogadores', `<ul class="cc-notes-list">${withNotes.map(item => `<li><b>${esc(item.nome || 'Sem nome')}</b><small class="note-status">${item.donoNome ? `de ${esc(item.donoNome)} · ` : ''}${when(item.anotacoesEm)}</small><span>${esc(item.anotacoesTrecho)}${item.anotacoesTrecho.length >= 220 ? '…' : ''}</span><button class="action" type="button" data-cc-open="ficha" data-id="${item.id}">Abrir a ficha</button></li>`).join('')}</ul>`, ' data-cc-notes-gm') : '';
-    root.innerHTML = `${waitingBox}${ordersBox}${papel === 'mestre' ? '<div data-cc-trades-gm></div>' : ''}${notesBoxGm}${who ? box(papel === 'jogador' ? 'Sem campanha' : 'Quem é você', who) : ''}
+    root.innerHTML = `${papel === 'mestre' ? '<div data-cc-grupo></div>' : ''}${waitingBox}${ordersBox}${papel === 'mestre' ? '<div data-cc-trades-gm></div>' : ''}${notesBoxGm}${who ? box(papel === 'jogador' ? 'Sem campanha' : 'Quem é você', who) : ''}
       ${canCreate ? box(papel === 'mestre' ? (campaign && campaignsOfMe.length > 1 ? `Personagens de ${campaignName}` : 'Todos os personagens') : 'Meus personagens', `${mine.length ? '' : '<p class="note-status">Nenhum personagem ainda.</p>'}<div class="cc-card-grid">${mine.map(card).join('')}${newCard}</div>`) : ''}
       ${others.length ? box('O grupo', `<div class="cc-card-grid">${others.map(publicCard).join('')}</div>`) : ''}
       ${papel === 'mestre' ? box(campaign && campaignsOfMe.length > 1 ? `Códigos dos jogadores de ${campaignName}` : 'Códigos dos jogadores', '<div id="cc-accounts">Carregando…</div>') : ''}`;
     if (papel === 'mestre') renderAccounts(root.querySelector('#cc-accounts'), campaign, campaignsOfMe);
     if (papel === 'mestre') drawGmTrades(root.querySelector('[data-cc-trades-gm]'));
+    if (papel === 'mestre') drawGroup(root.querySelector('[data-cc-grupo]'), mine, helpers);
 
     root.onclick = async event => {
       const open = event.target.closest('[data-cc-open]');
