@@ -101,7 +101,7 @@ test('C129: o visual Espectro: o tipo no data-tipo (depois dos atributos de ante
   ];
   const html = htmlDaGrade(modeloDaGrade(LUGARES, itens), { editavel: true, titulo: true });
   // O data-tipo vem depois de tudo o que já havia no botão (os testes de antes leem a ordem).
-  assert.match(html, /class="grade-item" data-item-id="balas" style="[^"]*" aria-label="Balas \(20\)" aria-pressed="false" data-tooltip="Balas \(20\)" title="Balas \(20\)" data-tipo="municao"><span class="sigla" aria-hidden="true">MUN<\/span><span class="nome">Balas<\/span><span class="qtd">20<\/span><\/button>/);
+  assert.match(html, /class="grade-item" data-item-id="balas" style="[^"]*" aria-label="Balas \(20\)" aria-pressed="false" data-tooltip="Balas \(20\)" title="Balas \(20\)" data-tipo="municao"><span class="sigla" aria-hidden="true">MUN<\/span><span class="nome">Balas<\/span><span class="qtd">20<\/span><span class="calibre" aria-hidden="true">RIF<\/span><\/button>/);
   assert.match(html, /data-item-id="rifle"[^>]* data-tipo="arma"><img src="[^"]*" alt="" draggable="false"><span class="sigla" aria-hidden="true">ARM<\/span>/);
   assert.match(html, /data-item-id="pc"[^>]* data-tipo="equipamento"><img src="[^"]*" alt="" draggable="false"><span class="sigla" aria-hidden="true">EQP<\/span>/);
   assert.match(html, /data-item-id="chip"[^>]* data-tipo="programa"><span class="sigla" aria-hidden="true">PRG<\/span>/);
@@ -147,6 +147,10 @@ test('C130: o painel do item escolhido: os dados, o anel do pente, e só os bot�
   const vazia = htmlDoPainel({ ...pistola, detalhe: { pente: { atual: 0, max: 8 }, municao: '' } }, naGrade);
   assert.match(vazia, /class="grade-painel-pente vazio" style="--cheio: 0%" role="img" aria-label="Pente: 0 de 8"/);
   assert.match(vazia, /Sem munição no pente/);
+  // Com balas no pente e a munição fora da ficha, não diz que o pente está vazio.
+  const semNome = htmlDoPainel({ ...pistola, detalhe: { pente: { atual: 3, max: 8 }, municao: '' } }, naGrade);
+  assert.match(semNome, /Munição do pente fora da ficha/);
+  assert.doesNotMatch(semNome, /Sem munição no pente/);
   // A armadura mostra o SP de cada parte que cobre; sem detalhe, nada de pente nem de SP.
   assert.match(htmlDoPainel({ id: 'a', name: 'Jaqueta', type: 'armadura', qtd: 1, tamanho: { l: 2, a: 2 }, detalhe: { sp: { cabeca: 0, corpo: 9 } } }), /<dt>SP corpo<\/dt><dd>9<\/dd>/);
   assert.doesNotMatch(htmlDoPainel({ id: 'a', name: 'Jaqueta', type: 'armadura', qtd: 1, tamanho: { l: 2, a: 2 }, detalhe: { sp: { cabeca: 0, corpo: 9 } } }), /SP cabeça/);
@@ -161,7 +165,9 @@ test('C131: a silhueta do corpo (só enfeite, só com encaixes) e o estado do en
     { id: 'faca', name: 'Faca', type: 'arma', qtd: 1, grade: noLugar('costas'), tamanho: { l: 1, a: 2 }, detalhe: { pente: null } }
   ];
   const html = htmlDaGrade(modeloDaGrade(LUGARES, itens));
-  assert.equal(html.match(/<svg class="grade-silhueta" viewBox="0 0 110 300" aria-hidden="true" focusable="false">/g).length, 1);
+  assert.equal(html.match(/<svg class="grade-silhueta" viewBox="20 10 220 540" aria-hidden="true" focusable="false">/g).length, 1);
+  // As duas cascas que acendem com a armadura (a Vitrine, o C146).
+  assert.equal(html.match(/<path class="casca (cabeca|tronco)" d="M[^"]+Z"\/>/g).length, 2);
   assert.match(html, /<div class="grade-corpo"><svg class="grade-silhueta"/);
   assert.doesNotMatch(htmlDaGrade(modeloDaGrade(lugaresDoConteiner({ l: 4, a: 3 }), [])), /grade-silhueta/);
   const doLugar = id => html.match(new RegExp(`data-lugar="${id}">(.*?)</div>`))[1];
@@ -247,8 +253,8 @@ test('C110: a wiki serve ao jogador a tela e a regra da grade (o módulo e o que
   const { createRequire } = await import('node:module');
   const publicos = createRequire(import.meta.url)('../../arquivos-publicos.js');
   const raiz = new URL('../../', import.meta.url);
-  // Desde o C134, também o quadro de prontidão.
-  const modulos = ['foundry-sistema/scripts/compartilhado/grade-ui.mjs', 'foundry-sistema/scripts/compartilhado/prontidao.mjs'];
+  // Desde o C134, também o quadro de prontidão; desde o C144, a figura de cada família de item.
+  const modulos = ['foundry-sistema/scripts/compartilhado/grade-ui.mjs', 'foundry-sistema/scripts/compartilhado/prontidao.mjs', 'foundry-sistema/scripts/compartilhado/imagens-dos-itens.mjs'];
   // Cada import relativo de um módulo da lista entra na lista também: sem ele, a página do jogador não carrega a grade.
   for (let i = 0; i < modulos.length; i++) {
     const texto = fs.readFileSync(new URL(modulos[i], raiz), 'utf8');
@@ -257,13 +263,14 @@ test('C110: a wiki serve ao jogador a tela e a regra da grade (o módulo e o que
       if (!modulos.includes(caminho)) modulos.push(caminho);
     }
   }
-  assert.deepEqual(modulos, ['foundry-sistema/scripts/compartilhado/grade-ui.mjs', 'foundry-sistema/scripts/compartilhado/prontidao.mjs', 'foundry-sistema/scripts/compartilhado/regras-grade.mjs']);
+  assert.deepEqual(modulos, ['foundry-sistema/scripts/compartilhado/grade-ui.mjs', 'foundry-sistema/scripts/compartilhado/prontidao.mjs', 'foundry-sistema/scripts/compartilhado/imagens-dos-itens.mjs',
+    'foundry-sistema/scripts/compartilhado/regras-grade.mjs', 'foundry-sistema/scripts/compartilhado/familias-do-catalogo.mjs']);
   for (const arquivo of [...modulos, 'foundry-sistema/styles/grade.css']) assert.ok(publicos.guardados.includes(`/${arquivo}`), arquivo);
   assert.match(fs.readFileSync(new URL('server.js', raiz), 'utf8'), /'\.mjs': 'text\/javascript; charset=utf-8'/);
   // A ficha da wiki carrega os mesmos módulos (a tela e, desde o C112, a regra, para mexer) e o CSS, e tem a aba.
   const criador = fs.readFileSync(new URL('criador.js', raiz), 'utf8');
   assert.match(criador, /const pasta = new URL\('foundry-sistema\/scripts\/compartilhado\/', document\.baseURI\)\.href;/);
-  assert.match(criador, /Promise\.all\(\[import\(`\$\{pasta\}grade-ui\.mjs`\), import\(`\$\{pasta\}regras-grade\.mjs`\), import\(`\$\{pasta\}prontidao\.mjs`\)\]\)/);
+  assert.match(criador, /Promise\.all\(\[import\(`\$\{pasta\}grade-ui\.mjs`\), import\(`\$\{pasta\}regras-grade\.mjs`\), import\(`\$\{pasta\}prontidao\.mjs`\), import\(`\$\{pasta\}imagens-dos-itens\.mjs`\)\]\)/);
   assert.match(criador, /href: 'foundry-sistema\/styles\/grade\.css'/);
   assert.match(criador, /\['inventario', 'Inventário'\]/);
 });
@@ -324,4 +331,32 @@ test('C143: o leitor de tela ouve onde o cursor do teclado está: o lugar, a col
   assert.equal(descreverCursor({ lugar: 'coldre', x: 0, y: 0 }, LUGARES), 'Coldre');
   assert.equal(descreverCursor({ lugar: 'nenhum', x: 0, y: 0 }, LUGARES), '');
   assert.equal(descreverCursor(null, LUGARES), '');
+});
+
+test('C147: a ação principal diz o que se faz com o item ali: Empunhar, Vestir, Guardar o do corpo, Pegar o guardado; nos bolsos, nada', async () => {
+  const { acaoPrincipal } = await import('../../foundry-sistema/scripts/compartilhado/grade-ui.mjs');
+  const para = (...ids) => ids.map(id => ({ id, destino: { lugar: id, x: 0, y: 0, girado: false } }));
+  const acao = (lugar, ...ids) => { const a = acaoPrincipal({ grade: { lugar } }, para(...ids)); return a && [a.texto, a.destino.lugar]; };
+  assert.deepEqual(acao('coldre', 'corpo:maoSecundaria', 'costas', 'corpo:maoPrincipal'), ['Empunhar', 'corpo:maoPrincipal']);
+  assert.deepEqual(acao('mochila', 'bolsos', 'corpo:tronco'), ['Vestir', 'corpo:tronco']);
+  // A da mão principal também serviria na outra mão: ali, o que se faz é guardar.
+  assert.deepEqual(acao('corpo:maoPrincipal', 'corpo:maoSecundaria', 'mochila', 'coldre'), ['Guardar', 'coldre']);
+  assert.deepEqual(acao('corpo:tronco', 'esconderijo'), ['Guardar', 'esconderijo']);
+  for (const longe of ['esconderijo', 'veiculo:carro', 'organizar']) assert.deepEqual(acao(longe, 'mochila', 'bolsos'), ['Pegar', 'bolsos'], longe);
+  assert.equal(acao('bolsos', 'mochila', 'esconderijo'), null);
+  assert.equal(acao('esconderijo', 'organizar'), null);
+});
+
+test('C147: o botão da ação principal: cheio quando dá; apagado e com o motivo quando não dá; sem editar, nenhum', () => {
+  const pistola = doCatalogo('core_weapons:heavy-pistol', { id: 'p', qtd: 1, grade: noLugar('coldre') });
+  assert.match(htmlDoPainel(pistola, { principal: { texto: 'Empunhar' } }), /<button type="button" class="principal" data-painel-principal>Empunhar<\/button>/);
+  assert.match(htmlDoPainel(pistola, { principal: { texto: 'Usar', motivo: 'sem "doses"' } }), /data-painel-principal aria-disabled="true" title="sem &quot;doses&quot;">Usar</);
+  assert.doesNotMatch(htmlDoPainel(pistola, { editavel: false, principal: { texto: 'Empunhar' } }), /data-painel-principal/);
+});
+
+test('C146: a grade diz as colunas do guardado mais largo, e nunca menos de 8', () => {
+  const colunas = moradia => /--guardado: (\d+)/.exec(htmlDaGrade(modeloDaGrade(lugaresDoPersonagem({ moradia }), [])))?.[1];
+  assert.deepEqual([colunas({ descricao: 'Cobertura de luxo', custo: 15000 }), colunas({ descricao: 'Quitinete' })].map(Number), [lugaresDoPersonagem({ moradia: { descricao: 'Cobertura de luxo', custo: 15000 } }), lugaresDoPersonagem({ moradia: { descricao: 'Quitinete' } })].map(l => Math.max(8, l.find(x => x.id === 'esconderijo').l)));
+  const pequeno = lugaresDoPersonagem({ moradia: { descricao: 'Quitinete' } }).map(l => (l.id === 'esconderijo' ? { ...l, l: 4 } : l));
+  assert.match(htmlDaGrade(modeloDaGrade(pequeno, [])), /--guardado: 8"/);
 });

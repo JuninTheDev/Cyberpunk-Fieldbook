@@ -12175,6 +12175,47 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Fica para o próximo:** as decisões do mestre do ciclo 259 (o coldre como "fácil acesso"; o recarregar com a munição
   do esconderijo).
 
+### Ciclo 267 (2026-12-15): C144 a C149, o inventário refeito, a Vitrine (sessão KouArt)
+
+- **Origem:** o usuário achou o inventário feio e mal distribuído na página (2026-12-15). A equipe do inventário
+  apresentou três propostas, e ele escolheu a 2; depois liberou as imagens do Meshy, a regra dos itens de uso e os
+  kits. Os seis itens foram num ciclo só: dividem o `grade-ui.mjs` e o `grade.css`.
+- **Entrega:**
+  - C144 e C145: `compartilhado/imagens-dos-itens.mjs` (a família do item e a imagem),
+    `compartilhado/familias-do-catalogo.mjs` (gerado pelo `build/familias.mjs`) e as 98 figuras em `icones/itens` (1,8
+    MB; a ficha e a wiki só baixam as que aparecem). O `server.js` serve ao jogador só elas, e o `sw.js` as guarda
+    quando abertas. As siglas da munição e o pente no item vêm do `grade-ui.mjs`.
+  - C146: o `grade.css` refeito com consultas de contêiner (a largura do inventário, e não a da janela); o Comigo e o
+    Guardado em colunas; o quadrado pela tela e pelo lugar mais largo (`--guardado`). Na wiki, a moldura, a frase de
+    apresentação e, no celular, os botões da página saem da frente nesta aba. O aviso do arraste passou para cima da
+    grade: sem texto, não ocupa nada.
+  - C147: `acaoPrincipal`, o toque que rola e o que segura, o `pointercancel`, o foco, o Tab e o Esc no `grade-ui.mjs`;
+    na ficha, Usar, Recarregar e "Trocar com…" (`planoDeEmpunhar`); o `moverVarios` no `inventario-grade.mjs` (vários
+    itens, tudo ou nada, com um Desfazer só). Escolher um item que a folha taparia rola até ele.
+  - C148: `tomar` (`drogas.mjs`) e `ItemCPR#usar` recusam o que não está com o personagem (o `estaComOPersonagem` do
+    C135).
+  - C149: `compartilhado/planos-da-grade.mjs` (a conta) e `kits.mjs` (a flag `kits` do ator, a janela e a API).
+- **O juiz visual** viu as telas prontas e pediu seis consertos, feitos: a folha do escolhido mais baixa na ficha; a
+  faixa dos vitais, que tapava os encaixes no notebook, solta; o vazio do aviso; o calibre atrás das balas; a moldura
+  do foco em cima do nome; e o "Sem munição no pente" com balas no pente, que passou a dizer "Munição do pente fora da
+  ficha".
+- **Testes de referência:** G3, `imagens-dos-itens.test.mjs` (cada item do catálogo com a família dele, cada família
+  com o arquivo), `planos-da-grade.test.mjs` (empunhar e os kits) e os do `grade-ui.test.mjs`. Isolado,
+  `figuras-dos-itens.test.js` (só as figuras são públicas). A wiki, o cenário novo `inventario` (as cinco telas, as
+  figuras, o toque de verdade, a ação principal e o teclado). G4, "C144 e C146", "C147", "C148" e "C149".
+- **Os testes do desenho antigo** (C109 parte 2, C112, C129, C131, C132 e C134) conferem o desenho novo, com as mesmas
+  conferências: a recusa, a sombra, os lugares, as abas e o que a folha mostra. O passo da folha passou a conferir
+  também que ela não tapa o escolhido.
+- **Portões:** G1 e G2 limpos; G3 1023/1023; G4 396/396 (767 s); os isolados da wiki e do servidor, 272/272; o cenário
+  `inventario`, 5/5. O G4 inteiro rodou com o código final; depois dele só mudaram testes do G3 e do cenário da wiki.
+- **Mutações:** 49 de 49 caíram: 23 no G3, 2 nos isolados, 7 no cenário da wiki e 17 no G4. Na primeira rodada, oito
+  sobreviveram: seis no G3 (a ação principal, o mínimo de colunas, o botão com o motivo, o lugar de onde a arma veio,
+  a maior das pilhas e o outro lugar do mesmo uso), que ganhou cinco testes ou casos, e duas na wiki: a figura girada
+  passou a ser medida também no ultra-wide, e a do dedo que rola caiu no G4, porque na wiki o navegador cancela o
+  toque sozinho. Os arquivos voltaram pelo md5.
+- **Aberto:** os kits são só da ficha do Foundry. O pacote do mestre (13 a 17) e as regras 18 a 20 da revisão de
+  2026-12-10 esperam a escolha do usuário.
+
 ### Ciclo 266 (2026-12-11): C143, os detalhes da grade (sessão KouArt)
 
 - **Origem:** o pacote de usabilidade da revisão de 2026-12-10 (o item 12), que o mestre escolheu.

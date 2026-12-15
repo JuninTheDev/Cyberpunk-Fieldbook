@@ -15,12 +15,14 @@ importScripts(`/arquivos-publicos.js?v=${VERSAO_DOS_PUBLICOS}`);
 const PUBLICOS = self.ARQUIVOS_PUBLICOS.guardados;
 const PRIVADOS = ['/api/eu', '/api/visao'];
 const TROCA_DE_QUEM = ['/api/entrar', '/api/sair', '/api/sair-de-todos', '/api/mestre/entrar', '/api/mestre/sair', '/api/mestre/sair-de-todos'];
-// O mapa, seus tiles visíveis e as fontes entram quando forem abertos, não na instalação.
+// O mapa, seus tiles visíveis, as fontes e as figuras dos itens entram quando forem abertos, não na instalação.
 const MAPA = '/nightcity-map-base.webp';
 const TILES = /^\/assets\/nightcity-map\/tiles\/[3-7]\/(?:0|[1-9]\d*)\/(?:0|[1-9]\d*)\.webp$/;
 const LIMITE_TILES = 768;
 const FONTES = '/cyberpunk-css-main/cyberpunk-css-main/fonts/';
-const estatico = url => url.origin === self.location.origin && (url.pathname === MAPA || TILES.test(url.pathname) || url.pathname.startsWith(FONTES));
+// As figuras dos itens do inventário (o C144): a cópia do aparelho na hora, e a nova por trás.
+const FIGURAS = /^\/foundry-sistema\/icones\/itens\/[a-z-]+\.webp$/;
+const estatico = url => url.origin === self.location.origin && (url.pathname === MAPA || FIGURAS.test(url.pathname) || TILES.test(url.pathname) || url.pathname.startsWith(FONTES));
 const guardavel = url => url.origin === self.location.origin
   && (PUBLICOS.includes(url.pathname) || PRIVADOS.includes(url.pathname) || estatico(url));
 // A visão de cada campanha é guardada separada (?campanha=).

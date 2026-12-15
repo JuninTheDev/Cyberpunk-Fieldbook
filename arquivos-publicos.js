@@ -19,6 +19,8 @@
     '/foundry-sistema/scripts/compartilhado/grade-ui.mjs', '/foundry-sistema/scripts/compartilhado/regras-grade.mjs', '/foundry-sistema/styles/grade.css',
     // O quadro de prontidão do inventário (o C134): a mesma conta da ficha do Foundry (o C133).
     '/foundry-sistema/scripts/compartilhado/prontidao.mjs',
+    // A figura de cada família de item (o C144): qual é; os arquivos, o server.js libera pelo caminho.
+    '/foundry-sistema/scripts/compartilhado/imagens-dos-itens.mjs', '/foundry-sistema/scripts/compartilhado/familias-do-catalogo.mjs',
     // Os ícones neon dos tipos de item na Loja (a fase 3 da reestruturação de UX): a mesma arte da mesa no Foundry 14.
     ...['arma', 'municao', 'armadura', 'upgrade', 'equipamento', 'cyberdeck', 'cyberware', 'roupa', 'droga', 'programa', 'veiculo'].map(nome => `/foundry-sistema/icones/neon/${nome}.svg`),
     // A troca pela wiki na ficha (o C127): o que entra numa oferta é a regra do sistema (ela importa a regras-grade).

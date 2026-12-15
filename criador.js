@@ -1898,6 +1898,7 @@
   let gradeUi = null;
   let regrasGrade = null;
   let prontidao = null;
+  let imagensDosItens = null;
   let gradeCarregando = null;
   function loadGrade() {
     if (!document.querySelector('link[data-cc-grade-css]')) {
@@ -1907,21 +1908,23 @@
     }
     if (!gradeCarregando) {
       const pasta = new URL('foundry-sistema/scripts/compartilhado/', document.baseURI).href;
-      gradeCarregando = Promise.all([import(`${pasta}grade-ui.mjs`), import(`${pasta}regras-grade.mjs`), import(`${pasta}prontidao.mjs`)])
-        .then(([tela, regra, pronta]) => { gradeUi = tela; regrasGrade = regra; prontidao = pronta; return tela; }, () => { gradeCarregando = null; return null; });
+      gradeCarregando = Promise.all([import(`${pasta}grade-ui.mjs`), import(`${pasta}regras-grade.mjs`), import(`${pasta}prontidao.mjs`), import(`${pasta}imagens-dos-itens.mjs`)])
+        .then(([tela, regra, pronta, imagens]) => { gradeUi = tela; regrasGrade = regra; prontidao = pronta; imagensDosItens = imagens; return tela; }, () => { gradeCarregando = null; return null; });
     }
     return gradeCarregando;
   }
-  // No celular, um grupo de lugares por vez (as abas; o plano, 7). O escolhido fica lembrado nesta página.
-  const GRADE_GROUPS = [['corpo', 'Corpo'], ['bolsos', 'Bolsos e cinto'], ['mochila', 'Mochila'], ['esconderijo', 'Esconderijo'], ['veiculos', 'Veículos']];
+  // No celular, duas abas (o C146): o que está com o personagem (o corpo, os bolsos, o cinto, a mochila) e o que ficou
+  // guardado (o esconderijo e os porta-malas). A escolhida fica lembrada nesta página.
+  const GRADE_GROUPS = [['comigo', 'Comigo'], ['guardado', 'Guardado']];
+  const tabOfPlace = id => (id === 'esconderijo' || String(id).startsWith('veiculo:') ? 'guardado' : 'comigo');
   const groupOfPlace = id => (id === 'bolsos' || id === 'cinto' ? 'bolsos' : String(id).startsWith('veiculo:') ? 'veiculos' : id);
-  let gradeGroup = 'corpo';
-  // Cada aba com a ocupação do grupo (o C132, o visual Espectro): os encaixes ocupados do corpo, os quadrados das grades.
+  let gradeGroup = 'comigo';
+  // Cada aba com a ocupação das grades dela (o C132).
   const groupTabs = (lugares, itens = [], body = 0) => {
-    const existentes = new Set(['corpo', ...lugares.filter(lugar => lugar.tipo === 'grade').map(lugar => groupOfPlace(lugar.id))]);
+    const existentes = new Set(['comigo', ...lugares.filter(lugar => lugar.tipo === 'grade').map(lugar => tabOfPlace(lugar.id))]);
     const modelo = gradeUi ? gradeUi.modeloDaGrade(lugares, itens, { body }) : [];
     const conta = key => {
-      const dele = modelo.filter(lugar => (key === 'corpo' ? lugar.tipo === 'encaixe' : lugar.tipo === 'grade' && groupOfPlace(lugar.id) === key));
+      const dele = modelo.filter(lugar => lugar.tipo === 'grade' && tabOfPlace(lugar.id) === key);
       return dele.length ? `${dele.reduce((soma, lugar) => soma + gradeUi.ocupacaoDoLugar(lugar), 0)}/${dele.reduce((soma, lugar) => soma + (lugar.tipo === 'grade' ? lugar.l * lugar.a : 1), 0)}` : '';
     };
     return `<div class="cc-grade-abas" role="tablist" aria-label="Lugares do inventário">${GRADE_GROUPS.filter(([key]) => existentes.has(key)).map(([key, label]) => `<button type="button" class="map-filter${key === gradeGroup ? ' active' : ''}" role="tab" aria-selected="${key === gradeGroup}" data-cc-grade-grupo="${key}">${label}${conta(key) ? ` <small class="cc-grade-conta">${conta(key)}</small>` : ''}</button>`).join('')}</div>`;
@@ -1939,7 +1942,10 @@
       const pente = linha && linha.pente && Number(linha.pente.max) > 0 ? { atual: Number(linha.pente.atual) || 0, max: Number(linha.pente.max) } : null;
       const detalhe = !linha ? {} : tipo === 'arma' ? { dano: linha.dano || '', cdt: linha.cdt ?? '', maos: linha.maos ?? '', pente, municao: linha.municao || '' }
         : tipo === 'armadura' ? { sp: { cabeca: Number(linha.cabeca) || 0, corpo: Number(linha.corpo) || 0 } } : {};
-      return { ...item, tipo, img: item.img || `foundry-sistema/icones/neon/${tipo}.svg`, detalhe, compat: (linha && linha.compat) || null };
+      // A figura da família do item (o C144), a mesma do Foundry; sem ela, o ícone do tipo.
+      const compat = (linha && linha.compat) || null;
+      const img = (imagensDosItens && imagensDosItens.imagemDoItem({ ...item, tipo, compat, catalogo: (linha && linha.catalogo) || item.catalogo }, 'foundry-sistema/icones/itens')) || item.img || `foundry-sistema/icones/neon/${tipo}.svg`;
+      return { ...item, tipo, img, detalhe, compat };
     });
   };
   // O painel do item escolhido (o C130), que na wiki é o "Segurando", preso no pé da tela.
@@ -1958,7 +1964,7 @@
     const grade = gradeUi && doc.mesa ? gradeUi.gradeDaMesa(doc.mesa) : null;
     // Antes da importação (o C113, parte 2): a grade da criação, que o drawInventory pede ao servidor.
     if (!grade && !doc.mesa && doc.resultado) {
-      return box('Inventário', `<p class="note-status" data-cc-grade-status>Carregando a grade…</p><p class="note-status cc-grade-selo" data-cc-grade-selo></p><div class="cc-grade-prontidao" data-cc-prontidao></div><div data-cc-grade-ajuda-lugar></div><div class="cc-grade-abas"></div><div class="cc-inventario" data-cc-grade data-grupo="${gradeGroup}"></div>${GRADE_PAINEL}<ul class="cc-grade-recusas" data-cc-grade-recusas></ul>`, ' data-toc="Inventário"');
+      return box('Inventário', `<p class="note-status" data-cc-grade-status>Carregando a grade…</p><p class="note-status cc-grade-selo" data-cc-grade-selo></p><div class="cc-grade-prontidao" data-cc-prontidao></div><div class="cc-grade-abas"></div><div class="cc-inventario" data-cc-grade data-grupo="${gradeGroup}"></div><div data-cc-grade-ajuda-lugar></div>${GRADE_PAINEL}<ul class="cc-grade-recusas" data-cc-grade-recusas></ul>`, ' data-toc="Inventário"');
     }
     if (!grade) {
       const why = doc.mesa && Array.isArray(doc.mesa.lugares) && doc.mesa.lugares.length
@@ -1968,7 +1974,7 @@
       return box('Inventário', `<p class="note-status">${why}</p>`, ' data-toc="Inventário"');
     }
     const status = `Como está na mesa do Foundry${doc.mesa.recebido ? `, atualizada em ${when(doc.mesa.recebido)}` : ''}.${grade.emCombate ? ' <b class="cc-bad">Em combate na mesa.</b>' : ''}${grade.organizar ? ` <b class="cc-bad">${grade.organizar} para organizar.</b>` : ''}`;
-    return box('Inventário', `<p class="note-status" data-cc-grade-status>${status}</p><p class="note-status cc-grade-selo" data-cc-grade-selo></p><div class="cc-grade-prontidao" data-cc-prontidao>${readiness(withTableData(grade.itens, doc.mesa), grade.lugares)}</div><div data-cc-grade-ajuda-lugar></div>${groupTabs(grade.lugares, grade.itens)}<div class="cc-inventario" data-cc-grade data-grupo="${gradeGroup}">${gradeUi.htmlDaGrade(gradeUi.modeloDaGrade(grade.lugares, withTableData(grade.itens, doc.mesa)), { editavel: false, organizar: grade.organizar, titulo: true })}</div>${GRADE_PAINEL}<ul class="cc-grade-recusas" data-cc-grade-recusas></ul>`, ' data-toc="Inventário"');
+    return box('Inventário', `<p class="note-status" data-cc-grade-status>${status}</p><p class="note-status cc-grade-selo" data-cc-grade-selo></p><div class="cc-grade-prontidao" data-cc-prontidao>${readiness(withTableData(grade.itens, doc.mesa), grade.lugares)}</div>${groupTabs(grade.lugares, grade.itens)}<div class="cc-inventario" data-cc-grade data-grupo="${gradeGroup}">${gradeUi.htmlDaGrade(gradeUi.modeloDaGrade(grade.lugares, withTableData(grade.itens, doc.mesa)), { editavel: false, organizar: grade.organizar, titulo: true })}</div><div data-cc-grade-ajuda-lugar></div>${GRADE_PAINEL}<ul class="cc-grade-recusas" data-cc-grade-recusas></ul>`, ' data-toc="Inventário"');
   }
 
   // A grade que se mexe (o C112). O dono e o mestre (a ficha inteira só abre para eles) mexem no estado projetado: a ficha

@@ -1006,15 +1006,11 @@ E a do navegador de cada um:
   mãos, a cabeça, o tronco, o deck e a mochila no corpo, o coldre, as costas, os bolsos 4×2, o cinto 6×1, a mochila P/M/G,
   o esconderijo pela moradia, um porta-malas por veículo e o "Para organizar"), o uso que cada lugar dá, se o item cabe
   (a borda, o quadrado ocupado, girar, as duas mãos, a armadura inteira) e o "Arrumar" (do maior para o menor, sem mudar
-  o uso; o que não cabe vai para "Para organizar"). **O visual Espectro** (ciclo 255, escolhido pelo usuário entre cinco):
-  a grade é um holograma ciano, de vidro, com pontos nos cantos dos quadrados (40 px; no celular, o maior que cabe, até
-  44), a moldura com os cantos acesos em cada lugar, e o item um bloco de vidro com o ícone apagado ao fundo, a sigla do
-  tipo no canto (ARM, MUN, EQP, SP, CYB, DECK...; o item de um quadrado não mostra o nome) e a quantidade num selo. O
-  rótulo de cada grade diz a ocupação ("5/8"). No arraste, a sombra diz com símbolo (✓ cabe; ✕ e listras, não cabe), e
-  o aviso no alto da aba diz por escrito ("Cabe" ou "Não cabe: " e o motivo), também para o leitor de tela. O escolhido
-  fica amarelo com o losango; o pendente da wiki, tracejado com a ampulheta. Os atalhos do teclado ficam recolhidos em
-  "Atalhos". O movimento reduzido e as cores forçadas do sistema valem. **O painel do item** (ciclo 256): tocar num item
-  mostra, na coluna da esquerda da aba, o "scan" dele: a sigla e o tipo, o nome, o anel do pente com a munição carregada
+  o uso; o que não cabe vai para "Para organizar"). **O visual** é o da Vitrine desde o ciclo 267 (adiante; o Espectro, do ciclo 255, saiu). No arraste, a sombra diz com
+  símbolo (✓ cabe; ✕ e listras, não cabe), e o aviso no alto da grade diz por escrito ("Cabe" ou "Não cabe: " e o
+  motivo), também para o leitor de tela. O escolhido fica amarelo com o losango; o pendente da wiki, tracejado com a
+  ampulheta. Os atalhos do teclado ficam recolhidos em "Atalhos". O movimento reduzido e as cores forçadas do sistema valem. **O painel do item** (ciclo 256): tocar num item
+  mostra, numa folha presa no pé da aba, a figura dele, a sigla e o tipo, o nome, o anel do pente com a munição carregada
   (vermelho quando vazio), o dano, o CDT, as mãos, o SP da armadura, o tamanho, o lugar e a quantidade, com **Girar** (na
   grade, o item que não é quadrado; onde não gira, o aviso diz o motivo), **Dividir** (a pilha), **Abrir** e **Soltar**.
   É o caminho do toque para girar e dividir. **Mover para…** (ciclo 263): no painel, a lista dos lugares em que o item
@@ -1029,22 +1025,19 @@ E a do navegador de cada um:
   acende na grade o item achado e apaga os outros (eles não somem: o lugar deles continua ocupado); a recusa de quem
   aplica (a ficha ou o servidor da wiki) aparece também no aviso da grade, perto do item ("Não foi: …"), além do aviso
   do canto; o item escolhido e pendente mostra os dois sinais (◆⧗) e o contorno amarelo tracejado; e, pelo teclado, o
-  leitor de tela ouve onde o cursor está ("Pegou Faca. Bolsos, coluna 2, linha 1: Cabe"). **A silhueta** (ciclo 257): o corpo é uma silhueta em arame com os encaixes
-  dos dois lados (a cabeça, o tronco, a mão principal e o coldre à esquerda; o deck, a mochila, a mão secundária e as
-  costas à direita), ligados a ela por linhas tracejadas, e a roupa e o que está em uso embaixo; no celular, volta a ser
-  a lista. O encaixe diz o estado do item: o pente ("6/8"), **VAZIO** em vermelho na arma sem munição, e o SP da parte
-  na cabeça e no tronco. As grades medem a coluna delas: a que não cabe com quadrados de 40 px (o esconderijo e o
-  porta-malas de 12 colunas) os encolhe até caber, até 24 px. **Onde cabe** (ciclo 258): com um item escolhido, cada
+  leitor de tela ouve onde o cursor está ("Pegou Faca. Bolsos, coluna 2, linha 1: Cabe"). **A silhueta** (ciclos 257 e 267): o corpo no centro, com os encaixes dos dois lados, em qualquer tela. O encaixe diz
+  o estado do item: o pente ("6/8"), **VAZIO** em vermelho na arma sem munição, e o SP da parte
+  na cabeça e no tronco. As grades medem a coluna delas: a que não cabe os encolhe até caber, até 24 px (na wiki e na ficha, o quadrado já sai do lugar mais largo). **Onde cabe** (ciclo 258): com um item escolhido, cada
   posição das grades em que ele cabe como está fica acesa (o quadrado de cima, à esquerda, em verde tracejado), pela
   mesma conferência do arraste; o botão do painel que desiste da escolha chama **Cancelar**, e o **Abrir** só aparece
   onde abrir faz alguma coisa (na ficha do Foundry, não na wiki).
 - **A grade da wiki** (o mesmo visual, ciclo 258): o item vem com o que a linha da mesa diz dele (o tipo, a sigla, o
   ícone neon e o detalhe: o pente, a munição, o dano e o SP), então a wiki mostra a silhueta com o VAZIO e o SP como a
-  ficha. O painel do item escolhido é o **Segurando**, preso no pé da tela enquanto há item escolhido (com Girar,
-  Dividir e Cancelar, que pedem à mesa como o arraste); no celular, só o nome e os botões de 44 px, em cima da barra
-  de baixo da wiki. As abas dos lugares do celular dizem a ocupação de cada grupo ("Esconderijo 2/60"). Dois cliques
+  ficha. O painel do item escolhido fica preso no pé da tela enquanto há item escolhido (com Girar,
+  Dividir e Cancelar, que pedem à mesa como o arraste); no celular, só a figura, o nome e os botões de 44 px, em
+  cima da barra de baixo da wiki. No celular, duas abas, **Comigo** e **Guardado**, com a ocupação de cada uma. Dois cliques
   não abrem nada na wiki: o que se abre (o item, o contêiner) é na mesa.
-- **O quadro de prontidão** (ciclo 259), na coluna da aba Inventário: cada arma que vai junto (no corpo, no coldre, nas
+- **O quadro de prontidão** (ciclo 259), a faixa no alto da aba Inventário: cada arma que vai junto (no corpo, no coldre, nas
   costas, nos bolsos, no cinto ou na mochila; as mãos, o coldre e as costas primeiro) com o lugar, o pente, a munição
   carregada, a munição compatível à mão ("20 à mão · 2 recargas") e a guardada no esconderijo ou no porta-malas ("+30
   guardadas"). A compatível é a mesma do recarregar: o tipo que a arma aceita e, na que só aceita a Smart melhorada, só
@@ -1058,10 +1051,30 @@ E a do navegador de cada um:
 - **O inventário da wiki em largura total** (ciclo 260): na aba Inventário da ficha da wiki, a coluna do retrato, dos
   STATs e dos Vitais some (ela volta nas outras abas), e o inventário fica com a largura toda. Em cima, a faixa diz o HP,
   o SP, o BODY e os eddies (no celular também, no lugar da Sorte e da Humanidade); logo abaixo, o mesmo quadro de
-  prontidão da ficha do Foundry, uma arma por cartão, com a conta da mesa. A ajuda fica em "Como mexer", fechada. Na
-  tela de 1401 px ou mais, "Para organizar" vira uma coluna à direita das grades. O botão de voltar ao topo some
-  enquanto há item escolhido (ele tapava o Segurando). Na wiki, o vermelho e o amarelo da grade vêm dos tokens de estado
+  prontidão da ficha do Foundry, uma arma por cartão, com a conta da mesa. A ajuda fica em "Como mexer", fechada. "Para organizar", com itens, fica em
+  cima de tudo. O botão de voltar ao topo some enquanto há item escolhido (ele tapava a folha dele). Na wiki, o vermelho e o amarelo da grade vêm dos tokens de estado
   (`--st-erro` e `--st-pendente`): na casca NetWire, o `--r` da wiki é amarelo.
+- **A Vitrine, o inventário refeito** (ciclo 267, escolhida pelo usuário entre três), na ficha do Foundry e na wiki:
+  - **As figuras:** cada item tem a da família dele (98: a pistola pesada, o colete leve, a munição de rifle), em neon,
+    com uma cor por tipo (ciano a arma, laranja a munição, rosa a droga, claro a armadura, violeta o resto). A família
+    sai do catálogo (`build/familias.mjs`) e, no item feito à mão, do tipo dele; a imagem que o mestre escolheu fica.
+    A munição diz o calibre e a variante (HP, AP); a arma, o pente, em vermelho tracejado quando vazio. Os arquivos:
+    `icones/itens` (a origem no `ORIGEM.md` de lá).
+  - **A página inteira:** no celular, uma coluna com as abas Comigo e Guardado; no notebook e na ficha do Foundry, o
+    corpo ao lado do que está com o personagem e o guardado embaixo; na tela larga, três colunas. O quadrado cresce
+    com a tela e é o mesmo em todos os lugares.
+  - **A ação principal:** a folha do item escolhido tem um botão cheio com o que se faz com ele ali: Empunhar (ou
+    "Trocar com…", que põe o que estava na mão no lugar da arma), Vestir, Pegar, Guardar e, só na ficha do Foundry,
+    Usar, Desligar e Recarregar. O que não dá aparece apagado, com o motivo.
+  - **O toque e o teclado:** o dedo que anda em cima de um item rola a página; segurar (0,35 s) o levanta. Pelo teclado,
+    Enter pega e abre a folha, Tab vai aos botões, Esc volta ao item, e o foco fica no item depois de soltar.
+  - **Só o que está com o personagem se usa** (decisão do mestre, 2026-12-15): a droga e o item de uso guardados, ou em
+    "Para organizar", recusam com o motivo, sem gastar a dose. Desligar vale em qualquer lugar, e o ator sem grade (o
+    capanga) usa como antes.
+  - **Os kits de missão** (o botão KITS, só na ficha do Foundry): guarda com um nome o que está com o personagem (até 8
+    kits) e aplica de novo. Antes, a janela diz o que vai, o que fica guardado, o que não cabe e o que falta; o
+    DESFAZER volta tudo de uma vez. Em combate, não aplica. Pela macro: `game.system.api.inventario.aplicarKit(ator,
+    id)`.
 - **As trocas entre os jogadores** (o plano em `trocas-plano/PLANO.md`, do C119 ao C123): sem nada na mesa ainda. A
   regra existe desde o ciclo 245, no `scripts/compartilhado/regras-troca.mjs` (sem o Foundry; a wiki vai usar o mesmo):
   a troca com a versão (mudar a oferta sobe a versão e solta as duas travas; travar e fechar o negócio valem só para a

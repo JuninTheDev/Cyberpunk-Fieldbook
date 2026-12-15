@@ -6,6 +6,7 @@
 // dura, o vício fica suspenso (o "Addicted Primary" do CORE, que faz a mesma conta no Synthcoke, não é usado). As outras
 // drogas (Speedheal, Stim...) não têm efeito secundário: "Usar" gasta a dose e liga o efeito, se houver.
 import { SISTEMA } from './config.mjs';
+import { estaComOPersonagem, motivoDeLonge } from './regras-grade-ator.mjs';
 import { chaveDaDroga, dependenciaTratada, FLAG_DEPENDENCIAS } from './terapia.mjs';
 
 // As drogas de rua da wiki: a DV do efeito secundário, se o vício só vale fora do efeito, e a Humanidade que custam.
@@ -57,6 +58,8 @@ async function tomar(droga) {
   const anterior = droga.getFlag(SISTEMA, 'sobEfeito');
   if (Number.isFinite(anterior?.fim) && anterior.fim <= game.time.worldTime) await encerrar(droga);
   if (droga.system.quantidade < 1) { ui.notifications.warn(`${droga.name}: sem doses.`); return null; }
+  // Só a que está com o personagem (o C148, a decisão do mestre de 2026-12-15), como a munição do recarregar.
+  if (!estaComOPersonagem(droga)) { ui.notifications.warn(motivoDeLonge(droga)); return null; }
   const rua = DROGAS_DE_RUA[droga.getFlag(SISTEMA, 'catalogo')] ?? null;
   const { primario, vicio } = efeitosDaDroga(droga.effects.contents, droga.system.consumo);
   const jaSobEfeito = Boolean(droga.getFlag(SISTEMA, 'sobEfeito'));

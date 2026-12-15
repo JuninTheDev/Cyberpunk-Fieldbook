@@ -15,6 +15,7 @@ import * as neuroport from './neuroport.mjs';
 import * as combate from './combate.mjs';
 import { levarItem, pegarDoConteiner, registrarConteiner } from './conteiner.mjs';
 import * as inventarioGrade from './inventario-grade.mjs';
+import * as kits from './kits.mjs';
 import * as drogas from './drogas.mjs';
 import * as estados from './estados.mjs';
 import * as estabilizacao from './estabilizar.mjs';
@@ -194,7 +195,7 @@ Hooks.once('init', () => {
   game.system.api.montagem = montagem.API;
   // Os efeitos na mesa (o C79): o diretor, que toca o evento do cartão do resultado em cada navegador.
   game.system.api.efeitos = coreografia.API;
-  game.system.api.inventario = { ...inventarioGrade.API, aplicarDaWiki: filaDaWiki.aplicarDaWiki };
+  game.system.api.inventario = { ...inventarioGrade.API, ...kits.API, aplicarDaWiki: filaDaWiki.aplicarDaWiki };
   Object.assign(game.system.api.trocas, { aplicarDaWiki: trocasDaWiki.aplicarTrocasDaWiki, respostaDaMesa: trocasDaWiki.respostaDaMesa });
   // O Entregar e o Pagar (o C121): os botões do cartão e o arraste do item até o token do colega.
   entregas.registrarEntregas();

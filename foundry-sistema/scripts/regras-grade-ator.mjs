@@ -64,6 +64,8 @@ export function estaComOPersonagem(item) {
   return !lugar || estaAMao(lugar);
 }
 
+export const motivoDeLonge = item => `${item.name} não está com o personagem (está em "Para organizar" ou guardado): pegue antes de usar.`;
+
 // Quem tem grade: o personagem e o contêiner que não é loja (o C109, parte 2). Do documento ou dos dados.
 export function temGrade(ator) {
   const fonte = ator?._source ?? ator ?? {};

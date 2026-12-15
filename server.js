@@ -55,6 +55,8 @@ const playerFiles = new Set([...publicFiles.guardados, ...publicFiles.servidos])
 const playerFolders = ['/cyberpunk-css-main/cyberpunk-css-main/fonts/'];
 // Só os tiles WebP do mapa público: não libera scripts, arquivos de campanha ou a pasta de origem inteira.
 const publicMapTile = /^\/assets\/nightcity-map\/tiles\/[3-7]\/(?:0|[1-9]\d*)\/(?:0|[1-9]\d*)\.webp$/;
+// As figuras dos itens do inventário (o C144; foundry-sistema/icones/itens): só o arquivo da família, e nada mais da pasta.
+const publicItemImage = /^\/foundry-sistema\/icones\/itens\/[a-z-]+\.webp$/;
 
 const isLoopback = address => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
 const cookieKey = request => ((request.headers.cookie || '').match(/(?:^|;\s*)gm=([^;]+)/) || [])[1] || '';
@@ -445,7 +447,7 @@ http.createServer((request, response) => {
   if (!filePath.startsWith(`${root}${path.sep}`)) return send(response, 403, 'Forbidden');
   // Confere a lista dos jogadores no caminho já resolvido: no Windows, "fonts/..\..\index.html" escaparia da pasta.
   const servedPath = `/${path.relative(root, filePath).split(path.sep).join('/')}`;
-  const playerFile = playerFiles.has(servedPath) || playerFolders.some(folder => servedPath.startsWith(folder)) || publicMapTile.test(servedPath);
+  const playerFile = playerFiles.has(servedPath) || playerFolders.some(folder => servedPath.startsWith(folder)) || publicMapTile.test(servedPath) || publicItemImage.test(servedPath);
   if (!gameMaster && !playerFile) {
     return send(response, 403, 'Área do mestre. A visão dos jogadores fica em /jogadores.html');
   }

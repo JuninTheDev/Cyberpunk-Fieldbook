@@ -1,19 +1,13 @@
-{{!-- A aba Inventário (o C109; o plano em inventario-plano/PLANO.md): o corpo (as mãos, a cabeça, o tronco, o deck, a
-mochila nas costas, o coldre, as costas, a roupa e o que está em uso) e os lugares em quadrados (os bolsos, o cinto, a
-mochila, o esconderijo, os porta-malas), com "Para organizar" embaixo. A tela é a de scripts/compartilhado/grade-ui.mjs,
-que a ficha liga no _onRender; as listas das outras abas ficam como estavam. --}}
+{{!-- A aba Inventário (o C109; o plano em inventario-plano/PLANO.md; a página da Vitrine, o C146): a prontidão em faixa, o
+personagem no centro com os encaixes dos dois lados, o que está com ele e o que ficou guardado, e a folha do item escolhido
+presa no pé. A tela é a de scripts/compartilhado/grade-ui.mjs, que a ficha liga no _onRender; as listas das outras abas
+ficam como estavam. --}}
 <section class="tab inventario {{tab.cssClass}}" data-group="primary" data-tab="inventario">
-  <div class="aba-colunas">
-    <aside class="coluna-resumo">
-      <section class="painel corte ciano">
-        <div class="titulo">INVENTÁRIO<span>NA GRADE</span></div>
-        {{#if editavel}}<div class="botoes-resumo"><button type="button" class="acao" data-action="arrumarInventario" data-tooltip="Arrumar tudo de novo, do maior para o menor, sem mudar o uso de nenhum item">ARRUMAR</button><span class="grade-desfazer" aria-live="polite"></span></div>{{/if}}
-        <p class="dica">Arraste o item, ou toque nele e depois no lugar. O corpo equipa; o coldre, as costas, os bolsos, o cinto e a mochila carregam; o esconderijo e o porta-malas guardam.</p>
-        <details class="dica atalhos"><summary>Atalhos</summary>R gira no meio do arraste. Pelo teclado: Enter pega, as setas andam, PageUp e PageDown trocam de lugar, R gira, Enter solta e Esc desiste. Shift + clique divide uma pilha; dois cliques abrem o item. O que não cabe fica em "Para organizar", com o uso que tinha.</details>
-      </section>
-      <section class="painel corte ciano grade-prontidao-painel" aria-label="Prontidão"></section>
-      <section class="painel corte ciano grade-painel" aria-label="Item escolhido"></section>
-    </aside>
-    <div class="coluna-principal grade-montagem"></div>
+  <div class="grade-barra">
+    {{#if editavel}}<button type="button" class="acao" data-action="arrumarInventario" data-tooltip="Arrumar tudo de novo, do maior para o menor, sem mudar o uso de nenhum item">ARRUMAR</button><button type="button" class="acao" data-action="abrirKits" data-tooltip="Guardar o que está com o personagem com um nome e vestir tudo de novo depois">KITS</button><span class="grade-desfazer" aria-live="polite"></span>{{/if}}
+    <details class="dica atalhos"><summary>Atalhos</summary>Arraste o item, ou toque nele e depois no lugar. O corpo equipa; o coldre, as costas, os bolsos, o cinto e a mochila carregam; o esconderijo e o porta-malas guardam. R gira no meio do arraste. Pelo teclado: Enter pega, as setas andam, PageUp e PageDown trocam de lugar, R gira, Enter solta, Tab vai para os botões do item e Esc desiste. No toque, segure para levantar o item. Shift + clique divide uma pilha; dois cliques abrem o item. O que não cabe fica em "Para organizar", com o uso que tinha.</details>
   </div>
+  <section class="grade-prontidao-painel" aria-label="Prontidão"></section>
+  <div class="grade-montagem"></div>
+  <section class="grade-painel" aria-label="Item escolhido"></section>
 </section>

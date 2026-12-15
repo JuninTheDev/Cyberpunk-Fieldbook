@@ -23699,7 +23699,7 @@ module.exports = async ({ edge, servidores, r }) => {
           const estilo = getComputedStyle(doLugar('mochila'));
           const qtd = botao('core_ammo:heavy-pistol-basic')?.querySelector('.qtd');
           const atalhos = ficha.element.querySelector('.tab.inventario details.atalhos');
-          const forma = { padding: estilo.padding, transform: estilo.transform, celula: Math.round(doLugar('mochila').getBoundingClientRect().width / 4),
+          const forma = { padding: estilo.padding, transform: estilo.transform, celula: Math.round(doLugar('mochila').getBoundingClientRect().width / 4), igual: Math.round(doLugar('cinto').getBoundingClientRect().width / 6) === Math.round(doLugar('mochila').getBoundingClientRect().height / 4),
             qtd: qtd ? Number.parseFloat(getComputedStyle(qtd).fontSize) >= 12 : null, atalhos: atalhos ? [atalhos.open, atalhos.querySelector('summary')?.textContent] : null,
             moldura: getComputedStyle(doLugar('mochila').closest('.grade-bloco')).borderTopStyle };
           await ficha.close();
@@ -23710,13 +23710,15 @@ module.exports = async ({ edge, servidores, r }) => {
         }
       })()`);
       const bolsosAntes = Number(c129.antes.bolsos?.split('/')[0]);
+      // O quadrado segue a largura da ficha desde a Vitrine (o C146): de 40 a 52 px nela, igual em todos os lugares dela.
+      const { celula: celula129, ...forma129 } = c129.forma;
       const ok = JSON.stringify(c129.tipos) === JSON.stringify([['arma', 'ARM'], ['arma', 'ARM'], ['equipamento', 'EQP'], ['municao', 'MUN']])
         && c129.antes.computador === 'bolsos' && /^\d+\/8$/.test(c129.antes.bolsos) && /^\d+\/16$/.test(c129.antes.mochila) && JSON.stringify(c129.antes.aviso) === '["grade-aviso",""]'
         && JSON.stringify(c129.noCinto) === JSON.stringify({ aviso: ['grade-aviso nao', 'Não cabe: Computer passa da borda de Cinto.'], simbolo: '"✕"', ponteiro: 'none', solto: ['grade-aviso', ''] })
         && JSON.stringify(c129.naMochila) === JSON.stringify({ aviso: ['grade-aviso ok', 'Cabe'], simbolo: '"✓"', ponteiro: 'none', solto: ['grade-aviso', ''] })
         && c129.depois.computador === 'mochila' && c129.depois.bolsos === (bolsosAntes - 4) + '/8'
         && c129.depois.mochila === (Number(c129.antes.mochila.split('/')[0]) + 4) + '/16'
-        && JSON.stringify(c129.forma) === JSON.stringify({ padding: '0px', transform: 'none', celula: 40, qtd: true, atalhos: [false, 'Atalhos'], moldura: 'solid' });
+        && celula129 >= 40 && celula129 <= 52 && JSON.stringify(forma129) === JSON.stringify({ padding: '0px', transform: 'none', igual: true, qtd: true, atalhos: [false, 'Atalhos'], moldura: 'solid' });
       return [ok, JSON.stringify(c129)];
     });
 
@@ -23797,7 +23799,7 @@ module.exports = async ({ edge, servidores, r }) => {
       })()`);
       const esperado = {
         vazio: 'Escolha um item para ver os dados dele.',
-        pistola: { nome: 'Heavy Pistol', pente: 'Pente: 5 de 8', municao: 'Sem munição no pente', dano: '3d6', acoes: ['abrir', 'soltar'], escolhido: true },
+        pistola: { nome: 'Heavy Pistol', pente: 'Pente: 5 de 8', municao: 'Munição do pente fora da ficha', dano: '3d6', acoes: ['abrir', 'soltar'], escolhido: true },
         acoesDaFaca: ['girar', 'abrir', 'soltar'], antesDeGirar: ['mochila', 0, 0, false], girada: ['mochila', 0, 0, true],
         depoisDoRedesenho: { escolhido: true, painel: 'Light Melee' },
         naoGira: ['grade-aviso nao', 'Não gira aqui: Light Melee passa da borda de Cinto.', ['cinto', 4, 0, true]],
@@ -23806,7 +23808,7 @@ module.exports = async ({ edge, servidores, r }) => {
       return [JSON.stringify(c130) === JSON.stringify(esperado), JSON.stringify(c130)];
     });
 
-    await r.passo('C131: a silhueta do corpo na ficha: os encaixes dos dois lados dela, o VAZIO da arma sem munição, o pente e o SP no encaixe, a silhueta sem pegar o ponteiro, e o esconderijo de 12 colunas (a cobertura) cabe na coluna sem rolar, com os quadrados menores', async () => {
+    await r.passo('C131: a silhueta do corpo na ficha: os encaixes dos dois lados dela, o VAZIO da arma sem munição, o pente e o SP no encaixe, a silhueta sem pegar o ponteiro, e o esconderijo de 12 colunas (a cobertura) cabe embaixo do corpo sem rolar, com o quadrado igual ao da mochila', async () => {
       const c131 = await edge.evaluate(`(async () => {
         const S = game.system.id;
         const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
@@ -23839,7 +23841,9 @@ module.exports = async ({ edge, servidores, r }) => {
             // O VAZIO pinta o encaixe (a borda vermelha, diferente da do coldre, que tem munição).
             vazioVermelho: Boolean(doLugar('corpo:maoPrincipal').querySelector('.estado.sem-municao')) && getComputedStyle(doLugar('corpo:maoPrincipal')).borderTopColor !== getComputedStyle(doLugar('coldre')).borderTopColor,
             esconderijo: esconderijo.getAttribute('style'), semRolar: bloco.scrollWidth <= bloco.clientWidth + 1,
-            celula: Math.round(esconderijo.getBoundingClientRect().width / 12), mochila: Math.round(doLugar('mochila').getBoundingClientRect().width / 4)
+            celula: Math.round(esconderijo.getBoundingClientRect().width / 12), mochila: Math.round(doLugar('mochila').getBoundingClientRect().width / 4),
+            // A casca do tronco acende com a armadura; a da cabeça, sem capacete, não (o C146).
+            cascas: ['tronco', 'cabeca'].map(parte => getComputedStyle(silhueta.querySelector('.casca.' + parte)).stroke)
           };
           await ficha.close();
           return info;
@@ -23848,10 +23852,80 @@ module.exports = async ({ edge, servidores, r }) => {
         }
       })()`);
       const ok = c131.oculta === 'true' && c131.ponteiro === 'none'
-        && JSON.stringify(c131.lados) === JSON.stringify(['esquerda', 'esquerda', 'esquerda', 'esquerda', 'direita', 'direita', 'direita', 'direita'])
+        && JSON.stringify(c131.lados) === JSON.stringify(['esquerda', 'direita', 'esquerda', 'esquerda', 'esquerda', 'direita', 'direita', 'direita'])
         && JSON.stringify(c131.estados) === JSON.stringify(['Vazio', null, '6/8', 'SP 11']) && c131.vazioVermelho
-        && c131.esconderijo === '--l: 12; --a: 10' && c131.semRolar && c131.celula >= 24 && c131.celula < 40 && c131.mochila === 40;
+        && c131.esconderijo === '--l: 12; --a: 10' && c131.semRolar && c131.celula >= 40 && c131.celula <= 52 && c131.mochila === c131.celula && c131.cascas[0] !== c131.cascas[1];
       return [ok, JSON.stringify(c131)];
+    });
+
+    await r.passo('C144 e C146: a Vitrine na ficha: cada item com a figura da família dele, carregada; a do item girado e a da espada no encaixe deitam dentro do quadro delas; a janela estreita, a normal e a larga mostram uma, duas e três colunas, sem rolar de lado; a folha do escolhido fica presa no pé, com a figura', async () => {
+      const c146 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        let ator;
+        try {
+          ator = await Actor.implementation.create({ name: 'C146 Vitrine', type: 'personagem', ownership: { default: 0 }, system: { moradia: { descricao: 'Apartamento' } }, items: [
+            pegar('core_weapons:assault-rifle', { system: { equipada: true, pente: { value: 18 } } }), pegar('core_weapons:heavy-pistol', { system: { pente: { value: 3 } } }), pegar('core_weapons:smg', { system: { pente: { value: 0 } } }),
+            pegar('core_weapons:light-melee'), pegar('core_weapons:sword'), pegar('core_armor:light-armorjack-body', { system: { equipada: true } }), pegar('core_gear:carryall', { system: { uso: 'equipado' } }), pegar('core_gear:computer'), pegar('core_gear:tech-bag'),
+            pegar('core_ammo:rifle-basic', { system: { quantidade: 50 } }), pegar('core_ammo:heavy-pistol-armor-piercing', { system: { quantidade: 10 } }), pegar('core_ammo:grenade-flashbang', { system: { quantidade: 2 } }), pegar('core_drugs:speedheal')] });
+          const por = id => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+          const mover = async (id, lugar, x = 0, y = 0, girado = false) => (await game.system.api.inventario.moverNaGrade(por(id), { lugar, x, y, girado }, { avisar: false })).ok;
+          const movidos = [await mover('core_weapons:heavy-pistol', 'coldre'), await mover('core_weapons:sword', 'costas'), await mover('core_weapons:smg', 'esconderijo', 5, 1)];
+          const ficha = ator.sheet;
+          await ficha.render({ force: true });
+          await esperar(() => ficha.rendered);
+          ficha.bringToFront();
+          ficha.changeTab('inventario', 'primary');
+          const raiz = () => ficha.element.querySelector('.tab.inventario .grade-montagem');
+          await esperar(() => raiz()?.querySelector('.grade-inventario'));
+          const figuras = () => [...raiz().querySelectorAll('.grade-item img')];
+          await esperar(() => figuras().every(img => img.complete));
+          const figura = id => (raiz().querySelector('.grade-item[data-item-id="' + por(id).id + '"] img')?.getAttribute('src') ?? '').split('/').pop();
+          const dentro = (el, quadro) => { const a = el.getBoundingClientRect(), b = quadro.getBoundingClientRect(); return a.left >= b.left - 2 && a.right <= b.right + 2 && a.top >= b.top - 2 && a.bottom <= b.bottom + 2; };
+          const info = { movidos, carregadas: figuras().length >= 11 && figuras().every(img => img.naturalWidth > 0), nomes: ['core_weapons:assault-rifle', 'core_weapons:heavy-pistol', 'core_armor:light-armorjack-body', 'core_ammo:rifle-basic', 'core_drugs:speedheal', 'core_gear:computer'].map(figura) };
+          const daFaca = () => raiz().querySelector('.grade-item[data-item-id="' + por('core_weapons:light-melee').id + '"]');
+          const noEncaixe = raiz().querySelector('[data-lugar="costas"] .grade-item[data-item-id="' + por('core_weapons:sword').id + '"]');
+          info.deitada = [noEncaixe.hasAttribute('data-deitar'), (c => c.width > 1.5 * c.height)(noEncaixe.querySelector('img').getBoundingClientRect()), dentro(noEncaixe.querySelector('img'), noEncaixe)];
+          info.telas = {};
+          for (const [nome, width] of [['estreita', 560], ['normal', 1060], ['larga', 1440]]) {
+            ficha.setPosition({ left: 0, top: 0, width, height: 900 });
+            await new Promise(r => setTimeout(r, 250));
+            const caixa = seletor => raiz().querySelector(seletor).getBoundingClientRect();
+            const corpo = caixa('.grade-corpo'), comigo = caixa('[data-grupo="comigo"]'), guardado = caixa('[data-grupo="guardado"]');
+            info.telas[nome] = { aoLado: [comigo.left >= corpo.right, guardado.left >= comigo.right], abaixo: [comigo.top >= corpo.bottom, guardado.top >= Math.max(corpo.bottom, comigo.bottom)],
+              semRolar: [...raiz().querySelectorAll('.grade-bloco'), raiz()].every(el => el.scrollWidth <= el.clientWidth + 1), celulas: [...raiz().querySelectorAll('.grade-lugar')].map(el => Math.round(el.getBoundingClientRect().width / Number(el.style.getPropertyValue('--l')))) };
+          }
+          ficha.setPosition({ left: 0, top: 0, width: 1060, height: 900 });
+          // Girada na grade: a figura deita dentro dos quadrados dela.
+          info.girou = await mover('core_weapons:light-melee', 'esconderijo', 0, 3, true);
+          await esperar(() => daFaca()?.hasAttribute('data-girado'));
+          await esperar(() => daFaca().querySelector('img').complete);
+          info.girada = [(c => c.width > c.height && c.width > 0.75 * daFaca().getBoundingClientRect().width)(daFaca().querySelector('img').getBoundingClientRect()), dentro(daFaca().querySelector('img'), daFaca())];
+          const pistola = raiz().querySelector('.grade-item[data-item-id="' + por('core_weapons:heavy-pistol').id + '"]');
+          pistola.scrollIntoView({ block: 'end' });
+          const c = pistola.getBoundingClientRect(), p = { bubbles: true, cancelable: true, clientX: c.left + c.width / 2, clientY: c.top + c.height / 2, button: 0, pointerId: 1, isPrimary: true };
+          pistola.dispatchEvent(new PointerEvent('pointerdown', p)); window.dispatchEvent(new PointerEvent('pointerup', p));
+          const folha = ficha.element.querySelector('.tab.inventario .grade-painel');
+          // A folha não tapa o escolhido, nem metade da aba.
+          const daAba = ficha.element.querySelector('.tab.inventario').getBoundingClientRect(), daFolha = folha.getBoundingClientRect();
+          info.vista = [pistola.getBoundingClientRect().bottom <= daFolha.top + 1, daFolha.height < daAba.height / 3];
+          info.folha = [getComputedStyle(folha).position, (folha.querySelector('.grade-painel-figura img')?.getAttribute('src') ?? '').split('/').pop()];
+          window.__c146 = { ficha, ator };
+          return info;
+        } catch (erro) { if (ator) await ator.delete(); throw erro; }
+      })()`);
+      await edge.shot('vitrine-ficha');
+      await edge.evaluate(`(async () => { const { ficha, ator } = window.__c146; delete window.__c146; await ficha.close(); await ator.delete(); return true; })()`);
+      const { estreita, normal, larga } = c146.telas;
+      const ok = c146.movidos.every(Boolean) && c146.carregadas && c146.girou
+        && JSON.stringify(c146.nomes) === JSON.stringify(['rifle-de-assalto.webp', 'pistola-pesada.webp', 'colete-leve.webp', 'balas-de-rifle.webp', 'injetor.webp', 'computador.webp'])
+        && c146.deitada.every(Boolean) && c146.girada.every(Boolean)
+        && estreita.abaixo.every(Boolean) && normal.aoLado[0] && normal.abaixo[1] && larga.aoLado.every(Boolean)
+        && [estreita, normal, larga].every(tela => tela.semRolar && tela.celulas.every(celula => celula >= 36 && celula <= 84))
+        && c146.vista.every(Boolean) && JSON.stringify(c146.folha) === JSON.stringify(['sticky', 'pistola-pesada.webp']);
+      return [ok, JSON.stringify(c146)];
     });
 
     await r.passo('C133: o quadro de prontidão na ficha: na coluna da aba Inventário, cada arma à mão (as mãos, o coldre e as costas primeiro) com o pente, a munição compatível à mão e as recargas, a guardada no esconderijo, o aviso da vazia e da que só tem o pente, a corpo a corpo sem pente; levar a munição do esconderijo para a mochila muda o quadro', async () => {
@@ -24190,6 +24264,290 @@ module.exports = async ({ edge, servidores, r }) => {
       return [ok, JSON.stringify(c138)];
     });
 
+    await r.passo('C147: na ficha, o dedo que anda rola a página e não move o item; segurar o levanta, e soltar noutro lugar o leva; o cancelamento do navegador larga tudo; pelo teclado, Enter abre o painel, Tab vai aos botões, Esc volta ao item e o foco fica nele depois de soltar; a ação principal empunha, troca a arma da mão e recarrega', async () => {
+      const c147 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const api = game.system.api.inventario;
+        const avisos = [], avisar = ui.notifications.warn;
+        let ator, ficha, combate;
+        try {
+          ui.notifications.warn = texto => { avisos.push(String(texto)); };
+          ator = await Actor.implementation.create({ name: 'C147 Toque', type: 'personagem', ownership: { default: 0 }, system: { moradia: { descricao: 'Apartamento' } }, items: [
+            pegar('core_weapons:heavy-pistol', { system: { pente: { value: 2 } } }), pegar('core_weapons:assault-rifle'), pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 20 } }), pegar('core_gear:agent')] });
+          const por = id => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+          const g = item => { const x = ator.items.get(item?.id)?.getFlag(S, 'grade'); return x ? [x.lugar, x.x, x.y].join(':') : null; };
+          const mover = async (item, lugar, x = 0, y = 0) => (await api.moverNaGrade(item, { lugar, x, y, girado: false }, { avisar: false })).ok;
+          const abrir = async () => {
+            ficha = ator.sheet;
+            await ficha.render({ force: true });
+            await esperar(() => ficha.rendered);
+            ficha.setPosition({ left: 0, top: 0, width: 1060, height: 900 });
+            ficha.bringToFront();
+            ficha.changeTab('inventario', 'primary');
+            await esperar(() => aba().querySelector('.grade-inventario'));
+          };
+          const aba = () => ficha.element.querySelector('.tab.inventario');
+          const el = item => aba().querySelector('.grade-montagem .grade-item[data-item-id="' + item.id + '"]');
+          const principal = () => aba().querySelector('.grade-painel [data-painel-principal]');
+          const desfazer = () => aba().querySelector('.grade-desfazer button');
+          const [pistola, rifle, balas, agent] = ['core_weapons:heavy-pistol', 'core_weapons:assault-rifle', 'core_ammo:heavy-pistol-basic', 'core_gear:agent'].map(por);
+          const inicio = [await mover(pistola, 'coldre'), await mover(rifle, 'costas'), await mover(balas, 'cinto'), await mover(agent, 'bolsos')];
+          await abrir();
+          await esperar(() => el(agent)?.closest('[data-lugar]').dataset.lugar === 'bolsos');
+          const centro = (alvo, coluna = 0, l = 1) => { const c = alvo.getBoundingClientRect(); return { x: c.left + (c.width / l) * (coluna + 0.5), y: c.top + (l === 1 ? c.height / 2 : c.width / l / 2) }; };
+          const dedo = (alvo, tipo, p) => { const evento = new PointerEvent(tipo, { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y, button: 0, pointerId: 7, isPrimary: true, pointerType: 'touch' }); alvo.dispatchEvent(evento); return evento.defaultPrevented; };
+          const dormir = ms => new Promise(r => setTimeout(r, ms));
+          aba().querySelector('.grade-lugar[data-lugar="bolsos"]').scrollIntoView({ block: 'center' });
+          const destino = () => centro(aba().querySelector('.grade-lugar[data-lugar="bolsos"]'), 2, 4);
+          // 1. Andou antes de segurar: está rolando. O item não se move, nem levanta depois.
+          const de = centro(el(agent));
+          const barrou = dedo(el(agent), 'pointerdown', de);
+          dedo(window, 'pointermove', { x: de.x, y: de.y + 30 });
+          await dormir(450);
+          const rolando = { barrou, levantou: el(agent).classList.contains('arrastando') };
+          dedo(window, 'pointermove', destino()); dedo(window, 'pointerup', destino());
+          await dormir(300);
+          rolando.lugar = g(agent); rolando.escolhido = el(agent).classList.contains('selecionado');
+          // 2. Segurou: levanta; o navegador cancela, e nada muda.
+          dedo(el(agent), 'pointerdown', de);
+          await dormir(450);
+          const segurou = { levantou: el(agent).classList.contains('arrastando') };
+          const toque = new Event('touchmove', { bubbles: true, cancelable: true });
+          el(agent).dispatchEvent(toque);
+          segurou.naoRola = toque.defaultPrevented;
+          dedo(window, 'pointermove', destino());
+          segurou.sombra = Boolean(aba().querySelector('.grade-sombra.ok'));
+          dedo(window, 'pointercancel', destino());
+          segurou.largou = !el(agent).classList.contains('arrastando') && !aba().querySelector('.grade-sombra');
+          dedo(window, 'pointerup', destino());
+          await dormir(300);
+          segurou.lugar = g(agent);
+          // 3. Segurou e levou para o terceiro bolso.
+          dedo(el(agent), 'pointerdown', de);
+          await dormir(450);
+          dedo(window, 'pointermove', destino()); dedo(window, 'pointerup', destino());
+          await esperar(() => g(agent) === 'bolsos:2:0');
+          const levou = g(agent);
+          // 4. O teclado.
+          await esperar(() => el(agent)?.style.gridColumn.startsWith('3'));
+          const tecla = key => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+          el(agent).focus(); tecla('Enter');
+          const teclado = { painel: aba().querySelector('.grade-painel-nome')?.textContent ?? null };
+          tecla('Tab');
+          teclado.noPainel = aba().querySelector('.grade-painel').contains(document.activeElement);
+          tecla('Escape');
+          teclado.voltou = document.activeElement === el(agent) && !aba().querySelector('.grade-painel-nome') && ficha.rendered;
+          tecla('Enter'); tecla('ArrowRight'); tecla('Enter');
+          await esperar(() => g(agent) === 'bolsos:3:0');
+          await esperar(() => el(agent)?.style.gridColumn.startsWith('4') && document.activeElement === el(agent));
+          teclado.lugar = g(agent); teclado.foco = document.activeElement === el(agent);
+          // 5. A ação principal: empunhar a pistola do coldre, recarregar, trocar pelo rifle (as duas mãos) e desfazer.
+          const tocar = alvo => { const p = { bubbles: true, cancelable: true, clientX: centro(alvo).x, clientY: centro(alvo).y, button: 0, pointerId: 1, isPrimary: true }; alvo.dispatchEvent(new PointerEvent('pointerdown', p)); window.dispatchEvent(new PointerEvent('pointerup', p)); };
+          const escolher = async item => { await esperar(() => el(item)); if (!el(item).classList.contains('selecionado')) tocar(el(item)); await esperar(() => aba().querySelector('.grade-painel-item')?.dataset.itemId === item.id); return principal()?.textContent ?? null; };
+          const acoes = [await escolher(pistola)];
+          principal().click();
+          await esperar(() => g(pistola) === 'corpo:maoPrincipal:0:0' && el(pistola)?.closest('[data-lugar]').dataset.lugar === 'corpo:maoPrincipal');
+          const empunhou = [g(pistola), pistola.system.equipada];
+          acoes.push(await escolher(pistola));
+          principal().click();
+          await esperar(() => pistola.system.pente.value === pistola.system.pente.max);
+          const recarregou = [pistola.system.pente.value === pistola.system.pente.max, balas.system.quantidade];
+          acoes.push(await escolher(rifle));
+          principal().click();
+          await esperar(() => g(rifle) === 'corpo:maoPrincipal:0:0' && desfazer());
+          const trocou = [g(rifle), rifle.system.equipada, g(pistola), pistola.system.equipada];
+          desfazer().click();
+          await esperar(() => g(pistola) === 'corpo:maoPrincipal:0:0');
+          const desfez = [g(rifle), rifle.system.equipada, g(pistola), pistola.system.equipada];
+          return { inicio, rolando, segurou, levou, teclado, acoes, empunhou, recarregou, trocou, desfez, avisos };
+        } finally {
+          ui.notifications.warn = avisar;
+          await combate?.delete();
+          await ficha?.close();
+          if (ator) await ator.delete();
+        }
+      })()`);
+      const esperado = {
+        inicio: [true, true, true, true], rolando: { barrou: false, levantou: false, lugar: 'bolsos:0:0', escolhido: false },
+        segurou: { levantou: true, naoRola: true, sombra: true, largou: true, lugar: 'bolsos:0:0' }, levou: 'bolsos:2:0',
+        teclado: { painel: 'Agent', noPainel: true, voltou: true, lugar: 'bolsos:3:0', foco: true },
+        acoes: ['Empunhar', 'Recarregar', 'Trocar com Heavy Pistol'], empunhou: ['corpo:maoPrincipal:0:0', true], recarregou: [true, 12],
+        trocou: ['corpo:maoPrincipal:0:0', true, 'coldre:0:0', false], desfez: ['costas:0:0', false, 'corpo:maoPrincipal:0:0', true], avisos: []
+      };
+      return [JSON.stringify(c147) === JSON.stringify(esperado), JSON.stringify(c147)];
+    });
+
+    await r.passo('C148: a droga e o item de uso só funcionam se estão com o personagem: guardados ou em "Para organizar", recusa com o motivo, sem gastar a dose nem ligar; nos bolsos, funcionam; desligar vale em qualquer lugar; o capanga, sem grade, usa como antes', async () => {
+      const c148 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const api = game.system.api.inventario;
+        const avisos = [], avisar = ui.notifications.warn;
+        let ator, ficha, combate;
+        try {
+          ui.notifications.warn = texto => { avisos.push(String(texto)); };
+          ator = await Actor.implementation.create({ name: 'C148 Uso', type: 'personagem', ownership: { default: 0 }, system: { moradia: { descricao: 'Apartamento' } }, items: [
+            pegar('core_drugs:speedheal', { system: { quantidade: 3 } }), pegar('core_gear:flashlight')] });
+          const por = id => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+          const g = item => { const x = ator.items.get(item?.id)?.getFlag(S, 'grade'); return x ? [x.lugar, x.x, x.y].join(':') : null; };
+          const mover = async (item, lugar, x = 0, y = 0) => (await api.moverNaGrade(item, { lugar, x, y, girado: false }, { avisar: false })).ok;
+          const abrir = async () => {
+            ficha = ator.sheet;
+            await ficha.render({ force: true });
+            await esperar(() => ficha.rendered);
+            ficha.setPosition({ left: 0, top: 0, width: 1060, height: 900 });
+            ficha.bringToFront();
+            ficha.changeTab('inventario', 'primary');
+            await esperar(() => aba().querySelector('.grade-inventario'));
+          };
+          const aba = () => ficha.element.querySelector('.tab.inventario');
+          const el = item => aba().querySelector('.grade-montagem .grade-item[data-item-id="' + item.id + '"]');
+          const principal = () => aba().querySelector('.grade-painel [data-painel-principal]');
+          const desfazer = () => aba().querySelector('.grade-desfazer button');
+          const [droga, luz] = ['core_drugs:speedheal', 'core_gear:flashlight'].map(por);
+          const usar = () => game.system.api.drogas.usarDroga(droga);
+          let capanga;
+          try {
+            await mover(droga, 'esconderijo', 0, 0); await mover(luz, 'esconderijo', 1, 0);
+            const guardados = [await usar(), droga.system.quantidade, await luz.usar(), luz.emUso];
+            await mover(droga, 'organizar');
+            const solta = [await usar(), droga.system.quantidade];
+            const avisosDeLonge = avisos.splice(0);
+            await mover(droga, 'bolsos', 0, 0); await mover(luz, 'bolsos', 1, 0);
+            const cartao = await usar();
+            await luz.usar();
+            const comEle = [Boolean(cartao), droga.system.quantidade, luz.emUso];
+            await cartao?.delete();
+            // O painel: com ele, Usar e Desligar; guardados, Pegar; a lanterna acesa e guardada ainda se desliga.
+            await abrir();
+            const tocar = async item => { await esperar(() => el(item)); const c = el(item).getBoundingClientRect(), p = { bubbles: true, cancelable: true, clientX: c.left + c.width / 2, clientY: c.top + c.height / 2, button: 0, pointerId: 1, isPrimary: true }; if (!el(item).classList.contains('selecionado')) { el(item).dispatchEvent(new PointerEvent('pointerdown', p)); window.dispatchEvent(new PointerEvent('pointerup', p)); } await esperar(() => aba().querySelector('.grade-painel-item')?.dataset.itemId === item.id); return principal()?.textContent ?? null; };
+            const acoes = [await tocar(droga), await tocar(luz)];
+            await mover(droga, 'esconderijo', 0, 0); await mover(luz, 'esconderijo', 1, 0);
+            await esperar(() => [droga, luz].every(item => el(item)?.closest('[data-lugar]').dataset.lugar === 'esconderijo'));
+            acoes.push(await tocar(droga), await tocar(luz));
+            principal().click();
+            await esperar(() => !luz.emUso);
+            const desligou = !luz.emUso;
+            capanga = await Actor.implementation.create({ name: 'C148 Capanga', type: 'capanga', items: [pegar('core_drugs:speedheal', { system: { quantidade: 1 } })] });
+            const doCapanga = capanga.items.contents[0];
+            const cartaoDele = await game.system.api.drogas.usarDroga(doCapanga);
+            const capangaUsou = [Boolean(cartaoDele), doCapanga.system.quantidade];
+            await cartaoDele?.delete();
+            return { guardados, solta, avisosDeLonge, comEle, acoes, desligou, capangaUsou, avisos };
+          } finally { await capanga?.delete(); }
+        } finally {
+          ui.notifications.warn = avisar;
+          await combate?.delete();
+          await ficha?.close();
+          if (ator) await ator.delete();
+        }
+      })()`);
+      const longe = nome => `${nome} não está com o personagem (está em "Para organizar" ou guardado): pegue antes de usar.`;
+      const esperado = { guardados: [null, 3, null, false], solta: [null, 3], avisosDeLonge: [longe('Speedheal'), longe('Flashlight'), longe('Speedheal')], comEle: [true, 2, true], acoes: ['Usar', 'Desligar', 'Pegar', 'Desligar'], desligou: true, capangaUsou: [true, 0], avisos: [] };
+      return [JSON.stringify(c148) === JSON.stringify(esperado), JSON.stringify(c148)];
+    });
+
+    await r.passo('C149: os kits de missão: o botão KITS salva com um nome o que está com o personagem; aplicar mostra antes o que vai, o que fica guardado e o que falta, e põe tudo no lugar (a mochila, a arma na mão), com um Desfazer só; em combate, recusa; a janela de um inventário que mudou não aplica; apagar não mexe nos itens', async () => {
+      const c149 = await edge.evaluate(`(async () => {
+        const S = game.system.id;
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const cat = await game.system.api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const api = game.system.api.inventario;
+        const avisos = [], avisar = ui.notifications.warn;
+        let ator, ficha, combate;
+        try {
+          ui.notifications.warn = texto => { avisos.push(String(texto)); };
+          ator = await Actor.implementation.create({ name: 'C149 Kits', type: 'personagem', ownership: { default: 0 }, system: { moradia: { descricao: 'Apartamento' } }, items: [
+            pegar('core_gear:carryall'), pegar('core_gear:computer'), pegar('core_weapons:heavy-pistol'), pegar('core_weapons:assault-rifle'), pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 24 } })] });
+          const por = id => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+          const g = item => { const x = ator.items.get(item?.id)?.getFlag(S, 'grade'); return x ? [x.lugar, x.x, x.y].join(':') : null; };
+          const mover = async (item, lugar, x = 0, y = 0) => (await api.moverNaGrade(item, { lugar, x, y, girado: false }, { avisar: false })).ok;
+          const abrir = async () => {
+            ficha = ator.sheet;
+            await ficha.render({ force: true });
+            await esperar(() => ficha.rendered);
+            ficha.setPosition({ left: 0, top: 0, width: 1060, height: 900 });
+            ficha.bringToFront();
+            ficha.changeTab('inventario', 'primary');
+            await esperar(() => aba().querySelector('.grade-inventario'));
+          };
+          const aba = () => ficha.element.querySelector('.tab.inventario');
+          const el = item => aba().querySelector('.grade-montagem .grade-item[data-item-id="' + item.id + '"]');
+          const principal = () => aba().querySelector('.grade-painel [data-painel-principal]');
+          const desfazer = () => aba().querySelector('.grade-desfazer button');
+          const [mochila, pc, pistola, rifle, balas] = ['core_gear:carryall', 'core_gear:computer', 'core_weapons:heavy-pistol', 'core_weapons:assault-rifle', 'core_ammo:heavy-pistol-basic'].map(por);
+          const todos = [mochila, pc, pistola, rifle, balas];
+          const onde = () => todos.map(g);
+          const inicio = [await mover(mochila, 'corpo:mochila'), await mover(rifle, 'esconderijo', 0, 0), await mover(pc, 'mochila', 1, 1), await mover(pistola, 'corpo:maoPrincipal'), await mover(balas, 'cinto', 2, 0)];
+          await abrir();
+          const janela = classe => [...foundry.applications.instances.values()].find(app => app.element?.classList.contains(classe) && app.rendered);
+          const abrirKits = async () => { aba().querySelector('[data-action="abrirKits"]').click(); await esperar(() => janela('kits-da-grade')); return janela('kits-da-grade').element; };
+          const botao = (el, acao) => el.querySelector('button[data-action="' + acao + '"]');
+          // 1. Salvar pela janela.
+          let el1 = await abrirKits();
+          el1.querySelector('[name="nome"]').value = '  Infiltração  ';
+          botao(el1, 'salvar').click();
+          await esperar(() => api.kitsDe(ator).length === 1 && !janela('kits-da-grade'));
+          const salvo = api.kitsDe(ator).map(kit => [kit.nome, kit.linhas.length]);
+          const doKit = onde();
+          // 2. Outra arrumação: em casa, com o rifle na mão e menos balas.
+          for (const [item, x, y] of [[pc, 4, 3], [balas, 6, 0], [pistola, 7, 0], [mochila, 0, 2]]) await mover(item, 'esconderijo', x, y);
+          await mover(rifle, 'corpo:maoPrincipal');
+          await balas.update({ 'system.quantidade': 10 });
+          const emCasa = onde();
+          const id = api.kitsDe(ator)[0].id;
+          // 3. Em combate, recusa.
+          combate = await Combat.implementation.create({ scene: null });
+          await combate.createEmbeddedDocuments('Combatant', [{ actorId: ator.id }]);
+          await combate.startCombat();
+          const noCombate = [(await api.aplicarKit(ator, id)).ok, JSON.stringify(onde()) === JSON.stringify(emCasa), avisos.splice(0)];
+          await combate.delete(); combate = null;
+          // 4. O plano velho não vale.
+          const velho = [(await api.aplicarKit(ator, id, { esperado: {} })).ok, JSON.stringify(onde()) === JSON.stringify(emCasa), avisos.splice(0)];
+          // 5. Conferir e aplicar pela janela.
+          el1 = await abrirKits();
+          botao(el1, 'aplicar').click();
+          await esperar(() => janela('plano-do-kit'));
+          const plano = janela('plano-do-kit').element;
+          const linhas = classe => [...plano.querySelectorAll('section.' + classe + ' li')].map(li => li.textContent.trim()).sort();
+          const mostrou = { vai: linhas('vai'), guarda: linhas('guarda'), naoCabe: linhas('nao-cabe'), falta: linhas('falta') };
+          botao(plano, 'aplicar').click();
+          await esperar(() => g(pistola) === 'corpo:maoPrincipal:0:0' && desfazer());
+          const aplicado = onde();
+          const uso = [pistola.system.equipada, rifle.system.equipada, mochila.system.uso, pc.system.uso];
+          const rotulo = desfazer()?.getAttribute('aria-label') ?? null;
+          desfazer().click();
+          await esperar(() => JSON.stringify(onde()) === JSON.stringify(emCasa));
+          const voltou = [JSON.stringify(onde()) === JSON.stringify(emCasa), pistola.system.equipada, rifle.system.equipada, mochila.system.uso];
+          // 6. Apagar.
+          const apagou = [await api.apagarKit(ator, id), api.kitsDe(ator).length, ator.items.size];
+          return { inicio, salvo, doKit, emCasa, noCombate, velho, mostrou, aplicado, uso, rotulo, voltou, apagou, avisos };
+        } finally {
+          ui.notifications.warn = avisar;
+          await combate?.delete();
+          await ficha?.close();
+          if (ator) await ator.delete();
+        }
+      })()`);
+      const c = c149;
+      const ok = c.inicio.every(Boolean) && JSON.stringify(c.salvo) === JSON.stringify([['Infiltração', 4]])
+        && JSON.stringify(c.doKit) === JSON.stringify(['corpo:mochila:0:0', 'mochila:1:1', 'corpo:maoPrincipal:0:0', 'esconderijo:0:0', 'cinto:2:0'])
+        && JSON.stringify(c.emCasa) === JSON.stringify(['esconderijo:0:2', 'esconderijo:4:3', 'esconderijo:7:0', 'corpo:maoPrincipal:0:0', 'esconderijo:6:0'])
+        && JSON.stringify(c.noCombate) === JSON.stringify([false, true, ['Em combate, trocar de equipamento custa Ações: o kit fica para depois.']])
+        && JSON.stringify(c.velho) === JSON.stringify([false, true, ['O inventário mudou enquanto a janela estava aberta: confira o kit de novo.']])
+        && c.mostrou.vai.length === 4 && c.mostrou.vai.includes('Computer Mochila') && JSON.stringify(c.mostrou.guarda) === JSON.stringify(['Assault Rifle Esconderijo']) && c.mostrou.naoCabe.length === 0 && c.mostrou.falta.length === 1 && / 14$/.test(c.mostrou.falta[0])
+        && [0, 1, 2, 4].every(i => c.aplicado[i] === c.doKit[i]) && c.aplicado[3].startsWith('esconderijo:')
+        && JSON.stringify(c.uso) === JSON.stringify([true, false, 'equipado', 'carregando']) && c.rotulo === 'Desfazer: o kit Infiltração'
+        && JSON.stringify(c.voltou) === JSON.stringify([true, false, true, 'guardado']) && JSON.stringify(c.apagou) === JSON.stringify([true, 0, 5]) && c.avisos.length === 0;
+      return [ok, JSON.stringify(c149)];
+    });
+
     await r.passo('C139 a C142: o quadro de prontidão na ficha: a munição à mão por tipo, as drogas e as granadas à mão, o ⌖ que acende na grade a munição que serve (também a guardada) e o ↻ que recarrega a arma', async () => {
       const c139 = await edge.evaluate(`(async () => {
         const S = game.system.id;
@@ -24345,8 +24703,9 @@ module.exports = async ({ edge, servidores, r }) => {
             ponteiro(window, 'pointerup', ponto);
             return sombra;
           };
-          // Onde não serve: o Agent no coldre do Rato. Nada sai do saque.
-          const sombraNoColdre = await arrastar(botao(saque.sheet, saque, 'core_gear:agent'), doLugar(rato.sheet, 'coldre'), 0.5, 0.5, raizDe(rato.sheet));
+          // Onde não serve: o Agent no coldre do Rato. Nada sai do saque. O coldre fica à esquerda do corpo (o C146), meio
+          // coberto pelo saque: solta-se na ponta direita dele, que se vê.
+          const sombraNoColdre = await arrastar(botao(saque.sheet, saque, 'core_gear:agent'), doLugar(rato.sheet, 'coldre'), 0.94, 0.5, raizDe(rato.sheet));
           await new Promise(r => setTimeout(r, 400));
           const recusado = { noSaque: Boolean(deQuem(saque, 'core_gear:agent')), comORato: Boolean(deQuem(rato, 'core_gear:agent')) };
           // Do saque para os bolsos do Rato (o computador 2×2, pego no meio: o ponteiro no quadrado 1,1 dos bolsos).
@@ -24728,11 +25087,12 @@ module.exports = async ({ edge, servidores, r }) => {
         await naPagina(`/Pendente \\(4\\)/.test((document.querySelector('[data-cc-grade-selo]') || {}).textContent || '')`);
         await cliente.celular(true);
         await naPagina(`getComputedStyle(document.querySelector('.cc-grade-abas')).display !== 'none'`);
-        const grupoDo = lugar => (lugar === 'cinto' ? 'bolsos' : lugar);
+        // Desde o C146, duas abas: o que está com o personagem e o guardado.
+        const grupoDo = lugar => (lugar === 'esconderijo' || String(lugar).startsWith('veiculo:') ? 'guardado' : 'comigo');
         const abas = await cliente.evaluate(`(() => {
           const aba = grupo => { document.querySelector('[data-cc-grade-grupo="' + grupo + '"]').click(); };
-          const visivel = seletor => { const el = document.querySelector('[data-cc-grade] ' + seletor); return Boolean(el) && getComputedStyle(el).display !== 'none'; };
-          aba('esconderijo');
+          const visivel = seletor => { const el = document.querySelector('[data-cc-grade] ' + seletor); return Boolean(el) && el.getClientRects().length > 0; };
+          aba('guardado');
           const noEsconderijo = { corpo: visivel('.grade-corpo'), esconderijo: visivel('.grade-bloco[data-grupo="esconderijo"]'), bolsos: visivel('.grade-bloco[data-grupo="bolsos"]'), organizar: visivel('.grade-organizar') };
           // Juntar tocando: a pilha de 3 e depois a de 10.
           window.__c112.tocar(${JSON.stringify(pilhas.tres)});
@@ -24752,7 +25112,7 @@ module.exports = async ({ edge, servidores, r }) => {
         const redesenhou = await naPagina(`!document.querySelector('[data-cc-grade] .grade-inventario[data-velha]') && !!document.querySelector('[data-cc-grade] .grade-inventario.editavel')`);
         const escolhido = await cliente.evaluate(`document.querySelector('[data-cc-grade] .grade-item.selecionado')?.dataset.itemId || ''`);
         await cliente.evaluate(`(() => {
-          document.querySelector('[data-cc-grade-grupo="esconderijo"]').click();
+          document.querySelector('[data-cc-grade-grupo="guardado"]').click();
           const alvo = window.__c112.celula('esconderijo', ${par.x + 2}, ${par.y});
           // O clique vai direto na grade (o modo celular ligado sem recarregar deixa o menu da wiki por cima; no celular de
           // verdade a página já abre estreita).
@@ -24804,15 +25164,15 @@ module.exports = async ({ edge, servidores, r }) => {
         const respondeu2 = Date.now();
         const recusa2 = await naPagina(`document.querySelector('[data-cc-grade-recusa="${segundo?.id}"]') ? Date.now() : 0`, 6000);
         const segunda = { pedido: segundo?.item === tocado.id, ocupou: ocupou2, estado: (await fila()).ops.find(op => op.id === segundo?.id)?.estado, rapida: Boolean(recusa2) && recusa2 - respondeu2 < 2000, avisos: await cliente.evaluate('window.__c112.avisos.length') };
-        // 8. Um lugar novo na mesa (o Carryall nas costas dá a mochila): a aba dele aparece na página, sem recarregar.
-        const semMochila = await cliente.evaluate(`!document.querySelector('[data-cc-grade-grupo="mochila"]')`);
+        // 8. Um lugar novo na mesa (o Carryall nas costas dá a mochila): ele aparece na página, entre os do personagem, sem recarregar.
+        const semMochila = await cliente.evaluate(`!document.querySelector('[data-cc-grade] .grade-lugar[data-lugar="mochila"]')`);
         await edge.evaluate(`(async () => {
           const a = game.actors.get(${JSON.stringify(atorId)});
           const cat = await game.system.api.wiki.carregarCatalogo();
           const [carryall] = await a.createEmbeddedDocuments('Item', [foundry.utils.deepClone(cat['core_gear:carryall'])]);
           return (await game.system.api.inventario.moverNaGrade(carryall, { lugar: 'corpo:mochila', x: 0, y: 0, girado: false }, { avisar: false })).ok;
         })()`);
-        const abaDaMochila = Boolean(await naPagina(`!!document.querySelector('[data-cc-grade-grupo="mochila"]') && !!document.querySelector('[data-cc-grade] .grade-bloco[data-grupo="mochila"]')`, 6000));
+        const abaDaMochila = Boolean(await naPagina(`!!document.querySelector('[data-cc-grade] .grade-grades[data-grupo="comigo"] .grade-bloco[data-grupo="mochila"] .grade-lugar[data-lugar="mochila"]')`, 6000));
         segunda.mochila = semMochila && abaDaMochila;
         const resultado = {
           pedidos: [arraste, teclado, divisao, juntar, juntarTocando, toque].map(op => op && [op.tipo, op.item, op.para?.lugar ?? null, op.para?.x ?? null, op.qtd ?? null, op.alvo ?? null]),
@@ -24890,6 +25250,10 @@ module.exports = async ({ edge, servidores, r }) => {
           return { tipo: b?.dataset.tipo ?? null, sigla: b?.querySelector('.sigla')?.textContent ?? null, icone: b?.querySelector('img')?.getAttribute('src') ?? null,
             silhueta: !!document.querySelector('[data-cc-grade] .grade-silhueta'), painel: window.__c132.ler(), estado: [...document.querySelectorAll('[data-cc-grade] .grade-encaixe .estado')].map(el => el.textContent) };
         })()`);
+        // A figura é a da família da arma (o C144), e a wiki a serve.
+        const imagens = await import(pathToFileURL(path.join(servidores.raiz, 'foundry-sistema', 'scripts', 'compartilhado', 'imagens-dos-itens.mjs')).href);
+        const iconeEsperado = `foundry-sistema/icones/itens/${imagens.familiaDoItem({ catalogo: arma.catalogo, type: 'arma' })}.webp`;
+        const iconeServido = await cliente.evaluate(`fetch(${JSON.stringify(iconeEsperado)}).then(r => r.ok ? r.headers.get('content-type') : String(r.status))`);
         // Tocar no item que gira: o Segurando e onde ele cabe.
         await cliente.evaluate(`window.__c132.tocar(${JSON.stringify(giravel.id)}), true`);
         await naPagina(`window.__c132.ler().mostra`);
@@ -24908,7 +25272,7 @@ module.exports = async ({ edge, servidores, r }) => {
         await naPagina(`!!window.__c132.botao(${JSON.stringify(giravel.id)})`);
         const celular = await cliente.evaluate(`(() => {
           const abas = [...document.querySelectorAll('[data-cc-grade-grupo]')].map(b => b.dataset.ccGradeGrupo + ' ' + (b.querySelector('.cc-grade-conta')?.textContent ?? ''));
-          document.querySelector('[data-cc-grade-grupo="' + ${JSON.stringify(giravel.grade.lugar === 'cinto' ? 'bolsos' : String(giravel.grade.lugar).startsWith('veiculo:') ? 'veiculos' : giravel.grade.lugar)} + '"]').click();
+          document.querySelector('[data-cc-grade-grupo="' + ${JSON.stringify(giravel.grade.lugar === 'esconderijo' || String(giravel.grade.lugar).startsWith('veiculo:') ? 'guardado' : 'comigo')} + '"]').click();
           if (!window.__c132.botao(${JSON.stringify(giravel.id)}).classList.contains('selecionado')) window.__c132.tocar(${JSON.stringify(giravel.id)});
           window.__c132.botao(${JSON.stringify(giravel.id)}).scrollIntoView({ block: 'center' });
           const painel = window.__c132.painel().getBoundingClientRect();
@@ -24926,12 +25290,12 @@ module.exports = async ({ edge, servidores, r }) => {
         const sp = [linha('Light Armorjack (Head)').cabeca, linha('Light Armorjack (Body)').corpo];
         const erros = [...cliente.erros];
         const contaDasAbas = celular.abas.every(aba => /^\w+ \d+\/\d+$/.test(aba));
-        const ok = movida && desenho.tipo === 'arma' && desenho.sigla === 'ARM' && desenho.icone === 'foundry-sistema/icones/neon/arma.svg' && desenho.silhueta
+        const ok = movida && desenho.tipo === 'arma' && desenho.sigla === 'ARM' && desenho.icone === iconeEsperado && iconeServido === 'image/webp' && desenho.silhueta
           && !desenho.painel.mostra && desenho.painel.cabe.length === 0 && sp.every(n => Number(n) > 0) && JSON.stringify(desenho.estado) === JSON.stringify(['Vazio', 'SP ' + sp[0], 'SP ' + sp[1]])
           && escolhido.mostra && escolhido.preso === 'sticky' && escolhido.nome === giravel.name && escolhido.acoes.includes('girar') && !escolhido.acoes.includes('abrir') && escolhido.acoes.at(-1) === 'soltar'
           && JSON.stringify(escolhido.cabe) === JSON.stringify([...cabe].sort()) && cabe.length > 0
           && Boolean(pedido) && naMesa === !giravel.grade.girado
-          && contaDasAbas && celular.abas.length >= 2 && celular.mostra && celular.noPe && celular.altura >= 44 && celular.dados === 'none'
+          && contaDasAbas && JSON.stringify(celular.abas.map(aba => aba.split(' ')[0])) === JSON.stringify(['comigo', 'guardado']) && celular.mostra && celular.noPe && celular.altura >= 44 && celular.dados === 'none'
           && !cancelado.mostra && cancelado.escolhidos === 0 && cancelado.cabe.length === 0 && !erros.length;
         return [ok, JSON.stringify({ giravel: [giravel.id, giravel.name, giravel.grade], cabe: cabe.length, desenho, escolhido: { ...escolhido, cabe: escolhido.cabe.length }, cabeIgual: JSON.stringify(escolhido.cabe) === JSON.stringify([...cabe].sort()), pedido: Boolean(pedido), naMesa, celular: { ...celular, cabe: celular.cabe.length }, cancelado, erros })];
       } finally {
@@ -24940,7 +25304,7 @@ module.exports = async ({ edge, servidores, r }) => {
       }
     });
 
-    await r.passo('C134: a aba Inventário da wiki em largura total: sem a coluna do retrato e dos Vitais (que volta no Resumo); a faixa de cima com o HP, o SP, o BODY e os eddies; o quadro de prontidão com a conta da mesa (a pistola no coldre com a munição do cinto à mão e o resto guardado, a Yukimura vazia, a corpo a corpo); a ajuda em "Como mexer", fechada; na tela de 1600 px, "Para organizar" à direita das grades; o voltar ao topo some com um item escolhido; no celular, a faixa e o quadro', async () => {
+    await r.passo('C134: a aba Inventário da wiki em largura total: sem a coluna do retrato e dos Vitais (que volta no Resumo); a faixa de cima com o HP, o SP, o BODY e os eddies; o quadro de prontidão com a conta da mesa (a pistola no coldre com a munição do cinto à mão e o resto guardado, a Yukimura vazia, a corpo a corpo); a ajuda em "Como mexer", fechada; na tela de 1600 px, o corpo, o que está com o personagem e o guardado lado a lado, sem sobrar largura; o voltar ao topo some com um item escolhido; no celular, a faixa e o quadro', async () => {
       const atorId = await edge.evaluate(`(async () => (await game.system.api.wiki.importarPersonagem(${JSON.stringify(nomad.id)}, '')).ator.id)()`);
       let cliente;
       try {
@@ -24982,12 +25346,13 @@ module.exports = async ({ edge, servidores, r }) => {
         await cliente.shot('largura-total');
         // O Resumo tem a coluna de volta, e a faixa some (na tela larga, os vitais ficam do lado).
         const resumo = await cliente.evaluate(`(() => { document.querySelector('[data-cc-tab="resumo"]').click(); const r = ${ler}; document.querySelector('[data-cc-tab="inventario"]').click(); return { lado: r.lado, faixa: r.faixa }; })()`);
-        // Na tela de 1600 px: "Para organizar" à direita das grades, na mesma faixa de altura.
+        // Na tela de 1600 px (o C146): o corpo, o Comigo e o Guardado lado a lado, começando na mesma altura e ocupando a página.
         await cliente.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
         await cliente.sleep(300);
         const tresColunas = await cliente.evaluate(`(() => {
-          const g = document.querySelector('[data-cc-grade] .grade-grades').getBoundingClientRect(), o = document.querySelector('[data-cc-grade] .grade-organizar').getBoundingClientRect();
-          return { aDireita: o.left >= g.right - 1, junto: o.top < g.bottom && o.top >= g.top - 2, largura: Math.round(o.width) };
+          const [corpo, comigo, guardado, tudo] = ['.grade-corpo', '[data-grupo="comigo"]', '[data-grupo="guardado"]', '.grade-inventario'].map(s => document.querySelector('[data-cc-grade] ' + s).getBoundingClientRect());
+          return { aDireita: comigo.left >= corpo.right && guardado.left >= comigo.right, junto: Math.abs(comigo.top - corpo.top) < 2 && Math.abs(guardado.top - corpo.top) < 2, largura: Math.round(tudo.width),
+            cheia: Math.abs(guardado.right - tudo.right) < 2 && Math.abs(corpo.left - tudo.left) < 2 && tudo.width > (document.querySelector('.content').clientWidth - 2 * 48) };
         })()`);
         await cliente.shot('tres-colunas');
         await cliente.send('Emulation.clearDeviceMetricsOverride');
@@ -25058,7 +25423,7 @@ module.exports = async ({ edge, servidores, r }) => {
           && /eb$/.test((largo.faixa || [])[3] || '') && JSON.stringify(largo.prontas) === JSON.stringify(prontasEsperadas)
           && largo.alerta && JSON.stringify(largo.ajuda) === JSON.stringify([false, 'Como mexer', true]) && !/Arraste/.test(largo.status || '')
           && resumo.lado && resumo.faixa === null
-          && tresColunas.aDireita && tresColunas.junto
+          && tresColunas.aDireita && tresColunas.junto && tresColunas.cheia
           && topo.existe && topo.antes !== 'none' && topo.segurando === 'none' && topo.depois === topo.antes
           && !celular.lado && JSON.stringify(rotulos(celular.faixa)) === JSON.stringify(['HP', 'SP', 'BODY', 'Eddies']) && JSON.stringify(celular.prontas) === JSON.stringify(prontasDepois)
           && JSON.stringify(projetado) === JSON.stringify(['grade-pronta sem-reserva', 'Sem recarga à mão: só o que está no pente']) && semPendente

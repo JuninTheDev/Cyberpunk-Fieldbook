@@ -22,11 +22,14 @@ import { abrirEntregar, abrirPagar } from './trocas/entregar.mjs';
 import { abrirProporTroca } from './trocas/janela.mjs';
 import { perguntarDivisao } from './pilhas.mjs';
 import { ligarGrade } from './compartilhado/grade-ui.mjs';
+import { imagemDoItem } from './compartilhado/imagens-dos-itens.mjs';
 import { htmlDaProntidao, ligarProntidao, prontidaoDoInventario } from './compartilhado/prontidao.mjs';
 import { conferirLugar, podeJuntar } from './compartilhado/regras-grade.mjs';
-import { arrumarAtor, desfazerNaGrade, juntarNaGrade, lugaresDe, moverNaGrade, receberNaGrade } from './inventario-grade.mjs';
+import { arrumarAtor, desfazerNaGrade, juntarNaGrade, lugaresDe, moverNaGrade, moverVarios, receberNaGrade } from './inventario-grade.mjs';
 import { upgradesDaPilha } from './pilhas.mjs';
-import { bodyDoAtor, compatDoItem, detalheDoItem, estadoDe, itemNaRegra } from './regras-grade-ator.mjs';
+import { bodyDoAtor, compatDoItem, detalheDoItem, estadoDe, estaComOPersonagem, itemNaRegra } from './regras-grade-ator.mjs';
+import { planoDeEmpunhar } from './compartilhado/planos-da-grade.mjs';
+import { abrirKits } from './kits.mjs';
 import { lugaresDaInstalacao, pedeConfirmacaoAoApagar, podeApagarItem, podeEditarParaApagar } from './exclusao-item.mjs';
 import { alternarRecolhida, apagarComInstalados, descarregaAoApagar, divisaoDaPilha, marcarRecolhidas, passaNaBusca } from './regras-inventario.mjs';
 import { controlesDoEfeito, estadoDoEfeito, resumoDasMudancas, usoQueLiga } from './regras-efeitos.mjs';
@@ -54,6 +57,8 @@ import { iconeDoEfeito } from './regras-icones.mjs';
 
 const { HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
+// As figuras dos itens na grade (o C144): uma por família.
+const PASTA_DAS_IMAGENS = caminho('icones/itens');
 const parte = arquivo => ({ template: caminho(`templates/personagem/${arquivo}.hbs`) });
 const aba = arquivo => ({ ...parte(arquivo), scrollable: [''] });
 // Os blocos que a ficha do capanga também usa (partials: o Foundry os carrega e registra pelo caminho).
@@ -198,6 +203,7 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
       mostrarSPNoToken: FichaPersonagem.#mostrarSPNoToken,
       consertarArmadura: FichaPersonagem.#consertarArmadura,
       usarItem: FichaPersonagem.#usarItem,
+      abrirKits: FichaPersonagem.#abrirKits,
       usarDroga: FichaPersonagem.#usarDroga,
       acabouDroga: FichaPersonagem.#acabouDroga,
       instalar: FichaPersonagem.#instalar,
@@ -285,9 +291,9 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
     const raiz = this.element?.querySelector('.tab.inventario .grade-montagem');
     if (!raiz) return;
     const ator = this.actor;
-    const itens = ator.items.map(item => ({ ...itemNaRegra(item), uuid: item.uuid, img: item.img, qtd: item.system.quantidade ?? 1, detalhe: detalheDoItem(item), compat: compatDoItem(item) }));
+    const itens = ator.items.map(item => ({ ...itemNaRegra(item), uuid: item.uuid, img: imagemDoItem({ ...itemNaRegra(item), img: item.img }, PASTA_DAS_IMAGENS), qtd: item.system.quantidade ?? 1, detalhe: detalheDoItem(item), compat: compatDoItem(item) }));
     const lugares = lugaresDe(ator);
-    // O quadro de prontidão (o C133), na coluna da esquerda da aba.
+    // O quadro de prontidão (o C133), a faixa no alto da aba.
     const prontidao = this.element.querySelector('.tab.inventario .grade-prontidao-painel');
     if (prontidao) prontidao.innerHTML = htmlDaProntidao(prontidaoDoInventario(itens, lugares), { recarregar: this.isEditable });
     ligarProntidao(prontidao, raiz);
@@ -295,7 +301,7 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
     const documento = item => ator.items.get(item?.id);
     this.#desligarGrade = ligarGrade(raiz, {
       lugares, itens, body, editavel: this.isEditable, selecionado: this.#escolhidoNaGrade,
-      // O painel do item escolhido (o C130), na coluna da esquerda da aba.
+      // O painel do item escolhido (o C130), a folha presa no pé da aba.
       painel: this.element.querySelector('.tab.inventario .grade-painel'),
       conferir: (item, destino) => conferirLugar(lugares, estadoDe(itens, item.id), item, destino, { body }),
       aoMover: async (item, destino) => {
@@ -311,11 +317,44 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
       podeJuntar: (item, alvo) => Boolean(documento(alvo)) && podeJuntar(item, { ...alvo, upgrades: upgradesDaPilha(documento(alvo)) }),
       aoJuntar: (item, alvo) => (documento(item) && documento(alvo) ? juntarNaGrade(documento(item), documento(alvo)) : null),
       aoAbrir: item => documento(item)?.sheet.render(true),
+      // A ação principal (o C147): Usar a droga e o item de uso, Recarregar a arma da mão e Empunhar trocando; o resto é a
+      // da grade.
+      principal: item => this.#principalDoItem(documento(item), item, itens, lugares, body),
+      aoPrincipal: item => this.#fazerPrincipal(documento(item), item, itens, lugares, body),
       aoSelecionar: id => { this.#escolhidoNaGrade = id; },
       // O item de outra grade aberta (o saque, outro personagem) solto nesta (o C109, parte 2).
       receber: this.isEditable ? (item, destino) => receberNaGrade(ator, fromUuidSync(item.uuid), destino) : null
     });
     this.#desenharDesfazer();
+  }
+
+  #principalDoItem(doc, item, itens, lugares, body) {
+    if (!doc) return null;
+    const comEle = estaComOPersonagem(doc);
+    if (doc.type === 'droga' && comEle) return { texto: 'Usar', motivo: doc.system.quantidade < 1 ? `${doc.name}: sem doses.` : '' };
+    if (doc.usavelAMao && !doc.inoperante && (comEle || doc.emUso)) return { texto: doc.emUso ? 'Desligar' : 'Usar' };
+    if (doc.type !== 'arma') return null;
+    if (['corpo:maoPrincipal', 'corpo:maoSecundaria'].includes(item.grade?.lugar)) {
+      return Number(doc.system.pente?.value) < Number(doc.system.pente?.max) && this.actor.items.some(outro => doc.municaoAMao(outro)) ? { texto: 'Recarregar' } : null;
+    }
+    const plano = planoDeEmpunhar(item, itens, lugares, { body });
+    return plano.motivo ? (/ não vai na mão\.$/.test(plano.motivo) ? null : { texto: 'Empunhar', motivo: plano.motivo }) : { texto: plano.sai.length ? `Trocar com ${plano.sai.join(' e ')}` : 'Empunhar' };
+  }
+  async #fazerPrincipal(doc, item, itens, lugares, body) {
+    if (!doc || !this.isEditable) return null;
+    if (doc.type === 'droga') return usarDroga(doc);
+    if (doc.usavelAMao) return doc.usar();
+    if (['corpo:maoPrincipal', 'corpo:maoSecundaria'].includes(item.grade?.lugar)) return doc.recarregar();
+    const plano = planoDeEmpunhar(item, itens, lugares, { body });
+    if (plano.motivo) return null;
+    const feito = await moverVarios(this.actor, plano.grades);
+    if (feito.ok) this.#oferecerDesfazer(`${doc.name} na mão`, feito.antes, { movimento: true });
+    return feito;
+  }
+
+  // Os kits de missão (o C149): a janela; o kit aplicado tem o Desfazer.
+  static #abrirKits() {
+    return this.isEditable ? abrirKits(this.actor, { aoAplicar: (nome, { antes }) => this.#oferecerDesfazer(`o kit ${nome}`, antes, { movimento: true }) }) : null;
   }
 
   // O botão aparece ao lado do ARRUMAR, com o que ele desfaz, e some no prazo (ou quando outro movimento o troca).

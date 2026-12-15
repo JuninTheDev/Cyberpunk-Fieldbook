@@ -155,6 +155,44 @@ export function moverNaGrade(item, destino, { avisar = true } = {}) {
   });
 }
 
+// Mover vários de uma vez (o C147 e o C149: empunhar trocando, o kit e o desfazer deles): grades: { [id]: grade }. Tudo ou
+// nada: confere o resultado inteiro antes; grava primeiro o que sai do corpo (as mãos ficam livres para o que entra) e
+// depois o resto; se a mesa não deixou algum (a conferência das mãos), volta todos. Devolve { ok, motivo, antes, revs },
+// com o que o desfazerNaGrade precisa.
+export function moverVarios(ator, grades, { avisar = true } = {}) {
+  return naFilaDoInventario([ator], async () => {
+    const recusar = motivo => { if (avisar) ui.notifications.warn(motivo); return { ok: false, motivo }; };
+    if (!comGrade(ator) || !podeMexer(ator)) return recusar('Sem permissão para mexer neste inventário.');
+    const ids = Object.keys(grades);
+    if (ids.some(id => !ator.items.get(id)?.getFlag(SISTEMA, FLAG_DA_GRADE)?.lugar)) return recusar('O inventário mudou: confira de novo.');
+    const itens = itensDe(ator);
+    const pedidas = Object.fromEntries(ids.map(id => [id, { lugar: grades[id].lugar, x: Number(grades[id].x) || 0, y: Number(grades[id].y) || 0, girado: Boolean(grades[id].girado), ...(grades[id].uso ? { uso: grades[id].uso } : {}) }]));
+    const depois = itens.map(item => (pedidas[item.id] ? { ...item, grade: pedidas[item.id] } : item));
+    const lugares = lugaresDoAtor(ator, depois);
+    for (const id of ids) {
+      const motivo = conferirLugar(lugares, estadoDe(depois, id), depois.find(item => item.id === id), pedidas[id], { body: bodyDoAtor(ator) });
+      if (motivo) return recusar(motivo);
+    }
+    const antes = Object.fromEntries(ids.map(id => [id, { ...ator.items.get(id).getFlag(SISTEMA, FLAG_DA_GRADE), uso: usoNoAtor(ator, itens.find(item => item.id === id)) }]));
+    const gravarVarias = async alvo => {
+      const mudancas = ids.map(id => {
+        const item = itemNaRegra(ator.items.get(id));
+        const uso = usoDoLugar(alvo[id].lugar, alvo[id].uso ?? usoNoAtor(ator, item));
+        const { lugar: onde, x = 0, y = 0, girado = false } = alvo[id];
+        return { uso, dados: { _id: id, ...mudancasDoUso(item, uso), [CAMINHO]: { lugar: onde, x, y, girado, ...(onde === 'organizar' ? { uso } : {}), rev: revDe(ator.items.get(id)) + 1 } } };
+      });
+      for (const fase of [mudancas.filter(m => m.uso !== 'equipado'), mudancas.filter(m => m.uso === 'equipado')]) if (fase.length) await ator.updateEmbeddedDocuments('Item', fase.map(m => m.dados));
+    };
+    await gravarVarias(pedidas);
+    const falhou = ids.find(id => !mesmoLugar(ator.items.get(id)?.getFlag(SISTEMA, FLAG_DA_GRADE), pedidas[id]));
+    if (falhou) {
+      await gravarVarias(antes);
+      return recusar(`${ator.items.get(falhou)?.name ?? 'O item'} não foi para lá (as mãos ocupadas?): nada mudou.`);
+    }
+    return { ok: true, motivo: '', antes, revs: Object.fromEntries(ids.map(id => [id, revDe(ator.items.get(id))])) };
+  });
+}
+
 // O botão "Arrumar": tudo de novo, do maior para o menor, sem mudar o uso de nenhum item.
 export function arrumarAtor(ator) {
   return naFilaDoInventario([ator], async () => {
@@ -174,7 +212,7 @@ export async function desfazerNaGrade(ator, antes, revs, { movimento = false } =
   const mudou = () => ids.some(id => !ator.items.has(id) || revDe(ator.items.get(id)) !== revs[id]);
   if (!comGrade(ator) || !podeMexer(ator)) return { ok: false, motivo: 'Sem permissão para mexer neste inventário.' };
   if (mudou()) return { ok: false, motivo: MOTIVO_DO_DESFAZER };
-  if (movimento) return moverNaGrade(ator.items.get(ids[0]), antes[ids[0]], { avisar: false });
+  if (movimento) return ids.length > 1 ? moverVarios(ator, antes, { avisar: false }) : moverNaGrade(ator.items.get(ids[0]), antes[ids[0]], { avisar: false });
   return naFilaDoInventario([ator], async () => {
     if (mudou()) return { ok: false, motivo: MOTIVO_DO_DESFAZER };
     await gravar(ator, Object.fromEntries(ids.map(id => [id, { lugar: antes[id].lugar, x: antes[id].x ?? 0, y: antes[id].y ?? 0, girado: Boolean(antes[id].girado), ...(antes[id].uso ? { uso: antes[id].uso } : {}) }])));
@@ -239,7 +277,7 @@ export function juntarNaGrade(origem, destino, { avisar = true } = {}) {
   });
 }
 
-export const API = { moverNaGrade, juntarNaGrade, arrumarAtor, desfazerNaGrade, arrumarOsSemLugar, receberNaGrade, reconciliarAtor, lugaresDe, itemNaRegra };
+export const API = { moverNaGrade, moverVarios, juntarNaGrade, arrumarAtor, desfazerNaGrade, arrumarOsSemLugar, receberNaGrade, reconciliarAtor, lugaresDe, itemNaRegra };
 
 // O BODY de antes de uma mudança (o C136): o quadro linear muda o BODY pelo efeito do item vestido, sem mexer no atributo.
 // Mudou, a grade confere de novo (a arma branca de duas mãos que só ia numa mão com o BODY 8 volta a pedir as duas).

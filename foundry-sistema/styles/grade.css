@@ -1,47 +1,57 @@
-/* O inventário em grade (o C109; a tela de scripts/compartilhado/grade-ui.mjs), no visual Espectro (o C129, escolhido
-   pelo usuário em 2026-12-10): o holograma ciano, a grade em vidro com pontos nos cantos, a moldura com cantos no bloco e
-   o item como um bloco de vidro com o glifo do tipo ao fundo. As cores vêm das variáveis da paleta (as --cp-* do tema.css
-   na ficha do Foundry); a página da wiki dá as dela pelas --cp-* do .cc-inventario.
+/* O inventário em grade (o C109; a tela de scripts/compartilhado/grade-ui.mjs), no visual Vitrine (o C144, escolhido pelo
+   usuário em 2026-12-15, no lugar do Espectro do C129): o fundo grafite, sem moldura dentro de moldura, e cada item com a
+   figura da família dele acesa na cor do tipo (a arma em ciano, a munição em âmbar, a droga em rosa, a armadura em prata e
+   o resto em violeta). O ciano, o vermelho e o amarelo vêm da paleta (as --cp-* do tema.css na ficha do Foundry; na wiki,
+   as do .cc-inventario); o grafite é da Vitrine.
    O que os testes e o arraste pedem: o .grade-lugar é só os quadrados (sem padding, gap nem transform: o ponteiro vira
    quadrado pela caixa dele), a moldura vai no .grade-bloco, e os enfeites por cima não pegam o ponteiro. */
 /* As variáveis valem na grade e no painel do item escolhido (o C130), que fica fora dela. */
 .grade-inventario, .grade-painel, .grade-prontidao {
   --grade-celula: var(--grade-celula-tamanho, 40px);
-  --grade-fundo: var(--cp-poco, #031012); --grade-texto: var(--cp-texto, #dffcf7); --grade-fraco: var(--cp-fraco, #8a8d99);
+  --grade-fundo: #0a090d; --grade-texto: #f5f0ff; --grade-fraco: #b3a6cc; --grade-lugar: #1d1a25; --grade-chapa: #2c2739; --grade-chapa2: #221e2d;
   --grade-destaque: var(--cp-ciano, #02d7f2); --grade-alerta: var(--cp-vermelho, #ff3158); --grade-equipado: var(--cp-amarelo, #fcee09);
-  --grade-ok: #57e389; --grade-titulo: var(--cp-titulo, 'Rajdhani', sans-serif); --grade-dados: var(--cp-dados, 'Share Tech Mono', monospace);
-  --grade-vidro: color-mix(in srgb, var(--grade-destaque) 7%, var(--grade-fundo));
-  --grade-linha: color-mix(in srgb, var(--grade-destaque) 16%, var(--grade-fundo));
-  --grade-ponto: color-mix(in srgb, var(--grade-destaque) 75%, var(--grade-fundo));
-  --grade-borda: color-mix(in srgb, var(--grade-destaque) 72%, var(--grade-fundo));
-  --grade-moldura: color-mix(in srgb, var(--grade-destaque) 30%, var(--grade-fundo));
-  /* Os cantos acesos da moldura (o bloco, o encaixe, a lista): quatro traços de 10 px, sem imagem. */
-  --grade-cantos: linear-gradient(var(--grade-destaque), var(--grade-destaque)) 0 0 / 10px 1px no-repeat,
-    linear-gradient(var(--grade-destaque), var(--grade-destaque)) 0 0 / 1px 10px no-repeat,
-    linear-gradient(var(--grade-destaque), var(--grade-destaque)) 100% 100% / 10px 1px no-repeat,
-    linear-gradient(var(--grade-destaque), var(--grade-destaque)) 100% 100% / 1px 10px no-repeat;
+  --grade-ok: #57e389; --grade-titulo: var(--cp-titulo, 'Rajdhani', sans-serif); --grade-dados: var(--cp-titulo, 'Rajdhani', sans-serif);
+  --grade-vidro: var(--grade-chapa2); --grade-linha: #2b2638; --grade-borda: #6b5b94; --grade-moldura: #463262;
+  font-variant-numeric: tabular-nums;
 }
-.grade-inventario {
-  display: grid; grid-template-columns: minmax(300px, 340px) minmax(0, 1fr); gap: 14px; color: var(--grade-texto);
-}
-.grade-inventario.sem-corpo { grid-template-columns: minmax(0, 1fr); }
+/* O quadrado: cada tela diz o tamanho dele (abaixo, pela largura do inventário). É um comprimento registrado, para as
+   contas com a largura do contêiner saírem na tela inteira, e não em cada coluna. */
+@property --grade-celula-tamanho { syntax: '<length>'; inherits: true; initial-value: 40px; }
+/* A página da Vitrine (o C146): o que ainda precisa de lugar em cima; o personagem no centro do palco, com os encaixes dos
+   dois lados; o que está com ele e o que ficou guardado. Uma coluna no celular, duas (e o guardado embaixo) na ficha do
+   Foundry e no notebook, três na tela cheia. Quem desenha a grade (o .grade-montagem da ficha, o .cc-inventario da wiki) é
+   o contêiner "inventario", que dá a largura. */
+.grade-inventario { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: stretch; color: var(--grade-texto); font-family: var(--grade-titulo); }
+/* O aviso do arraste fica por cima, no alto: sem texto não ocupa nada, e com ele a tela não pula. */
+.grade-inventario { position: relative; }
+.grade-inventario > .grade-aviso { position: absolute; top: -6px; left: 50%; z-index: 6; max-width: 94%; margin: 0; padding: 3px 12px; transform: translateX(-50%); background: var(--grade-fundo); border: 1px solid currentcolor; }
+.grade-inventario > .grade-aviso:empty { visibility: hidden; }
+.grade-organizar.com-itens { grid-row: 2; }
+.grade-corpo { grid-row: 3; }
+.grade-grades[data-grupo="comigo"] { grid-row: 4; }
+.grade-grades[data-grupo="guardado"] { grid-row: 5; }
+.grade-organizar:not(.com-itens) { grid-row: 6; }
+:is(.grade-aviso, .grade-organizar) { grid-column: 1 / -1; }
 .grade-inventario .rotulo {
-  display: flex; align-items: baseline; gap: 8px; font-family: var(--grade-dados); font-size: 12px; letter-spacing: 0.12em;
-  text-transform: uppercase; color: var(--grade-fraco); margin-bottom: 5px;
+  display: flex; align-items: baseline; gap: 8px; font-family: var(--grade-titulo); font-size: 14px; font-weight: 600; line-height: 1.2;
+  color: var(--grade-texto); margin-bottom: 5px;
 }
-.grade-inventario .rotulo small { color: var(--grade-fraco); letter-spacing: 0.04em; }
-/* A ocupação do lugar ("5/8"): o que mais se olha no rótulo. */
-.grade-inventario .rotulo .ocupacao { margin-left: auto; color: var(--grade-destaque); font-size: 12px; }
+.grade-inventario .rotulo small { color: var(--grade-fraco); font-size: 12px; font-weight: 500; }
+/* A ocupação do lugar: o "5/8" e, embaixo do nome, a barra. */
+.grade-inventario .rotulo .ocupacao { margin-left: auto; color: var(--grade-fraco); font-size: 13px; }
+.grade-bloco > .rotulo { padding-bottom: 6px; background: linear-gradient(to right, #e8615a var(--ocupado, 0%), #4a2230 var(--ocupado, 0%)) left bottom / 100% 3px no-repeat; }
 .grade-inventario .vazio { color: var(--grade-fraco); }
-/* O corpo (o C131): os encaixes dos dois lados da silhueta (a cabeça, o tronco, a mão principal e o coldre à esquerda; o
-   deck, a mochila, a mão secundária e as costas à direita), com a linha de ligação até ela; a roupa e o que está em uso
-   embaixo. */
+/* O palco: cinco encaixes de cada lado (a cabeça, a mão principal, o coldre, o deck e a roupa; o tronco, a outra mão, as
+   costas, a mochila e o que está em uso) e o corpo no meio. */
 .grade-corpo {
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr); gap: 6px 10px; align-content: start;
-  grid-template-areas: "cabeca silhueta deck" "tronco silhueta mochila" "mao1 silhueta mao2" "coldre silhueta costas" "roupa roupa roupa" "uso uso uso";
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(64px, 1.1fr) minmax(0, 1fr); grid-auto-rows: minmax(58px, 1fr); gap: 6px; padding: 8px;
+  grid-template-areas: "cabeca silhueta tronco" "mao1 silhueta mao2" "coldre silhueta costas" "deck silhueta mochila" "roupa silhueta uso";
+  background: radial-gradient(60% 70% at 50% 45%, rgb(139 108 196 / 0.3), transparent), var(--grade-lugar);
 }
-.grade-silhueta { grid-area: silhueta; align-self: center; width: 100%; height: auto; max-height: 280px; pointer-events: none; fill: color-mix(in srgb, var(--grade-destaque) 8%, transparent); stroke: var(--grade-borda); stroke-width: 1.2; }
-.grade-silhueta .eixo { fill: none; stroke: var(--grade-moldura); stroke-dasharray: 3 4; }
+.grade-silhueta { grid-area: silhueta; align-self: center; justify-self: center; width: 100%; height: 100%; min-height: 0; max-height: 620px; contain: size; pointer-events: none; fill: rgb(139 108 196 / 0.22); stroke: none; }
+.grade-silhueta .eixo { fill: none; stroke: color-mix(in srgb, var(--grade-destaque) 45%, transparent); stroke-width: 1.2; }
+.grade-silhueta .casca { fill: none; stroke: rgb(195 166 255 / 0.3); stroke-width: 1.6; }
+.grade-corpo:has(> [data-lugar="corpo:cabeca"].ocupado) .casca.cabeca, .grade-corpo:has(> [data-lugar="corpo:tronco"].ocupado) .casca.tronco { fill: color-mix(in srgb, var(--grade-destaque) 12%, transparent); stroke: var(--grade-destaque); stroke-width: 3; filter: drop-shadow(0 0 5px var(--grade-destaque)); }
 .grade-encaixe[data-lugar="corpo:cabeca"] { grid-area: cabeca; }
 .grade-encaixe[data-lugar="corpo:tronco"] { grid-area: tronco; }
 .grade-encaixe[data-lugar="corpo:maoPrincipal"] { grid-area: mao1; }
@@ -52,88 +62,167 @@
 .grade-encaixe[data-lugar="costas"] { grid-area: costas; }
 .grade-lista[data-lugar="corpo:roupa"] { grid-area: roupa; }
 .grade-lista[data-lugar="corpo:emUso"] { grid-area: uso; }
-/* A linha de ligação: do meio do encaixe até a silhueta, tracejada (a da esquerda sai pela direita). */
-.grade-corpo .grade-encaixe::after {
-  content: ''; position: absolute; top: 50%; width: 10px; border-top: 1px dashed var(--grade-borda); pointer-events: none;
-}
-.grade-corpo .grade-encaixe:is([data-lugar="corpo:cabeca"], [data-lugar="corpo:tronco"], [data-lugar="corpo:maoPrincipal"], [data-lugar="coldre"])::after { right: -11px; }
-.grade-corpo .grade-encaixe:is([data-lugar="corpo:deck"], [data-lugar="corpo:mochila"], [data-lugar="corpo:maoSecundaria"], [data-lugar="costas"])::after { left: -11px; }
-/* O estado do encaixe: o pente, o VAZIO e o SP, embaixo do item. */
-.grade-encaixe .estado { display: block; margin-top: 3px; text-align: right; font-family: var(--grade-dados); font-size: 12px; color: var(--grade-destaque); }
-.grade-encaixe .estado.sem-municao { color: var(--grade-alerta); text-transform: uppercase; letter-spacing: 0.08em; }
-.grade-encaixe:has(.estado.sem-municao) { border-color: var(--grade-alerta); }
-.grade-encaixe, .grade-lista {
-  position: relative; min-height: 44px; box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--grade-moldura);
-  background: var(--grade-cantos), var(--grade-vidro);
-}
-.grade-encaixe.ocupado { border-color: color-mix(in srgb, var(--grade-destaque) 45%, var(--grade-fundo)); }
-.grade-encaixe .par { display: block; color: var(--grade-fraco); font-family: var(--grade-titulo); font-size: 13px; }
+.grade-encaixe, .grade-lista { position: relative; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 4px 6px; border: 1px solid transparent; background: color-mix(in srgb, var(--grade-chapa2) 88%, transparent); }
+.grade-encaixe { display: flex; flex-direction: column; }
+.grade-corpo :is(.grade-encaixe:not(.ocupado), .grade-lista:not(:has(.grade-item))) { border-color: var(--grade-moldura); background: transparent; }
+.grade-corpo .rotulo { margin: 0; color: var(--grade-fraco); font-size: 13px; font-weight: 500; }
+.grade-encaixe .rotulo { display: block; padding-right: 46px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grade-encaixe:not(:has(.estado)) .rotulo { padding-right: 0; }
+/* O estado do encaixe: o pente, o VAZIO e o SP, no alto à direita. */
+.grade-encaixe .estado { position: absolute; top: 4px; right: 6px; font-family: var(--grade-dados); font-size: 14px; font-weight: 700; line-height: 1.2; color: var(--grade-texto); pointer-events: none; }
+.grade-encaixe .estado.sem-municao { color: var(--grade-alerta); text-transform: uppercase; }
+.grade-encaixe.ocupado:has(.estado.sem-municao) { border-color: var(--grade-alerta); }
+.grade-encaixe .par { position: relative; display: block; margin-top: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--grade-fraco); font-family: var(--grade-titulo); font-size: 13px; }
 .grade-encaixe .par::before { content: '↳ '; color: var(--grade-destaque); }
 .grade-lista .itens { display: flex; flex-wrap: wrap; gap: 4px; }
-/* As grades medem a coluna delas (o contêiner): a que não cabe com 40 px encolhe o quadrado até caber, até 24 px (o
-   esconderijo e o porta-malas de 12 colunas); a menor fica com 40. */
-.grade-grades { display: flex; flex-wrap: wrap; gap: 14px; align-content: flex-start; container-type: inline-size; }
-.grade-bloco { max-width: 100%; overflow-x: auto; box-sizing: border-box; padding: 6px; border: 1px solid var(--grade-moldura); background: var(--grade-cantos); }
+.grade-corpo .grade-lista .itens { max-height: 92px; overflow: hidden auto; }
+.grade-lista .grade-item { max-width: 100%; }
+/* As grades medem a coluna delas (o contêiner): a que não cabe com o quadrado da tela encolhe até caber, até 24 px (o
+   esconderijo e o porta-malas de 12 colunas). */
+.grade-grades { display: flex; flex-wrap: wrap; gap: 10px 14px; align-content: flex-start; container-type: inline-size; min-width: 0; }
+.grade-grades[data-grupo] { padding: 4px; background: var(--grade-lugar); }
+.grade-bloco { max-width: 100%; overflow-x: auto; box-sizing: border-box; padding: 6px; border: 1px solid transparent; background: var(--grade-lugar); }
 .grade-lugar {
   position: relative; display: grid; grid-template-columns: repeat(var(--l), var(--grade-celula)); grid-template-rows: repeat(var(--a), var(--grade-celula));
-  --grade-celula: clamp(24px, calc((100cqw - 14px) / var(--l)), var(--grade-celula-tamanho, 40px));
+  --grade-celula: clamp(24px, calc((100cqw - 14px) / var(--l)), var(--grade-celula-tamanho));
   width: calc(var(--l) * var(--grade-celula)); height: calc(var(--a) * var(--grade-celula));
   background:
-    radial-gradient(circle at 0 0, var(--grade-ponto) 1.4px, transparent 2px) 0 0 / var(--grade-celula) var(--grade-celula),
     linear-gradient(to right, var(--grade-linha) 1px, transparent 1px) 0 0 / var(--grade-celula) var(--grade-celula),
     linear-gradient(to bottom, var(--grade-linha) 1px, transparent 1px) 0 0 / var(--grade-celula) var(--grade-celula),
-    var(--grade-vidro);
-  box-shadow: 0 0 0 1px var(--grade-moldura);
+    var(--grade-fundo);
+  box-shadow: 0 0 0 1px var(--grade-linha);
 }
-.grade-organizar { grid-column: 1 / -1; }
-.grade-organizar.com-itens .grade-lista { border-color: var(--grade-alerta); background: color-mix(in srgb, var(--grade-alerta) 8%, var(--grade-fundo)); }
-.grade-organizar.com-itens .rotulo { color: var(--grade-alerta); }
+.grade-organizar .grade-lista { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.grade-organizar .rotulo { margin: 0; }
+.grade-organizar.com-itens .grade-lista { border-color: var(--grade-equipado); background: color-mix(in srgb, var(--grade-equipado) 8%, var(--grade-fundo)); }
+.grade-organizar.com-itens .rotulo { color: var(--grade-equipado); }
 .grade-organizar.com-itens .rotulo::before { content: '!'; font-weight: 700; }
-/* O item: um bloco de vidro, com o glifo (a imagem) apagado ao fundo, a sigla do tipo em cima e a quantidade num selo. */
+/* O tamanho da tela (a largura do inventário, e não a da janela: a ficha do Foundry é uma janela dentro dela). */
+@container inventario (max-width: 639px) {
+  .grade-inventario { --grade-celula-tamanho: clamp(36px, calc((100cqw - 22px) / 6), 64px); }
+  .grade-corpo { padding: 6px; gap: 4px; }
+  .grade-corpo .rotulo { font-size: 12px; }
+  .grade-corpo { grid-auto-rows: minmax(66px, 1fr); }
+  .grade-corpo .grade-encaixe { padding: 2px 4px; }
+  .grade-corpo .grade-encaixe .rotulo { padding: 0; white-space: nowrap; }
+  .grade-corpo .grade-encaixe .estado { top: auto; right: 8px; bottom: 5px; text-shadow: 0 0 3px var(--grade-fundo), 0 1px 2px var(--grade-fundo); }
+  /* No encaixe estreito, só a figura (o nome fica na dica e na folha do escolhido). */
+  .grade-corpo .grade-encaixe .grade-item .nome { display: none; }
+  .grade-corpo .grade-encaixe .grade-item img { top: 50cqh; height: 96cqh; }
+  .grade-corpo .grade-encaixe .grade-item[data-deitar] img { width: 96cqh; height: 88cqw; }
+}
+@container inventario (min-width: 640px) {
+  .grade-inventario { --grade-celula-tamanho: clamp(40px, calc((100cqw - 540px) / 10), 52px); grid-template-columns: minmax(0, 1fr) calc(6 * var(--grade-celula-tamanho) + 22px); }
+  .grade-grades[data-grupo="comigo"] { grid-row: 3; grid-column: 2; }
+  .grade-grades[data-grupo="guardado"] { grid-row: 4; grid-column: 1 / -1; }
+}
+@container inventario (min-width: 1180px) {
+  .grade-corpo { grid-template-columns: minmax(0, 1.3fr) minmax(64px, 1fr) minmax(0, 1.3fr); }
+  .grade-inventario {
+    --grade-celula-tamanho: clamp(40px, min(calc((100cqw - 480px) / (7 + var(--guardado, 10))), calc((100vh - 170px) / 11)), 84px);
+    grid-template-columns: minmax(0, 1fr) calc(6 * var(--grade-celula-tamanho) + 22px) calc(var(--guardado, 10) * var(--grade-celula-tamanho) + 22px);
+  }
+  .grade-grades[data-grupo="guardado"] { grid-row: 3; grid-column: 3; }
+  .grade-inventario:not(:has(> [data-grupo="guardado"])) { grid-template-columns: minmax(0, 1fr) calc(6 * var(--grade-celula-tamanho) + 22px); }
+}
+/* A tela muito larga: o guardado com dois lugares lado a lado, e o quadrado maior. */
+@container inventario (min-width: 2100px) {
+  .grade-inventario { --grade-celula-tamanho: clamp(48px, min(calc((100cqw - 800px) / (7 + var(--guardado, 10))), calc((100vh - 330px) / 8)), 108px); }
+  .grade-inventario:has(> [data-grupo="guardado"] > .grade-bloco:nth-child(2)) {
+    --grade-celula-tamanho: clamp(48px, min(calc((100cqw - 800px) / (15 + var(--guardado, 10))), calc((100vh - 330px) / 8)), 108px);
+    grid-template-columns: minmax(0, 1fr) calc(6 * var(--grade-celula-tamanho) + 22px) calc((8 + var(--guardado, 10)) * var(--grade-celula-tamanho) + 50px);
+  }
+}
+/* O item, o cartão da Vitrine (o C144): a chapa com a luz do tipo subindo do pé, a figura acesa no meio, a quantidade e as
+   siglas da munição por cima e, na arma com pente, a barra do que resta. As cores do tipo: --m1 (a luz). */
+.grade-item, .grade-painel-item { --m1: #c3a6ff; }
+:is(.grade-item, .grade-painel-item)[data-tipo="arma"] { --m1: #6fe6f0; }
+:is(.grade-item, .grade-painel-item)[data-tipo="municao"] { --m1: #ffc463; }
+:is(.grade-item, .grade-painel-item)[data-tipo="droga"] { --m1: #ff8fbc; }
+:is(.grade-item, .grade-painel-item)[data-tipo="armadura"] { --m1: #d5dbf0; }
 .grade-item {
-  position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 2px;
-  min-width: 0; min-height: 32px; margin: 2px; padding: 3px 4px; box-sizing: border-box; overflow: hidden; cursor: grab;
-  touch-action: none; user-select: none; text-align: left; border: 1px solid var(--grade-borda); border-radius: 0;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--grade-destaque) 18%, var(--grade-fundo)), color-mix(in srgb, var(--grade-destaque) 6%, var(--grade-fundo)));
-  box-shadow: inset 0 0 10px color-mix(in srgb, var(--grade-destaque) 14%, transparent);
-  color: var(--grade-texto); font-family: var(--grade-titulo); font-size: 12px; font-weight: 600; line-height: 1.1;
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 2px;
+  min-width: 0; min-height: 32px; margin: 1px; padding: 3px 5px 4px; box-sizing: border-box; overflow: hidden; cursor: grab;
+  touch-action: manipulation; -webkit-touch-callout: none; user-select: none; text-align: left; border: 1px solid transparent; border-radius: 0;
+  background: radial-gradient(120% 90% at 50% 100%, color-mix(in srgb, var(--m1) 34%, transparent), transparent 70%), var(--grade-chapa2);
+  box-shadow: inset 0 -2px color-mix(in srgb, var(--m1) 70%, transparent);
+  color: var(--grade-texto); font-family: var(--grade-titulo); font-size: 13px; font-weight: 600; line-height: 1.1;
   transition: border-color 120ms ease, background-color 120ms ease;
 }
-/* Na grade, o item ocupa os quadrados dele inteiros (o botão do Foundry tem altura fixa). */
-.grade-lugar .grade-item { height: auto; min-height: 0; width: auto; align-self: stretch; justify-self: stretch; }
-.grade-item img { max-width: 24px; max-height: 24px; object-fit: contain; border: 0; pointer-events: none; }
-.grade-lugar .grade-item img { position: absolute; inset: 0; margin: auto; max-width: 70%; max-height: 70%; opacity: 0.35; }
-.grade-item .sigla { position: relative; font-family: var(--grade-dados); font-size: 11px; font-weight: 400; letter-spacing: 0.04em; color: var(--grade-destaque); }
-.grade-item .nome { position: relative; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Nos encaixes e nas listas, o item é uma linha: a imagem, o nome e a quantidade. */
-:is(.grade-encaixe, .grade-lista) .grade-item { flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; }
-:is(.grade-encaixe, .grade-lista) .grade-item:has(.qtd) { padding-right: 28px; }
-/* No encaixe, o nome usa até duas linhas (a coluna do corpo é estreita). */
-.grade-encaixe .grade-item .nome { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.grade-encaixe .grade-item { width: 100%; }
-:is(.grade-encaixe, .grade-lista) .grade-item .sigla { display: none; }
-/* O nome aparece no item de dois quadrados de largura ou mais; no menor, a sigla (o nome fica na dica). */
-.grade-lugar .grade-item .nome { display: none; font-size: 12px; }
+/* Na grade, o item ocupa os quadrados dele inteiros (o botão do Foundry tem altura fixa), e é o contêiner da figura: a do
+   item girado deita pela altura e pela largura dele. */
+.grade-lugar .grade-item { height: auto; min-height: 0; width: auto; align-self: stretch; justify-self: stretch; container-type: size; }
+.grade-item img { max-width: none; max-height: none; object-fit: contain; border: 0; pointer-events: none; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--m1) 55%, transparent)); }
+.grade-lugar .grade-item img { position: absolute; inset: 0; width: 88%; height: 84%; margin: auto; }
+.grade-lugar .grade-item[data-girado] img { inset: auto; left: 50%; top: 50%; width: 84cqh; height: 88cqw; margin: 0; transform: translate(-50%, -50%) rotate(90deg); }
+/* O nome aparece no item de dois quadrados de largura ou mais, embaixo, e a figura sobe para ele caber; no menor, só a
+   figura (o nome fica na dica e no painel). */
+.grade-item .nome { position: relative; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 2px var(--grade-fundo), 0 0 4px var(--grade-fundo); }
+.grade-lugar .grade-item .nome { display: none; }
 .grade-lugar .grade-item.largo .nome { display: block; }
-.grade-item .qtd {
-  position: absolute; right: 2px; bottom: 2px; padding: 0 3px; font-family: var(--grade-dados); font-size: 12px; font-weight: 400;
-  line-height: 1.25; color: var(--grade-texto); background: color-mix(in srgb, var(--grade-fundo) 85%, transparent);
+.grade-lugar .grade-item.largo img { height: calc(100% - 22px); margin-top: 3px; }
+.grade-lugar .grade-item.largo[data-girado] img { margin-top: -7px; width: calc(100cqh - 22px); height: 88cqw; }
+/* No item de um quadrado de altura, só a figura, inteira: o nome não cabe com ela (cada item é o próprio contêiner). */
+@container (max-height: 70px) {
+  .grade-lugar .grade-item.largo img ~ .nome { display: none; }
+  .grade-lugar .grade-item.largo img { height: 84%; margin: auto; }
+  .grade-lugar .grade-item.largo[data-girado] img { width: 84cqh; height: 88cqw; margin: 0; }
 }
-/* As mãos: o que está pronto para usar, em amarelo. */
-.grade-encaixe:is([data-lugar="corpo:maoPrincipal"], [data-lugar="corpo:maoSecundaria"]) .grade-item { border-color: var(--grade-equipado); }
-.grade-item:hover { border-color: var(--grade-destaque); text-shadow: -1px 0 color-mix(in srgb, var(--grade-alerta) 55%, transparent), 1px 0 color-mix(in srgb, var(--grade-destaque) 70%, transparent); }
+/* A sigla do tipo só no item sem figura (o dos outros tipos, o de uma imagem que falhou). */
+.grade-item .sigla { position: relative; font-family: var(--grade-dados); font-size: 12px; font-weight: 600; color: var(--m1); }
+.grade-item img ~ .sigla { display: none; }
+/* A quantidade, o calibre e a variante da munição, cada um num canto. */
+.grade-item .qtd, .grade-item .calibre, .grade-item .variante { position: absolute; font-family: var(--grade-dados); font-size: 12px; font-weight: 700; line-height: 1.1; pointer-events: none; }
+.grade-item .qtd { right: 3px; bottom: 3px; font-size: 13px; color: var(--grade-texto); text-shadow: 0 0 3px var(--grade-fundo), 0 1px 2px var(--grade-fundo), 0 0 1px var(--grade-fundo); }
+.grade-item .calibre { z-index: 1; left: 3px; top: 2px; font-size: 11px; color: var(--grade-texto); text-shadow: 0 0 3px var(--grade-fundo), 0 0 1px var(--grade-fundo); }
+.grade-item .variante { right: 1px; top: 1px; padding: 0 2px; font-size: 11px; color: #fff; background: #b3261a; }
+.grade-lugar .grade-item:has(.calibre) img { height: 68%; margin: auto auto 3px; }
+/* O pente da arma (o C144): a barra no pé e o "18/25"; vazio, o vermelho tracejado. */
+.grade-item .carga { position: absolute; inset: auto 0 0; height: 3px; pointer-events: none; background: linear-gradient(to right, #fff var(--cheio), color-mix(in srgb, var(--m1) 30%, var(--grade-fundo)) var(--cheio)); }
+.grade-item .carga b { position: absolute; right: 3px; bottom: 5px; font-size: 13px; font-weight: 700; color: var(--grade-texto); text-shadow: 0 0 3px var(--grade-fundo), 0 1px 2px var(--grade-fundo); }
+.grade-item .carga.vazia { background: repeating-linear-gradient(to right, var(--grade-alerta) 0 6px, transparent 6px 10px); }
+.grade-item .carga.vazia b { color: #ff9aa8; }
+.grade-item:has(.carga) .nome { max-width: calc(100% - 38px); }
+/* Na lista (a roupa, em uso, para organizar), o item é uma linha: a figura, o nome e a quantidade. */
+.grade-lista .grade-item { flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; min-height: 38px; }
+.grade-lista .grade-item img { width: 32px; height: 30px; }
+.grade-lista .grade-item:has(.qtd) { padding-right: 28px; }
+.grade-lista .grade-item :is(.calibre, .carga b) { display: none; }
+.grade-lista .grade-item .variante { position: static; }
+/* No encaixe, a figura em cima e o nome embaixo. */
+.grade-encaixe .grade-item { flex: 1 1 auto; width: 100%; height: auto; min-height: 34px; margin: 0; padding: 0 4px 2px; background: none; box-shadow: none; container-type: size; }
+.grade-encaixe .grade-item img { position: absolute; left: 50%; top: calc((100cqh - 16px) / 2); width: min(92cqw, 240px); height: calc(100cqh - 18px); transform: translate(-50%, -50%); }
+.grade-encaixe .grade-item[data-deitar] img { width: calc(100cqh - 18px); height: min(88cqw, 220px); transform: translate(-50%, -50%) rotate(90deg); }
+.grade-encaixe .grade-item .carga { display: none; }
+/* O encaixe vazio mostra, apagado, o que vai nele. */
+.grade-encaixe:not(.ocupado) > .vazio { visibility: hidden; }
+.grade-encaixe:not(.ocupado)::before {
+  content: ''; position: absolute; inset: 22px 12px 8px; pointer-events: none; opacity: 0.16; filter: grayscale(1);
+  background: var(--fantasma, none) center / contain no-repeat;
+}
+.grade-encaixe[data-lugar="corpo:cabeca"] { --fantasma: url('../icones/itens/capacete.webp'); }
+.grade-encaixe[data-lugar="corpo:tronco"] { --fantasma: url('../icones/itens/colete-leve.webp'); }
+.grade-encaixe[data-lugar="corpo:maoPrincipal"] { --fantasma: url('../icones/itens/pistola-pesada.webp'); }
+.grade-encaixe[data-lugar="corpo:maoSecundaria"] { --fantasma: url('../icones/itens/pistola-media.webp'); }
+.grade-encaixe[data-lugar="coldre"] { --fantasma: url('../icones/itens/pistola-muito-pesada.webp'); }
+.grade-encaixe[data-lugar="costas"] { --fantasma: url('../icones/itens/rifle-de-assalto.webp'); }
+.grade-encaixe[data-lugar="corpo:deck"] { --fantasma: url('../icones/itens/cyberdeck.webp'); }
+.grade-encaixe[data-lugar="corpo:mochila"] { --fantasma: url('../icones/itens/mochila.webp'); }
+.grade-item:hover { border-color: var(--m1); }
 .grade-item:focus-visible { outline: 2px solid var(--grade-texto); outline-offset: -4px; }
+.grade-encaixe .grade-item:focus-visible { outline-offset: 1px; }
 /* O escolhido: amarelo, com o contorno duplo e o losango no canto (a forma, além da cor). */
 .grade-item.selecionado {
-  border: 2px solid var(--grade-equipado); background: color-mix(in srgb, var(--grade-equipado) 16%, var(--grade-fundo));
-  box-shadow: inset 0 0 0 1px var(--grade-fundo), inset 0 0 0 2px color-mix(in srgb, var(--grade-equipado) 55%, transparent);
+  border: 2px solid var(--grade-equipado);
+  box-shadow: inset 0 0 14px color-mix(in srgb, var(--grade-equipado) 30%, transparent);
 }
 .grade-item.selecionado::after { content: '◆'; position: absolute; top: 1px; right: 3px; font-size: 10px; color: var(--grade-equipado); pointer-events: none; }
 .grade-item.arrastando { opacity: 0.4; pointer-events: none; }
 /* A mudança esperando a mesa (a wiki, o C112): o tracejado e as listras (o tracejado é só dela) e a ampulheta. */
 .grade-item.pendente {
   border-style: dashed;
-  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--grade-destaque) 14%, var(--grade-fundo)) 0 5px, var(--grade-fundo) 5px 10px);
+  border-color: var(--grade-equipado);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--grade-equipado) 16%, var(--grade-fundo)) 0 5px, var(--grade-chapa2) 5px 10px);
 }
 .grade-item.pendente::after { content: '⧗'; position: absolute; top: 1px; right: 3px; font-size: 11px; color: var(--grade-texto); pointer-events: none; }
 /* Escolhido e pendente (o C143): os dois sinais, o losango e a ampulheta (o contorno amarelo tracejado já vem das duas). */
@@ -144,32 +233,37 @@
 /* A pilha onde soltar junta. */
 .grade-item.alvo-ok { border-color: var(--grade-ok); box-shadow: inset 0 0 0 2px var(--grade-ok); }
 .grade-inventario:not(.editavel) .grade-item { cursor: default; }
-/* O quadro de prontidão (o C133; compartilhado/prontidao.mjs): uma linha por arma à mão, com o pente, a reserva e o aviso. */
-.grade-prontidao .titulo { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 6px; font-family: var(--grade-dados); font-size: 12px; letter-spacing: 0.12em; color: var(--grade-destaque); }
-.grade-prontidao .titulo span { color: var(--grade-fraco); }
-.grade-prontas { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.grade-pronta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 4px 6px; border: 1px solid var(--grade-moldura); border-left: 3px solid var(--grade-destaque); background: var(--grade-vidro); color: var(--grade-texto); }
-.grade-pronta .nome { flex: 1 1 100%; font-family: var(--grade-titulo); font-size: 14px; }
-.grade-pronta .onde, .grade-pronta .carregada, .grade-pronta .guardada { font-family: var(--grade-dados); font-size: 12px; color: var(--grade-fraco); }
-.grade-pronta .pente, .grade-pronta .reserva { font-family: var(--grade-dados); font-size: 12px; color: var(--grade-ok); }
-.grade-pronta .aviso { flex: 1 1 100%; font-family: var(--grade-dados); font-size: 12px; color: var(--grade-alerta); }
-.grade-pronta.vazia { border-left-color: var(--grade-alerta); }
+/* O quadro de prontidão (o C133; compartilhado/prontidao.mjs), em faixa desde a Vitrine (o C146): um cartão por arma à
+   mão, com o pente grande à direita, a reserva e o aviso; as drogas e as granadas à mão numa linha. */
+.grade-prontidao { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.grade-prontidao.grade-prontidao.grade-prontidao .titulo { display: flex; gap: 8px; margin: 0; padding: 0; border: 0; font-family: var(--grade-titulo); font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--grade-fraco); }
+.grade-prontidao.grade-prontidao.grade-prontidao .titulo span { color: var(--grade-fraco); }
+.grade-prontidao .grade-prontas { order: 4; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); flex: 1 1 100%; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.grade-prontidao .grade-pronta { position: relative; display: flex; flex-wrap: wrap; align-content: center; align-items: baseline; gap: 1px 8px; min-height: 48px; margin: 0; padding: 5px 78px 5px 10px; border: 0; border-left: 3px solid var(--grade-destaque); background: var(--grade-chapa2); color: var(--grade-texto); font-family: var(--grade-titulo); font-size: 13px; font-weight: 500; line-height: 1.25; }
+.grade-pronta .nome { flex: 1 1 100%; font-size: 15px; font-weight: 700; }
+.grade-pronta :is(.onde, .carregada, .guardada) { color: var(--grade-fraco); }
+.grade-pronta .reserva { color: var(--grade-ok); }
+.grade-pronta .pente { position: absolute; right: 10px; top: 5px; font-size: 20px; font-weight: 700; line-height: 1.1; color: var(--grade-texto); }
+.grade-pronta .aviso { flex: 1 1 100%; color: var(--grade-alerta); }
+.grade-prontidao .grade-pronta.vazia { border-left-color: var(--grade-alerta); }
 .grade-pronta.vazia .pente { color: var(--grade-alerta); }
-.grade-pronta.sem-reserva { border-left-color: var(--grade-equipado); }
-.grade-pronta.corpo-a-corpo { border-left-color: var(--grade-fraco); }
+.grade-prontidao .grade-pronta.sem-reserva { border-left-color: var(--grade-equipado); }
+.grade-prontidao .grade-pronta.corpo-a-corpo { border-left-color: var(--grade-fraco); }
 .grade-pronta.corpo-a-corpo .reserva { color: var(--grade-fraco); }
-.grade-prontidao-vazio, .grade-prontidao-organizar { margin: 6px 0 0; font-family: var(--grade-dados); font-size: 12px; color: var(--grade-fraco); }
-.grade-prontidao-organizar { color: var(--grade-alerta); }
-/* O C139 a C142: a munição por tipo, os botões ⌖ e ↻ no fim da linha, onde está a munição e os consumíveis à mão. */
-.grade-pronta .tipos, .grade-pronta .servem { flex: 1 1 100%; font-family: var(--grade-dados); font-size: 12px; color: var(--grade-texto); }
+.grade-prontidao-vazio, .grade-prontidao-organizar { margin: 0; font-family: var(--grade-titulo); font-size: 13px; color: var(--grade-fraco); }
+.grade-prontidao-organizar { color: var(--grade-equipado); }
+/* O C139 a C142: a munição por tipo, os botões ⌖ e ↻ no canto de baixo, onde está a munição e os consumíveis à mão. */
+.grade-pronta :is(.tipos, .servem) { flex: 1 1 100%; color: var(--grade-fraco); }
+.grade-pronta .servem { color: var(--grade-texto); }
 .grade-pronta .servem[hidden] { display: none; }
-.grade-pronta .botoes { display: inline-flex; gap: 4px; margin-left: auto; }
-.grade-pronta .botoes button { min-width: 32px; min-height: 28px; margin: 0; padding: 0 6px; border: 1px solid var(--grade-borda); border-radius: 0; background: var(--grade-vidro); color: var(--grade-texto); font-family: var(--grade-dados); font-size: 14px; line-height: 1; cursor: pointer; }
-.grade-pronta .botoes button:hover, .grade-pronta .botoes button[aria-pressed="true"] { border-color: var(--grade-destaque); background: color-mix(in srgb, var(--grade-destaque) 22%, var(--grade-fundo)); }
+.grade-pronta .botoes { position: absolute; right: 6px; bottom: 4px; display: inline-flex; gap: 4px; }
+.grade-pronta .botoes button { min-width: 30px; min-height: 24px; margin: 0; padding: 0 6px; border: 0; border-radius: 0; background: var(--grade-chapa); color: var(--grade-texto); font-family: var(--grade-titulo); font-size: 14px; line-height: 1; cursor: pointer; }
+.grade-pronta:has(.botoes) { min-height: 58px; }
+.grade-pronta .botoes button:hover, .grade-pronta .botoes button[aria-pressed="true"] { background: color-mix(in srgb, var(--grade-destaque) 35%, var(--grade-fundo)); }
 .grade-pronta .botoes button:focus-visible { outline: 2px solid var(--grade-texto); outline-offset: 2px; }
-@media (max-width: 640px) { .grade-pronta .botoes button { min-width: 44px; min-height: 44px; } }
-.grade-prontidao-consumiveis { margin: 6px 0 0; font-family: var(--grade-dados); font-size: 12px; color: var(--grade-texto); }
-.grade-prontidao-consumiveis b { color: var(--grade-destaque); font-weight: normal; }
+@media (max-width: 640px) { .grade-prontidao .grade-pronta { padding-right: 108px; } .grade-pronta:has(.botoes) { min-height: 76px; } .grade-pronta .botoes button { min-width: 44px; min-height: 44px; } }
+.grade-prontidao-consumiveis { margin: 0; font-family: var(--grade-titulo); font-size: 13px; color: var(--grade-texto); }
+.grade-prontidao-consumiveis b { color: var(--grade-fraco); font-weight: 500; }
 /* A munição que serve na arma escolhida no quadro (o C140): o item aceso na grade. */
 .grade-item[data-serve] { border-color: var(--grade-ok); box-shadow: 0 0 0 2px var(--grade-ok), 0 0 12px color-mix(in srgb, var(--grade-ok) 60%, transparent); z-index: 3; }
 /* Onde o escolhido cabe (o C132): o quadrado aceso de cada posição (o canto de cima, à esquerda, do item ali). */
@@ -183,17 +277,9 @@
 .grade-encaixe.alvo-nao, .grade-lista.alvo-nao { border-color: var(--grade-alerta); background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--grade-alerta) 18%, transparent) 0 5px, transparent 5px 10px), var(--grade-vidro); }
 /* O aviso do destino, escrito (e lido pelo leitor de tela): "Cabe" ou o motivo da recusa, antes de soltar. Fica no alto,
    onde se vê no meio do arraste (os outros vêm depois dele). */
-.grade-aviso { grid-column: 1 / -1; grid-row: 1; margin: 0; min-height: 18px; font-family: var(--grade-dados); font-size: 12px; color: var(--grade-fraco); pointer-events: none; }
+.grade-inventario .grade-aviso { font-family: var(--grade-dados); font-size: 12px; color: var(--grade-fraco); pointer-events: none; }
 .grade-aviso.ok { color: var(--grade-ok); }
 .grade-aviso.nao { color: var(--grade-alerta); }
-@media (max-width: 640px) {
-  .grade-inventario { grid-template-columns: 1fr; }
-  /* No celular, o corpo volta a ser a lista, sem a silhueta. */
-  .grade-corpo { display: flex; flex-direction: column; }
-  .grade-silhueta, .grade-corpo .grade-encaixe::after { display: none; }
-  /* No celular, o quadrado é o maior que cabe na coluna (até 44 px): a grade mais larga cabe sem rolar de lado. */
-  .grade-lugar { --grade-celula: clamp(20px, calc((100cqw - 14px) / var(--l)), var(--grade-celula-tamanho, 44px)); }
-}
 @media (prefers-reduced-motion: reduce) {
   .grade-item { transition: none; }
 }
@@ -203,41 +289,79 @@
   .grade-sombra { border-color: Highlight; }
   .grade-sombra.nao { border-color: Mark; }
 }
-/* O painel do item escolhido (o C130, o "scan"): a sigla e o tipo, o nome, o anel do pente, os dados em pares e os
-   botões de 36 px. Parado: a ficha redesenha a cada mudança, e uma animação começaria de novo a cada vez. */
-.grade-painel { color: var(--grade-texto); }
+/* O painel do item escolhido (o C130): desde a Vitrine (o C146), uma folha presa no pé da tela, com a figura, o nome, os
+   dados e os botões. Parado: a ficha redesenha a cada mudança, e uma animação começaria de novo a cada vez. */
+.grade-painel { color: var(--grade-texto); font-family: var(--grade-titulo); }
+.grade-painel:not(:has(.grade-painel-item)) { min-height: 0; padding: 0; border: 0; background: none; }
+.grade-painel:has(.grade-painel-item) { position: sticky; bottom: 0; z-index: 5; box-sizing: border-box; padding: 10px 12px; border: 0; border-top: 2px solid var(--grade-equipado); background: #1b1723; box-shadow: 0 -8px 22px rgb(0 0 0 / 0.5); }
+.grade-painel-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.grade-painel-figura { display: grid; place-items: center; flex: none; width: 84px; height: 60px; background: radial-gradient(90% 90% at 50% 100%, color-mix(in srgb, var(--m1) 34%, transparent), transparent), var(--grade-fundo); }
+.grade-painel-figura img { width: 76px; height: 54px; border: 0; object-fit: contain; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--m1) 55%, transparent)); }
 .grade-painel:empty { display: none; }
 .grade-painel-vazio { margin: 0; font-family: var(--grade-dados); font-size: 12px; color: var(--grade-fraco); }
-.grade-painel-topo { display: flex; gap: 8px; align-items: baseline; font-family: var(--grade-dados); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--grade-fraco); }
-.grade-painel-topo .sigla { color: var(--grade-destaque); }
-.grade-painel-nome { margin: 2px 0 8px; border: 0; font-family: var(--grade-titulo); font-size: 18px; font-weight: 700; line-height: 1.15; color: var(--grade-texto); }
+.grade-painel-topo { display: flex; gap: 8px; align-items: baseline; font-family: var(--grade-dados); font-size: 12px; color: var(--grade-fraco); }
+.grade-painel-topo .sigla { display: none; }
+.grade-painel-topo .tipo { display: inline-block; padding: 1px 6px; background: color-mix(in srgb, var(--m1) 22%, var(--grade-fundo)); color: var(--m1); }
+.grade-painel .grade-painel-nome { margin: 0; padding: 0; text-transform: none; text-shadow: none; letter-spacing: 0; border: 0; font-family: var(--grade-titulo); font-size: 18px; font-weight: 700; line-height: 1.15; color: var(--grade-texto); }
 /* O anel: o cheio em ciano, o resto apagado; vazio, vermelho. */
 .grade-painel-pente {
-  display: grid; place-items: center; width: 76px; height: 76px; margin: 0 auto 6px; border-radius: 50%;
+  display: grid; place-items: center; width: 54px; height: 54px; margin: 0; border-radius: 50%;
   background: radial-gradient(circle, var(--grade-fundo) 0 58%, transparent 59%), conic-gradient(var(--grade-destaque) 0 var(--cheio), var(--grade-moldura) var(--cheio) 100%);
 }
 .grade-painel-pente.vazio { background: radial-gradient(circle, var(--grade-fundo) 0 58%, transparent 59%), var(--grade-alerta); }
-.grade-painel-pente b { font-family: var(--grade-dados); font-size: 16px; font-weight: 400; color: var(--grade-texto); }
-.grade-painel-municao { margin: 0 0 8px; text-align: center; font-family: var(--grade-dados); font-size: 12px; color: var(--grade-fraco); }
-.grade-painel-dados { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 4px; margin: 0 0 10px; }
-.grade-painel-dados div { padding: 3px 5px; border: 1px solid var(--grade-moldura); background: var(--grade-vidro); }
-.grade-painel-dados dt { font-family: var(--grade-dados); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--grade-fraco); }
-.grade-painel-dados dd { margin: 0; font-family: var(--grade-titulo); font-size: 15px; font-weight: 700; color: var(--grade-texto); overflow-wrap: anywhere; }
-.grade-painel-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.grade-painel-pente b { font-family: var(--grade-dados); font-size: 14px; font-weight: 700; color: var(--grade-texto); }
+.grade-painel-municao { margin: 0; font-family: var(--grade-dados); font-size: 12px; color: var(--grade-fraco); }
+.grade-painel-dados { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0 0 0 auto; }
+.grade-painel-dados div { min-width: 0; }
+.grade-painel-dados dt { font-family: var(--grade-titulo); font-size: 13px; font-weight: 500; color: var(--grade-fraco); }
+.grade-painel-dados dd { margin: 0; font-family: var(--grade-titulo); font-size: 17px; font-weight: 700; line-height: 1.1; color: var(--grade-texto); overflow-wrap: anywhere; }
+.grade-painel-acoes { display: flex; flex-wrap: wrap; flex: 1 1 auto; justify-content: flex-end; gap: 6px; }
 .grade-painel-acoes button {
-  flex: 1 1 auto; min-height: 36px; min-width: 0; margin: 0; padding: 0 10px; border: 1px solid var(--grade-borda); border-radius: 0;
-  background: var(--grade-vidro); color: var(--grade-texto); font-family: var(--grade-dados); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer;
+  flex: 1 1 auto; max-width: 220px; min-height: 36px; min-width: 0; margin: 0; padding: 0 12px; border: 1px solid transparent; border-radius: 0;
+  background: var(--grade-chapa); color: var(--grade-texto); font-family: var(--grade-titulo); font-size: 14px; font-weight: 600; cursor: pointer;
 }
-.grade-painel-acoes button:hover { border-color: var(--grade-destaque); background: color-mix(in srgb, var(--grade-destaque) 18%, var(--grade-fundo)); }
+.grade-painel-acoes button.principal { border-color: var(--grade-equipado); background: var(--grade-equipado); color: #16121c; }
+.grade-painel-acoes button.principal[aria-disabled="true"] { border-color: var(--grade-borda); background: none; color: var(--grade-fraco); }
+.grade-painel-acoes button:not(.principal):hover { border-color: var(--grade-destaque); background: color-mix(in srgb, var(--grade-destaque) 18%, var(--grade-fundo)); }
 .grade-painel-acoes button:focus-visible { outline: 2px solid var(--grade-texto); outline-offset: 2px; }
 @media (max-width: 640px) { .grade-painel-acoes button { min-height: 44px; } }
 /* O "Mover para…" (o C137): o rótulo e a lista na mesma linha, com a altura dos botões. */
-.grade-painel-mover { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-family: var(--grade-dados); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--grade-texto); }
-.grade-painel-mover select { flex: 1 1 auto; min-width: 0; min-height: 36px; margin: 0; border: 1px solid var(--grade-borda); border-radius: 0; background: var(--grade-vidro); color: var(--grade-texto); font: inherit; text-transform: none; letter-spacing: 0; }
+.grade-painel-mover { display: flex; align-items: center; gap: 8px; margin: 0; font-family: var(--grade-titulo); font-size: 14px; color: var(--grade-fraco); }
+.grade-painel .grade-painel-mover select { flex: 1 1 auto; max-width: 260px; min-width: 0; min-height: 36px; margin: 0; border: 1px solid var(--grade-borda); border-radius: 0; background: var(--grade-vidro); color: var(--grade-texto); font: 500 14px var(--grade-titulo); text-transform: none; letter-spacing: 0; }
 .grade-painel-mover select:focus-visible { outline: 2px solid var(--grade-texto); outline-offset: 2px; }
 .grade-painel-mover.vazio { color: var(--grade-fraco); text-transform: none; letter-spacing: 0; }
-@media (max-width: 640px) { .grade-painel-mover select { min-height: 44px; } }
+@media (max-width: 640px) {
+  .grade-painel .grade-painel-mover { flex: 1 1 100%; }
+  .grade-painel .grade-painel-mover select { max-width: none; min-height: 44px; }
+  .grade-painel-acoes button { flex: 1 1 0; max-width: none; }
+}
+/* Na janela do Foundry, a folha do escolhido é mais baixa: sobra mais inventário à vista. */
+.ficha-personagem .grade-painel .grade-painel-mover select:not([multiple]) { font-family: var(--grade-titulo) !important; }
+.ficha-personagem .grade-painel:has(.grade-painel-item) { padding: 6px 10px; }
+.ficha-personagem .grade-painel-figura { width: 56px; height: 40px; }
+.ficha-personagem .grade-painel-figura img { width: 50px; height: 36px; }
+.ficha-personagem .grade-painel-pente { width: 42px; height: 42px; }
+.ficha-personagem .grade-painel-pente b { font-size: 12px; }
+.ficha-personagem .grade-painel-acoes button { min-height: 30px; }
 @media (forced-colors: active) { .grade-painel-pente { forced-color-adjust: none; border: 2px solid CanvasText; } }
 /* O tamanho da grade nas configurações do contêiner: os dois números e o × na mesma linha. */
 .cpr-fieldbook.ficha-conteiner .tamanho-da-grade { display: flex; align-items: center; gap: 6px; }
 .cpr-fieldbook.ficha-conteiner .tamanho-da-grade input { width: 4.5em; flex: none; }
+/* A aba Inventário da ficha (o C146): a barra do Arrumar e dos atalhos, a prontidão em faixa e a página na largura toda. */
+.grade-montagem { container: inventario / inline-size; }
+.cpr-fieldbook.ficha-personagem .grade-barra { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 14px; margin: 0 0 8px; }
+.cpr-fieldbook.ficha-personagem .grade-barra > .acao { flex: none; width: auto; }
+.cpr-fieldbook.ficha-personagem .grade-barra > .atalhos { flex: 1 1 12rem; margin: 0; align-self: center; }
+.cpr-fieldbook.ficha-personagem .grade-prontidao-painel { margin: 0 0 8px; }
+
+/* A janela dos kits de missão (o C149): a lista, e o que o kit muda antes de aplicar. */
+.kits-da-grade .kit { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.kits-da-grade .kit small { margin-left: auto; opacity: 0.75; }
+.kits-da-grade .nome-do-kit { display: grid; gap: 4px; margin-top: 10px; }
+.plano-do-kit section { margin: 0 0 10px; padding-left: 10px; border-left: 3px solid #6fe6f0; }
+.plano-do-kit section.guarda { border-color: #c3a6ff; }
+.plano-do-kit section.nao-cabe, .plano-do-kit section.falta { border-color: #ff5a5f; }
+.plano-do-kit h4 { margin: 0 0 4px; }
+.plano-do-kit ul { max-height: 180px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.plano-do-kit li { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 2px 0; }
+.plano-do-kit li span { text-align: right; opacity: 0.8; }

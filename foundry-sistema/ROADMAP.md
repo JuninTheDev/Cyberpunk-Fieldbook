@@ -1196,18 +1196,18 @@ O inventário refeito (2026-12-15): o usuário achou o inventário feio e mal di
 apresentou três propostas, e ele escolheu a 2, a Vitrine (o personagem no centro, os itens em neon com uma cor por tipo).
 Depois liberou as imagens do Meshy (até 96 créditos), a regra dos itens de uso e os kits.
 
-- [~] **C144. O cartão Vitrine:** em andamento (sessão KouArt, 2026-12-15). Cada item com a silhueta da família dele (uma
+- [x] **C144. O cartão Vitrine:** feito no ciclo 267 (sessão KouArt, 2026-12-15). Cada item com a silhueta da família dele (uma
   função compartilhada e os desenhos em SVG), em neon com a cor do tipo, no lugar de um ícone para o tipo inteiro; a
   variante da munição (AP, INC) e o pente à vista no item.
-- [~] **C145. As imagens dos itens grandes:** em andamento (sessão KouArt, 2026-12-15). Uma amostra do Meshy comparada com as
-  silhuetas; entram só as famílias em que a imagem ganha.
-- [~] **C146. A página da Vitrine:** em andamento (sessão KouArt, 2026-12-15). O personagem no centro com os encaixes dos
+- [x] **C145. As imagens dos itens grandes:** feito no ciclo 267 (sessão KouArt, 2026-12-15). As imagens
+  ganharam das silhuetas na amostra: entraram as 98 famílias (65 créditos do Meshy), sem as silhuetas em SVG.
+- [x] **C146. A página da Vitrine:** feito no ciclo 267 (sessão KouArt, 2026-12-15). O personagem no centro com os encaixes dos
   lados, no celular, no notebook, no full HD, no ultra-wide e na janela do Foundry, usando a página inteira.
-- [~] **C147. O toque, o teclado e o painel:** em andamento (sessão KouArt, 2026-12-15). No celular, rolar com o dedo em cima
+- [x] **C147. O toque, o teclado e o painel:** feito no ciclo 267 (sessão KouArt, 2026-12-15). No celular, rolar com o dedo em cima
   de um item não o arrasta (segurar levanta); o painel com uma ação principal; o teclado abre o painel.
-- [~] **C148. Os itens de uso só com o personagem:** em andamento (sessão KouArt, 2026-12-15). A decisão do mestre de
+- [x] **C148. Os itens de uso só com o personagem:** feito no ciclo 267 (sessão KouArt, 2026-12-15). A decisão do mestre de
   2026-12-15: a droga e o item de uso só funcionam se estiverem com o personagem, como a munição (o C135).
-- [~] **C149. Os kits de missão:** em andamento (sessão KouArt, 2026-12-15). Guardar a arrumação com um nome e aplicá-la de
+- [x] **C149. Os kits de missão:** feito no ciclo 267 (sessão KouArt, 2026-12-15). Guardar a arrumação com um nome e aplicá-la de
   novo, mostrando antes o que vai, o que não cabe e o que falta; recusado em combate.
 
 ## Fora do plano: o que só existe no CORE 0.93

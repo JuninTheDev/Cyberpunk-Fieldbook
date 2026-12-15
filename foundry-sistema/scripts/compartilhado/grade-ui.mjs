@@ -47,9 +47,34 @@ const rotuloDoItem = item => `${item.name}${Number(item.qtd) > 1 ? ` (${item.qtd
 export const SIGLAS = Object.freeze({ arma: 'ARM', municao: 'MUN', armadura: 'SP', equipamento: 'EQP', cyberdeck: 'DECK', cyberware: 'CYB', roupa: 'RPA', droga: 'DRG', programa: 'PRG', veiculo: 'VEI', upgrade: 'UPG' });
 const tipoDoItem = item => String(item.type ?? item.tipo ?? '');
 export const siglaDoItem = item => SIGLAS[tipoDoItem(item)] ?? String(item.name ?? '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3).toUpperCase();
+// O que a munição é, no item de um quadrado (o C144): o calibre da de pistola, de rifle e de escopeta (a figura é a mesma
+// entre as pistolas) e a variante, do que está entre parênteses no nome: "Heavy Pistol (Armor-Piercing)" é HP e AP. A
+// básica não diz a variante.
+const CALIBRES = { medPistol: 'MP', heavyPistol: 'HP', vHeavyPistol: 'VHP', rifle: 'RIF', shotgunShell: 'SH', shotgunSlug: 'SL' };
+const VARIANTES = { 'Armor-Piercing': 'AP', Incendiary: 'INC', Expansive: 'EXP', Rubber: 'RUB', Smart: 'SMT', Biotoxin: 'BIO', Poison: 'POI', Sleep: 'SLP', Flashbang: 'FLSH', Smoke: 'SMK', Teargas: 'TEAR', 'Small Game': 'GAME' };
+export function siglasDaMunicao(item) {
+  if (tipoDoItem(item) !== 'municao') return { calibre: '', variante: '' };
+  const calibre = CALIBRES[item.system?.tipo ?? item.compat?.calibre] ?? '';
+  const nome = String(item.name ?? '');
+  if (nome.startsWith('Smart melhorada')) return { calibre, variante: 'SMT+' };
+  const entre = /\(([^()]+)\)\s*$/.exec(nome)?.[1] ?? '';
+  return { calibre, variante: !entre || entre === 'Basic' ? '' : VARIANTES[entre] ?? entre.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 4).toUpperCase() };
+}
+// O que vai por cima da figura do item (o C144): as siglas da munição e, na arma com pente, a barra do que resta e o
+// "18/25". Só para os olhos: o leitor de tela tem o nome e a quantidade, e o painel diz o resto.
+function marcasDoItem(item) {
+  const { calibre, variante } = siglasDaMunicao(item);
+  const pente = item.detalhe?.pente && Number(item.detalhe.pente.max) > 0 ? item.detalhe.pente : null;
+  const atual = pente ? Math.max(0, Math.min(Number(pente.max), Number(pente.atual) || 0)) : 0;
+  return `${calibre ? `<span class="calibre" aria-hidden="true">${calibre}</span>` : ''}${variante ? `<span class="variante" aria-hidden="true">${esc(variante)}</span>` : ''}${
+    pente ? `<span class="carga${atual ? '' : ' vazia'}" style="--cheio: ${Math.round((100 * atual) / Number(pente.max))}%" aria-hidden="true"><b>${atual}/${Number(pente.max)}</b></span>` : ''}`;
+}
+// Como a figura deita (o C144): na grade, o item girado vira 90 graus (data-girado); no encaixe, a arma que fica em pé na
+// grade (a faca, a espada) aparece deitada (data-deitar), porque o encaixe é mais largo que alto.
+const emPe = item => { const t = tamanhoDe(item); return tipoDoItem(item) === 'arma' && Boolean(t) && t.a > t.l; };
 // titulo: a dica do navegador (a wiki; o Foundry tem a dele, pelo data-tooltip). pendentes: os ids dos itens com uma mudança
 // esperando a mesa (a wiki, o C112).
-const botaoDoItem = (item, { editavel, selecionado, titulo, pendentes }, estilo = '') => `<button type="button" class="grade-item${item.l >= 2 ? ' largo' : ''}${item.id === selecionado ? ' selecionado' : ''}${pendentes.has(item.id) ? ' pendente' : ''}" data-item-id="${esc(item.id)}"${estilo ? ` style="${estilo}"` : ''} aria-label="${esc(rotuloDoItem(item))}" aria-pressed="${item.id === selecionado}"${editavel ? '' : ' aria-disabled="true"'} data-tooltip="${esc(rotuloDoItem(item))}"${titulo ? ` title="${esc(rotuloDoItem(item))}"` : ''}${tipoDoItem(item) ? ` data-tipo="${esc(tipoDoItem(item))}"` : ''}>${item.img ? `<img src="${esc(item.img)}" alt="" draggable="false">` : ''}<span class="sigla" aria-hidden="true">${esc(siglaDoItem(item))}</span><span class="nome">${esc(item.name)}</span>${Number(item.qtd) > 1 ? `<span class="qtd">${esc(item.qtd)}</span>` : ''}</button>`;
+const botaoDoItem = (item, { editavel, selecionado, titulo, pendentes }, estilo = '', giro = '') => `<button type="button" class="grade-item${item.l >= 2 ? ' largo' : ''}${item.id === selecionado ? ' selecionado' : ''}${pendentes.has(item.id) ? ' pendente' : ''}" data-item-id="${esc(item.id)}"${estilo ? ` style="${estilo}"` : ''} aria-label="${esc(rotuloDoItem(item))}" aria-pressed="${item.id === selecionado}"${editavel ? '' : ' aria-disabled="true"'} data-tooltip="${esc(rotuloDoItem(item))}"${titulo ? ` title="${esc(rotuloDoItem(item))}"` : ''}${tipoDoItem(item) ? ` data-tipo="${esc(tipoDoItem(item))}"` : ''}${giro ? ` ${giro}` : ''}>${item.img ? `<img src="${esc(item.img)}" alt="" draggable="false">` : ''}<span class="sigla" aria-hidden="true">${esc(siglaDoItem(item))}</span><span class="nome">${esc(item.name)}</span>${Number(item.qtd) > 1 ? `<span class="qtd">${esc(item.qtd)}</span>` : ''}${marcasDoItem(item)}</button>`;
 
 // O painel do item escolhido (o C130, o "scan" do Espectro): o nome, o tipo, o pente da arma (o anel), a munição, o dano,
 // o CDT, as mãos, o SP da armadura, o tamanho, o lugar e a quantidade, com Girar (na grade, o item que não é quadrado),
@@ -81,7 +106,20 @@ export function destinosDoItem(item, lugares, conferir) {
   return destinos;
 }
 
-export function htmlDoPainel(item, { editavel = true, lugar = null, abrir = true, destinos = null } = {}) {
+// A ação principal do escolhido (o C147), pelo que ele é e onde está: a arma e o escudo fora da mão, "Empunhar"; a armadura,
+// "Vestir"; o guardado, "Pegar"; o que está no corpo, "Guardar". O destino é o primeiro dos destinosDoItem que serve. Null
+// sem nenhuma. Quem usa pode trocar por outra (o Usar e o Recarregar da ficha do Foundry).
+export function acaoPrincipal(item, destinos = []) {
+  const onde = item?.grade?.lugar ?? '';
+  const para = (texto, ...ids) => { const d = ids.map(id => destinos.find(outro => outro.id === id)).find(Boolean); return d ? { texto, destino: d.destino } : null; };
+  const guardado = onde === 'esconderijo' || onde.startsWith('veiculo:');
+  const carregar = ['coldre', 'costas', 'bolsos', 'cinto', 'mochila'];
+  if (onde.startsWith('corpo:')) return para('Guardar', ...carregar, 'esconderijo');
+  return para('Empunhar', 'corpo:maoPrincipal', 'corpo:maoSecundaria') ?? para('Vestir', 'corpo:tronco', 'corpo:cabeca', 'corpo:roupa') ?? (guardado || onde === 'organizar' ? para('Pegar', ...carregar) : null);
+}
+
+// principal: { texto, motivo } da ação principal; com o motivo, o botão aparece apagado e diz por quê.
+export function htmlDoPainel(item, { editavel = true, lugar = null, abrir = true, destinos = null, principal = null } = {}) {
   if (!item) return '<p class="grade-painel-vazio">Escolha um item para ver os dados dele.</p>';
   const d = item.detalhe ?? {};
   const t = tamanhoDe(item);
@@ -96,11 +134,11 @@ export function htmlDoPainel(item, { editavel = true, lugar = null, abrir = true
   const giravel = editavel && lugar?.tipo === 'grade' && tam && tam.l !== tam.a;
   const botao = (acao, texto, mostrar = true) => (mostrar ? `<button type="button" data-painel="${acao}">${texto}</button>` : '');
   return `<div class="grade-painel-item" data-item-id="${esc(item.id)}"${tipoDoItem(item) ? ` data-tipo="${esc(tipoDoItem(item))}"` : ''}>
-<div class="grade-painel-topo"><span class="sigla">${esc(siglaDoItem(item))}</span><span class="tipo">${esc(NOMES_DO_TIPO[tipoDoItem(item)] ?? '')}</span></div>
+${item.img ? `<span class="grade-painel-figura"><img src="${esc(item.img)}" alt=""></span>\n` : ''}<div class="grade-painel-topo"><span class="sigla">${esc(siglaDoItem(item))}</span><span class="tipo">${esc(NOMES_DO_TIPO[tipoDoItem(item)] ?? '')}</span></div>
 <h3 class="grade-painel-nome">${esc(item.name)}</h3>
-${anel}${pente ? `<p class="grade-painel-municao">${d.municao ? esc(d.municao) : 'Sem munição no pente'}</p>` : ''}
+${anel}${pente ? `<p class="grade-painel-municao">${d.municao ? esc(d.municao) : pente.atual ? 'Munição do pente fora da ficha' : 'Sem munição no pente'}</p>` : ''}
 <dl class="grade-painel-dados">${dados.map(([rotulo, valor]) => `<div><dt>${rotulo}</dt><dd>${esc(valor)}</dd></div>`).join('')}</dl>
-${editavel && destinos ? htmlDoMover(destinos) : ''}<div class="grade-painel-acoes">${botao('girar', '↻ Girar', giravel)}${botao('dividir', '⇅ Dividir', editavel && Number(item.qtd) > 1)}${botao('abrir', 'Abrir', abrir)}${botao('soltar', '✕ Cancelar')}</div>
+${editavel && destinos ? htmlDoMover(destinos) : ''}<div class="grade-painel-acoes">${editavel && principal ? `<button type="button" class="principal" data-painel-principal${principal.motivo ? ` aria-disabled="true" title="${esc(principal.motivo)}"` : ''}>${esc(principal.texto)}</button>` : ''}${botao('girar', '↻ Girar', giravel)}${botao('dividir', '⇅ Dividir', editavel && Number(item.qtd) > 1)}${botao('abrir', 'Abrir', abrir)}${botao('soltar', '✕ Cancelar')}</div>
 </div>`;
 }
 
@@ -109,9 +147,10 @@ const htmlDoMover = destinos => (destinos.length
   ? `<label class="grade-painel-mover"><span>Mover para</span><select data-painel-mover><option value="">Escolha o lugar…</option>${destinos.map(d => `<option value="${esc(d.id)}">${esc(d.nome)}</option>`).join('')}</select></label>`
   : '<p class="grade-painel-mover vazio">Não cabe em outro lugar.</p>');
 
-// A silhueta do corpo (o C131): os encaixes ficam em volta dela (o grade.css os põe nos lados; no celular, some e o
-// corpo volta a ser a lista). Só enfeite: o leitor de tela e o ponteiro passam por ela.
-const SILHUETA = '<svg class="grade-silhueta" viewBox="0 0 110 300" aria-hidden="true" focusable="false"><circle cx="55" cy="26" r="16"/><path d="M36 52h38l9 10 6 76-9 2-7-58-2 70 4 140H61l-5-110h-2l-5 110H35l4-140-2-70-7 58-9-2 6-76z"/><path class="eixo" d="M55 46v250"/></svg>';
+// A silhueta do corpo (o C131; a da Vitrine, o C146, com o desenho do corpo da aba Cyberware da wiki): no centro do palco,
+// com os encaixes dos dois lados. A casca da cabeça e a do tronco acendem com a armadura vestida (o grade.css). Só
+// enfeite: o leitor de tela e o ponteiro passam por ela.
+const SILHUETA = '<svg class="grade-silhueta" viewBox="20 10 220 540" aria-hidden="true" focusable="false"><path d="M120 86C117 89 122 100 119 104C116 109 110 111 104 113C98 115 90 116 84 118C78 120 72 121 68 124C64 127 60 131 58 136C56 141 55 147 54 154C53 161 53 170 52 178C51 186 50 196 49 204C48 212 46 220 45 228C44 236 42 244 41 252C40 260 39 268 38 274C37 280 37 286 36 290C35 294 33 295 31 298C29 301 27 306 25 310C24 314 22 318 22 320C22 322 24 323 26 322C28 321 31 314 32 315C33 316 31 325 31 330C31 335 32 340 33 344C34 348 36 350 38 352C40 354 43 355 45 354C47 354 50 352 51 349C52 346 53 340 53 334C53 329 53 322 53 316C53 310 54 305 54 300C54 295 54 294 55 288C56 282 57 273 58 266C59 259 61 251 62 244C64 237 66 229 67 222C69 215 70 207 71 200C72 193 74 186 75 180C77 174 79 163 80 164C82 165 83 177 84 184C85 191 86 198 87 206C88 214 89 222 89 230C89 238 88 245 87 252C86 259 85 266 84 274C83 282 82 289 82 298C82 307 83 319 84 330C85 341 87 354 88 364C89 374 92 384 92 392C93 400 92 406 91 414C91 422 89 429 89 438C89 447 91 457 92 466C93 475 96 485 97 492C98 499 99 502 98 506C97 510 94 513 92 516C90 519 87 523 87 526C87 529 89 532 92 533C95 534 100 534 104 534C108 534 112 534 114 532C116 530 117 526 117 522C117 518 116 514 115 508C115 502 114 494 114 484C114 474 115 462 115 450C116 438 116 425 117 414C118 403 118 395 119 384C120 373 121 359 122 348C123 337 125 324 126 316C127 308 129 301 130 298C131 295 129 295 130 298C131 301 133 308 134 316C135 324 137 337 138 348C139 359 140 373 141 384C142 395 142 403 143 414C144 425 145 438 145 450C146 462 146 474 146 484C146 494 146 502 145 508C145 514 143 518 143 522C143 526 144 530 146 532C148 534 152 534 156 534C160 534 165 534 168 533C171 532 173 529 173 526C173 523 170 519 168 516C166 513 163 510 162 506C161 502 162 499 163 492C164 485 167 475 168 466C169 457 171 447 171 438C171 429 170 422 169 414C169 406 168 400 168 392C169 384 171 374 172 364C173 354 175 341 176 330C177 319 178 307 178 298C178 289 177 282 176 274C175 266 174 259 173 252C172 245 171 238 171 230C171 222 172 214 173 206C174 198 175 191 176 184C177 177 179 165 180 164C182 163 184 174 185 180C187 186 188 193 189 200C190 207 192 215 193 222C195 229 197 237 198 244C200 251 201 259 202 266C203 273 204 282 205 288C206 294 206 295 206 300C206 305 207 310 207 316C207 322 207 329 207 334C207 340 208 346 209 349C210 352 213 354 215 354C217 355 220 354 222 352C224 350 226 348 227 344C228 340 229 335 229 330C229 325 227 316 228 315C229 314 232 321 234 322C236 323 238 322 238 320C238 318 237 314 235 310C234 306 231 301 229 298C227 295 225 294 224 290C223 286 223 280 222 274C221 268 220 260 219 252C218 244 216 236 215 228C214 220 212 212 211 204C210 196 209 186 208 178C207 170 207 161 206 154C205 147 204 141 202 136C200 131 196 127 192 124C188 121 182 120 176 118C170 116 162 115 156 113C150 111 144 109 141 104C138 100 144 89 140 86C137 83 124 83 120 86Z"/><path d="M130 18C147 18 157 31 157 49C157 66 150 79 141 87C137 90 134 92 130 92C126 92 123 90 119 87C110 79 103 66 103 49C103 31 113 18 130 18Z"/><path class="eixo" d="M104 116Q90 117 76 126M156 116Q170 117 184 126M70 130Q60 142 62 164M190 130Q200 142 198 164M61 172Q64 190 68 206M199 172Q196 190 192 206M50 226Q48 250 46 274M210 226Q212 250 214 274M92 196Q100 206 103 224M168 196Q160 206 157 224M90 244Q100 256 108 272M170 244Q160 256 152 272M96 312Q100 350 102 386M164 312Q160 350 158 386M114 322Q111 352 109 384M146 322Q149 352 151 384M95 420Q99 442 99 470M165 420Q161 442 161 470M113 424Q111 450 110 476M147 424Q149 450 150 476"/><path class="casca cabeca" d="M130 18C147 18 157 31 157 49C157 66 150 79 141 87C137 90 134 92 130 92C126 92 123 90 119 87C110 79 103 66 103 49C103 31 113 18 130 18Z"/><path class="casca tronco" d="M120 86C117 89 122 100 119 104C116 109 110 111 104 113C98 115 90 116 84 118C78 120 70 120 68 124C66 128 72 135 74 142C76 149 78 157 80 164C82 171 83 177 84 184C85 191 86 198 87 206C88 214 89 222 89 230C89 238 88 245 87 252C86 259 77 266 84 274C91 282 115 298 130 298C145 298 169 282 176 274C183 266 174 259 173 252C172 245 171 238 171 230C171 222 172 214 173 206C174 198 175 191 176 184C177 177 178 171 180 164C182 157 184 149 186 142C188 135 194 128 192 124C190 120 182 120 176 118C170 116 162 115 156 113C150 111 144 109 141 104C138 100 144 89 140 86C137 83 124 83 120 86Z"/></svg>';
 // O estado do encaixe (o C131), pelo detalhe do item (o do painel): a arma com pente diz quanto tem, ou VAZIO; a armadura,
 // o SP da parte do encaixe (a cabeça na cabeça, o corpo no tronco).
 function estadoDoEncaixe(lugar) {
@@ -141,15 +180,22 @@ export function htmlDaGrade(modelo, { editavel = true, selecionado = '', organiz
   const grades = modelo.filter(lugar => lugar.tipo === 'grade');
   const aOrganizar = modelo.find(lugar => lugar.id === 'organizar');
   const encaixe = lugar => `<div class="grade-encaixe${lugar.item ? ' ocupado' : ''}" data-lugar="${esc(lugar.id)}"><span class="rotulo">${esc(lugar.nome)}</span>${
-    lugar.item ? (lugar.deOutro ? `<span class="par" data-item-id="${esc(lugar.item.id)}">${esc(lugar.item.name)}</span>` : botaoDoItem(lugar.item, opcoes)) : '<span class="vazio">—</span>'}${lugar.deOutro ? '' : estadoDoEncaixe(lugar)}</div>`;
+    lugar.item ? (lugar.deOutro ? `<span class="par" data-item-id="${esc(lugar.item.id)}">${esc(lugar.item.name)}</span>` : botaoDoItem(lugar.item, opcoes, '', emPe(lugar.item) ? 'data-deitar' : '')) : '<span class="vazio">—</span>'}${lugar.deOutro ? '' : estadoDoEncaixe(lugar)}</div>`;
   const lista = lugar => `<div class="grade-lista" data-lugar="${esc(lugar.id)}"><span class="rotulo">${esc(lugar.nome)}</span><div class="itens">${lugar.itens.map(item => botaoDoItem(item, opcoes)).join('') || '<span class="vazio">—</span>'}</div></div>`;
-  const grade = lugar => `<div class="grade-bloco"><span class="rotulo">${esc(lugar.nome)} <small>${lugar.l}×${lugar.a}</small><span class="ocupacao">${ocupacaoDoLugar(lugar)}/${lugar.l * lugar.a}</span></span><div class="grade-lugar" data-lugar="${esc(lugar.id)}" style="--l: ${lugar.l}; --a: ${lugar.a}">${
-    lugar.itens.map(item => botaoDoItem(item, opcoes, `grid-column: ${item.grade.x + 1} / span ${item.l}; grid-row: ${item.grade.y + 1} / span ${item.a}`)).join('')}</div></div>`;
+  const ocupado = lugar => Math.round((100 * ocupacaoDoLugar(lugar)) / (lugar.l * lugar.a));
+  const grade = lugar => `<div class="grade-bloco" style="--ocupado: ${ocupado(lugar)}%"><span class="rotulo">${esc(lugar.nome)} <small>${lugar.l}×${lugar.a}</small><span class="ocupacao">${ocupacaoDoLugar(lugar)}/${lugar.l * lugar.a}</span></span><div class="grade-lugar" data-lugar="${esc(lugar.id)}" style="--l: ${lugar.l}; --a: ${lugar.a}">${
+    lugar.itens.map(item => botaoDoItem(item, opcoes, `grid-column: ${item.grade.x + 1} / span ${item.l}; grid-row: ${item.grade.y + 1} / span ${item.a}`, item.grade.girado ? 'data-girado' : '')).join('')}</div></div>`;
+  // O que está com o personagem (os bolsos, o cinto, a mochila) numa coluna e o que ficou guardado (o esconderijo e os
+  // porta-malas) noutra (o C146). O contêiner tem uma só.
+  const guardado = lugar => lugar.id === 'esconderijo' || String(lugar.id).startsWith('veiculo:');
+  const coluna = (nome, rotulo, dela) => (dela.length ? `<div class="grade-grades"${nome ? ` data-grupo="${nome}" role="group" aria-label="${rotulo}"` : ''}>${dela.map(grade).join('')}</div>` : '');
   // Sem corpo (o contêiner: só o Conteúdo), a tela tem uma coluna só.
   const semCorpo = !encaixes.length && !listas.length;
-  return `<div class="grade-inventario${editavel ? ' editavel' : ''}${semCorpo ? ' sem-corpo' : ''}">
+  // As colunas do guardado mais largo (a cobertura tem 12), para o quadrado ser o mesmo em todos os lugares.
+  const larguraDoGuardado = Math.max(8, ...grades.filter(guardado).map(lugar => lugar.l));
+  return `<div class="grade-inventario${editavel ? ' editavel' : ''}${semCorpo ? ' sem-corpo' : ''}"${semCorpo ? '' : ` style="--guardado: ${larguraDoGuardado}"`}>
 ${semCorpo ? '' : `<div class="grade-corpo">${encaixes.length ? SILHUETA : ''}${encaixes.map(encaixe).join('')}${listas.map(lista).join('')}</div>`}
-<div class="grade-grades">${grades.map(grade).join('')}</div>
+${semCorpo ? coluna('', '', grades) : `${coluna('comigo', 'Com o personagem', grades.filter(lugar => !guardado(lugar)))}${coluna('guardado', 'Guardado', grades.filter(guardado))}`}
 ${aOrganizar ? `<div class="grade-organizar${organizar ? ' com-itens' : ''}">${lista(aOrganizar)}</div>` : ''}
 <p class="grade-aviso" aria-live="polite"></p>
 </div>`;
@@ -197,6 +243,10 @@ export function moverCursor(cursor, tecla, lugares) {
 // As grades abertas neste documento (o C109, parte 2): o arraste que começa numa pode terminar noutra (a ficha do
 // personagem e a do saque abertas lado a lado), que diz se o item cabe e o recebe.
 const GRADES = new Map();
+// O foco do teclado que a grade devolve depois do redesenho (o C147): o item solto pelo teclado. Vale uma vez, por 5 s.
+let focoPendente = null;
+// No toque, segurar por este tempo levanta o item; antes disso, o dedo rola a página.
+export const PRAZO_DE_SEGURAR = 350;
 export const gradesAbertas = () => GRADES.size;
 
 // Desenha em raiz e liga os gestos. opcoes: { lugares, itens, body, editavel, selecionado, conferir(item, destino) =>
@@ -204,7 +254,8 @@ export const gradesAbertas = () => GRADES.size;
 // pendentes, podeJuntar(item, alvo), aoJuntar(item, alvo), painel }. painel: o elemento do painel do item escolhido (o C130;
 // htmlDoPainel), fora da grade; sem ele, nada de painel. receber: o item de outra grade solto nesta (sem ele, esta não
 // recebe). podeJuntar e aoJuntar (a wiki, o C112): soltar o item em cima de outro (ou tocar num e depois no outro) com que
-// ele junta pede para juntar as pilhas, no lugar de mover. Devolve o que desliga os gestos da janela (o
+// ele junta pede para juntar as pilhas, no lugar de mover. principal(item, destinos) e aoPrincipal(item) (o C147): a ação
+// principal de quem usa ({ texto, motivo }), no lugar da acaoPrincipal; null deixa a de sempre. Devolve o que desliga os gestos da janela (o
 // window recebe o arraste) e tira a grade do registro.
 export function ligarGrade(raiz, opcoes) {
   const { lugares, itens, body = 0, editavel = true, conferir = () => null, aoMover = () => {}, aoDividir = () => {}, aoSelecionar = () => {}, receber = null } = opcoes;
@@ -217,17 +268,28 @@ export function ligarGrade(raiz, opcoes) {
   const gestos = new globalThis.AbortController();
   const naRaiz = { signal: gestos.signal };
   const modelo = modeloDaGrade(lugares, itens, { body });
+  // O foco que estava num item continua nele depois do redesenho.
+  const focado = raiz.contains(raiz.ownerDocument.activeElement) ? raiz.ownerDocument.activeElement?.dataset?.itemId ?? '' : '';
   raiz.innerHTML = htmlDaGrade(modelo, { editavel, selecionado, titulo, pendentes, organizar: modelo.find(lugar => lugar.id === 'organizar')?.itens.length ?? 0 });
   const doc = raiz.ownerDocument;
   const janela = doc.defaultView;
   const itemDe = id => itens.find(item => item.id === id);
   const lugarDe = id => lugares.find(lugar => lugar.id === id);
   const propria = { raiz, lugares, conferir, receber };
+  const botaoDe = id => [...raiz.querySelectorAll('.grade-item')].find(el => el.dataset.itemId === id);
+  const focar = id => { const el = id ? botaoDe(id) : null; el?.focus({ preventScroll: true }); return Boolean(el); };
+  const pendente = focoPendente && focoPendente.ate > Date.now() && itemDe(focoPendente.id) ? focoPendente.id : '';
+  if (pendente) focoPendente = null;
+  focar(pendente || focado);
   // O painel do escolhido (o C130): desenhado de novo a cada escolha.
+  let principalDoPainel = null;
   const desenharPainel = () => {
     if (!painel) return;
     const item = itemDe(selecionado);
-    painel.innerHTML = htmlDoPainel(item, { editavel, lugar: item?.grade ? lugarDe(item.grade.lugar) : null, abrir: Boolean(opcoes.aoAbrir), destinos: editavel && item ? destinosDoItem(item, lugares, conferir) : null });
+    const destinos = editavel && item ? destinosDoItem(item, lugares, conferir) : null;
+    const deQuemUsa = destinos && opcoes.principal?.(item, destinos);
+    principalDoPainel = destinos ? (deQuemUsa ? { ...deQuemUsa, propria: true } : acaoPrincipal(item, destinos)) : null;
+    painel.innerHTML = htmlDoPainel(item, { editavel, lugar: item?.grade ? lugarDe(item.grade.lugar) : null, abrir: Boolean(opcoes.aoAbrir), destinos, principal: principalDoPainel });
   };
   // Onde o escolhido cabe (o C132): nas grades, o quadrado de cada posição em que ele cabe como está (sem girar) fica aceso.
   // Só enfeite: o ponteiro passa (o toque no quadrado é o do lugar).
@@ -251,6 +313,16 @@ export function ligarGrade(raiz, opcoes) {
       }
     }
   };
+  // O escolhido que ficou atrás da folha presa no pé: a tela rola o que falta para ele aparecer (o C146).
+  const mostrarEscolhido = () => {
+    const el = selecionado && painel && botaoDe(selecionado);
+    if (!el) return;
+    const falta = el.getBoundingClientRect().bottom + 8 - painel.getBoundingClientRect().top;
+    if (falta <= 0 || janela.getComputedStyle(painel).position !== 'sticky') return;
+    let rola = el.parentElement;
+    while (rola && !(/auto|scroll/.test(janela.getComputedStyle(rola).overflowY) && rola.scrollHeight > rola.clientHeight + 1)) rola = rola.parentElement;
+    (rola ?? doc.scrollingElement)?.scrollBy({ top: falta });
+  };
   // Escolher (ou soltar, com '') um item: a marca no botão, quem usa, o painel e onde ele cabe.
   const escolher = id => {
     selecionado = id;
@@ -258,6 +330,7 @@ export function ligarGrade(raiz, opcoes) {
     for (const el of raiz.querySelectorAll('.grade-item')) { el.classList.toggle('selecionado', el.dataset.itemId === selecionado); el.setAttribute('aria-pressed', String(el.dataset.itemId === selecionado)); }
     desenharPainel();
     acenderOndeCabe();
+    mostrarEscolhido();
   };
   desenharPainel();
   acenderOndeCabe();
@@ -316,10 +389,20 @@ export function ligarGrade(raiz, opcoes) {
 
   // O arraste: começa depois de 5 px (antes disso, é um toque); o item some do caminho do ponteiro.
   let arraste = null;
+  const desistir = () => {
+    if (!arraste) return;
+    janela.clearTimeout(arraste.prazo);
+    arraste.el.classList.remove('arrastando');
+    if (arraste.ativo) limparSombra();
+    arraste = null;
+  };
   const mover = evento => {
     if (!arraste) return;
     const ponto = { x: evento.clientX, y: evento.clientY };
-    if (!arraste.ativo && Math.hypot(ponto.x - arraste.inicio.x, ponto.y - arraste.inicio.y) < 5) return;
+    const andou = Math.hypot(ponto.x - arraste.inicio.x, ponto.y - arraste.inicio.y);
+    // O dedo que anda antes de segurar está rolando a página: o item fica (o C147).
+    if (arraste.toque && !arraste.ativo) { if (andou >= 10) desistir(); return; }
+    if (!arraste.ponto && andou < 5) return;
     if (!arraste.ativo) { arraste.ativo = true; arraste.el.classList.add('arrastando'); }
     arraste.ponto = ponto;
     // Em cima de outro item desta grade com que ele junta: a pilha acende, e soltar junta.
@@ -332,17 +415,19 @@ export function ligarGrade(raiz, opcoes) {
   };
   const terminar = evento => {
     if (!arraste) return;
-    const { ativo, item, alvo, el, junta } = arraste;
+    const { ativo, item, alvo, el, junta, ponto } = arraste;
+    janela.clearTimeout(arraste.prazo);
     arraste = null;
     el.classList.remove('arrastando');
-    if (!ativo) return tocar(item.id, evento);
+    // O toque, ou o dedo que segurou e soltou sem andar: escolhe.
+    if (!ativo || !ponto) return tocar(item.id, evento);
     if (junta) { limparSombra(); return aoJuntar(item, junta); }
     if (alvo?.grade && alvo.grade !== propria) { limparSombra(); return alvo.grade.receber(item, alvo.destino); }
     soltarEm(item, alvo?.destino ?? null);
   };
   const teclaDoArraste = evento => {
     if (!arraste?.ativo) return;
-    if (evento.key === 'Escape') { arraste.el.classList.remove('arrastando'); arraste = null; limparSombra(); return; }
+    if (evento.key === 'Escape') return desistir();
     if (evento.key !== 'r' && evento.key !== 'R') return;
     evento.preventDefault();
     arraste.girado = !arraste.girado;
@@ -367,12 +452,27 @@ export function ligarGrade(raiz, opcoes) {
     if (!editavel || !el || evento.button > 0) return;
     const item = itemDe(el.dataset.itemId);
     if (!item) return;
-    evento.preventDefault();
+    const toque = evento.pointerType === 'touch';
+    // No toque, o navegador ainda pode rolar a página.
+    if (!toque) evento.preventDefault();
+    desistir();
     const caixa = el.getBoundingClientRect();
     const t = item.grade?.lugar && lugarDe(item.grade.lugar)?.tipo === 'grade' ? dimensoes(tamanhoDoItem(item), item.grade.girado) : { l: 1, a: 1 };
     const pega = { x: Math.min(t.l - 1, Math.floor(((evento.clientX - caixa.left) / Math.max(1, caixa.width)) * t.l)), y: Math.min(t.a - 1, Math.floor(((evento.clientY - caixa.top) / Math.max(1, caixa.height)) * t.a)) };
-    arraste = { item, el, inicio: { x: evento.clientX, y: evento.clientY }, pega: t.l > 1 || t.a > 1 ? pega : { x: 0, y: 0 }, girado: Boolean(item.grade?.girado), ativo: false, alvo: null };
+    arraste = { item, el, inicio: { x: evento.clientX, y: evento.clientY }, pega: t.l > 1 || t.a > 1 ? pega : { x: 0, y: 0 }, girado: Boolean(item.grade?.girado), ativo: false, alvo: null, toque };
+    if (toque) {
+      const deste = arraste;
+      arraste.prazo = janela.setTimeout(() => {
+        if (arraste !== deste) return;
+        arraste.ativo = true;
+        el.classList.add('arrastando');
+        janela.navigator?.vibrate?.(15);
+      }, PRAZO_DE_SEGURAR);
+    }
   }, naRaiz);
+  // Com o item levantado pelo dedo, a página não rola nem abre o menu do navegador.
+  raiz.addEventListener('touchmove', evento => { if (arraste?.ativo && evento.cancelable) evento.preventDefault(); }, { ...naRaiz, passive: false });
+  raiz.addEventListener('contextmenu', evento => { if (arraste?.toque) evento.preventDefault(); }, naRaiz);
   // O segundo toque num lugar vazio (a grade, o encaixe ou a lista) com um item escolhido.
   raiz.addEventListener('click', evento => {
     if (!editavel || !selecionado || evento.target.closest('.grade-item')) return;
@@ -387,10 +487,19 @@ export function ligarGrade(raiz, opcoes) {
   // Os botões do painel (o C130): Girar pede o mesmo lugar com o giro trocado (quem usa confere, como no arraste);
   // Dividir e Abrir são os de sempre; Soltar desiste da escolha.
   painel?.addEventListener('click', evento => {
+    if (evento.target.closest?.('[data-painel-principal]')) {
+      const doPainel = itemDe(selecionado);
+      if (!doPainel || !editavel || !principalDoPainel) return;
+      if (principalDoPainel.motivo) return avisar(raiz, `Não dá: ${principalDoPainel.motivo}`, 'nao');
+      if (principalDoPainel.propria) return opcoes.aoPrincipal?.(doPainel);
+      const { destino } = principalDoPainel;
+      escolher('');
+      return soltarEm(doPainel, destino);
+    }
     const acao = evento.target.closest?.('[data-painel]')?.dataset.painel;
     const item = itemDe(selecionado);
     if (!acao || !item) return;
-    if (acao === 'soltar') return escolher('');
+    if (acao === 'soltar') { escolher(''); return focar(item.id); }
     if (acao === 'abrir') return aoAbrir(item);
     if (!editavel) return;
     if (acao === 'dividir') return aoDividir(item);
@@ -416,13 +525,29 @@ export function ligarGrade(raiz, opcoes) {
   }, naRaiz);
 
   // O teclado: Enter pega; com o item pego, o cursor anda (moverCursor) e Enter solta.
+  // Pegar também escolhe, e o painel mostra o item (o C147): Tab vai para os botões dele, e Esc lá volta para o item.
   let cursor = null;
+  painel?.addEventListener('keydown', evento => {
+    if (evento.key !== 'Escape' || !selecionado) return;
+    evento.preventDefault();
+    evento.stopPropagation();
+    const id = selecionado;
+    escolher('');
+    focar(id);
+  }, naRaiz);
   raiz.addEventListener('keydown', evento => {
     const el = evento.target.closest?.('.grade-item');
     if (!editavel) return;
     if (cursor) {
-      if (evento.key === 'Escape') { cursor = null; limparSombra(); evento.preventDefault(); return; }
-      if (evento.key === 'Enter' || evento.key === ' ') { evento.preventDefault(); const { item, ...destino } = cursor; cursor = null; soltarEm(item, destino); return; }
+      if (evento.key === 'Escape') { cursor = null; limparSombra(); escolher(''); evento.preventDefault(); evento.stopPropagation(); return; }
+      if (evento.key === 'Tab') {
+        cursor = null;
+        limparSombra();
+        const primeiro = !evento.shiftKey && painel?.querySelector('button, select');
+        if (primeiro) { evento.preventDefault(); primeiro.focus(); }
+        return;
+      }
+      if (evento.key === 'Enter' || evento.key === ' ') { evento.preventDefault(); const { item, ...destino } = cursor; cursor = null; focoPendente = { id: item.id, ate: Date.now() + 5000 }; escolher(''); soltarEm(item, destino); return; }
       const novo = moverCursor(cursor, evento.key, lugares);
       if (!novo) return;
       evento.preventDefault();
@@ -434,18 +559,22 @@ export function ligarGrade(raiz, opcoes) {
     evento.preventDefault();
     const item = itemDe(el.dataset.itemId);
     if (!item?.grade) return;
+    escolher(item.id);
     cursor = { item, lugar: item.grade.lugar, x: item.grade.x ?? 0, y: item.grade.y ?? 0, girado: Boolean(item.grade.girado) };
     sombra(item, cursor, propria, `Pegou ${item.name}. ${descreverCursor(cursor, lugares)}`);
   }, naRaiz);
 
   janela.addEventListener('pointermove', mover);
   janela.addEventListener('pointerup', terminar);
+  janela.addEventListener('pointercancel', desistir);
   janela.addEventListener('keydown', teclaDoArraste);
   return () => {
     if (GRADES.get(raiz) === propria) GRADES.delete(raiz);
     gestos.abort();
     janela.removeEventListener('pointermove', mover);
     janela.removeEventListener('pointerup', terminar);
+    janela.removeEventListener('pointercancel', desistir);
+    janela.clearTimeout(arraste?.prazo);
     janela.removeEventListener('keydown', teclaDoArraste);
   };
 }

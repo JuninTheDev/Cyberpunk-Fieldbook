@@ -730,6 +730,12 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
 - **O G3 roda de novo depois do registro do ciclo** (ciclo 256): o C63 confere a versão do `system.json` contra o último
   ciclo do MIGRATION_STATUS. O ciclo 255 rodou o G3 antes de escrever o registro e foi ao master com a versão velha. O
   G3 final vem depois da documentação, junto da versão nova.
+- **A rodada parcial do G4 leva os passos da preparação** (ciclo 267): o `SO_PASSOS` sem o "Foundry 14 abre" e sem os
+  passos que criam os atores dá "game is not defined" ou falhas que não existem. E a parcial sai com o código 2: serve
+  para consertar, nunca como portão.
+- **O desenho que muda de lugar muda a geometria dos testes** (ciclo 267): com duas fichas lado a lado, o coldre foi
+  para baixo da outra janela, e o passo soltava no que estava por cima. O ponto do arraste se escolhe no que se vê; a
+  conferência fica a mesma.
 - **O passo da wiki monta o que confere, e cabe no Nomad da suíte inteira** (ciclo 265, o C140): o passo novo contava
   com uma munição do Nomad que servisse na arma; ela não existe, e o passo caiu. A primeira correção dava a ele uma
   pistola nova: passou no G4 filtrado e caiu na suíte inteira, onde os passos de antes ocupam o coldre e as costas e ele

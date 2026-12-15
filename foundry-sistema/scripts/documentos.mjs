@@ -35,7 +35,7 @@ import { vezesNaCabeca } from './regras-lesoes.mjs';
 import { danoNaEstase, desfazerDanoNaEstase } from './cryo.mjs';
 import { gravarNoItemDoVeiculo, limparVinculosCopiados } from './vinculo-veiculo.mjs';
 import { veiculoDirigidoPor } from './tripulacao.mjs';
-import { estaComOPersonagem } from './regras-grade-ator.mjs';
+import { estaComOPersonagem, motivoDeLonge } from './regras-grade-ator.mjs';
 
 // Os botões do mestre no cartão do dano da NET (net.mjs, aplicarDanoDeNet).
 const ROTULOS_DA_NET = { cerebro: 'No cérebro dos alvos', programa: 'Num programa do alvo', rez: 'Na REZ do Black ICE ou demônio alvo' };
@@ -982,6 +982,8 @@ export class ItemCPR extends Item {
   async usar() {
     if (!this.usavelAMao || this.inoperante) return null;
     const desligar = this.emUso;
+    // Ligar, só o que está com o personagem (o C148, a decisão do mestre de 2026-12-15); desligar, em qualquer lugar.
+    if (!desligar && this.actor?.type === 'personagem' && !estaComOPersonagem(this)) { ui.notifications.warn(motivoDeLonge(this)); return null; }
     const luz = this.luz;
     if (!desligar && luz?.descartavel) {
       if (this.system.quantidade < 1) { ui.notifications.warn(`${this.name}: sem unidades.`); return null; }

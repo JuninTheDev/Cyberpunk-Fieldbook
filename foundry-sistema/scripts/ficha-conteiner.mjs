@@ -11,6 +11,7 @@ import { lugaresDaInstalacao, pedeConfirmacaoAoApagar, podeApagarItem } from './
 import { apagarComInstalados, divisaoDaPilha } from './regras-inventario.mjs';
 import { config } from './configuracoes.mjs';
 import { ligarGrade } from './compartilhado/grade-ui.mjs';
+import { imagemDoItem } from './compartilhado/imagens-dos-itens.mjs';
 import { conferirLugar, conteinerTemGrade, LADO_DO_CONTEINER, podeJuntar } from './compartilhado/regras-grade.mjs';
 import { arrumarAtor, juntarNaGrade, lugaresDe, moverNaGrade, receberNaGrade } from './inventario-grade.mjs';
 import { upgradesDaPilha } from './pilhas.mjs';
@@ -20,6 +21,8 @@ import { abrirNegociar } from './trocas/negociar.mjs';
 
 const { HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
+// As figuras dos itens na grade (o C144): uma por família.
+const PASTA_DAS_IMAGENS = caminho('icones/itens');
 // As permissões que o mestre marca à mão em cada tipo (a ficha do CORE): no personalizado, todas; na loja, o estoque
 // infinito; no saque e no esconderijo, nenhuma (o tipo decide).
 const MARCAVEIS = { personalizado: Object.keys(PERMISSOES_DO_CONTEINER), loja: ['estoqueInfinito'], saque: [], esconderijo: [] };
@@ -130,7 +133,7 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (!raiz) return;
     const ator = this.actor;
     const editavel = ator.isOwner && (game.user.isGM || ator.system.permissoes.mudar);
-    const itens = ator.items.map(item => ({ ...itemNaRegra(item), uuid: item.uuid, img: item.img, qtd: item.system.quantidade ?? 1 }));
+    const itens = ator.items.map(item => ({ ...itemNaRegra(item), uuid: item.uuid, img: imagemDoItem({ ...itemNaRegra(item), img: item.img }, PASTA_DAS_IMAGENS), qtd: item.system.quantidade ?? 1 }));
     const lugares = lugaresDe(ator);
     const documento = item => ator.items.get(item?.id);
     this.#desligarGrade = ligarGrade(raiz, {
