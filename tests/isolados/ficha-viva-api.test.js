@@ -53,10 +53,18 @@ async function preparar(t, { naWiki = true } = {}) {
   };
 }
 const linha = (doc, id) => doc.mesa.itens.find(item => item.id === id);
-// Tudo o que existe numa lista de fichas: a quantidade de cada item e o dinheiro. É o que nenhuma troca muda.
+// Tudo o que existe numa lista de fichas: a quantidade de cada item, as balas (as das caixas e as dos pentes) e o dinheiro.
+// É o que nenhuma troca muda.
 const bens = docs => {
-  const soma = { eb: 0 };
-  for (const doc of docs) { soma.eb += doc.mesa.dinheiro; for (const item of doc.mesa.itens) soma[item.catalogo || item.nome] = (soma[item.catalogo || item.nome] || 0) + item.qtd; }
+  const soma = { eb: 0, balas: 0 };
+  for (const doc of docs) {
+    soma.eb += doc.mesa.dinheiro;
+    for (const item of doc.mesa.itens) {
+      if (item.pente) soma.balas += item.pente.atual;
+      const chave = item.tipo === 'ammo' ? 'balas' : item.catalogo || item.nome;
+      soma[chave] = (soma[chave] || 0) + item.qtd;
+    }
+  }
   return soma;
 };
 
@@ -263,6 +271,41 @@ test('a troca: a contraproposta do outro lado também fecha na hora, com os iten
   assert.equal((await ctx.post(`/api/trocas/${outra.id}/feita`, ctx.mestre, { recibo: 'x' })).status, 409);
 });
 
+test('a troca que não dá para fazer continua aberta, com o motivo, e ninguém muda', async t => {
+  const ctx = await preparar(t);
+  const proposta = (await propor(ctx, ctx.ana, ctx.caio, { itens: [{ id: 'agente', quantidade: 1 }], eb: 0 })).json.troca;
+  // Caio saiu de jogo no meio (a ficha dele não é mais da wiki).
+  const caio = ctx.ler(ctx.caio.ficha);
+  delete caio.foundry;
+  delete caio.mesa.dona;
+  delete caio.mesa.adotada;
+  ctx.gravar(caio);
+  const ana = ctx.ler(ctx.ana.ficha);
+  const negada = await aceitar(ctx, ctx.caio, proposta);
+  assert.equal(negada.status, 409, negada.text);
+  assert.match(negada.json.erro, /não está em jogo/);
+  assert.equal(negada.json.troca.estado, 'aberta');
+  assert.deepEqual(ctx.ler(ctx.ana.ficha), ana);
+  assert.deepEqual(ctx.ler(ctx.caio.ficha), caio);
+});
+
+test('a troca que os dois aceitaram antes da chave acontece quando a mesa passa para a wiki', async t => {
+  const ctx = await preparar(t, { naWiki: false });
+  // Com a mesa no Foundry, só quem está no 14 troca: Caio também está.
+  const caio = ctx.ler(ctx.caio.ficha);
+  ctx.gravar({ ...caio, foundry: undefined, foundry14: { ...caio.foundry, geracao: 14 }, mesa: { ...exemplos.doFoundry14().mesa, ator: 'ator-caio', dinheiro: 233 } });
+  const proposta = await propor(ctx, ctx.ana, ctx.caio, { itens: [{ id: 'agente', quantidade: 1 }], eb: 0 });
+  assert.equal(proposta.status, 201, proposta.text);
+  assert.equal((await aceitar(ctx, ctx.caio, proposta.json.troca)).json.troca.estado, 'pronta');
+  const antes = bens([ctx.ler(ctx.ana.ficha), ctx.ler(ctx.caio.ficha)]);
+  await ctx.chave('wiki');
+  const trocas = (await ctx.wiki.pedir('/api/trocas', { cookie: ctx.ana.cookie })).json.trocas;
+  assert.equal(trocas[0].estado, 'concluida');
+  assert.equal(linha(ctx.ler(ctx.ana.ficha), 'agente'), undefined);
+  assert.equal(ctx.ler(ctx.caio.ficha).mesa.itens.filter(item => item.catalogo === 'core_gear:agent').length, 2);
+  assert.deepEqual(bens([ctx.ler(ctx.ana.ficha), ctx.ler(ctx.caio.ficha)]), antes);
+});
+
 test('o Foundry não grava mais com a mesa na wiki, e volta a gravar com a chave no Foundry', async t => {
   const ctx = await preparar(t);
   const { pedido } = (await ctx.pedir(ctx.ana, ctx.ana.cookie, [AGENTE])).json;
@@ -321,7 +364,7 @@ async function apiDireta(t) {
   });
   await api.campaigns.update(MORANA, { mesa: 'wiki' });
   await api.acertarCampanha(MORANA);
-  return { api, ler: id => JSON.parse(fs.readFileSync(path.join(pasta, `${id}.json`), 'utf8')) };
+  return { api, pasta, ler: id => JSON.parse(fs.readFileSync(path.join(pasta, `${id}.json`), 'utf8')) };
 }
 
 test('characterApi.itens: tirar com o que está dentro, pôr, passar tudo ou nada, usar e criar do catálogo', async t => {
@@ -361,6 +404,31 @@ test('characterApi.itens: tirar com o que está dentro, pôr, passar tudo ou nad
   const quantos = avisos.length;
   await api.itens.por('betoteste', doCatalogo.pacote);
   assert.equal(avisos.length, quantos);
+});
+
+test('characterApi.itens.passar: dois pedidos cruzados ao mesmo tempo terminam os dois; o item de uma troca não sai', async t => {
+  const { api, ler, pasta } = await apiDireta(t);
+  const antes = bens([ler('anateste'), ler('caioteste')]);
+  const pistola = ler('caioteste').mesa.itens.find(item => item.nome === 'Heavy Pistol').id;
+  const prazo = new Promise(resolve => setTimeout(() => resolve('preso'), 3000).unref());
+  const cruzados = Promise.all([
+    api.itens.passar('anateste', 'caioteste', { itens: [{ id: 'faca' }], eb: 10 }),
+    api.itens.passar('caioteste', 'anateste', { itens: [{ id: pistola }], eb: 3 })
+  ]);
+  const feitos = await Promise.race([cruzados, prazo]);
+  assert.notEqual(feitos, 'preso');
+  assert.deepEqual(feitos.map(feito => feito.status), [undefined, undefined], JSON.stringify(feitos.map(feito => feito.data)));
+  assert.deepEqual(bens([ler('anateste'), ler('caioteste')]), antes);
+  assert.deepEqual([ler('anateste').mesa.dinheiro, ler('caioteste').mesa.dinheiro], [993, 240]);
+  // O agente prometido numa troca fica até ela acabar.
+  fs.mkdirSync(path.join(pasta, 'trocas'), { recursive: true });
+  const lado = (ator, itens) => ({ ator, nome: ator, oferta: { itens, eb: 0 }, travou: null });
+  fs.writeFileSync(path.join(pasta, 'trocas', 'trocas.json'), JSON.stringify({ trocas: [{ id: 'troca1', campanha: MORANA, estado: 'aberta', versao: 1, atualizada: new Date().toISOString(), lados: { a: lado('anateste', [{ id: 'agente', quantidade: 1, nome: 'Agent' }]), b: lado('caioteste', []) } }] }));
+  for (const tentou of [await api.itens.passar('anateste', 'caioteste', { itens: [{ id: 'agente' }] }), await api.itens.tirar('anateste', 'agente')]) {
+    assert.equal(tentou.status, 409);
+    assert.match(tentou.data.erro, /numa troca/);
+  }
+  assert.ok(linha(ler('anateste'), 'agente'));
 });
 
 test('characterApi.emCombate: a mesa trava o que o combate trava, e solta depois', async t => {
