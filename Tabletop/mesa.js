@@ -1423,6 +1423,7 @@
       desenharToken(token, token.vx, token.vy, agora, px);
     }
     desenharRotulosDosAgarroes(px);
+    desenharTiles(px, true);
     desenharCamada('tokens', agora, px);
     desenharTokensNaArea(px);
     if (gm() && S.ferramenta === 'tiles') desenharTileEscolhido(px);
@@ -1436,14 +1437,18 @@
     desenharCamada('topo', agora, px);
   }
   // Tiles: imagens e vídeos postos sobre o mapa (no Foundry, os objetos do cenário e os nós da NET). O escondido só o
-  // mestre recebe, e vê pela metade.
-  function desenharTiles(px) {
+  // mestre recebe, e vê pela metade. por cima: os que ficam acima dos tokens (o telhado), quase transparentes com alguém
+  // embaixo. Com a névoa ou a visão, o jogador os vê no chão: por cima, eles apareceriam onde ainda está escuro.
+  function desenharTiles(px, porCima = false) {
+    const coberto = !gm() && Boolean(S.nevoaCanvas || (S.visao && S.visao.canvas));
     for (const original of S.cena.tiles || []) {
+      if (Boolean(original.acima && !coberto) !== porCima) continue;
       const tile = tileVisto(original);
+      const embaixo = porCima && [...S.tokens.values()].some(token => { const p = noTile(tile, { x: token.vx, y: token.vy }); return p.x >= 0 && p.y >= 0 && p.x <= tile.largura && p.y <= tile.altura; });
       const item = midia(tile.imagem, tile.video);
       if (!pronta(item)) continue;
       ctx.save();
-      ctx.globalAlpha = (tile.alpha ?? 1) * (tile.escondido ? 0.5 : 1);
+      ctx.globalAlpha = (tile.alpha ?? 1) * (tile.escondido ? 0.5 : 1) * (embaixo ? 0.3 : 1);
       ctx.translate(tile.x + tile.largura / 2, tile.y + tile.altura / 2);
       if (tile.rotacao) ctx.rotate(tile.rotacao * Math.PI / 180);
       ctx.drawImage(item, -tile.largura / 2, -tile.altura / 2, tile.largura, tile.altura);

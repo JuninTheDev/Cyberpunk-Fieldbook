@@ -546,7 +546,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     return paredes.filter(parede => parede.porta === 1 || (scene.visao && (bloqueiaVista(parede) || bloqueiaLuz(parede))))
       .map(({ id, c, porta, estado, visao, luz, movimento }) => ({ id, c, porta: porta === 1 ? 1 : 0, estado: porta === 1 ? estado : 0, visao, luz, movimento }));
   }
-  const scenesList = state => state.cenas.map(scene => ({ id: scene.id, nome: scene.nome, tokens: scene.tokens.length, ativa: scene.id === state.cenaAtiva }));
+  const scenesList = state => state.cenas.map(scene => ({ id: scene.id, nome: scene.nome, tokens: scene.tokens.length, ativa: scene.id === state.cenaAtiva, ...(scene.origem ? { origem: { mundo: scene.origem.mundo, id: scene.origem.id } } : {}) }));
   function combatFor(viewer, state, campaignId) {
     const combat = state.combate;
     if (!combat) return null;
@@ -861,7 +861,9 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     id: newId(), midia: mediaArg(campaignId, input.midia, { optional: false }),
     x: Math.round(real(input.x, -scene.largura, scene.largura * 2, 0)), y: Math.round(real(input.y, -scene.altura, scene.altura * 2, 0)),
     largura: Math.round(real(input.largura, 1, 16000, 100)), altura: Math.round(real(input.altura, 1, 16000, 100)),
-    rotacao: Math.round(real(input.rotacao, -360, 360, 0)), alpha: Math.round(real(input.alpha, 0, 1, 1) * 100) / 100, escondido: Boolean(input.escondido)
+    rotacao: Math.round(real(input.rotacao, -360, 360, 0)), alpha: Math.round(real(input.alpha, 0, 1, 1) * 100) / 100, escondido: Boolean(input.escondido),
+    // Desenhado por cima dos tokens (o telhado, a copa da árvore).
+    ...(input.acima ? { acima: true } : {})
   });
   // Paredes e luzes com os números do Foundry, nas coordenadas do mapa. porta: 0 nenhuma, 1 porta, 2 secreta; estado:
   // 0 fechada, 1 aberta, 2 trancada; visao e movimento: 0 não bloqueia, 10 limitada, 20 bloqueia. As luzes ficam
@@ -1001,6 +1003,15 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const hp = int(livre.hp, 0, 999, 0);
     return { ...base, tipo: 'livre', nome: line(livre.nome, 40) || 'Token', dono: null, imagem: '', cor: COLOR_RE.test(livre.cor || '') ? livre.cor : '#a9aeaa', hp: hp ? { atual: hp, max: hp } : null, ref: int(livre.ref, 0, 20, 0), move: livre.move ? int(livre.move, 0, 20, 0) : null,
       armas: [], sp: { cabeca: { atual: 0, max: 0 }, corpo: { atual: 0, max: 0 } }, lesoes: [], deathSave: 0, morto: false };
+  }
+  // Na importação, como o token estava no Foundry: o HP que faltava, o morto e a nota do token livre. O personagem não:
+  // vale a ficha dele.
+  function comoEstava(token, input) {
+    if (token.tipo === 'pj') return token;
+    if (token.hp && input.hpAtual !== undefined) token.hp = { ...token.hp, atual: int(input.hpAtual, 0, token.hp.max, token.hp.max) };
+    if (input.morto) token.morto = true;
+    if (token.tipo === 'livre' && input.notas) token.notas = block(input.notas, 4000).trim();
+    return token;
   }
   // O que mudou num personagem vai para a ficha dele (doc.jogo), pela fila do api-personagens.js. Os NPCs e os tokens
   // livres guardam no próprio token (quem chama já mudou o token).
@@ -1273,17 +1284,20 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       scene.paredes = (Array.isArray(input.paredes) ? input.paredes : []).slice(0, MAX_WALLS).map(cleanWall).filter(wall => wall.c.length === 4);
       scene.luzes = (Array.isArray(input.luzes) ? input.luzes : []).slice(0, MAX_LIGHTS).map(cleanLight);
       for (const item of (Array.isArray(input.tokens) ? input.tokens : []).slice(0, MAX_TOKENS)) {
-        try { scene.tokens.push(buildToken(scene, campaignId, item, { fallback: true })); } catch (error) { if (!error.status) throw error; }
+        try { scene.tokens.push(comoEstava(buildToken(scene, campaignId, item, { fallback: true }), item)); } catch (error) { if (!error.status) throw error; }
       }
       // Os pontos de acesso da NET (os tiles do NET Architect), com a arquitetura importada do mesmo mundo.
       scene.pontosNet = netFlow.importarPontos(state, scene, input.pontosNet, origem && origem.mundo);
+      // As notas do mapa. Trocar a cena troca as que vieram do Foundry: as que o mestre fez aqui ficam, e os desenhos também.
+      scene.notas = [...((anterior && anterior.notas) || []).filter(nota => !nota.importada), ...(Array.isArray(input.notas) ? input.notas : []).filter(nota => nota && typeof nota === 'object').map(nota => ({ ...cleanNota(campaignId, nota), importada: true }))].slice(0, MAX_NOTES);
+      if (anterior && anterior.desenhos) scene.desenhos = anterior.desenhos;
       if (anterior) {
         state.cenas[state.cenas.indexOf(anterior)] = scene;
         if (state.combate && state.combate.cena === scene.id) state.combate = null;
       } else {
         state.cenas.push(scene);
       }
-      return { cenas: true, cena: scene.id, combate: Boolean(anterior), resultado: { cena: scene.id, tokens: scene.tokens.length, tiles: scene.tiles.length, paredes: scene.paredes.length, luzes: scene.luzes.length, pontos: scene.pontosNet.length } };
+      return { cenas: true, cena: scene.id, combate: Boolean(anterior), resultado: { cena: scene.id, tokens: scene.tokens.length, tiles: scene.tiles.length, paredes: scene.paredes.length, luzes: scene.luzes.length, pontos: scene.pontosNet.length, notas: scene.notas.filter(nota => nota.importada).length } };
     } },
     'cena.editar': { mestre: true, run({ state, body, campaignId }) {
       const scene = sceneArg(state, body.cena);
