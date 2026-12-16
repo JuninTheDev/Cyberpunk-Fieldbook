@@ -13,6 +13,7 @@ const { converterCena14, converterAtores14, converterDiario, playlistDosLugares,
 const { porQueNaoVai, tipoDe, backupMaisNovo, classicLevel, origemTar, mundosDe } = require('./importar-foundry-arquivos');
 const { importar } = require('./importar-foundry');
 const { criarServidorIsolado } = require('../tests/lib/servidor-isolado');
+const { iniciar } = require('./testar');
 const { montar, fichaJax } = require('./teste-ajuda');
 
 // Uma cena de 1000 × 800 com grade de 100 e margem de 25%, e a cena 40 px deslocada para a esquerda e 30 para baixo: o
@@ -358,7 +359,7 @@ async function naFrente(t, destino, responder) {
     for await (const parte of request) partes.push(parte);
     const corpo = Buffer.concat(partes);
     if (responder(request, corpo, response)) return;
-    const { host, connection, 'transfer-encoding': te, 'content-length': cl, ...headers } = request.headers;
+    const headers = Object.fromEntries(Object.entries(request.headers).filter(([nome]) => !['host', 'connection', 'transfer-encoding', 'content-length'].includes(nome)));
     const resposta = await fetch(destino + request.url, { method: request.method, headers, body: corpo.length ? corpo : undefined });
     response.writeHead(resposta.status, { 'Content-Type': resposta.headers.get('content-type') || 'text/plain' });
     response.end(Buffer.from(await resposta.arrayBuffer()));
@@ -369,12 +370,40 @@ async function naFrente(t, destino, responder) {
 }
 const responderJson = (response, status, dados) => { response.writeHead(status, { 'Content-Type': 'application/json' }); response.end(JSON.stringify(dados)); return true; };
 
+// Guarda a pasta Data num .tar.gz, com o nome dos backups completos do 14.
+function empacotar(raiz) {
+  const tar = path.join(raiz, 'foundry14-data-completo-2026-12-14.tar.gz');
+  const feito = spawnSync(process.platform === 'win32' ? path.join(process.env.SystemRoot || '', 'System32', 'tar.exe') : 'tar', ['-czf', tar, '-C', raiz, 'Data']);
+  assert.equal(feito.status, 0, String(feito.stderr));
+  return tar;
+}
+
+test('a mesa de teste (testar.js) traz o mundo do backup uma vez, e de novo só com um backup mais novo', { skip: semFoundry }, async t => {
+  const { raiz } = await mundoInventado(t);
+  const antes = process.env.BACKUPS_FOUNDRY;
+  t.after(() => { if (antes === undefined) delete process.env.BACKUPS_FOUNDRY; else process.env.BACKUPS_FOUNDRY = antes; });
+  process.env.BACKUPS_FOUNDRY = raiz;
+  const dados = path.join(raiz, 'mesa');
+  // Liga, vê as cenas que vieram do Foundry e desliga (apagar: a primeira delas, para ver se ela volta).
+  const ligar = async (apagar = false) => {
+    const mesa = await iniciar({ porta: 0, dados, silencioso: true });
+    try {
+      const doFoundry = (await (await fetch(`${mesa.url}/api/mesa/estado`)).json()).cenas.filter(item => item.origem);
+      if (apagar) await fetch(`${mesa.url}/api/mesa/op`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo: 'cena.apagar', cena: doFoundry[0].id }) });
+      return doFoundry.length;
+    } finally { await mesa.fechar(); }
+  };
+  assert.equal(await ligar(), 0, 'sem backup, só os dados de teste');
+  const tar = empacotar(raiz);
+  assert.equal(await ligar(true), 1, 'a mesa que já existia recebe o mundo, sem apagar nada');
+  assert.equal(await ligar(), 0, 'a cena que o mestre apagou não volta sozinha');
+  fs.renameSync(tar, tar.replace('12-14', '12-20'));
+  assert.equal(await ligar(), 1, 'um backup mais novo');
+});
+
 test('do .tar.gz, com a queda no meio: a segunda vez só manda o que faltou, e o diário segue o contrato', { skip: semFoundry }, async t => {
   const { raiz } = await mundoInventado(t);
-  const tar = path.join(raiz, 'foundry14-data-completo-2026-12-14.tar.gz');
-  const doWindows = path.join(process.env.SystemRoot || '', 'System32', 'tar.exe');
-  const feito = spawnSync(process.platform === 'win32' ? doWindows : 'tar', ['-czf', tar, '-C', raiz, 'Data']);
-  assert.equal(feito.status, 0, String(feito.stderr));
+  const tar = empacotar(raiz);
   const m = await montar(t);
   const envios = [];
   const lotes = [];

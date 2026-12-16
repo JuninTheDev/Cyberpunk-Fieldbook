@@ -20,8 +20,6 @@ const vm = require('vm');
 const here = __dirname;
 const root = path.resolve(here, '..');
 const SEMENTE = 9; // muda quando os dados de teste mudam de formato: os antigos são refeitos
-// As cenas do Foundry entram sozinhas nos dados de teste quando o backup completo está neste computador.
-const BACKUP_FOUNDRY = path.join(process.env.USERPROFILE || '', 'Backups', 'Night City Fieldbook', 'foundry12-completo-2026-10-12.tar');
 
 const send = (response, status, text, headers = {}) => { response.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', ...headers }); response.end(text); };
 const hasPlayerCookie = request => /(?:^|;\s*)jogador=[^;]+/.test(request.headers.cookie || '');
@@ -101,8 +99,9 @@ async function iniciar({ porta = Number(process.env.PORTA || 8010), host = proce
 
   if (semente && !readInfo()) {
     log('Criando os dados de teste…');
-    await seed(url.replace('localhost', '127.0.0.1'), infoFile, cenasDoFoundry);
+    await seed(url.replace('localhost', '127.0.0.1'), infoFile);
   }
+  if (semente && cenasDoFoundry) await trazerDoFoundry(url.replace('localhost', '127.0.0.1'), infoFile, log);
   const fechar = async () => {
     tableApi.close();
     await tableApi.flush();
@@ -117,7 +116,7 @@ async function iniciar({ porta = Number(process.env.PORTA || 8010), host = proce
 // jogadores fariam pela wiki. Os mapas são os do Frag Maps que já estão no Foundry deste computador (com a grade que o
 // próprio módulo usa: 100 px, 2 m); sem eles, a cena fica só com a grade. As cenas do Foundry de verdade entram pelo
 // importar-foundry.js.
-async function seed(url, infoFile, cenasDoFoundry = true) {
+async function seed(url, infoFile) {
   const call = async (pathname, { method = 'GET', body, cookie, type } = {}) => {
     const response = await fetch(url + pathname, {
       method,
@@ -205,17 +204,27 @@ async function seed(url, infoFile, cenasDoFoundry = true) {
   await op('token.criar', { cena: diner, npc: 'lieutenants:2', ...at(12, 4) });
   await op('nevoa.traco', { cena: diner, modo: 'revelar', r: 350, pontos: [at(4, 13), at(7, 13)] });
   await op('cena.ativar', { cena: alley });
-  if (cenasDoFoundry && fs.existsSync(BACKUP_FOUNDRY)) {
-    try {
-      const { importar } = require('./importar-foundry');
-      const { cenas, playlists, npcs } = await importar({ tar: BACKUP_FOUNDRY, mundo: 'edgerunners-storys', mesa: url, silencioso: true });
-      const ok = lista => lista.filter(item => item.status === 'ok').length;
-      console.log(`Do Foundry: ${ok(cenas)} cenas, ${ok(playlists)} playlists e ${ok(npcs)} fichas de NPC.`);
-    } catch (error) {
-      console.log(`As cenas do Foundry não entraram (${error.message}). Rode o importar-foundry.js à mão.`);
-    }
-  }
   fs.writeFileSync(infoFile, `${JSON.stringify({ semente: SEMENTE, criado: new Date().toISOString(), contas }, null, 2)}\n`);
+}
+
+// O backup completo do Foundry mais novo deste computador entra sozinho na mesa de teste: os mundos do 14 ou, sem ele, o
+// do 12. A mesa anota de qual backup já trouxe, e só lê de novo quando há um mais novo (sem duplicar o que já veio).
+async function trazerDoFoundry(url, infoFile, log) {
+  const { backupMaisNovo } = require('./importar-foundry-arquivos');
+  const backup = backupMaisNovo();
+  const info = JSON.parse(fs.readFileSync(infoFile, 'utf8'));
+  if (!backup || info.foundry === path.basename(backup)) return;
+  log(`Trazendo o mundo do Foundry (${path.basename(backup)})…`);
+  try {
+    const { importar } = require('./importar-foundry');
+    const { cenas, playlists, npcs } = await importar({ tar: backup, ...(/^foundry12-/.test(path.basename(backup)) ? { mundo: 'edgerunners-storys' } : {}), mesa: url, silencioso: true });
+    const ok = lista => lista.filter(item => item.status === 'ok').length;
+    const falhas = [...cenas, ...playlists, ...npcs].filter(item => item.status === 'erro').length;
+    log(`Do Foundry: ${ok(cenas)} cenas, ${ok(playlists)} playlists e ${ok(npcs)} fichas de NPC${falhas ? `; ${falhas} não vieram` : ''}.`);
+    if (!falhas) fs.writeFileSync(infoFile, `${JSON.stringify({ ...info, foundry: path.basename(backup) }, null, 2)}\n`);
+  } catch (error) {
+    log(`O mundo do Foundry não entrou (${error.message}). Rode o importar-mundo.bat.`);
+  }
 }
 
 if (require.main === module) {
@@ -233,7 +242,7 @@ if (require.main === module) {
     } else {
       console.log('\nPara o celular entrar pela rede de casa: $env:HOST=\'0.0.0.0\'; node Tabletop/testar.js');
     }
-    console.log('Cenas do Foundry: node Tabletop/importar-foundry.js --tar "<backup do Foundry>.tar" --mundo <mundo>');
+    console.log('O mundo do Foundry de novo (um backup mais novo): importar-mundo.bat, com esta janela aberta.');
     console.log('\nCtrl+C desliga.');
     let closing = false;
     const stop = () => { if (closing) return; closing = true; fechar().then(() => process.exit(0)); };
