@@ -57,3 +57,13 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
 5. Dá para largar, pegar, dar e equipar um item pela mesa, e a wiki mostra o mesmo.
 6. Um combate do começo ao fim, com dano, armadura, munição e Death Save, aparece igual na ficha da wiki.
 7. O servidor reinicia no meio da sessão, e todos voltam sozinhos de onde estavam.
+
+## O andamento
+
+- **Parte 1:** pronta e juntada (2026-12-16). No servidor, depois de publicar, o usuário roda uma vez
+  `sudo bash /srv/fieldbook/wiki/servidor/servicos.sh` (o backup novo, que não copia a mídia da mesa todo dia).
+- **Pendências de conferir ao juntar as outras:**
+  - com a parte 2, `Tabletop/mesa.test.js` e `mesa-ficha.test.js` mandam ficha do Foundry com a chave na wiki: virar a
+    chave para o Foundry antes (`m.virarChave('foundry')`), sem afrouxar o teste;
+  - o texto "O mestre leva para o Foundry quando estiver pronto" (o Início do jogador sem personagem) com a chave na wiki;
+  - virar a chave no painel recarrega e perde o que estava digitado sem salvar.
