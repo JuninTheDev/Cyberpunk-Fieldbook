@@ -79,6 +79,11 @@
     mostrar({ titulo: 'Esta aba saiu da mesa', textos: ['Você abriu a mesa em muitas abas ou aparelhos, e esta era a mais antiga.'], botoes: [{ texto: 'Voltar a usar esta aba', acao: () => location.reload() }, WIKI] });
   });
 
+  // Saiu da página: a conexão fecha na hora (o navegador guarda a página para o "voltar" com ela aberta, e a pessoa
+  // continuava contada na mesa). Voltou para a guardada: começa de novo.
+  window.addEventListener('pagehide', () => { if (S.fonte) S.fonte.close(); });
+  window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+
   // Para o mestre: a chave da campanha ainda está no Foundry, e os jogadores não entram aqui.
   const chave = document.createElement('a');
   chave.className = 'entrada-chave';
