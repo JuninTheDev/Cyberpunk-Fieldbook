@@ -29,6 +29,7 @@ const ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const RESERVED = new Set(['apagadas', 'night-city', 'todas', 'nova']);
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const PALETTE = ['#00ffd2', '#ff3864', '#f7d038', '#8f7bff', '#4dd0ff', '#ff8a3d'];
+const MESAS_DA_CAMPANHA = ['foundry', 'wiki'];
 const WORLD_RE = /^[a-z0-9_-]{0,80}$/i;
 // O que cada lista do Publicar marca para ir aos jogadores. As sessões (o resumo de cada sessão, em ordem) vieram
 // depois: um Publicar antigo sem elas vale como lista vazia.
@@ -53,7 +54,7 @@ function createCampaigns({ dataDir, legacyDir = dataDir, writeJsonAtomic, docsDi
   const readFile = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
   // ---------------- Lista ----------------
-  const clean = item => ({ id: item.id, nome: String(item.nome || item.id).slice(0, 60), nomeJogadores: String(item.nomeJogadores ?? (item.id === FIRST.id ? FIRST.nomeJogadores : '')).trim().slice(0, 60), cor: COLOR_RE.test(item.cor || '') ? item.cor : FIRST.cor, mundo: WORLD_RE.test(item.mundo || '') ? String(item.mundo || '') : '', criada: item.criada || null });
+  const clean = item => ({ id: item.id, nome: String(item.nome || item.id).slice(0, 60), nomeJogadores: String(item.nomeJogadores ?? (item.id === FIRST.id ? FIRST.nomeJogadores : '')).trim().slice(0, 60), cor: COLOR_RE.test(item.cor || '') ? item.cor : FIRST.cor, mundo: WORLD_RE.test(item.mundo || '') ? String(item.mundo || '') : '', mesa: item.mesa === 'wiki' ? 'wiki' : 'foundry', criada: item.criada || null });
   function list() {
     const data = readFile(listFile);
     const items = data && Array.isArray(data.campanhas) ? data.campanhas.filter(item => item && ID_RE.test(item.id)).map(clean) : [];
@@ -85,6 +86,7 @@ function createCampaigns({ dataDir, legacyDir = dataDir, writeJsonAtomic, docsDi
     if (fields.nomeJogadores !== undefined) campaign.nomeJogadores = String(fields.nomeJogadores).trim().slice(0, 60);
     if (fields.cor !== undefined) { if (!COLOR_RE.test(fields.cor)) throw Object.assign(new Error('Cor inválida (use #rrggbb).'), { status: 400 }); campaign.cor = fields.cor; }
     if (fields.mundo !== undefined) { if (!WORLD_RE.test(fields.mundo)) throw Object.assign(new Error('O mundo do Foundry é o id da pasta do mundo (letras, números e hífen).'), { status: 400 }); campaign.mundo = String(fields.mundo); }
+    if (fields.mesa !== undefined) { if (!MESAS_DA_CAMPANHA.includes(fields.mesa)) throw Object.assign(new Error('A mesa da campanha é foundry ou wiki.'), { status: 400 }); campaign.mesa = fields.mesa; }
     await save(items);
     return campaign;
   }
@@ -100,6 +102,9 @@ function createCampaigns({ dataDir, legacyDir = dataDir, writeJsonAtomic, docsDi
     }
     return true;
   }
+  // A mesa da campanha (a fase 1 da mesa nova, 2026-12): 'foundry' (o padrão) ou 'wiki'. Na wiki, ela é a dona da ficha:
+  // a compra aprovada, o inventário e as trocas valem na hora, e o Foundry não grava mais nos personagens dela.
+  const mesaNaWiki = id => { const campaign = get(id); return Boolean(campaign && campaign.mesa === 'wiki'); };
   // A campanha do mundo do Foundry aberto (pelo id do mundo que o Foundry informa).
   const byWorld = world => (world ? list().find(item => item.mundo && item.mundo === world) || null : null);
 
@@ -403,7 +408,7 @@ function createCampaigns({ dataDir, legacyDir = dataDir, writeJsonAtomic, docsDi
     return item ? { id: item.id, inicio: item.inicio, ate: new Date(endOf(item)).toISOString(), titulo: item.titulo || '' } : null;
   }
 
-  return { first: FIRST.id, list, get, create, update, remove, byWorld, readPublish, writePublish, readNews, writeNews, readShopRules, writeShopRules, readTable, writeTable, readDefects, writeDefect, readItemSecrets, writeItemSecret, publicClocks, readScript, readScriptImage, writeScript, listScripts, readAgenda, agendaView, addSession, updateSession, removeSession, upcoming, sessionNow, agendaUpdated, validId: id => ID_RE.test(String(id || '')) };
+  return { first: FIRST.id, list, get, create, update, remove, byWorld, mesaNaWiki, readPublish, writePublish, readNews, writeNews, readShopRules, writeShopRules, readTable, writeTable, readDefects, writeDefect, readItemSecrets, writeItemSecret, publicClocks, readScript, readScriptImage, writeScript, listScripts, readAgenda, agendaView, addSession, updateSession, removeSession, upcoming, sessionNow, agendaUpdated, validId: id => ID_RE.test(String(id || '')) };
 }
 
 module.exports = { createCampaigns, publishedOf };

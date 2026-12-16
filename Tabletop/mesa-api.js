@@ -29,6 +29,9 @@ const createNet = require('./mesa-netrun');
 const createAudio = require('./mesa-audio');
 const V = require('./mesa-visao');
 const P = require('./mesa-painel');
+// As partes novas do servidor (a fase 1 da mesa nova, 2026-12): cada uma é uma função que recebe o contexto da mesa (as
+// ajudas abaixo) e devolve { operations, estado, depois }. Veja "Os módulos" no FASE-1.md.
+const MODULOS = [];
 
 const ROUTES = /^\/api\/mesa(\/|$)/;
 // Uma cena importada do Foundry (paredes, tiles, tokens) passa de 64 KB; o resto é bem menor.
@@ -563,7 +566,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         personagens: fichas,
         ...npcsFor(state),
         arquiteturas: netFlow.arquiteturasFor(state)
-      } : { meus: fichas })
+      } : { meus: fichas }),
+      ...Object.assign({}, ...modulos.map(modulo => (modulo.estado ? modulo.estado(connection, state) : {})))
     };
   }
   // As fichas que cada um recebe: o mestre, todas as da campanha; o jogador, as dele.
@@ -682,6 +686,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       if (effects.npcs && isGm(viewer)) sendEvent(connection, 'npcs', npcsFor(state));
       if (effects.arquiteturas && isGm(viewer)) sendEvent(connection, 'arquiteturas', { arquiteturas: netFlow.arquiteturasFor(state) });
       if (effects.estiloDaMesa) sendEvent(connection, 'estiloDaMesa', { estilo: state.estiloDaMesa || null });
+      for (const modulo of modulos) if (modulo.depois) modulo.depois(connection, state, effects);
     }
     if (effects.fichas) sendCards(campaignId);
   }
@@ -1176,6 +1181,18 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     newId, fail, int, line, real, isGm, random, tableOf, save, broadcast, buscarTitulo: tituloDoYoutube,
     mediaUrl, mediaExists: (campaignId, name) => fs.existsSync(path.join(tableDir(campaignId), 'midia', name))
   });
+
+  // Os módulos: o contexto é o mesmo para todos.
+  //   operations: { 'itens.pegar': { mestre, local, run({ state, viewer, body, campaignId, connection, table, color }) } };
+  //   estado(connection, state): o que entra no evento "estado" de quem conecta (já filtrado para ele);
+  //   depois(connection, state, effects): depois de cada operação, o que mandar a esta conexão (com o sendEvent).
+  const modulos = MODULOS.map(criar => criar({
+    dataDir, charactersDir, wikiDir, campaigns, updateCharacter, random, die, pool, newId, fail, int, real, line, block,
+    isGm, canControl, tokenArg, sceneArg, naCena, sceneById, sceneIdOf, tokenFor, buildToken, fogShows, vePonto, olhosDe, ambienteDe,
+    readCharacter, readCharacters, sheetOf, combatFields, catalog, writeSheet, writeCharacter, refreshTokensOf, characterArg, gravando,
+    addEntry, systemEntry, authorOf, connections, sendEvent, sendCards, broadcast, save, tableOf, mediaArg, mediaUrl, idFor, wikiData, cleanNpc,
+    ajuda: combatFlow.ajuda, V, R
+  }));
 
   // mestre: só o mestre. local: só mexe na conexão de quem pediu (não grava nem avisa ninguém).
   const OPERATIONS = {
@@ -1818,7 +1835,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     // A NET: as arquiteturas (mesa-netrun.js).
     ...netFlow.operations,
     // Playlists, o que toca e a importação das playlists do Foundry: mesa-audio.js.
-    ...audioFlow.operations
+    ...audioFlow.operations,
+    ...Object.assign({}, ...modulos.map(modulo => modulo.operations || {}))
   };
 
   // ---------------- Rotas ----------------

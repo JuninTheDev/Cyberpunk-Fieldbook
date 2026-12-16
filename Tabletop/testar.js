@@ -9,7 +9,6 @@
 //   node Tabletop/testar.js --limpar   apaga os dados de teste e começa de novo
 //   $env:HOST='0.0.0.0'                deixa o celular entrar pela rede de casa
 //   $env:PORTA='8011'                  outra porta
-const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
 const { createRequire, wrap } = require('module');
@@ -20,35 +19,10 @@ const vm = require('vm');
 const here = __dirname;
 const root = path.resolve(here, '..');
 const createTableApi = require('./mesa-api');
+const { carregarPagina } = require('./pagina');
 const SEMENTE = 8; // muda quando os dados de teste mudam de formato: os antigos são refeitos
 // As cenas do Foundry entram sozinhas nos dados de teste quando o backup completo está neste computador.
 const BACKUP_FOUNDRY = path.join(process.env.USERPROFILE || '', 'Backups', 'Night City Fieldbook', 'foundry12-completo-2026-10-12.tar');
-
-const contentTypes = { '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
-// A página da mesa (na integração, o server.js entrega estes mesmos arquivos).
-const files = {
-  '/mesa': path.join(here, 'mesa.html'),
-  '/mesa.html': path.join(here, 'mesa.html'),
-  '/mesa.js': path.join(here, 'mesa.js'),
-  '/mesa-visao.js': path.join(here, 'mesa-visao.js'),
-  '/mesa-tocador.js': path.join(here, 'mesa-tocador.js'),
-  '/mesa-painel.js': path.join(here, 'mesa-painel.js'),
-  '/mesa-areas.js': path.join(here, 'mesa-areas.js'),
-  '/mesa-net.js': path.join(here, 'mesa-net.js'),
-  '/mesa.css': path.join(here, 'mesa.css')
-};
-
-// A página da mesa como estava quando o teste ligou. O Node carrega o código do servidor uma vez só: entregar a página
-// do disco, editada depois, junta página nova com servidor velho (a operação nova volta "Operação desconhecida"). A
-// versão junta a página e o servidor: quando o teste reinicia com código novo, a página aberta avisa para recarregar.
-function carregarPagina() {
-  const pagina = new Map();
-  for (const [rota, arquivo] of Object.entries(files)) pagina.set(rota, { conteudo: fs.readFileSync(arquivo), tipo: contentTypes[path.extname(arquivo)] });
-  const hash = crypto.createHash('sha1');
-  const codigo = [...new Set(Object.values(files)), ...['mesa-api.js', 'mesa-combate.js', 'mesa-luta.js', 'mesa-netrun.js', 'mesa-regras.js', 'mesa-2077.js', 'mesa-audio.js'].map(nome => path.join(here, nome)), path.join(root, 'personagem-jogo.js')];
-  for (const arquivo of codigo) hash.update(fs.readFileSync(arquivo));
-  return { pagina, versao: hash.digest('hex').slice(0, 12) };
-}
 
 // Como no server.js: grava num temporário com nome único e troca, tentando de novo se o Windows segurar o arquivo.
 let temporaryCount = 0;
@@ -81,7 +55,7 @@ function carregarWiki(dados) {
     if (nome === './api-personagens') {
       const real = carregar(nome);
       const embrulho = opcoes => (characterApi = real(opcoes));
-      embrulho.ROUTES = real.ROUTES;
+      Object.assign(embrulho, real); // ROUTES, limiteDeTentativas, ipDoCliente…
       return embrulho;
     }
     return carregar(nome);

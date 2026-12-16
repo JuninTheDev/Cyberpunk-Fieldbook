@@ -70,6 +70,20 @@
     setTimeout(() => item.remove(), tipo === 'erro' ? 6000 : 3500);
   }
 
+  // ---------------- Os módulos da página (a fase 1 da mesa nova, 2026-12) ----------------
+  // Cada parte nova é um arquivo à parte, carregado depois deste, que se liga por window.Mesa (no fim do arquivo):
+  //   ao(evento, fn): um evento do servidor (o nome dele) ou da página ('estado', 'cena', 'token', 'fichas', 'selecao',
+  //     'aba', 'ferramenta'), depois de o mesa.js tratar o dele;
+  //   camada(lugar, fn): desenha no mapa, em px da cena: 'chao' (sobre os tiles), 'tokens' (sobre os tokens) ou 'topo';
+  //   tecla(combinacao, fn): um atalho ('i', 'ctrl+z', 'shift+d'), fora dos campos; fn devolve false para não segurar.
+  const ouvintes = new Map();
+  const camadas = { chao: [], tokens: [], topo: [] };
+  const teclas = new Map();
+  const ao = (evento, fn) => { if (!ouvintes.has(evento)) ouvintes.set(evento, []); ouvintes.get(evento).push(fn); };
+  const avisarModulos = (evento, data) => { for (const fn of ouvintes.get(evento) || []) { try { fn(data); } catch (error) { console.error(`Mesa (módulo): ${evento}`, error); } } };
+  const desenharCamada = (lugar, agora, px) => { for (const fn of camadas[lugar]) { ctx.save(); try { fn({ ctx, agora, px, cena: S.cena }); } catch (error) { console.error(`Mesa (camada ${lugar})`, error); } ctx.restore(); } };
+  const combinacaoDe = event => [event.ctrlKey || event.metaKey ? 'ctrl' : '', event.altKey ? 'alt' : '', event.shiftKey ? 'shift' : '', String(event.key || '').toLowerCase()].filter(Boolean).join('+');
+
   // ---------------- Servidor ----------------
   const comCampanha = pathname => `${pathname}?campanha=${encodeURIComponent(S.campanha || '')}`;
   async function op(tipo, dados = {}) {
@@ -110,7 +124,8 @@
     ligacao.textContent = 'conectando…';
     const fonte = new EventSource(comCampanha('/api/mesa/eventos'));
     S.fonte = fonte;
-    const on = (evento, fn) => fonte.addEventListener(evento, event => { try { fn(JSON.parse(event.data)); } catch (error) { console.error(`Mesa: ${evento}`, error); } });
+    const tratados = new Set();
+    const on = (evento, fn) => { tratados.add(evento); fonte.addEventListener(evento, event => { try { const data = JSON.parse(event.data); fn(data); avisarModulos(evento, data); } catch (error) { console.error(`Mesa: ${evento}`, error); } }); };
     on('estado', data => { ligacao.className = 'ligacao ok'; ligacao.textContent = 'ao vivo'; aplicarEstado(data); });
     on('cena', data => { carregarCena(data.cena); renderTudo(); });
     on('cenas', data => { S.cenas = data.cenas; S.cenaAtiva = data.cenaAtiva; renderTopo(); renderCenaPainel(); });
@@ -161,6 +176,8 @@
       if (S.retrato) renderRetratoJanela();
     });
     on('atividade', receberAtividade);
+    // Os eventos que só um módulo trata.
+    for (const evento of ouvintes.keys()) if (!tratados.has(evento)) on(evento, () => {});
     fonte.onerror = () => {
       ligacao.className = 'ligacao caiu';
       ligacao.textContent = fonte.readyState === EventSource.CLOSED ? 'fora do ar' : 'reconectando…';
@@ -1384,6 +1401,7 @@
     ctx.fillRect(0, 0, cena.largura, cena.altura);
     if (pronta(S.fundo)) ctx.drawImage(S.fundo, 0, 0, cena.largura, cena.altura);
     desenharTiles(px);
+    desenharCamada('chao', agora, px);
     desenharLuz();
     desenharGrade(px);
     if (S.nevoaCanvas) {
@@ -1405,6 +1423,7 @@
       desenharToken(token, token.vx, token.vy, agora, px);
     }
     desenharRotulosDosAgarroes(px);
+    desenharCamada('tokens', agora, px);
     desenharTokensNaArea(px);
     if (gm() && S.ferramenta === 'tiles') desenharTileEscolhido(px);
     if (gm() && S.ferramenta === 'luzes') desenharLuzes(px);
@@ -1414,6 +1433,7 @@
     for (const outro of S.atividade.values()) if (outro.regua && outro.regua.length === 2) desenharRegua(outro.regua[0], outro.regua[1], outro.cor, px, outro.nome);
     desenharPings(agora, px);
     desenharCursores(agora, px);
+    desenharCamada('topo', agora, px);
   }
   // Tiles: imagens e vídeos postos sobre o mapa (no Foundry, os objetos do cenário e os nós da NET). O escondido só o
   // mestre recebe, e vê pela metade.
@@ -5404,5 +5424,19 @@
   abrirAba(store.get('aba') && document.querySelector(`.abas [data-aba="${store.get('aba')}"]`) ? store.get('aba') : 'rolagens', { expandir: false });
   if (document.fonts) document.fonts.load('600 12px Oxanium').then(redesenhar).catch(() => {});
   requestAnimationFrame(quadro);
-  iniciar();
+
+  // Os atalhos dos módulos: antes dos da página, e fora dos campos de texto.
+  window.addEventListener('keydown', event => {
+    if (event.target.closest && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+    const fn = teclas.get(combinacaoDe(event));
+    if (fn && fn(event) !== false) { event.preventDefault(); event.stopImmediatePropagation(); }
+  }, true);
+  window.Mesa = {
+    S, $, $$, esc, gm, op, aviso, store, redesenhar, grade, ctx, canvas, config,
+    ao, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
+    abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre
+  };
+  // Os módulos vêm depois deste arquivo: a mesa conecta quando todos carregaram.
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => iniciar());
+  else iniciar();
 })();
