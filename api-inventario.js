@@ -100,7 +100,7 @@ module.exports.createInventory = function createInventory({ charactersDir, write
     // A ficha da wiki: nada espera. desfazer: o último movimento, que ainda dá para voltar.
     if (viva(doc)) {
       const ultimo = doc.mesa.desfazer;
-      return { seq, ops: [], projetado: itemsOf(doc.mesa), mesaAberta: false, naHora: true, desfazer: ultimo ? { id: ultimo.op, autor: ultimo.autor, quando: ultimo.quando } : null };
+      return { seq, ops: [], projetado: itemsOf(doc.mesa), lugares: Array.isArray(doc.mesa.lugares) ? doc.mesa.lugares : [], mesaAberta: false, naHora: true, desfazer: ultimo ? { id: ultimo.op, autor: ultimo.autor, quando: ultimo.quando } : null };
     }
     const r = await loadRules();
     // A mesa aberta vai junto (o C136): a página confere a sombra do arraste com as mesmas travas do pedido.
