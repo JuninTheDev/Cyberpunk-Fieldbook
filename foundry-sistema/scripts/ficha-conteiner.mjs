@@ -16,6 +16,7 @@ import { conferirLugar, conteinerTemGrade, LADO_DO_CONTEINER, podeJuntar } from 
 import { arrumarAtor, juntarNaGrade, lugaresDe, moverNaGrade, receberNaGrade } from './inventario-grade.mjs';
 import { upgradesDaPilha } from './pilhas.mjs';
 import { estadoDe, itemNaRegra } from './regras-grade-ator.mjs';
+import { acoesDoConteiner, aoAbrirOMenu, lugarDoConteiner } from './menu-do-inventario.mjs';
 import { compraDoModelo, JEITOS, MODELOS } from './trocas/regras-banca.mjs';
 import { abrirNegociar } from './trocas/negociar.mjs';
 import { devolver, FLAG_DA_APREENSAO } from './revista.mjs';
@@ -154,6 +155,12 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
       aoJuntar: (item, alvo) => (documento(item) && documento(alvo) ? juntarNaGrade(documento(item), documento(alvo)) : null),
       aoAbrir: item => documento(item)?.sheet.render(true),
       aoSelecionar: id => { this.#escolhidoNaGrade = id; },
+      // O menu de contexto (o C158): para o jogador, o Pegar; para o mestre, também o segredo, criar e apagar.
+      menu: {
+        chave: ator.uuid, ordem: 'conteiner', aoAbrir: aoAbrirOMenu,
+        doItem: item => acoesDoConteiner(documento(item), { para: this.#parceiro, podeApagar: podeApagarItem(ator, documento(item), this.#quemApaga()), ficha: { parte: () => this.#pegarUmaParte(documento(item)), apagar: () => this.apagarItem(documento(item), { perguntar: true }) } }),
+        doLugar: () => lugarDoConteiner({ editavel, podeCriar: ator.isOwner && (game.user.isGM || ator.system.permissoes.criar), ficha: { arrumar: () => arrumarAtor(ator), criar: tipo => this.#criarDoTipo(tipo) } })
+      },
       receber: ator.isOwner ? (item, destino) => receberNaGrade(ator, fromUuidSync(item.uuid), destino) : null
     });
   }
@@ -163,6 +170,10 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
     this.#desligarGrade?.();
     this.#desligarGrade = null;
   }
+
+  // A janela que sai para a do sistema (ou volta) muda de documento: os gestos da grade são ligados de novo na janela nova.
+  _onDetach(de, para) { super._onDetach(de, para); this.#montarGrade(); }
+  _onAttach(de, para) { super._onAttach(de, para); this.#montarGrade(); }
 
   static #arrumarInventario() { return arrumarAtor(this.actor); }
 
@@ -197,18 +208,19 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   // O "+" da categoria (o item-create do CORE): o mestre, ou o jogador com "Criar e pôr itens". O item novo tem o nome
   // do tipo e abre para ser preenchido.
-  static async #criarItem(evento, alvo) {
+  static #criarItem(evento, alvo) { return this.#criarDoTipo(alvo.dataset.tipo); }
+  async #criarDoTipo(tipo) {
     if (!game.user.isGM && !this.actor.system.permissoes.criar) return;
-    const tipo = alvo.dataset.tipo;
     const [criado] = await this.actor.createEmbeddedDocuments('Item', [{ name: game.i18n.localize(`TYPES.Item.${tipo}`), type: tipo }]);
     criado?.sheet.render(true);
   }
 
   // Apagar: o mestre, ou o jogador com "Apagar itens" (o players-delete do CORE). O que está instalado no item sai junto.
-  static async #apagarItem(evento, alvo) {
-    const item = this.#item(alvo);
-    const contexto = () => ({ editavel: this.isEditable, presente: fromUuidSync(this.actor.uuid) === this.actor, mestre: game.user.isGM });
-    const permitido = () => podeApagarItem(this.actor, item, contexto());
+  // perguntar: sempre com a confirmação, também com ela desligada na configuração (o menu do inventário, o C158).
+  static #apagarItem(evento, alvo) { return this.apagarItem(this.#item(alvo)); }
+  #quemApaga() { return { editavel: this.isEditable, presente: fromUuidSync(this.actor.uuid) === this.actor, mestre: game.user.isGM }; }
+  async apagarItem(item, { perguntar = false } = {}) {
+    const permitido = () => podeApagarItem(this.actor, item, this.#quemApaga());
     if (!permitido()) return;
     const arvore = () => apagarComInstalados(item.id, this.actor.items.map(outro => ({ id: outro.id, instaladoEm: outro.system.instaladoEm ?? '' })), true).apagar;
     const dentro = arvore().slice(1);
@@ -216,10 +228,10 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
     const aviso = locais.length ? '<p class="dica">Instalado em: ' + locais.map(local => foundry.utils.escapeHTML(local)).join(', ') + '.</p>' : '';
     // O contêiner conserva o C25: o conteúdo instalado sai junto, com um aviso obrigatório mesmo sem a opção.
     const conteudo = dentro.length ? '<p class="dica">O conteúdo instalado sai junto: ' + dentro.map(id => foundry.utils.escapeHTML(this.actor.items.get(id).name)).join(', ') + '.</p>' : '';
-    const confirmar = dentro.length || pedeConfirmacaoAoApagar(config('confirmarExclusaoItem'), locais);
+    const confirmar = perguntar || dentro.length || pedeConfirmacaoAoApagar(config('confirmarExclusaoItem'), locais);
     const ok = !confirmar || await DialogV2.confirm({ window: { title: 'Apagar item' }, rejectClose: false, content: '<p>Apagar <b>' + foundry.utils.escapeHTML(item.name) + '</b> do contêiner?</p>' + aviso + conteudo });
     if (!ok || !permitido()) return;
-    if ((!dentro.length && arvore().length > 1) || lugaresDaInstalacao(item, this.actor.items.contents).some(local => !locais.includes(local))) return FichaConteiner.#apagarItem.call(this, evento, alvo);
+    if ((!dentro.length && arvore().length > 1) || lugaresDaInstalacao(item, this.actor.items.contents).some(local => !locais.includes(local))) return this.apagarItem(item, { perguntar });
     await this.actor.deleteEmbeddedDocuments('Item', arvore());
   }
 
@@ -230,8 +242,8 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   // Pegar (ou comprar, na loja) uma parte da pilha (o purchaseFraction do CORE): a janela pergunta quantos, começando na
   // metade; na loja, com o preço da unidade.
-  static async #pegarParte(evento, alvo) {
-    const item = this.#item(alvo);
+  static #pegarParte(evento, alvo) { return this.#pegarUmaParte(this.#item(alvo)); }
+  async #pegarUmaParte(item) {
     if (!item) return;
     const pilha = quantidadeDe(item.type, item.system);
     const [verbo, botao] = this.actor.system.permissoes.deGraca ? ['Pegar', 'Pegar tudo'] : ['Comprar', 'Comprar tudo'];

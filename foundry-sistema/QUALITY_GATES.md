@@ -736,6 +736,11 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
 - **O passo com o jogador, na rodada parcial, precisa dele** (ciclo 268): além do "Foundry 14 abre", o `SO_PASSOS` leva
   "personagem novo: HP 10", "cena: Atiradora" e "jogador: entra no mesmo mundo", nesta ordem, e só então os passos novos
   têm o Alvo, o Capanga e o navegador do jogador.
+- **A recusa do servidor esconde o pedido a mais** (ciclo 269): o arraste com outro item escolhido mandava dois pedidos,
+  e o segundo era recusado; a fila ficava certa, e a mutação sobrevivia. O passo conta os pedidos que saem da página
+  (`window.fetch`), e não só os que entram na fila.
+- **O item de teste leva o uso do lugar dele** (ciclo 269): o colete no tronco, sem `equipada`, conta como carregando, e a
+  trava do combate não pegava. A linha de teste que a mesa mandaria vestida vai vestida.
 - **A ordem dos tokens criados juntos varia** (ciclo 268): o C152 criava cinco de uma vez e lia a resposta, e depois a
   lista, na ordem do pedido; passou sozinho e caiu na suíte inteira. O passo acha o token pela posição, e a lista da
   janela passou a ter ordem própria (os derrotados, e pelo nome).

@@ -240,7 +240,10 @@ test('C109: o cursor do teclado anda sem passar da borda, troca de lugar com Pag
 test('C109: a tela não usa o Foundry nem o DOM no carregamento (a wiki usa o mesmo arquivo); a ficha tem a aba e o estilo', () => {
   const fonte = fs.readFileSync(new URL('../../foundry-sistema/scripts/compartilhado/grade-ui.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(fonte, /\b(game|foundry|ui|Hooks|CONFIG)\./);
-  assert.deepEqual([...fonte.matchAll(/^import .* from '([^']+)';/gm)].map(m => m[1]), ['./regras-grade.mjs']);
+  assert.deepEqual([...fonte.matchAll(/^import .* from '([^']+)';/gm)].map(m => m[1]), ['./regras-grade.mjs', './menu-da-grade.mjs']);
+  // O menu de contexto (o C158) também: ele vai junto para a wiki, e não importa nada.
+  const menu = fs.readFileSync(new URL('../../foundry-sistema/scripts/compartilhado/menu-da-grade.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(menu, /\b(game|foundry|ui|Hooks|CONFIG)\.|^import /m);
   const ficha = fs.readFileSync(new URL('../../foundry-sistema/scripts/ficha-personagem.mjs', import.meta.url), 'utf8');
   assert.match(ficha, /\{ id: 'inventario', label: 'Inventário', icon: 'fa-solid fa-table-cells' \}/);
   assert.match(ficha, /inventario: aba\('inventario'\)/);
@@ -264,7 +267,7 @@ test('C110: a wiki serve ao jogador a tela e a regra da grade (o módulo e o que
     }
   }
   assert.deepEqual(modulos, ['foundry-sistema/scripts/compartilhado/grade-ui.mjs', 'foundry-sistema/scripts/compartilhado/prontidao.mjs', 'foundry-sistema/scripts/compartilhado/imagens-dos-itens.mjs',
-    'foundry-sistema/scripts/compartilhado/regras-grade.mjs', 'foundry-sistema/scripts/compartilhado/familias-do-catalogo.mjs']);
+    'foundry-sistema/scripts/compartilhado/regras-grade.mjs', 'foundry-sistema/scripts/compartilhado/menu-da-grade.mjs', 'foundry-sistema/scripts/compartilhado/familias-do-catalogo.mjs']);
   for (const arquivo of [...modulos, 'foundry-sistema/styles/grade.css']) assert.ok(publicos.guardados.includes(`/${arquivo}`), arquivo);
   assert.match(fs.readFileSync(new URL('server.js', raiz), 'utf8'), /'\.mjs': 'text\/javascript; charset=utf-8'/);
   // A ficha da wiki carrega os mesmos módulos (a tela e, desde o C112, a regra, para mexer) e o CSS, e tem a aba.

@@ -1976,8 +1976,8 @@
   const readiness = (itens, lugares) => (prontidao ? prontidao.htmlDaProntidao(prontidao.prontidaoDoInventario(itens, lugares)) : '');
   // Como mexer: a ajuda da grade que se mexe, fechada (a quem já sabe, ela só ocupava a tela).
   const GRADE_AJUDA = criacao => `<details class="cc-grade-ajuda" data-cc-grade-ajuda><summary>Como mexer</summary><p>${criacao
-    ? 'Arraste, ou toque no item e depois no lugar; o teclado também. O lugar muda o uso (o corpo equipa, o esconderijo e o porta-malas guardam), e o mestre leva este arranjo ao importar.'
-    : 'Arraste para mudar de lugar (ou toque no item e depois no lugar; no teclado, Enter pega, as setas andam e Enter solta); R gira; Shift + clique divide a pilha; soltar uma pilha na outra junta. Tocar no item acende onde ele cabe e mostra embaixo o que se faz com ele (girar, dividir, cancelar). Apagar, dar, usar e recarregar são na mesa.'}</p></details>`;
+    ? 'Arraste, ou toque no item e depois no lugar; o teclado também. O botão direito (no celular, segurar e soltar) abre o menu do item. O lugar muda o uso (o corpo equipa, o esconderijo e o porta-malas guardam), e o mestre leva este arranjo ao importar.'
+    : 'O botão direito num item ou num lugar abre o menu com o que se pode pedir (no celular, segure e solte, ou toque no ⋯; no teclado, Shift + F10). Arraste para mudar de lugar (ou toque no item e depois no lugar; no teclado, Enter pega, as setas andam e Enter solta); R gira; Shift + clique divide a pilha; soltar uma pilha na outra junta. Tocar no item acende onde ele cabe e mostra embaixo o que se faz com ele (girar, dividir, cancelar). Apagar, dar, usar e recarregar são na mesa.'}</p></details>`;
   // Cada grade da tela ganha o grupo dela (a tela se redesenha inteira a cada mudança).
   const markGroups = holder => { for (const bloco of holder.querySelectorAll('.grade-bloco')) bloco.dataset.grupo = groupOfPlace((bloco.querySelector('[data-lugar]') || {}).dataset?.lugar || ''); };
   // A aba Inventário: a grade como está na mesa do Foundry 14 (o que ele mandou por último). Para o dono e o mestre, o
@@ -2028,6 +2028,13 @@
       await drawInventory(root, doc, id);
       return erro ? { ok: false, motivo: erro } : { ok: true, motivo: '' };
     };
+    const conferirMover = (item, destino) => (samePlace(item.grade, destino) ? null : regrasGrade.conferirOperacao(projetado, lugares, { tipo: 'mover', item: item.id, para: destino }, { body, ...travas }));
+    // O Desfazer (o C138): cancela um pedido que ainda espera a mesa; o servidor recusa se ela já o aplicou.
+    const cancelar = async op => {
+      const resposta = await api(`api/personagens/${id}/inventario/ops/${encodeURIComponent(op)}/cancelada`, { method: 'POST', body: {} });
+      if (resposta.status !== 200) window.wikiPopup.toast(resposta.data.erro || 'Não consegui desfazer o pedido.', { tone: 'bad' });
+      return drawInventory(root, doc, id);
+    };
     if (holder.ccDesligar) holder.ccDesligar();
     const itens = withTableData(projetado.filter(item => item.grade), doc.mesa);
     const quadro = root.querySelector('[data-cc-prontidao]');
@@ -2041,11 +2048,27 @@
       selecionado: projetado.some(item => item.id === gradeSelected) ? gradeSelected : '', aoSelecionar: escolhido => { gradeSelected = escolhido; },
       pendentes: pendentes.flatMap(op => [op.item, op.alvo, op.tipo === 'dividir' ? op.id : ''].filter(Boolean)),
       // A sombra do arraste com as travas do pedido (o C136): em combate e com a mesa aberta, o servidor recusaria.
-      conferir: (item, destino) => (samePlace(item.grade, destino) ? null : regrasGrade.conferirOperacao(projetado, lugares, { tipo: 'mover', item: item.id, para: destino }, { body, ...travas })),
+      conferir: conferirMover,
       aoMover: (item, destino) => (samePlace(item.grade, destino) ? null : pedir({ tipo: 'mover', item: item.id, para: destino })),
       aoDividir: item => (criacao ? window.wikiPopup.toast('Antes da importação, a grade só muda de lugar: dividir e juntar são na mesa.', { tone: 'bad' }) : splitStack(item, projetado, lugares, body, pedir)),
       podeJuntar: (item, alvo) => regrasGrade.podeJuntar(item, alvo),
-      aoJuntar: (item, alvo) => pedir({ tipo: 'juntar', item: item.id, alvo: alvo.id })
+      aoJuntar: (item, alvo) => pedir({ tipo: 'juntar', item: item.id, alvo: alvo.id }),
+      // O menu de contexto (o C158): o que a wiki pede à mesa, sem dividir nem juntar antes da importação; em combate, sacar e
+      // guardar aparecem apagados, com o porquê.
+      menu: {
+        chave: `ficha:${id}`,
+        doItem: (item, acoes) => {
+          if (criacao) return { dividir: null, juntar: null };
+          const mais = {};
+          const ultimo = pendentes.at(-1);
+          if (ultimo && [ultimo.item, ultimo.alvo, ultimo.id].includes(item.id)) mais.desfazer = { texto: 'Desfazer o pedido', icone: 'desfazer', fazer: () => cancelar(ultimo.id) };
+          if (!acoes.lugar && travas.emCombate) {
+            const livre = gradeUi.acaoPrincipal(item, gradeUi.destinosDoItem(item, lugares, (outro, destino) => regrasGrade.conferirOperacao(projetado, lugares, { tipo: 'mover', item: outro.id, para: destino }, { body })));
+            if (livre) mais.lugar = { texto: livre.texto, icone: livre.texto === 'Guardar' || livre.texto === 'Pegar' ? 'guardar' : 'mao', motivo: conferirMover(item, livre.destino) || '', move: true, fazer: () => pedir({ tipo: 'mover', item: item.id, para: livre.destino }) };
+          }
+          return mais;
+        }
+      }
     });
     markGroups(holder);
     // As abas dos lugares acompanham os lugares (o veículo novo, a mochila).
@@ -2060,14 +2083,8 @@
     const selo = criacao ? '' : [mesa && mesa.aberta ? '<b class="cc-ok">Na mesa agora</b>: o mestre aplica em instantes.' : mesa ? '<b>A mesa está fechada</b>: o que você mexer entra quando o mundo abrir.' : '', pendentes.length ? `<b class="cc-wait" data-cc-grade-pendentes>Pendente (${pendentes.length})</b> <button class="action cc-ghost" type="button" data-cc-grade-desfazer="${esc(pendentes.at(-1).id)}">↶ Desfazer o último pedido</button>` : ''].filter(Boolean).join(' · ');
     const seloEl = root.querySelector('[data-cc-grade-selo]');
     if (seloEl) seloEl.innerHTML = selo;
-    // O Desfazer (o C138): cancela o último pedido que ainda espera a mesa; o servidor recusa se ela já o aplicou.
     const desfazer = seloEl && seloEl.querySelector('[data-cc-grade-desfazer]');
-    if (desfazer) desfazer.addEventListener('click', async () => {
-      desfazer.disabled = true;
-      const resposta = await api(`api/personagens/${id}/inventario/ops/${encodeURIComponent(desfazer.dataset.ccGradeDesfazer)}/cancelada`, { method: 'POST', body: {} });
-      if (resposta.status !== 200) window.wikiPopup.toast(resposta.data.erro || 'Não consegui desfazer o pedido.', { tone: 'bad' });
-      return drawInventory(root, doc, id);
-    });
+    if (desfazer) desfazer.addEventListener('click', () => { desfazer.disabled = true; return cancelar(desfazer.dataset.ccGradeDesfazer); });
     // As recusas das últimas 24 h, da mais nova; a que chegou com a página aberta, também num aviso.
     const recusadas = ops.filter(op => op.estado === 'recusada').sort((x, y) => String(y.decidido).localeCompare(String(x.decidido)));
     const lista = root.querySelector('[data-cc-grade-recusas]');

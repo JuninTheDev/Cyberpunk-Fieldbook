@@ -12175,6 +12175,36 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Fica para o próximo:** as decisões do mestre do ciclo 259 (o coldre como "fácil acesso"; o recarregar com a munição
   do esconderijo).
 
+### Ciclo 269 (2026-12-16): C158, o menu de contexto do inventário (sessão KouArt)
+
+- **Origem:** o pedido do usuário de 2026-12-16: o botão direito num item ou num lugar do inventário abre um menu com o que
+  se faz ali. A equipe do inventário (as funções, o funcionamento, o visual e o juiz) fechou o desenho antes do código, e o
+  juiz do visual conferiu as fotos.
+- **Entrega:**
+  - `compartilhado/menu-da-grade.mjs`: a ordem das ações por tipo (no máximo sete linhas à vista), as gavetas, o teclado, a
+    posição e a marcação. Sem o Foundry e sem nada no carregamento: a wiki usa o mesmo arquivo (está no
+    `arquivos-publicos.js`).
+  - `grade-ui.mjs`: os gestos que o abrem (o botão direito, Shift + F10, segurar e soltar, o ⋯) e as ações que a grade já
+    fazia; quem a usa soma as dele pela opção `menu`.
+  - `menu-do-inventario.mjs`: as ações da ficha e do contêiner. Só chama o que já existia por um botão: nenhuma regra nova.
+  - `criador.js`: na wiki, o que a fila pede à mesa, o Desfazer do pedido e, em combate, a linha apagada com o porquê.
+- **O menu continua aberto quando a mesa atualiza.** Ele volta para a grade redesenhada, na mesma gaveta e na mesma linha.
+  As linhas não trocam de lugar: o que mudou apaga. O clique confere de novo e, se a ação já não é a mesma, não faz nada.
+- **Apagar pelo menu sempre pergunta**, mesmo com a confirmação desligada. Instalar um cyberware que não pede cirurgia
+  também, porque a Humanidade sai na hora. A ficha e o contêiner ganharam o `apagarItem(item, { perguntar })`.
+- **Defeitos antigos corrigidos no caminho:**
+  - com um item escolhido, arrastar outro dentro do mesmo lugar mandava também o escolhido para lá (o clique do fim do
+    arraste);
+  - a ficha solta numa janela do sistema perdia o arraste, o toque e a tecla R (os gestos ficavam na janela antiga);
+  - a Mochila se oferecia no "Mover para…" da mochila vestida.
+- **Testes de referência:** G3, `menu-da-grade.test.mjs`. A wiki, três passos "C158" no cenário `inventario`, com o mouse, o
+  teclado e o toque de verdade. G4, dois passos "C158", com o navegador do jogador no saque e na ficha de outro.
+- **Portões:** G1 e G2 limpos; G3 1053/1053; G4 405/405 (760 s; a rodada inteira de antes caiu em dois passos que conferem a lista exata de botões da folha do item, o C130 e o C132: o ⋯ entrou nela); os isolados, 273 de 274 (um pulado); a wiki: `inventario` 9/9, `criador` 68/68, `trocas` 11/11, `jogadores` 27/27, `app` 6/6, `documentos` 11/11 e `base` 25/25.
+- **Mutações:** 56 de 56 caíram: 13 no G3, 21 no cenário da wiki e 22 no G4. Treze tinham sobrevivido na primeira rodada, e os testes foram reforçados (o nome do item numa linha, a borda da tela, o botão direito no meio do arraste, o pedido a mais, o porquê do item que mudou, o Apagar no contêiner, a arma da mão antes da do coldre, o colete inteiro, o pente vazio, a tecla que vazava, a outra ficha que redesenha). Os 44 px do toque têm duas regras no CSS: a mutação tira as duas. Os arquivos voltaram pelo md5.
+- **Aberto:** dividir uma pilha de munição ou de droga mostra "Retire os upgrades antes de dividir a pilha." mesmo sem
+  nenhum upgrade (é a cópia do CORE, `pilhas.mjs`). O menu deixa o Dividir mais à mão: calar o aviso quando não há upgrade
+  é decisão do usuário.
+
 ### Ciclo 268 (2026-12-15): C150 a C157, os dois pacotes do mestre (sessão KouArt)
 
 - **Origem:** os itens 13 a 20 da revisão do inventário de 2026-12-10, que esperavam o mestre. Ele viu as opções e

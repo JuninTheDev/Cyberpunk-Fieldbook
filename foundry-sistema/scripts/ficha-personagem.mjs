@@ -30,6 +30,7 @@ import { upgradesDaPilha } from './pilhas.mjs';
 import { bodyDoAtor, compatDoItem, detalheDoItem, estadoDe, estaComOPersonagem, itemNaRegra } from './regras-grade-ator.mjs';
 import { planoDeEmpunhar } from './compartilhado/planos-da-grade.mjs';
 import { abrirKits } from './kits.mjs';
+import { acoesDoLugar, acoesDoPersonagem, aoAbrirOMenu } from './menu-do-inventario.mjs';
 import { lugaresDaInstalacao, pedeConfirmacaoAoApagar, podeApagarItem, podeEditarParaApagar } from './exclusao-item.mjs';
 import { alternarRecolhida, apagarComInstalados, descarregaAoApagar, divisaoDaPilha, marcarRecolhidas, passaNaBusca } from './regras-inventario.mjs';
 import { controlesDoEfeito, estadoDoEfeito, resumoDasMudancas, usoQueLiga } from './regras-efeitos.mjs';
@@ -327,6 +328,18 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
       principal: item => this.#principalDoItem(documento(item), item, itens, lugares, body),
       aoPrincipal: item => this.#fazerPrincipal(documento(item), item, itens, lugares, body),
       aoSelecionar: id => { this.#escolhidoNaGrade = id; },
+      // O menu de contexto (o C158): as ações da ficha, por cima das da grade.
+      menu: {
+        chave: ator.uuid, aoAbrir: aoAbrirOMenu,
+        doItem: item => acoesDoPersonagem(documento(item), { editavel: this.isEditable, ficha: {
+          principal: () => this.#principalDoItem(documento(item), item, itens, lugares, body), fazerPrincipal: () => this.#fazerPrincipal(documento(item), item, itens, lugares, body),
+          bancada: () => FichaPersonagem.#abrirABancada(documento(item)), apagar: () => this.apagarItem(documento(item), { perguntar: true })
+        } }),
+        doLugar: lugar => acoesDoLugar(ator, lugar, { editavel: this.isEditable, podeCriar: podeCriarItemNaFicha(ator), ficha: {
+          arrumar: () => FichaPersonagem.#arrumarInventario.call(this), kits: () => FichaPersonagem.#abrirKits.call(this),
+          criar: async tipo => (await criarItemNaFicha(ator, tipo))?.sheet.render(true)
+        } })
+      },
       // O item de outra grade aberta (o saque, outro personagem) solto nesta (o C109, parte 2).
       receber: this.isEditable ? (item, destino) => receberNaGrade(ator, fromUuidSync(item.uuid), destino) : null
     });
@@ -383,6 +396,10 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
     this.#desligarGrade?.();
     this.#desligarGrade = null;
   }
+
+  // A janela que sai para a do sistema (ou volta) muda de documento: os gestos da grade são ligados de novo na janela nova.
+  _onDetach(de, para) { super._onDetach(de, para); this.#montarGrade(); }
+  _onAttach(de, para) { super._onAttach(de, para); this.#montarGrade(); }
 
   // Esconde as linhas que não passam na busca (regras-inventario.passaNaBusca), pelo nome: as perícias e os itens das
   // listas e da tabela de armas, em todas as abas; o grupo de perícias sem nenhuma à vista some junto. Os painéis de
@@ -1050,8 +1067,8 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
   static #editarItem(evento, alvo) { return this.#item(alvo)?.sheet.render(true); }
   // O C75: o upgrade solto escolhe a arma; a arma abre direto na bancada.
   static #instalarEmArma(evento, alvo) { const item = this.#item(alvo); return item ? abrirInstalarEm(item).catch(erro => ui.notifications.error(erro.message)) : null; }
-  static async #abrirBancada(evento, alvo) {
-    const arma = this.#item(alvo);
+  static #abrirBancada(evento, alvo) { return FichaPersonagem.#abrirABancada(this.#item(alvo)); }
+  static async #abrirABancada(arma) {
     if (!arma) return null;
     await arma.sheet.render({ force: true });
     arma.sheet.changeTab('bancada', 'item');
@@ -1130,8 +1147,9 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
   // Humanidade volta, e a perdida não; a arma dele sai pelo gancho), o programa desativado (o CORE, :1042-1055), o resto
   // fora do item. A arma descarrega antes (regras-inventario.descarregaAoApagar). A arma do cyberware ou do acessório sai
   // com ele, pelo gancho (armas-cyberware.mjs), com as balas de volta.
-  static async #apagarItem(evento, alvo) {
-    const item = this.#item(alvo);
+  // perguntar: sempre com a confirmação, também com ela desligada na configuração (o menu do inventário, o C158).
+  static #apagarItem(evento, alvo) { return this.apagarItem(this.#item(alvo)); }
+  async apagarItem(item, { perguntar = false } = {}) {
     const contexto = () => ({ editavel: this.isEditable, presente: fromUuidSync(this.actor.uuid) === this.actor, mestre: game.user.isGM });
     const permitido = () => podeApagarItem(this.actor, item, contexto());
     if (!permitido()) return;
@@ -1144,15 +1162,15 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
     const descarregar = junto => (descarregaAoApagar({ tipo: item.type, pente: item.system.pente?.value, municaoNaFicha: Boolean(item.municaoCarregada), junto }) ? item.descarregar() : null);
     const dentro = montagem(false).soltar.map(id => this.actor.items.get(id)?.name).filter(Boolean);
     if (!dentro.length) {
-      const confirmar = pedeConfirmacaoAoApagar(config('confirmarExclusaoItem'), locais);
+      const confirmar = perguntar || pedeConfirmacaoAoApagar(config('confirmarExclusaoItem'), locais);
       const ok = !confirmar || await DialogV2.confirm({ window: { title: 'Apagar item' }, rejectClose: false, content: '<p>Apagar <b>' + nome + '</b> da ficha?</p>' + aviso });
       if (!ok || !permitido()) return;
       // O que foi instalado enquanto a pergunta estava aberta precisa aparecer na nova confirmação.
       const mudou = () => montagem(false).soltar.length || mudouDeLugar();
-      if (mudou()) return FichaPersonagem.#apagarItem.call(this, evento, alvo);
+      if (mudou()) return this.apagarItem(item, { perguntar });
       await descarregar(false);
       if (!permitido()) return;
-      if (mudou()) return FichaPersonagem.#apagarItem.call(this, evento, alvo);
+      if (mudou()) return this.apagarItem(item, { perguntar });
       await item.delete();
       return;
     }
@@ -1162,11 +1180,11 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
       buttons: [{ action: 'soltar', label: 'Só tirar', default: true }, { action: 'junto', label: 'Apagar junto' }, { action: 'cancelar', label: 'Cancelar' }]
     });
     if (!['soltar', 'junto'].includes(escolha) || !permitido()) return;
-    if (mudouDeLugar()) return FichaPersonagem.#apagarItem.call(this, evento, alvo);
+    if (mudouDeLugar()) return this.apagarItem(item, { perguntar });
     const junto = escolha === 'junto';
     await descarregar(junto);
     if (!permitido()) return;
-    if (mudouDeLugar()) return FichaPersonagem.#apagarItem.call(this, evento, alvo);
+    if (mudouDeLugar()) return this.apagarItem(item, { perguntar });
     // A montagem se lê depois das esperas: o que entrou ou saiu enquanto a pergunta ou a descarga aguardava.
     const { apagar, soltar } = montagem(junto);
     await this.actor.deleteEmbeddedDocuments('Item', apagar);

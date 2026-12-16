@@ -1075,6 +1075,22 @@ E a do navegador de cada um:
     kits) e aplica de novo. Antes, a janela diz o que vai, o que fica guardado, o que não cabe e o que falta; o
     DESFAZER volta tudo de uma vez. Em combate, não aplica. Pela macro: `game.system.api.inventario.aplicarKit(ator,
     id)`.
+- **O menu de contexto** (ciclo 269, pedido pelo usuário em 2026-12-16), na ficha, no contêiner e na wiki: o botão direito
+  num item ou num lugar do inventário abre o que se faz com ele ali.
+  - **Como abrir:** o botão direito; no toque, segurar e soltar sem arrastar, ou o ⋯ da folha do item escolhido; no
+    teclado, Shift + F10 ou a tecla Menu. No celular, ele é uma folha no pé da tela. Na wiki, Shift + botão direito
+    deixa o menu do navegador.
+  - **Nos itens:** a primeira linha é a ação mais provável (Recarregar a arma da mão, Empunhar a guardada, Carregar a
+    munição na arma, Usar a droga, Vestir, Pegar). Depois, Atacar (só a arma na mão), Trocar munição, Mover para, Girar,
+    Dividir, Juntar, Entregar, Instalar e Abrir ficha. No **Mais**, a Bancada, Descarregar, Consertar, Favoritar, o
+    Segredo (só o mestre) e Apagar, que pelo menu sempre pergunta. Instalar um cyberware que não pede cirurgia também
+    pergunta, porque a Humanidade sai na hora.
+  - **Nos lugares:** pôr ali o item escolhido; no encaixe vazio, o que está com o personagem e serve nele; na mão, abrir
+    e fechar a arma de cyberware; na grade, Arrumar tudo, Kits e, para quem pode, Criar item.
+  - **No saque:** Pegar (ou Comprar, com a confirmação) e Pegar uma parte, para quem está em "Trocar com".
+  - **Na wiki:** só o que a fila dela pede à mesa (mover, girar, dividir, juntar) e Desfazer o pedido do item.
+  - O que não vale ali não aparece; o que está travado agora aparece apagado, com o motivo. O menu continua aberto quando
+    a mesa atualiza, e o que mudou desde então não se faz.
 - **As ferramentas do mestre para o grupo** (ciclo 268; as escolhas do usuário de 2026-12-15, do C150 ao C157):
   - **O painel Grupo:** o botão **Grupo** na aba de Atores (ou no Balcão), só do mestre. Um quadro por personagem de
     jogador: o HP, os eddies, a arma na mão com o pente e as recargas, as curas e as granadas à mão, e os avisos (ferido,

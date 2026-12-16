@@ -16,7 +16,7 @@
     '/system-criacao.js', '/personagem-roles.js', '/personagem-cyberware.js', '/personagem-bancada.js', '/loja-vitrine.js', '/personagem-jogo.js', '/loja-catalogo.js', '/sob-demanda.js', '/popup.js', '/criador.js', '/conta.js',
     '/cyberpunk-css-main/cyberpunk-css-main/cyberpunk.css',
     // A grade do inventário na ficha (o C110): a mesma tela e a mesma regra do sistema do Foundry 14.
-    '/foundry-sistema/scripts/compartilhado/grade-ui.mjs', '/foundry-sistema/scripts/compartilhado/regras-grade.mjs', '/foundry-sistema/styles/grade.css',
+    '/foundry-sistema/scripts/compartilhado/grade-ui.mjs', '/foundry-sistema/scripts/compartilhado/menu-da-grade.mjs', '/foundry-sistema/scripts/compartilhado/regras-grade.mjs', '/foundry-sistema/styles/grade.css',
     // O quadro de prontidão do inventário (o C134): a mesma conta da ficha do Foundry (o C133).
     '/foundry-sistema/scripts/compartilhado/prontidao.mjs',
     // A figura de cada família de item (o C144): qual é; os arquivos, o server.js libera pelo caminho.

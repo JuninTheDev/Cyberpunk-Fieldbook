@@ -6,7 +6,7 @@
    O que os testes e o arraste pedem: o .grade-lugar é só os quadrados (sem padding, gap nem transform: o ponteiro vira
    quadrado pela caixa dele), a moldura vai no .grade-bloco, e os enfeites por cima não pegam o ponteiro. */
 /* As variáveis valem na grade e no painel do item escolhido (o C130), que fica fora dela. */
-.grade-inventario, .grade-painel, .grade-prontidao, .grupo-painel, .lista-de-itens-do-mestre {
+.grade-inventario, .grade-painel, .grade-menu, .grade-prontidao, .grupo-painel, .lista-de-itens-do-mestre {
   --grade-celula: var(--grade-celula-tamanho, 40px);
   --grade-fundo: #0a090d; --grade-texto: #f5f0ff; --grade-fraco: #b3a6cc; --grade-lugar: #1d1a25; --grade-chapa: #2c2739; --grade-chapa2: #221e2d;
   --grade-destaque: var(--cp-ciano, #02d7f2); --grade-alerta: var(--cp-vermelho, #ff3158); --grade-equipado: var(--cp-amarelo, #fcee09);
@@ -139,11 +139,11 @@
 }
 /* O item, o cartão da Vitrine (o C144): a chapa com a luz do tipo subindo do pé, a figura acesa no meio, a quantidade e as
    siglas da munição por cima e, na arma com pente, a barra do que resta. As cores do tipo: --m1 (a luz). */
-.grade-item, .grade-painel-item { --m1: #c3a6ff; }
-:is(.grade-item, .grade-painel-item)[data-tipo="arma"] { --m1: #6fe6f0; }
-:is(.grade-item, .grade-painel-item)[data-tipo="municao"] { --m1: #ffc463; }
-:is(.grade-item, .grade-painel-item)[data-tipo="droga"] { --m1: #ff8fbc; }
-:is(.grade-item, .grade-painel-item)[data-tipo="armadura"] { --m1: #d5dbf0; }
+.grade-item, .grade-painel-item, .grade-menu { --m1: #c3a6ff; }
+:is(.grade-item, .grade-painel-item, .grade-menu)[data-tipo="arma"] { --m1: #6fe6f0; }
+:is(.grade-item, .grade-painel-item, .grade-menu)[data-tipo="municao"] { --m1: #ffc463; }
+:is(.grade-item, .grade-painel-item, .grade-menu)[data-tipo="droga"] { --m1: #ff8fbc; }
+:is(.grade-item, .grade-painel-item, .grade-menu)[data-tipo="armadura"] { --m1: #d5dbf0; }
 .grade-item {
   position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 2px;
   min-width: 0; min-height: 32px; margin: 1px; padding: 3px 5px 4px; box-sizing: border-box; overflow: hidden; cursor: grab;
@@ -348,6 +348,67 @@
 .ficha-personagem .grade-painel-pente b { font-size: 12px; }
 .ficha-personagem .grade-painel-acoes button { min-height: 30px; }
 @media (forced-colors: active) { .grade-painel-pente { forced-color-adjust: none; border: 2px solid CanvasText; } }
+/* O menu de contexto (o C158; compartilhado/menu-da-grade.mjs): vai para a camada de cima (popover), dentro da raiz da
+   grade, de onde herda a paleta. */
+.grade-menu {
+  position: fixed; inset: var(--y, 8px) auto auto var(--x, 8px); box-sizing: border-box; width: max-content; min-width: 216px; max-width: min(288px, calc(100vw - 16px)); max-height: calc(100dvh - 16px);
+  margin: 0; padding: 0 0 4px; overflow: hidden auto; border: 1px solid var(--grade-borda); border-top: 3px solid var(--m1); border-radius: 0;
+  background: #1b1723; box-shadow: 0 8px 24px rgb(0 0 0 / 0.6); color: var(--grade-texto); font: 600 14px/1.2 var(--grade-titulo); text-align: left;
+}
+.grade-menu-topo { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 7px 12px 8px; background: color-mix(in srgb, var(--m1) 12%, transparent); }
+.grade-menu-topo b { font-size: 16px; font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
+.grade-menu-topo .sub { grid-row: 2; color: var(--grade-fraco); font-size: 12px; }
+.grade-menu-topo .sub i { color: var(--m1); font-style: normal; }
+.grade-menu-topo .dado { grid-area: 1 / 2 / 3; font-size: 20px; font-weight: 700; line-height: 1; }
+.grade-menu-topo .dado.sem-municao { color: #ff9aa8; }
+.grade-menu-topo :is(img, .fechar-menu) { display: none; }
+.grade-menu-grupo + .grade-menu-grupo { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--grade-moldura); }
+.grade-menu .opcao {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; width: 100%; height: auto; min-height: 32px; margin: 0; padding: 4px 12px;
+  border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--grade-texto); font: inherit; text-align: left; cursor: pointer; transition: none; outline: 0;
+}
+.grade-menu .opcao.principal + .opcao { margin-top: 4px; }
+.grade-menu .opcao svg { width: 18px; height: 18px; fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: square; opacity: 0.8; }
+.grade-menu .opcao .motivo { grid-area: 2 / 2 / 3 / 4; font-size: 12px; font-weight: 500; }
+.grade-menu .opcao kbd { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--grade-fraco); font: 500 12px var(--grade-titulo); }
+.grade-menu .opcao kbd.seta { color: var(--grade-texto); font-size: 24px; line-height: 0.7; }
+.grade-menu .opcao:is(:hover, :focus-visible) { background: var(--grade-chapa); box-shadow: inset 3px 0 var(--grade-destaque); }
+/* O !important vence o contorno geral da ficha (tema.css:40), que sai para fora e o menu corta. */
+.grade-menu .opcao:focus-visible { outline: 2px solid var(--foco, var(--grade-texto)) !important; outline-offset: var(--foco-vao, -2px) !important; }
+.grade-menu .opcao.principal { --foco: #16121c; --foco-vao: -5px; min-height: 36px; background: var(--grade-equipado); color: #16121c; font-weight: 700; }
+.grade-menu .opcao.principal :is(svg, kbd) { color: inherit; opacity: 1; }
+.grade-menu .opcao.principal:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--grade-equipado) 80%, #fff); box-shadow: none; }
+.grade-menu .opcao.perigo { color: #ff9aa8; }
+.grade-menu .opcao.perigo:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--grade-alerta) 24%, #1b1723); box-shadow: inset 3px 0 var(--grade-alerta); color: var(--grade-texto); }
+.grade-menu .opcao.opcao[aria-disabled="true"] { --foco: var(--grade-texto); --foco-vao: -2px; background: none; box-shadow: none; color: var(--grade-fraco); cursor: not-allowed; }
+.grade-menu .opcao.opcao[aria-disabled="true"] svg { opacity: 0.45; }
+/* A abertura: uma vez só, na mão de quem abre (a classe); fechar é na hora. */
+.grade-menu.abrindo { animation: grade-menu-abre 90ms ease-out; }
+@keyframes grade-menu-abre { from { opacity: 0; transform: translateY(-4px); } }
+/* De onde o menu veio. */
+.grade-item.com-menu { outline: 2px solid var(--m1); outline-offset: -2px; background-color: color-mix(in srgb, var(--m1) 30%, var(--grade-chapa2)); }
+:is(.grade-encaixe, .grade-lista).com-menu { border-color: var(--grade-texto); }
+.grade-menu-origem { z-index: 1; margin: 1px; outline: 2px solid var(--grade-texto); outline-offset: -2px; pointer-events: none; }
+@media (pointer: coarse) { .grade-menu .opcao.opcao { min-height: 44px; } .grade-menu .opcao kbd:not(.seta) { display: none; } }
+@media (prefers-reduced-motion: reduce) { .grade-menu.abrindo { animation: none; } }
+@media (forced-colors: active) { .grade-menu .opcao.opcao { --foco: Highlight; } .grade-menu .opcao:hover { outline: 2px solid Highlight; } .grade-item.com-menu { outline-color: Highlight; } .grade-menu .opcao.opcao[aria-disabled="true"] { color: GrayText; } }
+/* No celular, uma folha no pé da tela, por cima da do item escolhido: com a figura e o ✕. */
+@media (max-width: 640px) {
+  .grade-menu { inset: auto 0 0; width: 100%; max-width: none; max-height: 75dvh; padding-bottom: calc(6px + env(safe-area-inset-bottom)); border-width: 3px 0 0; }
+  .grade-menu::backdrop { background: rgb(0 0 0 / 0.55); }
+  .grade-menu-topo { position: sticky; top: 0; z-index: 1; grid-template-columns: auto minmax(0, 1fr) auto 44px; padding: 8px 4px 8px 12px; background: color-mix(in srgb, var(--m1) 12%, #1b1723); }
+  .grade-menu .grade-menu-topo img { display: block; grid-area: 1 / 1 / 3; width: 56px; height: 40px; border: 0; object-fit: contain; }
+  .grade-menu-topo :is(b, .sub) { grid-column: 2; }
+  .grade-menu-topo .dado { grid-area: 1 / 3 / 3; }
+  .grade-menu-topo .fechar-menu { display: grid; place-items: center; grid-area: 1 / 4 / 3; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--grade-texto); font-size: 18px; }
+  .grade-menu .opcao.opcao { min-height: 44px; padding-block: 8px; font-size: 16px; }
+  .grade-menu .opcao .motivo { font-size: 14px; line-height: 1.25; }
+  /* A folha do item escolhido sai de trás: parecia um segundo item. */
+  body:has(.grade-menu:popover-open) .grade-painel { visibility: hidden; }
+  /* Com o ⋯, o painel do escolhido fica com a ação principal, o ⋯ e o Cancelar. */
+  .grade-painel-acoes:has(.mais) :is([data-painel="girar"], [data-painel="dividir"], [data-painel="abrir"]) { display: none; }
+}
+.grade-painel-acoes button.mais { flex: 0 0 auto; min-width: 44px; font-size: 18px; line-height: 1; }
 /* O tamanho da grade nas configurações do contêiner: os dois números e o × na mesma linha. */
 .cpr-fieldbook.ficha-conteiner .tamanho-da-grade { display: flex; align-items: center; gap: 6px; }
 .cpr-fieldbook.ficha-conteiner .tamanho-da-grade input { width: 4.5em; flex: none; }

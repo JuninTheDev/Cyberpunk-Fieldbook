@@ -7,6 +7,7 @@
 // tocar no item e tocar no destino (no celular, o arraste de dedo erra muito); pelo teclado, Enter pega o item, as setas
 // andam, PageUp e PageDown trocam de lugar, R gira, Enter solta e Esc desiste. Dois cliques abrem o item.
 import { dimensoes, encaixesDoItem, ENCAIXES, quantidadeDaPilha, tamanhoDoItem } from './regras-grade.mjs';
+import { abrirMenu, montarMenu, religarMenu } from './menu-da-grade.mjs';
 
 // ---------------- O modelo (puro) ----------------
 const esc = texto => String(texto ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -92,7 +93,8 @@ export function destinosDoItem(item, lugares, conferir) {
   const giros = quadrado ? [Boolean(item.grade?.girado)] : [Boolean(item.grade?.girado), !item.grade?.girado];
   const destinos = [];
   for (const lugar of lugares) {
-    if (lugar.id === item.grade?.lugar) continue;
+    // A mochila vestida não vai para dentro dela mesma (o C158): o lugar some com ela.
+    if (lugar.id === item.grade?.lugar || (lugar.id === 'mochila' && item.grade?.lugar === 'corpo:mochila')) continue;
     let destino = null;
     if (lugar.tipo !== 'grade') destino = conferir(item, { lugar: lugar.id, x: 0, y: 0, girado: false }) ? null : { lugar: lugar.id, x: 0, y: 0, girado: false };
     else {
@@ -118,8 +120,9 @@ export function acaoPrincipal(item, destinos = []) {
   return para('Empunhar', 'corpo:maoPrincipal', 'corpo:maoSecundaria') ?? para('Vestir', 'corpo:tronco', 'corpo:cabeca', 'corpo:roupa') ?? (guardado || onde === 'organizar' ? para('Pegar', ...carregar) : null);
 }
 
-// principal: { texto, motivo } da ação principal; com o motivo, o botão aparece apagado e diz por quê.
-export function htmlDoPainel(item, { editavel = true, lugar = null, abrir = true, destinos = null, principal = null } = {}) {
+// principal: { texto, motivo } da ação principal; com o motivo, o botão aparece apagado e diz por quê. menu: o ⋯ que abre o
+// menu do item (o C158), o caminho de quem está no celular.
+export function htmlDoPainel(item, { editavel = true, lugar = null, abrir = true, destinos = null, principal = null, menu = false } = {}) {
   if (!item) return '<p class="grade-painel-vazio">Escolha um item para ver os dados dele.</p>';
   const d = item.detalhe ?? {};
   const t = tamanhoDe(item);
@@ -138,7 +141,7 @@ ${item.img ? `<span class="grade-painel-figura"><img src="${esc(item.img)}" alt=
 <h3 class="grade-painel-nome">${esc(item.name)}</h3>
 ${anel}${pente ? `<p class="grade-painel-municao">${d.municao ? esc(d.municao) : pente.atual ? 'Munição do pente fora da ficha' : 'Sem munição no pente'}</p>` : ''}
 <dl class="grade-painel-dados">${dados.map(([rotulo, valor]) => `<div><dt>${rotulo}</dt><dd>${esc(valor)}</dd></div>`).join('')}</dl>
-${editavel && destinos ? htmlDoMover(destinos) : ''}<div class="grade-painel-acoes">${editavel && principal ? `<button type="button" class="principal" data-painel-principal${principal.motivo ? ` aria-disabled="true" title="${esc(principal.motivo)}"` : ''}>${esc(principal.texto)}</button>` : ''}${botao('girar', '↻ Girar', giravel)}${botao('dividir', '⇅ Dividir', editavel && Number(item.qtd) > 1)}${botao('abrir', 'Abrir', abrir)}${botao('soltar', '✕ Cancelar')}</div>
+${editavel && destinos ? htmlDoMover(destinos) : ''}<div class="grade-painel-acoes">${editavel && principal ? `<button type="button" class="principal" data-painel-principal${principal.motivo ? ` aria-disabled="true" title="${esc(principal.motivo)}"` : ''}>${esc(principal.texto)}</button>` : ''}${botao('girar', '↻ Girar', giravel)}${botao('dividir', '⇅ Dividir', editavel && Number(item.qtd) > 1)}${botao('abrir', 'Abrir', abrir)}${menu ? `<button type="button" class="mais" data-painel="menu" aria-haspopup="menu" aria-label="Mais ações de ${esc(item.name)}" title="Mais ações (botão direito no item)">⋯</button>` : ''}${botao('soltar', '✕ Cancelar')}</div>
 </div>`;
 }
 
@@ -258,13 +261,16 @@ export const gradesAbertas = () => GRADES.size;
 // recebe). podeJuntar e aoJuntar (a wiki, o C112): soltar o item em cima de outro (ou tocar num e depois no outro) com que
 // ele junta pede para juntar as pilhas, no lugar de mover. principal(item, destinos) e aoPrincipal(item) (o C147): a ação
 // principal de quem usa ({ texto, motivo }), no lugar da acaoPrincipal; null deixa a de sempre. aoFechar(id) (o C150): o
-// botão Fechar da arma de cyberware aberta na mão. Devolve o que desliga os gestos da janela (o
+// botão Fechar da arma de cyberware aberta na mão. menu (o C158): { chave (o ator ou o personagem, a mesma a cada desenho),
+// doItem(item, acoes) => as ações a mais, por id (null tira a da grade), doLugar(lugar, ponto) => [[ação]], ordem, aoAbrir };
+// sem ele, o botão direito é o do navegador (menu-da-grade.mjs). Devolve o que desliga os gestos da janela (o
 // window recebe o arraste) e tira a grade do registro.
 export function ligarGrade(raiz, opcoes) {
   const { lugares, itens, body = 0, editavel = true, conferir = () => null, aoMover = () => {}, aoDividir = () => {}, aoSelecionar = () => {}, receber = null } = opcoes;
   // Sem aoAbrir (a wiki), o painel não oferece Abrir.
   const aoAbrir = opcoes.aoAbrir ?? (() => {});
   const { titulo = false, pendentes = [], podeJuntar = () => false, aoJuntar = () => {}, painel = null } = opcoes;
+  const { menu = null } = opcoes;
   let selecionado = opcoes.selecionado ?? '';
   // Os gestos no elemento saem com o desligar (o C112: a wiki redesenha no mesmo elemento, e um Enter era respondido pelas
   // grades velhas também).
@@ -293,7 +299,7 @@ export function ligarGrade(raiz, opcoes) {
     const destinos = editavel && item ? destinosDoItem(item, lugares, conferir) : null;
     const deQuemUsa = destinos && opcoes.principal?.(item, destinos);
     principalDoPainel = destinos ? (deQuemUsa ? { ...deQuemUsa, propria: true } : acaoPrincipal(item, destinos)) : null;
-    painel.innerHTML = htmlDoPainel(item, { editavel, lugar: item?.grade ? lugarDe(item.grade.lugar) : null, abrir: Boolean(opcoes.aoAbrir), destinos, principal: principalDoPainel });
+    painel.innerHTML = htmlDoPainel(item, { editavel, lugar: item?.grade ? lugarDe(item.grade.lugar) : null, abrir: Boolean(opcoes.aoAbrir), destinos, principal: principalDoPainel, menu: Boolean(menu) });
   };
   // Onde o escolhido cabe (o C132): nas grades, o quadrado de cada posição em que ele cabe como está (sem girar) fica aceso.
   // Só enfeite: o ponteiro passa (o toque no quadrado é o do lugar).
@@ -393,6 +399,7 @@ export function ligarGrade(raiz, opcoes) {
 
   // O arraste: começa depois de 5 px (antes disso, é um toque); o item some do caminho do ponteiro.
   let arraste = null;
+  let arrastouEm = 0;
   const desistir = () => {
     if (!arraste) return;
     janela.clearTimeout(arraste.prazo);
@@ -406,7 +413,8 @@ export function ligarGrade(raiz, opcoes) {
     const andou = Math.hypot(ponto.x - arraste.inicio.x, ponto.y - arraste.inicio.y);
     // O dedo que anda antes de segurar está rolando a página: o item fica (o C147).
     if (arraste.toque && !arraste.ativo) { if (andou >= 10) desistir(); return; }
-    if (!arraste.ponto && andou < 5) return;
+    // O dedo treme mais que o mouse: com o item levantado, andar 10 px é que começa o arraste.
+    if (!arraste.ponto && andou < (arraste.toque ? 10 : 5)) return;
     if (!arraste.ativo) { arraste.ativo = true; arraste.el.classList.add('arrastando'); }
     arraste.ponto = ponto;
     // Em cima de outro item desta grade com que ele junta: a pilha acende, e soltar junta.
@@ -423,8 +431,15 @@ export function ligarGrade(raiz, opcoes) {
     janela.clearTimeout(arraste.prazo);
     arraste = null;
     el.classList.remove('arrastando');
-    // O toque, ou o dedo que segurou e soltou sem andar: escolhe.
+    // O dedo que segurou e soltou sem andar: o menu do item (o C158). O toque: escolhe.
+    if (ativo && !ponto && menu) {
+      // Sem o clique que o navegador daria em seguida: ele tiraria o foco do menu.
+      doc.addEventListener('touchend', fim => { if (fim.cancelable) fim.preventDefault(); }, { capture: true, once: true, passive: false, signal: globalThis.AbortSignal.timeout(200) });
+      return abrirMenuDe({ tipo: 'item', id: item.id }, { x: evento.clientX, y: evento.clientY }, true);
+    }
     if (!ativo || !ponto) return tocar(item.id, evento);
+    // O clique que o navegador dá no fim do arraste não é um toque no lugar: com outro item escolhido, ele iria junto.
+    arrastouEm = Date.now();
     if (junta) { limparSombra(); return aoJuntar(item, junta); }
     if (alvo?.grade && alvo.grade !== propria) { limparSombra(); return alvo.grade.receber(item, alvo.destino); }
     soltarEm(item, alvo?.destino ?? null);
@@ -451,7 +466,9 @@ export function ligarGrade(raiz, opcoes) {
     }
     escolher(selecionado === id ? '' : id);
   };
+  let comDedo = false;
   raiz.addEventListener('pointerdown', evento => {
+    comDedo = evento.pointerType === 'touch';
     const el = evento.target.closest?.('.grade-item');
     if (!editavel || !el || evento.button > 0) return;
     const item = itemDe(el.dataset.itemId);
@@ -476,9 +493,23 @@ export function ligarGrade(raiz, opcoes) {
   }, naRaiz);
   // Com o item levantado pelo dedo, a página não rola nem abre o menu do navegador.
   raiz.addEventListener('touchmove', evento => { if (arraste?.ativo && evento.cancelable) evento.preventDefault(); }, { ...naRaiz, passive: false });
-  raiz.addEventListener('contextmenu', evento => { if (arraste?.toque) evento.preventDefault(); }, naRaiz);
+  // O botão direito (o C158): no meio de um arraste, desiste dele; senão, o menu do item ou do lugar. O dedo tem o segurar
+  // e soltar; só na grade que não se mexe o segurar do navegador abre. Com o Shift, o menu do navegador.
+  raiz.addEventListener('contextmenu', evento => {
+    const dedo = evento.pointerType ? evento.pointerType === 'touch' : comDedo;
+    if (arraste?.toque || (dedo && editavel)) return evento.preventDefault();
+    const noMeio = arraste?.ativo;
+    desistir();
+    if (noMeio) return evento.preventDefault();
+    if (!menu || evento.shiftKey) return;
+    largarCursor();
+    if (abrirMenuDe(alvoDoMenu(evento), { x: evento.clientX, y: evento.clientY }, dedo)) evento.preventDefault();
+  }, naRaiz);
   // O segundo toque num lugar vazio (a grade, o encaixe ou a lista) com um item escolhido.
   raiz.addEventListener('click', evento => {
+    // Na grade que não se mexe (o saque, para o jogador), o toque no item não arrasta nem escolhe: abre o menu dele.
+    if (!editavel && menu && comDedo && evento.target.closest('.grade-item')) return abrirMenuDe(alvoDoMenu(evento), { x: evento.clientX, y: evento.clientY }, true);
+    if (Date.now() - arrastouEm < 50) return;
     if (!editavel || !selecionado || evento.target.closest('.grade-item')) return;
     const sob = evento.target.closest('[data-lugar]');
     const item = itemDe(selecionado);
@@ -505,6 +536,7 @@ export function ligarGrade(raiz, opcoes) {
     if (!acao || !item) return;
     if (acao === 'soltar') { escolher(''); return focar(item.id); }
     if (acao === 'abrir') return aoAbrir(item);
+    if (acao === 'menu') { const c = evento.target.closest('button').getBoundingClientRect(); return abrirMenuDe({ tipo: 'item', id: item.id }, { x: c.left, y: c.top }, evento.pointerType === 'touch'); }
     if (!editavel) return;
     if (acao === 'dividir') return aoDividir(item);
     if (acao === 'girar' && item.grade) {
@@ -531,6 +563,7 @@ export function ligarGrade(raiz, opcoes) {
   // O teclado: Enter pega; com o item pego, o cursor anda (moverCursor) e Enter solta.
   // Pegar também escolhe, e o painel mostra o item (o C147): Tab vai para os botões dele, e Esc lá volta para o item.
   let cursor = null;
+  const largarCursor = () => { if (!cursor) return; cursor = null; limparSombra(); escolher(''); };
   painel?.addEventListener('keydown', evento => {
     if (evento.key !== 'Escape' || !selecionado) return;
     evento.preventDefault();
@@ -541,6 +574,13 @@ export function ligarGrade(raiz, opcoes) {
   }, naRaiz);
   raiz.addEventListener('keydown', evento => {
     const el = evento.target.closest?.('.grade-item');
+    if (el && menu && (evento.key === 'ContextMenu' || (evento.key === 'F10' && evento.shiftKey) || (!editavel && evento.key === 'Enter'))) {
+      evento.preventDefault();
+      evento.stopPropagation();
+      largarCursor();
+      const c = el.getBoundingClientRect();
+      return abrirMenuDe({ tipo: 'item', id: el.dataset.itemId }, { x: c.left + Math.min(24, c.width / 2), y: c.bottom + 2 });
+    }
     if (!editavel) return;
     if (cursor) {
       if (evento.key === 'Escape') { cursor = null; limparSombra(); escolher(''); evento.preventDefault(); evento.stopPropagation(); return; }
@@ -567,6 +607,119 @@ export function ligarGrade(raiz, opcoes) {
     cursor = { item, lugar: item.grade.lugar, x: item.grade.x ?? 0, y: item.grade.y ?? 0, girado: Boolean(item.grade.girado) };
     sombra(item, cursor, propria, `Pegou ${item.name}. ${descreverCursor(cursor, lugares)}`);
   }, naRaiz);
+
+  // ---------------- O menu (o C158) ----------------
+  // O alvo sob o ponteiro: o item (a segunda mão de uma arma é a dela) ou o lugar, com o quadrado.
+  const alvoDoMenu = evento => {
+    const item = evento.target.closest?.('.grade-item, .par');
+    if (item) return { tipo: 'item', id: item.dataset.itemId };
+    const el = evento.target.closest?.('[data-lugar]') ?? evento.target.closest?.('.grade-bloco')?.querySelector('[data-lugar]');
+    const lugar = el && lugarDe(el.dataset.lugar);
+    if (!lugar) return null;
+    const { x, y } = lugar.tipo === 'grade' ? destinoDoPonto(lugar, el.getBoundingClientRect(), { x: evento.clientX, y: evento.clientY }) : { x: 0, y: 0 };
+    return { tipo: 'lugar', lugar: lugar.id, x: Math.max(0, x), y: Math.max(0, y) };
+  };
+  const leva = (texto, icone, item, destino) => ({ texto, icone, move: true, fazer: () => soltarEm(item, destino) });
+  // As ações que a própria grade faz com o item; quem a usa soma as dele (o doItem).
+  const acoesDoItem = item => {
+    const onde = item.grade?.lugar ?? '';
+    const acoes = {};
+    if (opcoes.aoAbrir) acoes.abrir = { texto: 'Abrir ficha', icone: 'abrir', atalho: '2 cliques', fazer: () => aoAbrir(item) };
+    if (editavel) {
+      const destinos = destinosDoItem(item, lugares, conferir);
+      const em = (...ids) => ids.map(id => destinos.find(outro => outro.id === id)).find(Boolean);
+      const daVez = acaoPrincipal(item, destinos);
+      if (daVez) acoes.lugar = leva(daVez.texto, daVez.texto === 'Guardar' || daVez.texto === 'Pegar' ? 'guardar' : 'mao', item, daVez.destino);
+      const equipa = !onde.startsWith('corpo:') && (!daVez || daVez.texto === 'Pegar') && em('corpo:deck', 'corpo:mochila', 'corpo:emUso');
+      if (equipa) acoes.equipar = leva('Equipar', 'mao', item, equipa.destino);
+      const longe = onde === 'esconderijo' || onde === 'organizar' || onde.startsWith('veiculo:');
+      const carrega = longe && daVez?.texto !== 'Pegar' && em('coldre', 'costas', 'bolsos', 'cinto', 'mochila');
+      if (carrega) acoes.pegar = leva('Pegar', 'guardar', item, carrega.destino);
+      if (lugares.length > 1) {
+        acoes.mover = { texto: 'Mover para', icone: 'mover', ...(destinos.length ? { filhos: destinos.map(d => ({ id: `mover:${d.id}`, ...leva(d.nome, '', item, d.destino) })) } : { motivo: porQueNaoSai(item) }) };
+      }
+      const t = tamanhoDe(item);
+      if (item.grade && lugarDe(onde)?.tipo === 'grade' && t && dimensoes(t, false).l !== dimensoes(t, true).l) {
+        const destino = { lugar: onde, x: item.grade.x ?? 0, y: item.grade.y ?? 0, girado: !item.grade.girado };
+        const motivo = conferir(item, destino);
+        acoes.girar = { ...leva('Girar', 'girar', item, destino), ...(motivo ? { motivo: `Não gira aqui: ${motivo}` } : {}) };
+      }
+      if (Number(item.qtd) > 1) acoes.dividir = { texto: 'Dividir…', icone: 'dividir', atalho: 'Shift + clique', fazer: () => aoDividir(item) };
+      const pilha = itens.find(outro => outro.id !== item.id && outro.grade && podeJuntar(item, outro));
+      if (pilha) acoes.juntar = { texto: `Juntar com a pilha (${lugarDe(pilha.grade.lugar)?.nome ?? 'outra'})`, icone: 'juntar', fazer: () => aoJuntar(item, pilha) };
+    }
+    return { ...acoes, ...menu.doItem?.(item, acoes) };
+  };
+  // Nenhum lugar o recebe: se todos dão o mesmo motivo (a trava do combate na wiki), ele; senão, o de sempre.
+  const porQueNaoSai = item => {
+    const motivos = new Set(lugares.filter(lugar => lugar.id !== item.grade?.lugar && lugar.id !== 'organizar').map(lugar => conferir(item, { lugar: lugar.id, x: 0, y: 0, girado: false })).filter(Boolean));
+    return motivos.size === 1 ? [...motivos][0] : 'Não cabe em outro lugar.';
+  };
+  // Num lugar: pôr ali o escolhido; no encaixe vazio, o que está com o personagem e serve nele; e as de quem usa a grade.
+  const menuDoLugar = alvo => {
+    const lugar = lugarDe(alvo.lugar);
+    const escolhido = editavel && itemDe(selecionado);
+    const grupos = [];
+    if (escolhido) {
+      const destino = { lugar: lugar.id, x: alvo.x, y: alvo.y, girado: lugar.tipo === 'grade' && Boolean(escolhido.grade?.girado) };
+      const motivo = conferir(escolhido, destino);
+      grupos.push([{ id: 'por', texto: `Pôr ${escolhido.name} aqui`, icone: 'mao', move: true, ...(motivo ? { motivo } : {}), fazer: () => { escolher(''); soltarEm(escolhido, destino); } }]);
+    }
+    let sobra = [];
+    if (editavel && lugar.tipo !== 'grade' && lugar.id !== 'organizar' && !lugar.aberta) {
+      const comEle = item => item.grade && item.id !== selecionado && item.grade.lugar !== lugar.id && !/^(esconderijo|organizar|veiculo:.*)$/.test(item.grade.lugar);
+      const servem = itens.filter(item => comEle(item) && !conferir(item, { lugar: lugar.id, x: 0, y: 0, girado: false }))
+        .map(item => ({ id: `por:${item.id}`, ...leva(item.name, 'mao', item, { lugar: lugar.id, x: 0, y: 0, girado: false }), atalho: lugarDe(item.grade.lugar)?.nome ?? '' }));
+      sobra = servem.splice(5);
+      if (servem.length) grupos.push(servem);
+      else if (!escolhido) grupos.push([{ id: 'nada', texto: 'Pôr aqui', icone: 'mao', motivo: 'Nada que está com você serve aqui agora.' }]);
+    }
+    return { grupos: [...grupos, ...(menu.doLugar?.(lugar, alvo) ?? [])].filter(grupo => grupo.length), mais: sobra };
+  };
+  const topoDoItem = item => {
+    const d = item.detalhe ?? {};
+    const pente = Number(d.pente?.max) > 0 ? d.pente : null;
+    const sp = Math.max(Number(d.sp?.corpo) || 0, Number(d.sp?.cabeca) || 0);
+    return { nome: item.name, img: item.img ?? '', chaveDoTipo: tipoDoItem(item), tipo: NOMES_DO_TIPO[tipoDoItem(item)] ?? '', lugar: lugarDe(item.grade?.lugar)?.nome ?? '', vazio: Boolean(pente) && !Number(pente.atual),
+      dado: pente ? `${Number(pente.atual) || 0}/${Number(pente.max)}` : sp ? `SP ${sp}` : Number(item.qtd) > 1 ? `×${item.qtd}` : '' };
+  };
+  // O quadrado vazio de onde o menu veio.
+  const marcarQuadrado = alvo => {
+    raiz.querySelector('.grade-menu-origem')?.remove();
+    if (!alvo) return;
+    const marca = doc.createElement('div');
+    marca.className = 'grade-menu-origem';
+    marca.style.gridColumn = `${alvo.x + 1} / span 1`;
+    marca.style.gridRow = `${alvo.y + 1} / span 1`;
+    elementoDoLugar(alvo.lugar)?.append(marca);
+  };
+  const contextoDoMenu = alvo => {
+    const item = alvo.tipo === 'item' ? itemDe(alvo.id) : null;
+    const lugar = alvo.tipo === 'lugar' ? lugarDe(alvo.lugar) : null;
+    if (!item && !lugar) return null;
+    const el = item ? botaoDe(item.id) : lugar.tipo === 'grade' ? null : elementoDoLugar(lugar.id);
+    return {
+      raiz, chave: menu.chave, alvo: { ...alvo, onde: item?.grade?.lugar ?? '' },
+      topo: item ? topoDoItem(item) : { nome: lugar.nome ?? lugar.id, lugar: lugar.aberta?.nome ?? '' },
+      refazer: () => (item ? montarMenu(menu.ordem ?? (tipoDoItem(item) === 'arma' && /^corpo:mao/.test(item.grade?.lugar ?? '') ? 'naMao' : tipoDoItem(item)), acoesDoItem(item)) : menuDoLugar(alvo)),
+      marcar: sim => { el?.classList.toggle('com-menu', sim); marcarQuadrado(sim && !el ? alvo : null); }, focar: () => focar(item?.id ?? ''), avisar: texto => avisar(raiz, texto, 'nao'),
+      vaiMover: () => { if (item) focoPendente = { id: item.id, ate: Date.now() + 5000 }; }
+    };
+  };
+  function abrirMenuDe(alvo, ponto, toque = false) {
+    const contexto = menu && alvo && contextoDoMenu(alvo);
+    if (!contexto) return false;
+    menu.aoAbrir?.();
+    return abrirMenu(contexto, { ponto, toque });
+  }
+  // O menu que estava aberto nesta grade antes deste desenho volta para ela; o item que saiu do lugar o fecha.
+  if (menu) {
+    religarMenu(menu.chave, alvo => {
+      const contexto = contextoDoMenu(alvo);
+      if (contexto && contexto.alvo.onde === alvo.onde) return contexto;
+      return { raiz, avisar: texto => avisar(raiz, texto, 'nao'), porque: contexto ? `${itemDe(alvo.id)?.name ?? 'O item'} mudou de lugar: abra o menu de novo.` : 'Isso não está mais aqui.' };
+    });
+  }
 
   janela.addEventListener('pointermove', mover);
   janela.addEventListener('pointerup', terminar);

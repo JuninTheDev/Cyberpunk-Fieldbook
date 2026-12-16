@@ -23807,11 +23807,11 @@ module.exports = async ({ edge, servidores, r }) => {
       })()`);
       const esperado = {
         vazio: 'Escolha um item para ver os dados dele.',
-        pistola: { nome: 'Heavy Pistol', pente: 'Pente: 5 de 8', municao: 'Munição do pente fora da ficha', dano: '3d6', acoes: ['abrir', 'soltar'], escolhido: true },
-        acoesDaFaca: ['girar', 'abrir', 'soltar'], antesDeGirar: ['mochila', 0, 0, false], girada: ['mochila', 0, 0, true],
+        pistola: { nome: 'Heavy Pistol', pente: 'Pente: 5 de 8', municao: 'Munição do pente fora da ficha', dano: '3d6', acoes: ['abrir', 'menu', 'soltar'], escolhido: true },
+        acoesDaFaca: ['girar', 'abrir', 'menu', 'soltar'], antesDeGirar: ['mochila', 0, 0, false], girada: ['mochila', 0, 0, true],
         depoisDoRedesenho: { escolhido: true, painel: 'Light Melee' },
         naoGira: ['grade-aviso nao', 'Não gira aqui: Light Melee passa da borda de Cinto.', ['cinto', 4, 0, true]],
-        solto: { vazio: true, escolhidos: 0 }, acoesDasBalas: ['dividir', 'abrir', 'soltar'], dividir: true, abriu: true
+        solto: { vazio: true, escolhidos: 0 }, acoesDasBalas: ['dividir', 'abrir', 'menu', 'soltar'], dividir: true, abriu: true
       };
       return [JSON.stringify(c130) === JSON.stringify(esperado), JSON.stringify(c130)];
     });
@@ -24677,6 +24677,273 @@ module.exports = async ({ edge, servidores, r }) => {
           for (const ator of game.actors.filter(a => padrao.test(a.name))) await ator.delete();
         };
     `;
+
+    // O menu de contexto do inventário (o C158), nos dois navegadores: abrir pelo botão direito, ler e escolher.
+    const DO_MENU = `
+        const S = game.system.id, api = game.system.api;
+        const dormir = ms => new Promise(r => setTimeout(r, ms));
+        const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !(await teste()); i++) await dormir(100); return teste(); };
+        const menu = () => document.querySelector('.grade-menu');
+        const linhas = () => (menu() ? [...menu().querySelectorAll('.opcao')].map(o => (o.hasAttribute('aria-disabled') ? '!' : '') + o.dataset.menu) : null);
+        const texto = id => menu()?.querySelector('[data-menu="' + id + '"] span')?.textContent ?? null;
+        const motivo = id => menu()?.querySelector('[data-menu="' + id + '"] .motivo')?.textContent ?? null;
+        const escolher = id => { const linha = menu()?.querySelector('[data-menu="' + id + '"]'); if (!linha) throw new Error('C158, sem a linha ' + id + ': ' + linhas()); linha.click(); };
+        const tecla = (key, mais = {}) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...mais }));
+        const direito = (el, px = 0.5, py = 0.5) => { const c = el.getBoundingClientRect(); const ev = new PointerEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, pointerType: 'mouse', clientX: c.left + c.width * px, clientY: c.top + c.height * py }); el.dispatchEvent(ev); return ev.defaultPrevented; };
+        const janela = classe => [...document.querySelectorAll('.application.' + classe)].at(-1);
+        const inventario = async ator => {
+          const ficha = ator.sheet;
+          await ficha.render({ force: true });
+          await esperar(() => ficha.rendered);
+          ficha.setPosition({ left: 0, top: 0, width: 1060, height: 900 });
+          ficha.bringToFront();
+          if (ator.type === 'personagem') ficha.changeTab('inventario', 'primary');
+          await esperar(() => ficha.element.querySelector('.grade-montagem .grade-inventario'));
+          return ficha;
+        };
+        const el = (ficha, item) => ficha.element.querySelector('.grade-montagem .grade-item[data-item-id="' + item.id + '"]');
+        const lugar = (ficha, id) => ficha.element.querySelector('.grade-montagem [data-lugar="' + id + '"]');
+    `;
+
+    await r.passo('C158: o menu do botão direito na ficha: cada item com as ações dele e de onde ele está, sem escolher nem mexer; Recarregar, Carregar, Mover para e o Desfazer; o Apagar e o Instalar sem cirurgia sempre perguntam; a tecla não sai do menu; o redesenho o mantém, e o item que saiu o fecha', async () => {
+      const c158 = await edge.evaluate(`(async () => {
+        ${DO_MENU}
+        const cat = await api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const mover = async (item, para, x = 0, y = 0) => (await api.inventario.moverNaGrade(item, { lugar: para, x, y, girado: false }, { avisar: false })).ok;
+        const antesDaOpcao = game.settings.get(S, 'confirmarExclusaoItem');
+        let ator, outro, ficha;
+        try {
+          await game.settings.set(S, 'confirmarExclusaoItem', false);
+          ator = await Actor.implementation.create({ name: 'C158 Menu', type: 'personagem', ownership: { default: 0 }, system: { moradia: { descricao: 'Apartamento' } }, items: [
+            pegar('core_weapons:heavy-pistol', { system: { pente: { value: 2 } } }), pegar('core_weapons:assault-rifle'), pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 20 } }), pegar('core_ammo:heavy-pistol-armor-piercing', { system: { quantidade: 6 } }),
+            pegar('core_drugs:speedheal', { system: { quantidade: 2 } }), pegar('core_gear:agent'), pegar('core_gear:flashlight'), pegar('core_armor:light-armorjack-body', { system: { sp: { corpo: { value: 7 } } } }), pegar('core_cyberware:wolvers', { system: { local: 'notApplicable' } }), pegar('core_weapons:heavy-pistol', { name: 'C158 Reserva' })] });
+          const reserva = ator.items.getName('C158 Reserva');
+          outro = await Actor.implementation.create({ name: 'C158 Outro', type: 'personagem', ownership: { default: 0 }, items: [pegar('core_gear:agent')] });
+          const por = id => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+          const [pistola, rifle, balas, perfurante, droga, agent, lanterna, colete, wolvers] = ['core_weapons:heavy-pistol', 'core_weapons:assault-rifle', 'core_ammo:heavy-pistol-basic', 'core_ammo:heavy-pistol-armor-piercing', 'core_drugs:speedheal', 'core_gear:agent', 'core_gear:flashlight', 'core_armor:light-armorjack-body', 'core_cyberware:wolvers'].map(por);
+          const g = item => { const x = ator.items.get(item.id)?.getFlag(S, 'grade'); return x ? [x.lugar, x.x, x.y].join(':') : null; };
+          const inicio = [await mover(pistola, 'corpo:maoPrincipal'), await mover(reserva, 'coldre'), await mover(rifle, 'esconderijo'), await mover(colete, 'corpo:tronco'), await mover(wolvers, 'esconderijo', 6, 0)];
+          ficha = await inventario(ator);
+          await esperar(() => el(ficha, wolvers) && el(ficha, pistola)?.closest('[data-lugar]').dataset.lugar === 'corpo:maoPrincipal');
+          // 1. Cada item diz o que se faz com ele ali; abrir não escolhe nem mexe.
+          const menus = {};
+          const lugares = () => ator.items.map(g).join();
+          const antes = lugares();
+          for (const [nome, item] of Object.entries({ pistola, rifle, balas, droga, agent, lanterna, colete, wolvers })) {
+            menus[nome] = [direito(el(ficha, item)), linhas(), texto('lugar'), document.activeElement.dataset.menu];
+            if (texto('mais')) { escolher('mais'); menus[nome].push(linhas().slice(1).join(' ')); }
+          }
+          const quieto = [lugares() === antes, !ficha.element.querySelector('.grade-item.selecionado'), document.querySelectorAll('.grade-menu').length, ficha.element.querySelectorAll('.com-menu').length];
+          let vazaram = 0;
+          const escuta = () => vazaram++;
+          document.addEventListener('keydown', escuta);
+          const passou = tecla('ArrowDown');
+          tecla('Escape'); const umaVolta = linhas()?.at(-1); tecla('Escape');
+          document.removeEventListener('keydown', escuta);
+          const esc = [umaVolta, menu(), ficha.rendered, document.activeElement === el(ficha, wolvers), vazaram, passou];
+          // 2. Recarregar; cheio, apaga com o porquê; a outra munição entra pelo Carregar, na arma da mão.
+          direito(el(ficha, pistola));
+          escolher('recarregar');
+          await esperar(() => pistola.system.pente.value === 8 && balas.system.quantidade === 12);
+          const recarregou = [pistola.system.pente.value, balas.system.quantidade, menu()];
+          await esperar(() => /8\\/8/.test(el(ficha, pistola)?.closest('[data-lugar]').textContent ?? ''));
+          direito(el(ficha, pistola));
+          const cheio = [linhas()[0], motivo('recarregar')];
+          escolher('recarregar'); await dormir(150);
+          cheio.push(linhas()?.[0]);
+          direito(el(ficha, perfurante));
+          const carregar = [texto('carregar')];
+          escolher('carregar');
+          await esperar(() => pistola.system.carregada === perfurante.id);
+          carregar.push(pistola.system.pente.value, perfurante.system.quantidade, balas.system.quantidade);
+          // 3. O teclado: Shift + F10 no item, a letra, a gaveta, a seta e Enter; o Desfazer aparece, e o foco fica no item.
+          await esperar(() => el(ficha, agent));
+          await dormir(300);
+          el(ficha, agent).focus(); tecla('F10', { shiftKey: true }); tecla('m'); tecla('ArrowRight');
+          const gaveta = linhas();
+          while (document.activeElement.dataset.menu !== 'mover:cinto' && gaveta.includes('mover:cinto')) tecla('ArrowDown');
+          tecla('Enter');
+          await esperar(() => g(agent)?.startsWith('cinto') && el(ficha, agent)?.closest('[data-lugar]').dataset.lugar === 'cinto');
+          await esperar(() => ficha.element.querySelector('.grade-desfazer button'), 20);
+          const moveu = [gaveta[0], g(agent), Boolean(ficha.element.querySelector('.grade-desfazer button')), document.activeElement?.dataset.itemId === agent.id];
+          // 4. Apagar sempre pergunta, mesmo com a confirmação desligada; o Wolvers, que não pede cirurgia, também.
+          const perguntou = async (item, id) => {
+            const quantas = document.querySelectorAll('.application.dialog').length;
+            direito(el(ficha, item)); if (!linhas().includes(id)) escolher('mais'); escolher(id);
+            await esperar(() => document.querySelectorAll('.application.dialog').length > quantas);
+            const d = janela('dialog'), dito = d?.textContent.replace(/\\s+/g, ' ').trim() ?? '';
+            d?.querySelector('button[data-action="no"]')?.click();
+            await esperar(() => document.querySelectorAll('.application.dialog').length === quantas);
+            return dito;
+          };
+          const apagar = [/Apagar Flashlight da ficha/.test(await perguntou(lanterna, 'apagar')), ator.items.has(lanterna.id)];
+          const instalar = [await perguntou(wolvers, 'instalar'), wolvers.system.instalado];
+          // 5. O redesenho no meio: o menu fica, na gaveta e na linha; o que mudou não se faz; o item que saiu o fecha, com o aviso.
+          direito(el(ficha, balas)); tecla('m'); tecla('ArrowRight'); tecla('ArrowDown');
+          const foco = document.activeElement.dataset.menu, gavetaAntes = linhas().join();
+          await ficha.render({ force: true }); await dormir(200);
+          const fica = [linhas()?.join() === gavetaAntes, document.activeElement.dataset.menu === foco, document.querySelectorAll('.grade-menu').length, ficha.element.contains(menu())];
+          tecla('Escape'); tecla('Escape');
+          direito(el(ficha, pistola));
+          const antesDeAtirar = linhas()[0];
+          await pistola.update({ 'system.pente.value': 1 });
+          await esperar(() => menu()?.querySelector('.dado')?.textContent === '1/8');
+          const acompanha = [antesDeAtirar, linhas()?.[0], menu().querySelector('.dado')?.textContent];
+          tecla('Escape');
+          await colete.update({ 'system.sp.corpo.value': colete.system.sp.corpo.max });
+          await dormir(300);
+          direito(el(ficha, colete));
+          if (texto('mais')) escolher('mais');
+          acompanha.push(linhas().includes('apagar'), linhas().includes('consertar'));
+          tecla('Escape'); tecla('Escape');
+          direito(el(ficha, lanterna));
+          await lanterna.delete();
+          await esperar(() => !menu());
+          const sumiu = [menu(), ficha.element.querySelector('.grade-aviso').textContent, Boolean(el(ficha, lanterna))];
+          // 6. Duas fichas, um menu; fechar a ficha leva o dela; a janela que troca de documento liga os gestos de novo.
+          const segunda = await inventario(outro);
+          direito(el(ficha, balas)); direito(el(segunda, outro.items.contents[0]));
+          const doOutro = [document.querySelectorAll('.grade-menu').length, segunda.element.contains(menu())];
+          await ficha.render({ force: true }); await dormir(200);
+          doOutro.push(segunda.element.contains(menu()));
+          await segunda.close();
+          doOutro.push(menu(), tecla('a'), menu());
+          ficha._onDetach(document, document);
+          direito(el(ficha, balas));
+          doOutro.push(document.querySelectorAll('.grade-menu').length);
+          tecla('Escape');
+          return { inicio, menus, quieto, esc, recarregou, cheio, carregar, moveu, apagar, instalar, fica, acompanha, sumiu, doOutro };
+        } finally {
+          await game.settings.set(S, 'confirmarExclusaoItem', antesDaOpcao);
+          for (const d of [...foundry.applications.instances.values()]) if (d instanceof foundry.applications.api.DialogV2) await d.close();
+          await ficha?.close();
+          await ator?.delete(); await outro?.delete();
+        }
+      })()`);
+      const m = c158.menus;
+      const esperado = {
+        quieto: [true, true, 1, 1], esc: ['mais', null, true, true, 0, false], recarregou: [8, 12, null], cheio: ['!recarregar', 'O pente está cheio.', '!recarregar'], carregar: ['Carregar em Heavy Pistol', 6, 0, 20],
+        apagar: [true, true], fica: [true, true, 1, true], acompanha: ['recarregar', 'recarregar', '1/8', true, false], sumiu: [null, 'Isso não está mais aqui.', false], doOutro: [1, true, true, null, true, null, 1]
+      };
+      const certo = Object.entries(esperado).every(([campo, valor]) => JSON.stringify(c158[campo]) === JSON.stringify(valor));
+      const doItem = (nome, linhas, texto, foco, mais) => JSON.stringify(m[nome]) === JSON.stringify([true, linhas.split(' '), texto, foco, mais]);
+      const menus = doItem('pistola', 'recarregar atacar trocarMunicao lugar mover abrir mais', 'Guardar', 'recarregar', 'entregar bancada descarregar favoritar segredo apagar')
+        && m.rifle[1].slice(0, 2).join() === 'lugar,mover' && /^Trocar com Heavy Pistol$/.test(m.rifle[2]) && !m.rifle[1].some(l => /atacar|recarregar/.test(l)) && m.rifle[4] === 'bancada favoritar segredo apagar'
+        && m.balas[1][0] === 'carregar' && m.balas[1].includes('dividir') && m.droga[1][0] === 'usar' && m.colete[2] === 'Guardar' && /consertar/.test(m.colete.join()) && m.wolvers[1].includes('instalar') && !m.agent[1].includes('usar')
+        && Object.values(m).every(([abriu, l, , , mais]) => abriu && l.length <= 7 && /apagar$/.test(mais ?? ''));
+      return [certo && menus && c158.inicio.every(Boolean) && c158.moveu[0] === 'voltar' && /^cinto:/.test(c158.moveu[1]) && c158.moveu[2] && c158.moveu[3] && /Instalar Wolvers\? Não pede cirurgia\. A perda de Humanidade/.test(c158.instalar[0]) && c158.instalar[1] !== true, JSON.stringify(c158)];
+    });
+
+    await r.passo('C158: o menu dos lugares e do saque: na grade, Arrumar, Kits e Criar item; no encaixe vazio, o que serve nele; a mão com a arma de cyberware fechada e aberta; no saque, o mestre e o jogador pegam pelo menu (sem parceiro, apagado com o porquê), e a ficha que o jogador só vê tem só o Abrir', async () => {
+      const c158 = await edge.evaluate(`(async () => {
+        ${DO_MENU}
+        const cat = await api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const mover = async (item, para, x = 0, y = 0) => (await api.inventario.moverNaGrade(item, { lugar: para, x, y, girado: false }, { avisar: false })).ok;
+        const jogador = game.users.getName('Jogador');
+        let ficha, dele;
+        const ator = await Actor.implementation.create({ name: 'C158 Lugares', type: 'personagem', ownership: { default: 2 }, items: [pegar('core_weapons:heavy-pistol'), pegar('core_gear:agent'), pegar('cyberware-2077:mantis-blade', { system: { instalado: true, lado: 'braco-esquerdo' } })] });
+        const ana = await Actor.implementation.create({ name: 'C158 Ana', type: 'personagem', ownership: { [jogador.id]: 3 } });
+        const saque = await Actor.implementation.create({ name: 'C158 Saque', type: 'conteiner', ownership: { default: 3 }, system: { tipo: 'saque' }, items: [pegar('core_gear:agent'), pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 30 } }), pegar('core_gear:flashlight')] });
+        window.__c158 = { ator: ator.id, ana: ana.id, saque: saque.id };
+        const por = (de, id) => de.items.find(item => item.getFlag(S, 'catalogo') === id);
+        const [pistola, agent, mantis] = ['core_weapons:heavy-pistol', 'core_gear:agent', 'cyberware-2077:mantis-blade'].map(id => por(ator, id));
+        await api.armasMontadas.sincronizarArmaMontada(ator, mantis.id);
+        if (!await mover(pistola, 'bolsos', 1)) throw new Error('C158: a pistola não foi para os bolsos: ' + JSON.stringify(ator.items.map(i => [i.name, i.getFlag(S, 'grade')])));
+        ficha = await inventario(ator);
+        await esperar(() => el(ficha, agent)?.closest('[data-lugar]').dataset.lugar === 'bolsos');
+        const doLugar = (id, px = 0.95, py = 0.95) => { const abriu = direito(lugar(ficha, id), px, py); const visto = linhas(); return [abriu, visto?.map(l => (l.startsWith('por:') ? 'por:' + ator.items.get(l.slice(4))?.name : l)).join(' ') ?? null]; };
+        const lugares = { bolsos: doLugar('bolsos'), origem: Boolean(ficha.element.querySelector('.grade-menu-origem')) };
+        escolher('criar');
+        lugares.criar = linhas().length > 6 && linhas().includes('criar:arma');
+        escolher('criar:roupa');
+        await esperar(() => ator.items.some(item => item.type === 'roupa'));
+        lugares.criou = ator.items.some(item => item.type === 'roupa');
+        for (const app of [...foundry.applications.instances.values()]) if (app.item?.type === 'roupa') await app.close();
+        lugares.coldre = doLugar('coldre', 0.5, 0.5);
+        lugares.principal = doLugar('corpo:maoPrincipal', 0.5, 0.5);
+        lugares.secundaria = doLugar('corpo:maoSecundaria', 0.5, 0.5)[1].replace(mantis.id, 'mantis');
+        escolher('armar:' + mantis.id);
+        await esperar(() => mantis.getFlag(S, 'aberta') && lugar(ficha, 'corpo:maoSecundaria')?.querySelector('.aberta'));
+        lugares.aberta = doLugar('corpo:maoSecundaria', 0.5, 0.5)[1];
+        escolher('fechar');
+        await esperar(() => !mantis.getFlag(S, 'aberta') && !lugar(ficha, 'corpo:maoSecundaria')?.querySelector('.aberta'));
+        lugares.fechou = mantis.getFlag(S, 'aberta') ?? false;
+        direito(lugar(ficha, 'coldre'));
+        if (!linhas()?.includes('por:' + pistola.id)) throw new Error('C158: o coldre não oferece a pistola: ' + JSON.stringify([linhas(), lugares, ator.items.map(i => [i.name, i.getFlag(S, 'grade')])]));
+        escolher('por:' + pistola.id);
+        await esperar(() => pistola.getFlag(S, 'grade')?.lugar === 'coldre');
+        lugares.pos = pistola.getFlag(S, 'grade')?.lugar;
+        // O saque, com o mestre: sem parceiro, apagado; com ele, pega; a parte abre a janela.
+        dele = await inventario(saque);
+        const doSaque = id => el(dele, por(saque, id));
+        dele.parceiro = '';
+        direito(doSaque('core_gear:flashlight'));
+        const saqueDoMestre = { sem: [linhas()[0], motivo('levar')] };
+        tecla('Escape');
+        const antesDaOpcao = game.settings.get(S, 'confirmarExclusaoItem');
+        await game.settings.set(S, 'confirmarExclusaoItem', false);
+        direito(doSaque('core_gear:flashlight'));
+        if (texto('mais')) escolher('mais');
+        escolher('apagar');
+        await esperar(() => janela('dialog'), 30);
+        saqueDoMestre.apagar = [/Flashlight/.test(janela('dialog')?.textContent ?? ''), Boolean(por(saque, 'core_gear:flashlight'))];
+        janela('dialog')?.querySelector('button[data-action="no"]')?.click();
+        await esperar(() => !janela('dialog'));
+        await game.settings.set(S, 'confirmarExclusaoItem', antesDaOpcao);
+        dele.parceiro = ana.id;
+        direito(doSaque('core_ammo:heavy-pistol-basic'));
+        saqueDoMestre.balas = linhas().join(' ');
+        saqueDoMestre.texto = texto('levar');
+        escolher('levarParte');
+        await esperar(() => janela('pegar-parte'));
+        saqueDoMestre.parte = Boolean(janela('pegar-parte'));
+        await foundry.applications.instances.get(janela('pegar-parte').id)?.close();
+        direito(doSaque('core_gear:flashlight'));
+        escolher('levar');
+        await esperar(() => por(ana, 'core_gear:flashlight'));
+        saqueDoMestre.pegou = [Boolean(por(ana, 'core_gear:flashlight')), Boolean(por(saque, 'core_gear:flashlight'))];
+        await esperar(() => !dele.element.querySelector('.grade-montagem [data-item-id="nenhum"]') && lugar(dele, 'conteiner'));
+        saqueDoMestre.vazio = [direito(dele.element.querySelector('.grade-montagem .grade-lugar'), 0.98, 0.98), linhas()?.join(' ')];
+        tecla('Escape');
+        await ficha.close(); await dele.close();
+        return { lugares, saqueDoMestre };
+      })()`);
+      try {
+        const doJogador = jogador ? await jogador.evaluate(`(async () => {
+          ${DO_MENU}
+          const ids = ${JSON.stringify(await edge.evaluate('window.__c158'))};
+          await esperar(() => game.actors.get(ids.saque)?.isOwner && game.actors.get(ids.ana)?.isOwner && game.actors.get(ids.ator));
+          const [ator, ana, saque] = [ids.ator, ids.ana, ids.saque].map(id => game.actors.get(id));
+          const ficha = await inventario(saque);
+          ficha.parceiro = ana.id;
+          const item = saque.items.find(i => i.type === 'equipamento');
+          direito(el(ficha, item));
+          const visto = [linhas().join(' '), texto('levar')];
+          escolher('levar');
+          await esperar(() => ana.items.some(i => i.name === item.name) && !saque.items.has(item.id));
+          visto.push(ana.items.some(i => i.name === item.name), saque.items.has(item.id));
+          await ficha.close();
+          const alheia = await inventario(ator);
+          const deOutro = ator.items.find(i => i.type === 'equipamento');
+          direito(el(alheia, deOutro));
+          visto.push(alheia.isEditable, linhas().join(' '));
+          tecla('Escape');
+          // O menu do navegador, é o próprio Foundry que barra.
+          direito(lugar(alheia, 'bolsos'), 0.95, 0.95); visto.push(menu());
+          await alheia.close();
+          return visto;
+        })()`) : null;
+        const l = c158.lugares, s = c158.saqueDoMestre;
+        const ok = JSON.stringify(l) === JSON.stringify({ bolsos: [true, 'arrumar kits criar'], origem: true, criar: true, criou: true, coldre: [true, 'por:Heavy Pistol'], principal: [true, 'por:Heavy Pistol'], secundaria: 'por:Heavy Pistol armar:mantis', aberta: 'fechar atacar abrir', fechou: false, pos: 'coldre' })
+          && JSON.stringify(s.sem) === JSON.stringify(['!levar', 'Escolha com quem trocar, ao lado.']) && /^levar levarParte dividir/.test(s.balas) && s.texto === 'Pegar para C158 Ana' && s.parte && JSON.stringify(s.apagar) === '[true,true]' && JSON.stringify(s.pegou) === '[true,false]' && JSON.stringify(s.vazio) === '[true,"arrumar criar"]'
+          && (!jogador || JSON.stringify(doJogador) === JSON.stringify(['levar abrir', 'Pegar para C158 Ana', true, false, false, 'abrir', null]));
+        return [ok, JSON.stringify({ c158, doJogador })];
+      } finally {
+        await edge.evaluate(`(async () => { for (const app of [...foundry.applications.instances.values()]) if (/^C158/.test(app.actor?.name ?? app.item?.actor?.name ?? '')) await app.close(); for (const ator of game.actors.filter(a => /^C158/.test(a.name))) await ator.delete(); delete window.__c158; return true; })()`);
+      }
+    });
 
     await r.passo('C151: a janela Grupo do mestre: o botão na aba de Atores, um quadro por personagem de jogador (o NPC fica de fora), com a arma, as recargas, a cura, a granada e os eddies; redesenha quando um muda; o nome abre a ficha; o jogador não tem', async () => {
       const c151 = await edge.evaluate(`(async () => {
@@ -25705,7 +25972,8 @@ module.exports = async ({ edge, servidores, r }) => {
           g.ler = () => {
             const painel = g.painel(), estilo = getComputedStyle(painel);
             return { mostra: estilo.display !== 'none', preso: estilo.position, nome: painel.querySelector('.grade-painel-nome')?.textContent ?? null,
-              acoes: [...painel.querySelectorAll('[data-painel]')].map(b => b.dataset.painel), altura: Math.min(...[...painel.querySelectorAll('[data-painel]')].map(b => b.getBoundingClientRect().height)),
+              acoes: [...painel.querySelectorAll('[data-painel]')].map(b => b.dataset.painel), // No celular, o Girar fica no menu do ⋯ (o C158): a altura é a dos botões à vista.
+              aVista: [...painel.querySelectorAll('[data-painel]')].filter(b => b.offsetParent).map(b => b.dataset.painel), altura: Math.min(...[...painel.querySelectorAll('[data-painel]')].filter(b => b.offsetParent).map(b => b.getBoundingClientRect().height)),
               dados: painel.querySelector('.grade-painel-dados') ? getComputedStyle(painel.querySelector('.grade-painel-dados')).display : null,
               cabe: [...document.querySelectorAll('[data-cc-grade] .grade-cabe')].map(el => el.closest('[data-lugar]').dataset.lugar + ':' + (parseInt(el.style.gridColumn) - 1) + ':' + (parseInt(el.style.gridRow) - 1)).sort(),
               escolhidos: document.querySelectorAll('[data-cc-grade] .grade-item.selecionado').length };
@@ -25762,7 +26030,7 @@ module.exports = async ({ edge, servidores, r }) => {
           && escolhido.mostra && escolhido.preso === 'sticky' && escolhido.nome === giravel.name && escolhido.acoes.includes('girar') && !escolhido.acoes.includes('abrir') && escolhido.acoes.at(-1) === 'soltar'
           && JSON.stringify(escolhido.cabe) === JSON.stringify([...cabe].sort()) && cabe.length > 0
           && Boolean(pedido) && naMesa === !giravel.grade.girado
-          && contaDasAbas && JSON.stringify(celular.abas.map(aba => aba.split(' ')[0])) === JSON.stringify(['comigo', 'guardado']) && celular.mostra && celular.noPe && celular.altura >= 44 && celular.dados === 'none'
+          && contaDasAbas && JSON.stringify(celular.abas.map(aba => aba.split(' ')[0])) === JSON.stringify(['comigo', 'guardado']) && celular.mostra && celular.noPe && JSON.stringify(escolhido.aVista) === JSON.stringify(['girar', 'menu', 'soltar']) && JSON.stringify(celular.aVista) === JSON.stringify(['menu', 'soltar']) && celular.altura >= 44 && celular.dados === 'none'
           && !cancelado.mostra && cancelado.escolhidos === 0 && cancelado.cabe.length === 0 && !erros.length;
         return [ok, JSON.stringify({ giravel: [giravel.id, giravel.name, giravel.grade], cabe: cabe.length, desenho, escolhido: { ...escolhido, cabe: escolhido.cabe.length }, cabeIgual: JSON.stringify(escolhido.cabe) === JSON.stringify([...cabe].sort()), pedido: Boolean(pedido), naMesa, celular: { ...celular, cabe: celular.cabe.length }, cancelado, erros })];
       } finally {
