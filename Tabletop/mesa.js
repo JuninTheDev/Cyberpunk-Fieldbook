@@ -140,9 +140,24 @@
       renderCenaPainel();
       redesenhar();
     });
-    on('luzes', data => { if (S.cena && data.cena === S.cena.id) { S.cena.luzes = data.luzes; renderCenaPainel(); redesenhar(); } });
+    // Só as paredes que mudaram (a porta que abriu, a que o mestre mexeu): as outras continuam.
+    on('paredes.mudou', data => {
+      if (!S.cena || data.cena !== S.cena.id) return;
+      const novas = new Map(data.por.map(parede => [parede.id, parede]));
+      const fora = new Set(data.tirar);
+      const ficam = (S.cena.paredes || []).filter(parede => !fora.has(parede.id)).map(parede => { const nova = novas.get(parede.id); novas.delete(parede.id); return nova || parede; });
+      S.cena.paredes = [...ficam, ...novas.values()];
+      if (S.visao) S.visao.versao = (S.visao.versao || 0) + 1;
+      renderParedeOpcoes();
+      renderCenaPainel();
+      redesenhar();
+    });
+    // Um tile, uma luz ou uma nota que mudou não recarrega a cena: o arrasto, a vista e os tokens de cada um continuam. A
+    // prévia de quem mexeu sai quando o novo chega (sem pulo).
+    on('tiles', data => { if (S.cena && data.cena === S.cena.id) { S.cena.tiles = data.tiles; S.tilePrevia = null; tocarSoDaCena(); renderTileOpcoes(); renderCenaPainel(); redesenhar(); } });
+    on('luzes', data => { if (S.cena && data.cena === S.cena.id) { S.cena.luzes = data.luzes; S.luzPrevia = null; renderLuzOpcoes(); renderCenaPainel(); redesenhar(); } });
     // As notas que um token do jogador vê aparecem e somem enquanto ele anda; o mestre pode abrir uma na tela de todos.
-    on('notas', data => { if (S.cena && data.cena === S.cena.id) { S.cena.notas = data.notas; atualizarNotaAberta(); redesenhar(); } });
+    on('notas', data => { if (S.cena && data.cena === S.cena.id) { S.cena.notas = data.notas; S.notaPrevia = null; renderNotaOpcoes(); atualizarNotaAberta(); redesenhar(); } });
     on('desenhos', data => {
       if (!S.cena || data.cena !== S.cena.id) return;
       S.cena.desenhos = data.desenhos;
@@ -225,6 +240,14 @@
     S.tokens.set(data.id, token);
     redesenhar();
   }
+  // Só tocam os vídeos desta cena (os de outra, guardados, param).
+  function tocarSoDaCena() {
+    const daCena = new Set([S.cena && S.cena.imagem, ...((S.cena && S.cena.tiles) || []).map(tile => tile.imagem)].filter(Boolean));
+    for (const [src, item] of S.imagens) {
+      if (item.tagName !== 'VIDEO') continue;
+      if (daCena.has(src)) item.play().catch(() => {}); else item.pause();
+    }
+  }
   function carregarCena(cena) {
     const mesma = S.cena && cena && S.cena.id === cena.id;
     S.cena = cena ? { ...cena, tokens: undefined } : null;
@@ -239,12 +262,7 @@
     S.arrasto = null;
     S.nevoaLocal = [];
     S.fundo = cena && cena.imagem ? midia(cena.imagem, cena.video, true) : null;
-    // Só tocam os vídeos desta cena (os de outra, guardados, param).
-    const daCena = new Set([cena && cena.imagem, ...((cena && cena.tiles) || []).map(tile => tile.imagem)].filter(Boolean));
-    for (const [src, item] of S.imagens) {
-      if (item.tagName !== 'VIDEO') continue;
-      if (daCena.has(src)) item.play().catch(() => {}); else item.pause();
-    }
+    tocarSoDaCena();
     construirNevoa();
     prepararVisao();
     if (!mesma) { S.paredeSel = null; S.tileSel = null; S.luzSel = null; S.notaSel = null; S.pontoSel = null; S.netNo = null; }

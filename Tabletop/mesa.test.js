@@ -132,8 +132,9 @@ test('visão pelas paredes: cada um vê o que os tokens dele veem, abre a porta 
   // Abriu a porta: o capanga, na frente dela, aparece.
   visaoAna.limpar();
   assert.equal((await m.op('porta', { parede: porta }, ana.cookie)).status, 200);
-  const abriu = await visaoAna.esperar(item => item.evento === 'paredes');
-  assert.equal(abriu.data.paredes.find(parede => parede.id === porta).estado, 1);
+  const abriu = await visaoAna.esperar(item => item.evento === 'paredes.mudou');
+  assert.equal(abriu.data.por.find(parede => parede.id === porta).estado, 1);
+  assert.deepEqual([abriu.data.por.length, abriu.data.tirar], [1, []], 'só a porta que abriu, e não todas as paredes');
   assert.ok(await visaoAna.esperar(item => item.evento === 'token' && item.data.id === ids.capanga), 'pela porta aberta, o capanga aparece');
   const bruno1 = (await m.pedir('/api/mesa/estado', { cookie: bruno.cookie })).json.cena;
   assert.ok(!bruno1.tokens.some(token => token.id === ids.capanga), 'a Nyx, de onde está, não vê o capanga (cada um com os próprios olhos)');
@@ -382,7 +383,9 @@ test('cursor, ping e régua passam adiante e não ficam gravados', async t => {
   assert.equal(ping.data.ping.puxar, undefined, 'só o mestre puxa todos');
   assert.equal((await atividade({ conexao: mestre.estado.conexao, cursor: { x: 1, y: 1 } }, ana.cookie)).status, 409, 'a conexão de outra pessoa não serve');
   await m.mesa.tableApi.flush();
-  const gravado = fs.readFileSync(path.join(m.dados, 'mesa', 'morana', 'mesa.json'), 'utf8');
+  const pasta = path.join(m.dados, 'mesa', 'morana');
+  const gravado = fs.readdirSync(pasta, { recursive: true }).filter(nome => String(nome).endsWith('.json')).map(nome => fs.readFileSync(path.join(pasta, nome), 'utf8')).join('\n');
+  assert.match(gravado, /"tokens":/, 'as cenas estão na conta');
   assert.equal(/"(cursor|ping|regua)"\s*:/.test(gravado), false, 'cursor, ping e régua não vão para o arquivo');
 });
 
@@ -500,8 +503,10 @@ test('editar o mapa: tiles, a aparência do token e a margem fora do mapa', asyn
   const visaoAna = await m.ouvir(ana.cookie);
   assert.equal(visaoAna.estado.cena.tiles.length, 2);
   await m.op('tile.editar', { tile, x: 150, y: 120, largura: 320, altura: 180, rotacao: 45, alpha: 0.5, escondido: true, ordem: 'frente' });
-  const mudou = await visaoAna.esperar(item => item.evento === 'cena' && item.data.cena.tiles.length === 1);
+  const mudou = await visaoAna.esperar(item => item.evento === 'tiles' && item.data.tiles.length === 1);
   assert.ok(mudou, 'o tile escondido sai da cena do jogador');
+  assert.deepEqual([mudou.data.cena, mudou.data.tiles[0].id], [cena, outro]);
+  assert.ok(!visaoAna.eventos.some(item => item.evento === 'cena'), 'sem mandar a cena inteira de novo');
   const doMestre = (await m.pedir('/api/mesa/estado')).json.cena.tiles;
   assert.deepEqual(doMestre.map(item => item.id), [outro, tile], 'para a frente: desenhado por último');
   assert.deepEqual((({ x, y, largura, altura, rotacao, alpha, escondido }) => ({ x, y, largura, altura, rotacao, alpha, escondido }))(doMestre[1]), { x: 150, y: 120, largura: 320, altura: 180, rotacao: 45, alpha: 0.5, escondido: true });
@@ -551,4 +556,51 @@ test('importar uma cena: tiles escondidos só para o mestre, tokens viram person
   assert.equal(daAna.luzes.length, 1, 'a luz do cenário chega ao jogador (ele vê o brilho)');
   assert.equal(daAna.grade.tipo, 'quadrada');
   assert.equal((await m.op('cena.importar', { cena }, ana.cookie)).status, 403);
+});
+
+test('a luz que o mestre acende mostra ao jogador quem está nela, sem mandar a cena de novo', async t => {
+  const m = await montar(t);
+  const ana = await m.jogador('Ana', fichaJax);
+  const bruno = await m.jogador('Bruno', fichaNyx);
+  const ids = await cenaComTokens(m, ana, bruno);
+  await m.op('cena.editar', { cena: ids.cena, visao: true, luz: { global: false, escuridao: 1 } });
+  await m.op('token.editar', { token: ids.jax, alcance: 4 });
+  const visao = await m.ouvir(ana.cookie);
+  assert.ok(!visao.estado.cena.tokens.some(token => token.id === ids.capanga), 'no escuro, longe: não vê');
+  visao.limpar();
+  const { luz } = (await m.op('luz.criar', { cena: ids.cena, x: 950, y: 700, claro: 4, penumbra: 8 })).json.resultado;
+  assert.ok(await visao.esperar(item => item.evento === 'token' && item.data.id === ids.capanga), 'a luz acendeu em cima dele');
+  assert.equal((await visao.esperar(item => item.evento === 'luzes')).data.luzes.length, 1);
+  await m.op('luz.apagar', { luz });
+  assert.ok(await visao.esperar(item => item.evento === 'token.sumir' && item.data.id === ids.capanga), 'apagou: some');
+  assert.ok(!visao.eventos.some(item => item.evento === 'cena'));
+});
+
+test('as paredes vão por diferença, e quem junta as diferenças tem as mesmas do servidor', async t => {
+  const m = await montar(t);
+  const ana = await m.jogador('Ana', fichaJax);
+  const bruno = await m.jogador('Bruno', fichaNyx);
+  const ids = await cenaComTokens(m, ana, bruno);
+  await m.op('cena.editar', { cena: ids.cena, visao: true });
+  const linhas = Array.from({ length: 12 }, (_, i) => ({ c: [100 * i, 900, 100 * i + 90, 900] }));
+  const criadas = (await m.op('parede.criar', { cena: ids.cena, paredes: linhas })).json.resultado.paredes;
+  for (const cookie of [undefined, ana.cookie]) {
+    const visao = await m.ouvir(cookie);
+    let minhas = visao.estado.cena.paredes;
+    visao.limpar();
+    await m.op('parede.editar', { paredes: [criadas[0]], parede: criadas[0], porta: 1 });
+    await m.op('parede.apagar', { paredes: [criadas[1]], parede: criadas[1] });
+    const nova = (await m.op('parede.criar', { cena: ids.cena, paredes: [{ c: [10, 10, 10, 300] }] })).json.resultado.paredes[0];
+    assert.ok(await visao.esperar(item => item.evento === 'paredes.mudou' && item.data.por.some(parede => parede.id === nova)));
+    for (const { evento, data } of visao.eventos) {
+      assert.notEqual(evento, 'paredes', 'uma parede não manda a lista toda');
+      if (evento !== 'paredes.mudou') continue;
+      const trocadas = new Map(data.por.map(parede => [parede.id, parede]));
+      minhas = [...minhas.filter(parede => !data.tirar.includes(parede.id) && !trocadas.has(parede.id)), ...data.por];
+    }
+    const certas = (await m.pedir('/api/mesa/estado', { cookie })).json.cena.paredes;
+    const emOrdem = lista => [...lista].sort((a, b) => a.id.localeCompare(b.id));
+    assert.deepEqual(emOrdem(minhas), emOrdem(certas));
+    criadas.splice(0, 2);
+  }
 });

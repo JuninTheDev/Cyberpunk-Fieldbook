@@ -13,7 +13,8 @@
 // O HP dos personagens é o da ficha (personagem-jogo.js): a mesa lê de lá e grava lá (doc.jogo), pela fila do
 // api-personagens.js. Assim a ficha, a lista de Personagens e a mesa mostram o mesmo número.
 //
-// Na pasta de dados: mesa/<campanha>/mesa.json (cenas, tokens, névoa, combate e registro) e mesa/<campanha>/midia/
+// Na pasta de dados: mesa/<campanha>/mesa.json (combate, registro, NPCs…), mesa/<campanha>/cenas/ (uma cena por arquivo, com
+// os tokens, as paredes e a névoa; mesa-guarda.js) e mesa/<campanha>/midia/
 // (mapas, vídeos, tiles, imagens de token e músicas, pelo hash do conteúdo).
 const crypto = require('crypto');
 const fs = require('fs');
@@ -23,6 +24,7 @@ const vm = require('vm');
 const characterGame = require('../personagem-jogo');
 const characterRoles = require('../personagem-roles');
 const R = require('./mesa-regras');
+const criarGuarda = require('./mesa-guarda');
 const K = require('./mesa-2077');
 const createCombat = require('./mesa-combate');
 const createLuta = require('./mesa-luta');
@@ -146,7 +148,7 @@ function looksLike(head, extension) {
 
 // versao: a da página e do servidor juntos (quem carrega a mesa calcula). A página aberta compara a cada conexão e, se
 // mudou (o servidor reiniciou com código novo), pede para recarregar.
-module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who, campaigns, updateCharacter = null, send, writeJsonAtomic, random = faces => crypto.randomInt(faces), prazoDefesa = 60_000, versao = '', tituloDoYoutube = null, discoMinimoLivre = 300 * 1024 * 1024 }) {
+module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who, campaigns, updateCharacter = null, send, random = faces => crypto.randomInt(faces), prazoDefesa = 60_000, versao = '', tituloDoYoutube = null, discoMinimoLivre = 300 * 1024 * 1024 }) {
   const json = (response, status, data) => send(response, status, JSON.stringify(data), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' });
   const tableDir = id => path.join(dataDir, 'mesa', id);
   const die = faces => random(faces) + 1;
@@ -344,10 +346,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   function tableOf(id) {
     let table = tables.get(id);
     if (table) return table;
-    const file = path.join(tableDir(id), 'mesa.json');
-    let stored = null;
-    try { stored = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* mesa nova */ }
-    const state = { ...emptyState(), ...(stored && typeof stored === 'object' ? stored : {}) };
+    const guarda = criarGuarda(tableDir(id));
+    const state = { ...emptyState(), ...guarda.ler() };
     if (!Array.isArray(state.cenas)) state.cenas = [];
     if (!Array.isArray(state.registro)) state.registro = [];
     if (!Array.isArray(state.npcs)) state.npcs = [];
@@ -356,7 +356,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     for (const scene of state.cenas) for (const item of [...(scene.paredes || []), ...(scene.luzes || [])]) if (!item.id) item.id = newId();
     combatFlow.cancelarPendentes(state);
     // pendentes: os ataques esperando a defesa (só na memória: o servidor que reinicia cancela).
-    table = { id, file, state, seq: 0, timer: null, writing: Promise.resolve(), pendentes: new Map() };
+    // mudancas: sobe a cada mudança, para a gravação saber se algo mudou no meio dela.
+    table = { id, guarda, state, seq: 0, mudancas: 0, timer: null, writing: Promise.resolve(), pendentes: new Map() };
     tables.set(id, table);
     limparEnvios(path.join(tableDir(id), 'midia'));
     return table;
@@ -372,24 +373,22 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     } catch { /* ainda sem a pasta, ou o arquivo em uso */ }
   }
   // Grava um pouco depois da última mudança (arrastar um token não vira dez gravações), sempre uma de cada vez. Com a mesa
-  // cheia, as mudanças não param: passados 5 segundos da primeira que espera, grava do mesmo jeito. O writeJsonAtomic
-  // escreve o texto todo na hora em que é chamado: não precisa de uma cópia do estado (que dobrava a memória).
+  // cheia, as mudanças não param: passados 5 segundos da primeira que espera, grava do mesmo jeito. Só o que
+  // mudou vai para o disco, cada cena no arquivo dela, sem parar o servidor (mesa-guarda.js).
   // Não gravou (o disco cheio): tenta de novo em 30 segundos.
   let fechada = false;
   function flushTable(table) {
     clearTimeout(table.timer);
     table.timer = null;
     table.desde = 0;
-    table.writing = table.writing.then(async () => {
-      fs.mkdirSync(path.dirname(table.file), { recursive: true });
-      await writeJsonAtomic(table.file, table.state);
-    }).catch(error => {
-      console.error(`Mesa: não gravou ${table.file} (${error.message}).`);
+    table.writing = table.writing.then(() => table.guarda.gravar(table.state, () => table.mudancas)).catch(error => {
+      console.error(`Mesa: não gravou a da campanha ${table.id} (${error.message}).`);
       if (!table.timer && !fechada) { table.timer = setTimeout(() => flushTable(table), 30_000); table.timer.unref?.(); }
     });
     return table.writing;
   }
   const save = table => {
+    table.mudancas += 1;
     const agora = Date.now();
     table.desde = table.desde || agora;
     clearTimeout(table.timer);
@@ -428,11 +427,16 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   const ambienteDe = (viewer, scene) => ({ global: luzDaCena(scene).global, luzes: lightsFor(viewer, scene).map(luz => ({ x: luz.x, y: luz.y, raio: Math.max(luz.claro, luz.penumbra) })) });
   // A arma como o dono e o mestre veem: com os modos que ela faz e se a carga Tech ainda vale (mesa-regras.js).
   const armaParaVer = (arma, campaignId) => ({ ...arma, modos: R.modosDaArma(arma), carregada: R.cargaValida(arma.carga, tableOf(campaignId).state.combate) });
-  function tokenFor(viewer, scene, token, campaignId) {
+  // Os olhos e as luzes de quem olha, iguais para todos os tokens da cena: conta uma vez só por envio (e só se precisar).
+  function vistaDe(viewer, scene) {
+    let pronta = null;
+    return () => (pronta = pronta || { olhos: olhosDe(viewer, scene), ambiente: ambienteDe(viewer, scene) });
+  }
+  function tokenFor(viewer, scene, token, campaignId, vista = vistaDe(viewer, scene)) {
     const gm = isGm(viewer);
     const mine = Boolean(token.dono) && token.dono === viewer.conta;
     if (!gm && !mine && (token.escondido || !fogShows(scene, token.x, token.y))) return null;
-    if (!gm && !mine && scene.visao && !algumVe(olhosDe(viewer, scene), token, scene.paredes || [], (token.tamanho || 1) * scene.grade.tamanho * 0.4, ambienteDe(viewer, scene))) return null;
+    if (!gm && !mine && scene.visao && !algumVe(vista().olhos, token, scene.paredes || [], (token.tamanho || 1) * scene.grade.tamanho * 0.4, vista().ambiente)) return null;
     const view = { id: token.id, nome: token.nome, x: token.x, y: token.y, tamanho: token.tamanho, cor: token.cor, imagem: token.imagem || mediaUrl(viewer, campaignId, token.midia), tipo: token.tipo, meu: mine, estado: woundState(token.hp) };
     // O grupo vê o HP dos personagens; de NPC e de token livre, só o estado de ferimento. Morto e Suprimido, todos veem.
     if (gm || mine || token.tipo === 'pj') view.hp = token.hp;
@@ -496,6 +500,9 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     id: nota.id, x: nota.x, y: nota.y, titulo: nota.titulo, texto: nota.texto, imagem: mediaUrl(viewer, campaignId, nota.midia), link: nota.link, cor: nota.cor,
     ...(isGm(viewer) ? { mostrar: nota.mostrar, midia: nota.midia } : {})
   });
+  // Tile escondido (no Foundry, o que o mestre ainda não revelou) só vai para o mestre.
+  const tilesFor = (viewer, scene, campaignId) => (scene.tiles || []).filter(tile => isGm(viewer) || !tile.escondido)
+    .map(({ midia, ...tile }) => ({ ...tile, imagem: mediaUrl(viewer, campaignId, midia), video: VIDEO_FILE.test(midia || '') }));
   function sceneFor(viewer, scene, campaignId, connection) {
     const luzes = lightsFor(viewer, scene);
     if (connection) connection.luzesVistas = JSON.stringify(luzes);
@@ -503,21 +510,23 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     if (connection) connection.notasVistas = JSON.stringify(notas);
     const tokens = [];
     const seen = new Map();
+    const vista = vistaDe(viewer, scene);
     for (const token of scene.tokens) {
-      const view = tokenFor(viewer, scene, token, campaignId);
+      const view = tokenFor(viewer, scene, token, campaignId, vista);
       if (!view) continue;
       tokens.push(view);
       seen.set(token.id, JSON.stringify(view));
     }
     if (connection) connection.vistos = seen;
     const gm = isGm(viewer);
+    const paredes = wallsFor(viewer, scene);
+    if (connection) connection.paredesVistas = new Map(paredes.map(parede => [parede.id, JSON.stringify(parede)]));
     return {
       id: scene.id, nome: scene.nome, largura: scene.largura, altura: scene.altura, grade: scene.grade, margem: margemDe(scene),
       imagem: mediaUrl(viewer, campaignId, scene.imagem), video: VIDEO_FILE.test(scene.imagem || ''),
       nevoa: { ativa: Boolean(scene.nevoa && scene.nevoa.ativa), tracos: (scene.nevoa && scene.nevoa.tracos) || [] },
-      // Tile escondido (no Foundry, o que o mestre ainda não revelou) só vai para o mestre.
-      tiles: (scene.tiles || []).filter(tile => gm || !tile.escondido).map(({ midia, ...tile }) => ({ ...tile, imagem: mediaUrl(viewer, campaignId, midia), video: VIDEO_FILE.test(midia || '') })),
-      tokens, visao: Boolean(scene.visao), paredes: wallsFor(viewer, scene),
+      tiles: tilesFor(viewer, scene, campaignId),
+      tokens, visao: Boolean(scene.visao), paredes,
       luz: luzDaCena(scene), luzes, notas, desenhos: desenhosFor(viewer, scene), ...netDaCena(viewer, scene, campaignId, connection),
       ...(gm ? { origem: scene.origem || null, musica: scene.musica || null } : {})
     };
@@ -684,8 +693,9 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const scene = sceneById(state, sceneIdOf(connection, state));
     const seen = new Map();
     if (scene) {
+      const vista = vistaDe(connection.viewer, scene);
       for (const token of scene.tokens) {
-        const view = tokenFor(connection.viewer, scene, token, connection.campanha);
+        const view = tokenFor(connection.viewer, scene, token, connection.campanha, vista);
         if (!view) continue;
         const text = JSON.stringify(view);
         seen.set(token.id, text);
@@ -704,6 +714,19 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     connection.notasVistas = notas;
     enviarNet(connection, state);
   }
+  // As paredes, só as que mudaram para quem recebe: a porta que abre não manda as mil da cena. Mudou mais da metade (o mapa
+  // redesenhado): vai a lista toda.
+  function diffParedes(connection, scene) {
+    const agora = wallsFor(connection.viewer, scene);
+    const antes = connection.paredesVistas || new Map();
+    const vistas = new Map(agora.map(parede => [parede.id, JSON.stringify(parede)]));
+    const por = agora.filter(parede => antes.get(parede.id) !== vistas.get(parede.id));
+    const tirar = [...antes.keys()].filter(id => !vistas.has(id));
+    connection.paredesVistas = vistas;
+    if (!por.length && !tirar.length) return;
+    if (por.length + tirar.length > agora.length / 2) return sendEvent(connection, 'paredes', { cena: scene.id, paredes: agora });
+    sendEvent(connection, 'paredes.mudou', { cena: scene.id, por, tirar });
+  }
   // Depois de cada operação: para cada conexão da campanha, só o que mudou para ela.
   function broadcast(campaignId, effects) {
     const state = tableOf(campaignId).state;
@@ -720,7 +743,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         sendEvent(connection, 'cena', { cena: scene ? sceneFor(viewer, scene, campaignId, connection) : null });
       } else {
         if (effects.nevoa && effects.nevoa.cena === sceneId) sendEvent(connection, 'nevoa', effects.nevoa);
-        if (effects.paredes && effects.paredes === sceneId) sendEvent(connection, 'paredes', { cena: sceneId, paredes: wallsFor(viewer, sceneById(state, sceneId)) });
+        if (effects.paredes && effects.paredes === sceneId) diffParedes(connection, sceneById(state, sceneId));
+        if (effects.tiles && effects.tiles === sceneId) sendEvent(connection, 'tiles', { cena: sceneId, tiles: tilesFor(viewer, sceneById(state, sceneId), campaignId) });
         if (effects.desenhos && effects.desenhos === sceneId) sendEvent(connection, 'desenhos', { cena: sceneId, desenhos: desenhosFor(viewer, sceneById(state, sceneId)) });
         if (effects.tokens || effects.nevoa || effects.paredes) diffTokens(connection, state);
         else if (effects.net || effects.combate) enviarNet(connection, state);
@@ -1466,26 +1490,26 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       return { tokens: true, cenas: true, combate: dropFromCombat(state, token.id) };
     } },
 
-    // Tiles (no Foundry, os objetos do cenário): o mestre põe, mexe, gira, esconde e tira. A cena inteira vai de novo a
-    // todos (tile muda pouco, e o escondido só o mestre recebe).
+    // Tiles (no Foundry, os objetos do cenário): o mestre põe, mexe, gira, esconde e tira. Só os tiles vão de
+    // novo a todos (o escondido, só ao mestre).
     // Luzes do cenário (no Foundry, as luzes ambiente): o mestre põe, muda e tira. Em metros, como as do Foundry.
     'luz.criar': { mestre: true, run({ state, body }) {
       const scene = sceneArg(state, body.cena);
       if ((scene.luzes || []).length >= MAX_LIGHTS) throw fail(400, `Até ${MAX_LIGHTS} luzes por cena.`);
       const luz = cleanLight(body);
       scene.luzes = [...(scene.luzes || []), luz];
-      return { cena: scene.id, resultado: { luz: luz.id } };
+      return { tokens: true, resultado: { luz: luz.id } };
     } },
     'luz.editar': { mestre: true, run({ state, body }) {
       const { scene, luz } = lightArg(state, body.luz);
       const nova = cleanLight({ ...luz, ...body });
       Object.assign(luz, { x: nova.x, y: nova.y, claro: nova.claro, penumbra: nova.penumbra, cor: body.cor === null ? null : nova.cor, alpha: nova.alpha, escondido: nova.escondido });
-      return { cena: scene.id };
+      return { tokens: true };
     } },
     'luz.apagar': { mestre: true, run({ state, body }) {
       const { scene, luz } = lightArg(state, body.luz);
       scene.luzes = scene.luzes.filter(item => item !== luz);
-      return { cena: scene.id };
+      return { tokens: true };
     } },
     // Áreas e desenhos (M19): quem está na cena põe; o autor (e o mestre) muda, move e tira. O mestre esconde os dele.
     // O jogador desenha só na cena aberta (a que ele vê).
@@ -1517,24 +1541,24 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       scene.desenhos = (scene.desenhos || []).filter(desenho => !(isGm(viewer) && body.todos ? true : meu(desenho)));
       return { desenhos: scene.id };
     } },
-    // Notas no mapa: o mestre põe, muda, move e tira. A cena vai de novo a todos (cada um recebe só as que vê).
+    // Notas no mapa: o mestre põe, muda, move e tira. Cada um recebe só as que vê.
     'nota.criar': { mestre: true, run({ state, body, campaignId }) {
       const scene = sceneArg(state, body.cena);
       if ((scene.notas || []).length >= MAX_NOTES) throw fail(400, `Até ${MAX_NOTES} notas por cena.`);
       const nota = cleanNota(campaignId, { ...body, ...naCena(scene, numero(body.x, scene.largura / 2), numero(body.y, scene.altura / 2)) });
       scene.notas = [...(scene.notas || []), nota];
-      return { cena: scene.id, resultado: { nota: nota.id } };
+      return { tokens: true, resultado: { nota: nota.id } };
     } },
     'nota.editar': { mestre: true, run({ state, body, campaignId }) {
       const { scene, nota } = notaArg(state, body.nota);
       const lugar = body.x !== undefined || body.y !== undefined ? naCena(scene, numero(body.x, nota.x), numero(body.y, nota.y)) : {};
       Object.assign(nota, cleanNota(campaignId, { ...body, ...lugar }, nota));
-      return { cena: scene.id };
+      return { tokens: true };
     } },
     'nota.apagar': { mestre: true, run({ state, body }) {
       const { scene, nota } = notaArg(state, body.nota);
       scene.notas = scene.notas.filter(item => item !== nota);
-      return { cena: scene.id };
+      return { tokens: true };
     } },
     // Mostrar a todos (no Foundry, "Show Players"): a nota abre na tela de quem está na mesa, mesmo a que só o mestre vê
     // no mapa. Não muda nada guardado.
@@ -1550,7 +1574,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       if ((scene.tiles || []).length >= MAX_TILES) throw fail(400, `Até ${MAX_TILES} tiles por cena.`);
       const tile = cleanTile(campaignId, scene, body);
       scene.tiles = [...(scene.tiles || []), tile];
-      return { cena: scene.id, resultado: { tile: tile.id } };
+      return { tiles: scene.id, resultado: { tile: tile.id } };
     } },
     'tile.editar': { mestre: true, run({ state, body }) {
       const { scene, tile } = tileArg(state, body.tile);
@@ -1566,12 +1590,12 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         scene.tiles = scene.tiles.filter(item => item !== tile);
         if (body.ordem === 'frente') scene.tiles.push(tile); else scene.tiles.unshift(tile);
       }
-      return { cena: scene.id };
+      return { tiles: scene.id };
     } },
     'tile.apagar': { mestre: true, run({ state, body }) {
       const { scene, tile } = tileArg(state, body.tile);
       scene.tiles = scene.tiles.filter(item => item !== tile);
-      return { cena: scene.id };
+      return { tiles: scene.id };
     } },
 
     'nevoa.ligar': { mestre: true, run({ state, body }) {

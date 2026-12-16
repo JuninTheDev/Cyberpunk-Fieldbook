@@ -24,9 +24,10 @@ test('notas: o mestre põe e muda; o jogador recebe só a que pode ver, sem o "q
   // Sempre à vista: chega, sem o "quem vê" nem o nome do arquivo da imagem.
   const visao = await m.ouvir(ana.cookie);
   assert.equal((await m.op('nota.editar', { nota, mostrar: 'sempre' })).status, 200);
-  const chegou = await visao.esperar(item => item.evento === 'cena' && item.data.cena.notas.length === 1);
-  assert.ok(chegou, 'a cena vai de novo com a nota');
-  assert.deepEqual(Object.keys(chegou.data.cena.notas[0]).sort(), ['cor', 'id', 'imagem', 'link', 'texto', 'titulo', 'x', 'y']);
+  const chegou = await visao.esperar(item => item.evento === 'notas' && item.data.notas.length === 1);
+  assert.ok(chegou, 'a nota chega na hora');
+  assert.ok(!visao.eventos.some(item => item.evento === 'cena'), 'sem mandar a cena inteira de novo');
+  assert.deepEqual(Object.keys(chegou.data.notas[0]).sort(), ['cor', 'id', 'imagem', 'link', 'texto', 'titulo', 'x', 'y']);
   assert.equal((await m.op('nota.editar', { nota, titulo: 'Outro' }, ana.cookie)).status, 403);
 
   // O link é de página da wiki: do endereço colado, fica só o #.
