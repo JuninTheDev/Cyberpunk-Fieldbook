@@ -69,6 +69,12 @@ const guardarEstatico = async (cache, url, response) => {
   } catch { /* cache cheio ou indisponível: o mapa continua vindo da rede */ }
 };
 
+const daMesa = (request, url) => {
+  const mesa = endereco => endereco.origin === self.location.origin && /^\/(?:api\/)?mesa(?:[./-]|$)/.test(endereco.pathname);
+  if (mesa(url)) return true;
+  if (request.mode === 'navigate' || !request.referrer || estatico(url)) return false;
+  try { return mesa(new URL(request.referrer)); } catch { return false; }
+};
 self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
@@ -76,6 +82,9 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   // Abrir a wiki sem rede: a página dos jogadores guardada. Aqui não há prazo (numa rede lenta o mestre cairia na
   // visão dos jogadores), e a resposta da raiz não é guardada (para o mestre ela é a wiki do mestre).
+  // A mesa da wiki (/mesa) é ao vivo: sem rede não há mesa, e a página e o que ela pede vêm sempre do servidor (as regras
+  // guardadas de ontem não servem). Nem a página dos jogadores entra no lugar dela.
+  if (daMesa(request, url)) return;
   if (request.mode === 'navigate') {
     event.respondWith(fetch(request).catch(() => caches.match('/jogadores.html')));
     return;

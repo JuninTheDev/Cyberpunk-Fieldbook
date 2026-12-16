@@ -6,7 +6,8 @@
 # Roda como root de uma cópia em /usr/local/sbin (o servidor/servicos.sh instala): mudou aqui, rode o servicos.sh.
 # Os arquivos do Foundry que ficam fora dos mundos (mapas, vídeos, músicas e retratos) vão num pacote à parte,
 # arquivos-<data>.tar, feito só quando algum deles muda. Guarda os 3 mais recentes. O servidor\baixar-backup.bat
-# traz os dois para o PC.
+# traz os dois para o PC. A mídia da mesa da wiki (dados/mesa/<campanha>/midia/: mapas, vídeos e retratos) vai nesse
+# pacote também; as cenas e o resto da mesa (mesa.json) vão no backup de todo dia.
 # O Foundry 14 (/srv/foundry14), quando instalado ao lado do 12, entra igual: mundos, configuração e arquivos soltos.
 # O banco dos mundos (o LevelDB) aberto pode sair pela metade: com a mesa vazia, o Foundry ligado para enquanto copia os
 # mundos (alguns segundos) e volta com o mesmo mundo aberto; com gente na mesa (ou sem resposta), copia ligado, como
@@ -59,7 +60,7 @@ pasta=$(mktemp -d "$DEST/.backup-XXXX")
 if [ -f "$DEST/.mundos.tmp" ]; then tar -xf "$DEST/.mundos.tmp" -C "$pasta"; rm -f "$DEST/.mundos.tmp"; fi
 juntar=(-C "$pasta" .)
 [ ${#partes_resto[@]} -gt 0 ] && juntar+=(-C "$RAIZ" "${partes_resto[@]}")
-tar -czf "$arquivo.tmp" --warning=no-file-changed "${juntar[@]}" || [ $? -eq 1 ]
+tar -czf "$arquivo.tmp" --warning=no-file-changed --exclude='srv/fieldbook/dados/mesa/*/midia' "${juntar[@]}" || [ $? -eq 1 ]
 mv "$arquivo.tmp" "$arquivo"
 (cd "$DEST" && sha256sum "$(basename "$arquivo")" > "$(basename "$arquivo").sha256")
 chgrp mesa "$arquivo" "$arquivo.sha256" 2>/dev/null || true
@@ -70,7 +71,7 @@ find "$DEST" -maxdepth 1 -name 'antes-de-receber-*.tar.gz' -mtime +30 -delete
 find "$DEST" -maxdepth 1 -name 'foundry12-completo-*.tar' -printf '%f\n' | sort | head -n -2 | while read -r velho; do rm -f "$DEST/$velho" "$DEST/$velho.sha256"; done
 echo "Backup: $arquivo ($(du -h "$arquivo" | cut -f1)), $modo"
 
-# ---------------- Arquivos soltos do Foundry ----------------
+# ---------------- Arquivos soltos do Foundry e da mesa da wiki ----------------
 # O que não se baixa de novo de lugar nenhum:
 # - tudo da raiz da pasta Data, menos modules/, systems/ e worlds/;
 # - a pasta modules/Mapas, que não é módulo (são mapas guardados ali);
@@ -86,16 +87,17 @@ for rel in srv/foundry/data/Data srv/foundry14/data/Data; do
     [ -d "$DATA/$sub" ] && soltos+=("$rel/$sub")
   done
 done
+while IFS= read -r -d '' item; do soltos+=("${item#"${RAIZ%/}/"}"); done < <(find "${RAIZ%/}/srv/fieldbook/dados/mesa" -mindepth 2 -maxdepth 2 -type d -name midia -print0 2>/dev/null)
 [ ${#soltos[@]} -gt 0 ] || exit 0
 # Mudou desde o último pacote? Compara a lista de tudo o que entraria (caminho, tamanho e data de cada arquivo).
-lista=$(cd "$RAIZ" && find "${soltos[@]}" -type f -printf '%p %s %T@\n' | sort | sha256sum | cut -d' ' -f1)
+lista=$(cd "$RAIZ" && find "${soltos[@]}" -type f ! -name '.envio-*.tmp' -printf '%p %s %T@\n' | sort | sha256sum | cut -d' ' -f1)
 ultimo=$(find "$DEST" -maxdepth 1 -name 'arquivos-*.tar' -printf '%f\n' | sort | tail -n 1)
 if [ -n "$ultimo" ] && [ "$(cat "$DEST/$ultimo.lista" 2>/dev/null || true)" = "$lista" ]; then
   echo "Arquivos soltos: nada mudou desde $ultimo"
   exit 0
 fi
 pacote="$DEST/arquivos-$(date +%F).tar"
-tar -cf "$pacote.tmp" -C "$RAIZ" --warning=no-file-changed "${soltos[@]}" || [ $? -eq 1 ]
+tar -cf "$pacote.tmp" -C "$RAIZ" --warning=no-file-changed --exclude='.envio-*.tmp' "${soltos[@]}" || [ $? -eq 1 ]
 mv "$pacote.tmp" "$pacote"
 echo "$lista" > "$pacote.lista"
 chgrp mesa "$pacote" "$pacote.lista" 2>/dev/null || true

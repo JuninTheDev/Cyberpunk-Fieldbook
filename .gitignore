@@ -11,6 +11,8 @@ tests/.saida/
 # O jogadores.json e o jogadores-mestre.json continuam no git: são o ponto de partida de um servidor novo.
 contas-jogadores.json
 personagens/
+# A mesa da wiki (Tabletop/mesa-api.js): as cenas, o registro e a mídia de cada campanha.
+/mesa/
 regras-loja.json
 # Campanhas (api-campanhas.js): a lista, o Publicar e as regras da loja de cada uma, e as Notícias de Night City.
 # Os documentos do mestre de cada campanha (documentos/<id>/*.md) continuam no git.
