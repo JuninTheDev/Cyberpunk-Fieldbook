@@ -83,7 +83,7 @@ async function iniciar({ porta = Number(process.env.PORTA || 8010), host = proce
   const versao = outraVersao || calculada;
   const tableApi = createTableApi({
     dataDir: dados, charactersDir: path.join(dados, 'personagens'), wikiDir: root,
-    who: characterApi.who, campaigns: characterApi.campaigns, updateCharacter: characterApi.updateCharacter,
+    who: characterApi.who, campaigns: characterApi.campaigns, updateCharacter: characterApi.updateCharacter, fichas: characterApi,
     send, writeJsonAtomic, versao, ...(random ? { random } : {}), ...(prazoDefesa ? { prazoDefesa } : {}), ...(tituloDoYoutube ? { tituloDoYoutube } : {})
   });
 
