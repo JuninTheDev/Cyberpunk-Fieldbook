@@ -1297,7 +1297,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       } else {
         state.cenas.push(scene);
       }
-      return { cenas: true, cena: scene.id, combate: Boolean(anterior), resultado: { cena: scene.id, tokens: scene.tokens.length, tiles: scene.tiles.length, paredes: scene.paredes.length, luzes: scene.luzes.length, pontos: scene.pontosNet.length, notas: scene.notas.filter(nota => nota.importada).length } };
+      return { cenas: true, cena: scene.id, combate: Boolean(anterior), resultado: { cena: scene.id, tokens: scene.tokens.length, tiles: scene.tiles.length, paredes: scene.paredes.length, luzes: scene.luzes.length, pontos: scene.pontosNet.length, ...(Array.isArray(input.notas) ? { notas: scene.notas.filter(nota => nota.importada).length } : {}) } };
     } },
     'cena.editar': { mestre: true, run({ state, body, campaignId }) {
       const scene = sceneArg(state, body.cena);

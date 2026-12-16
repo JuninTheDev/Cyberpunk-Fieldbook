@@ -98,19 +98,28 @@ const TAR = process.platform === 'win32' && fs.existsSync(path.join(process.env.
 // O tar do Windows (bsdtar) lê os nomes a extrair como um padrão: o "[" de um arquivo é escapado. O do GNU, ao pé da letra.
 const ehBsd = () => { ehBsd.sabe ??= /bsdtar/i.test(String(spawnSync(TAR, ['--version'], { encoding: 'utf8' }).stdout)); return ehBsd.sabe; };
 const comoPadrao = nome => (ehBsd() ? nome.replace(/[\\*?[\]]/g, '\\$&') : nome);
-// A lista do backup, com o tamanho de cada arquivo (a mesma para todos os mundos dele). O tar do Windows e o do GNU
+// Os acentos: os nomes no backup são UTF-8 (o servidor é Linux), mas o tar do Windows escreve e lê os dele na página de
+// código do Windows, e o do GNU troca o acento por números, se não se pede o contrário. Guarda os bytes como vieram, para
+// pedir o arquivo do mesmo jeito.
+const comAcento = () => (ehBsd() ? ['--options', 'hdrcharset=UTF-8'] : ['--quoting-style=literal']);
+const legivel = cru => {
+  const bytes = Buffer.from(cru, 'latin1');
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); }
+};
+// A lista do backup: { tamanho, cru (o nome em bytes) } de cada arquivo (a mesma para todos os mundos dele). O tar do Windows e o do GNU
 // escrevem a linha de jeitos diferentes.
 const LINHA_DO_BSD = /^[-dlh]\S+\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+\S+\s(.+)$/;
 const LINHA_DO_GNU = /^[-dlh]\S+\s+\S+\/\S+\s+(\d+)\s+\d{4}-\S+\s+\S+\s(.+)$/;
 const listas = new Map();
 function listaDoTar(tar) {
   if (!listas.has(tar)) {
-    const tamanhos = new Map();
-    for (const linha of execFileSync(TAR, ['-tvf', tar], { maxBuffer: 512 * 1024 * 1024, encoding: 'utf8' }).split(/\r?\n/)) {
+    const membros = new Map();
+    for (const linha of execFileSync(TAR, [...comAcento(), '-tvf', tar], { maxBuffer: 512 * 1024 * 1024, encoding: 'latin1' }).split(/\r?\n/)) {
       const achado = LINHA_DO_BSD.exec(linha) || LINHA_DO_GNU.exec(linha);
-      if (achado) tamanhos.set(achado[2].replace(/ -> .*$/, '').replace(/\/$/, ''), Number(achado[1]));
+      const cru = achado && achado[2].replace(/ -> .*$/, '').replace(/\/$/, '');
+      if (cru) membros.set(legivel(cru), { tamanho: Number(achado[1]), cru });
     }
-    listas.set(tar, tamanhos);
+    listas.set(tar, membros);
   }
   return listas.get(tar);
 }
@@ -127,9 +136,9 @@ function origemTar(tar, mundo, trabalho) {
   const extrair = lista => {
     if (!lista.length) return;
     const arquivoLista = path.join(trabalho, `lista-${Date.now()}.txt`);
-    fs.writeFileSync(arquivoLista, lista.map(comoPadrao).join('\n'));
+    fs.writeFileSync(arquivoLista, lista.map(membro => comoPadrao(existe.get(membro).cru)).join('\n'), 'latin1');
     // Membro que falta não para o resto (o tar avisa e segue): quem chama confere arquivo por arquivo.
-    spawnSync(TAR, ['-xf', tar, '-C', path.join(trabalho, 'arquivos'), '-T', arquivoLista], { stdio: 'ignore' });
+    spawnSync(TAR, [...comAcento(), '-xf', tar, '-C', path.join(trabalho, 'arquivos'), '-T', arquivoLista], { stdio: 'ignore' });
   };
   fs.mkdirSync(path.join(trabalho, 'arquivos'), { recursive: true });
   // Os bancos, o world.json e os compêndios do mundo (o NET Architect guarda as arquiteturas no "Arquiteturas da NET").
@@ -137,7 +146,7 @@ function origemTar(tar, mundo, trabalho) {
   const casa = path.join(trabalho, 'arquivos', prefixo, 'worlds', mundo);
   return {
     mundo: lerJson(path.join(casa, 'world.json')), banco: nome => path.join(casa, 'data', nome), pacotes: path.join(casa, 'packs'),
-    tamanho: caminho => { const membro = membroDe(caminho); return membro ? existe.get(membro) : null; },
+    tamanho: caminho => { const membro = membroDe(caminho); return membro ? existe.get(membro).tamanho : null; },
     buscar(caminhos) { extrair([...new Set(caminhos.map(membroDe).filter(Boolean))]); },
     arquivo(caminho) { const membro = membroDe(caminho); const extraido = membro && path.join(trabalho, 'arquivos', membro); return extraido && fs.existsSync(extraido) ? extraido : ''; }
   };
