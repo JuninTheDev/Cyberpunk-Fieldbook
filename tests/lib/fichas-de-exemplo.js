@@ -26,7 +26,7 @@ const regra = (type, catalogo, system = {}) => ({
 // dentro, a munição no bolso e o Neural Link instalado.
 function doFoundry14() {
   return {
-    id: 'ana', nome: 'Ana', role: 'solo', foundry14: { ator: 'ator-ana', versao: 1 }, versao: 1,
+    id: 'ana', nome: 'Ana', role: 'solo', foundry14: { ator: 'ator-ana', versao: 1, importado: '2026-12-01T00:00:00.000Z' }, versao: 1,
     resultado: { stats: { INT: 5, REF: 7, DEX: 6, TECH: 4, COOL: 6, WILL: 6, LUCK: 6, MOVE: 6, BODY: 7, EMP: 5 }, derivados: { hp: 45 }, itens: [] },
     mesa: {
       ator: 'ator-ana', nomeAtor: 'Ana', quando: '2026-12-10T00:00:00.000Z', recebido: '2026-12-10T00:00:00.000Z', geracao: 14,
@@ -103,7 +103,7 @@ function daCriacao() {
 // Caio, do Foundry 12: a lista como o CORE antigo a mandava, sem ids, sem regra e sem lugares.
 function doFoundry12() {
   return {
-    id: 'caio', nome: 'Caio', role: 'tech', foundry: { ator: 'ator-caio', versao: 1 }, versao: 2, resultado: { stats: { BODY: 6, WILL: 5, EMP: 5, REF: 6, DEX: 6, MOVE: 5, LUCK: 5 }, derivados: { hp: 40 }, itens: [] },
+    id: 'caio', nome: 'Caio', role: 'tech', foundry: { ator: 'ator-caio', versao: 1, importado: '2026-10-01T00:00:00.000Z' }, versao: 2, resultado: { stats: { BODY: 6, WILL: 5, EMP: 5, REF: 6, DEX: 6, MOVE: 5, LUCK: 5 }, derivados: { hp: 40 }, itens: [] },
     mesa: {
       ator: 'ator-caio', nomeAtor: 'Caio', quando: '2026-10-01T00:00:00.000Z', recebido: '2026-10-01T00:00:00.000Z', stats: { INT: 6, REF: 6, DEX: 6, TECH: 8, COOL: 5, WILL: 5, LUCK: 5, MOVE: 5, BODY: 6, EMP: 5 },
       hp: { atual: 31, max: 40 }, humanidade: { atual: 50, max: 50 }, sorte: { atual: 5, max: 5 }, sp: { cabeca: 0, corpo: 7 }, dinheiro: 233, ip: 5, reputacao: 0, roles: [{ id: 'tech', nome: 'Tech', rank: 4, habilidades: [] }], pericias: [], lesoes: [],

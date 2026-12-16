@@ -287,9 +287,10 @@ function criarFichaViva({ grade: G, ator: A, criacao: C, troca: T, regras: R, mo
   // ---------------- Acertar ----------------
   // Deixa a ficha de acordo com ela mesma, depois de qualquer mudança: o uso manda no lugar (quem foi equipado vai para o
   // corpo), o que está dentro da mochila vai com ela, quem perdeu o lugar vai para "Para organizar", e quem chegou ganha o
-  // primeiro livre. Rodar de novo não muda nada. costasAntes: a mochila que estava nas costas antes da mudança.
-  function acertar(mesa, { costasAntes } = {}) {
+  // primeiro livre. Rodar de novo não muda nada. mesa.costas: a mochila que estava nas costas na última vez.
+  function acertar(mesa) {
     if (!Array.isArray(mesa.itens)) mesa.itens = [];
+    const costasAntes = mesa.costas === undefined ? nasCostas(mesa) : mesa.costas;
     const linhas = mesa.itens;
     const usados = new Set();
     for (const linha of linhas) {
@@ -317,7 +318,7 @@ function criarFichaViva({ grade: G, ator: A, criacao: C, troca: T, regras: R, mo
         if (comUso(linha)) linha.uso = USO_NA_WIKI[usoDaGrade(linha)];
       }
     };
-    if (costasAntes !== undefined) levar(costasAntes);
+    levar(costasAntes);
     // 3. O lugar que sumiu ou encolheu (a mochila que saiu, o veículo que foi embora).
     const fora = G.reconciliar(todasNaRegra(mesa), lugaresDe(mesa), { body: bodyDe(mesa) });
     for (const linha of linhas) if (fora[linha.id]) por(linha, fora[linha.id]);
@@ -351,6 +352,7 @@ function criarFichaViva({ grade: G, ator: A, criacao: C, troca: T, regras: R, mo
     }
     acertarNumeros(mesa);
     mesa.lugares = lugaresDe(mesa);
+    mesa.costas = nasCostas(mesa);
     return mesa;
   }
 
@@ -500,11 +502,10 @@ function criarFichaViva({ grade: G, ator: A, criacao: C, troca: T, regras: R, mo
     acertar(mesa);
     // O que a mesa da wiki tinha mudado por cima (a regra de antes: o mais recente valia).
     if (jogo) {
-      const costasAntes = nasCostas(mesa);
       const trocarIds = mapa => Object.fromEntries(Object.entries(mapa || {}).map(([id, valor]) => [ids.has(id) ? `foundry:${ids.get(id)}` : id, { ...valor, ...(valor && ids.has(valor.municao) ? { municao: `foundry:${ids.get(valor.municao)}` } : {}) }]));
       const { compras: _compras, quando: _quando, ...mudancas } = jogo;
       characterGame.gravar(doc, { ...mudancas, armas: trocarIds(jogo.armas), itens: trocarIds(jogo.itens), programas: trocarIds(jogo.programas) }, agora);
-      acertar(mesa, { costasAntes });
+      acertar(mesa);
     }
     return origem;
   }
@@ -512,7 +513,7 @@ function criarFichaViva({ grade: G, ator: A, criacao: C, troca: T, regras: R, mo
   function soltar(doc) {
     if (!viva(doc)) return false;
     delete doc.mesa.dona;
-    delete doc.mesa.desfazer;
+    for (const campo of ['desfazer', 'costas', 'base']) delete doc.mesa[campo];
     return true;
   }
 
@@ -530,7 +531,6 @@ function criarFichaViva({ grade: G, ator: A, criacao: C, troca: T, regras: R, mo
     if (total > (dinheiro || 0)) return { erro: `Dinheiro insuficiente: tem ${dinheiro}eb, e o pedido custa ${total}eb.` };
     const faltam = itens.filter(linha => !catalogo[linha.id] || !TIPO_NA_WIKI[catalogo[linha.id].type]);
     if (faltam.length) return { erro: `Ainda não existe neste sistema: ${faltam.map(linha => linha.nome || linha.id).join(', ')}. Nada foi entregue nem cobrado.` };
-    const costasAntes = nasCostas(mesa);
     const { novas } = montarLinhas(itens.map(linha => ({ ...linha, uso: 'carregando' })), { existentes: linhasDe(mesa) });
     mesa.itens = [...linhasDe(mesa), ...novas];
     if (dinheiro !== null) {
@@ -539,7 +539,7 @@ function criarFichaViva({ grade: G, ator: A, criacao: C, troca: T, regras: R, mo
       mesa.extrato = [...(mesa.extrato || []), { quando: agora, campo: 'dinheiro', antes: dinheiro, depois: dinheiro - total, motivo }].slice(-30);
     }
     marcar(mesa, agora);
-    acertar(mesa, { costasAntes });
+    acertar(mesa);
     const avisos = novas.some(linha => linha.tipo === 'cyberware') ? ['Cyberware: o mestre instala pela mesa (a instalação cobra a Humanidade).'] : [];
     const soltos = novas.filter(linha => linha.grade && linha.grade.lugar === 'organizar');
     if (soltos.length) avisos.push(`Sem espaço na grade, ficou em "Para organizar": ${[...new Set(soltos.map(linha => linha.nome))].join(', ')}.`);
@@ -556,7 +556,6 @@ function criarFichaViva({ grade: G, ator: A, criacao: C, troca: T, regras: R, mo
     const motivo = G.conferirOperacao(todasNaRegra(mesa), lugaresDe(mesa), pedido, { body: bodyDe(mesa), emCombate: mesa.emCombate === true });
     if (motivo) return { erro: motivo.replace('na ficha da mesa', 'na ficha') };
     const antes = copia(mesa.itens);
-    const costasAntes = nasCostas(mesa);
     const op = { id: novoId(), seq, autor: String(autor).slice(0, 80), quando: agora, ...pedido, estado: 'aplicada', decidido: agora };
     const linha = acharLinha(mesa, pedido.item);
     const levarPara = (alvo, para) => {
@@ -583,7 +582,7 @@ function criarFichaViva({ grade: G, ator: A, criacao: C, troca: T, regras: R, mo
       }
     }
     marcar(mesa, agora);
-    acertar(mesa, { costasAntes });
+    acertar(mesa);
     // O desfazer guarda só o que mudou: as linhas de antes, e como elas ficaram (para conferir que ninguém mexeu depois).
     const deAgora = new Map(mesa.itens.map(item => [item.id, JSON.stringify(item)]));
     const mudou = antes.map((item, indice) => ({ item, indice })).filter(({ item }) => JSON.stringify(item) !== deAgora.get(item.id));
@@ -603,11 +602,10 @@ function criarFichaViva({ grade: G, ator: A, criacao: C, troca: T, regras: R, mo
     const mexeram = [...Object.entries(guardado.depois), ...Object.entries(guardado.criados)].some(([id, texto]) => JSON.stringify(acharLinha(doc.mesa, id)) !== texto);
     if (mexeram) return { erro: 'O item já mudou depois desse movimento: mova à mão.' };
     const mesa = copia(doc.mesa);
-    const costasAntes = nasCostas(mesa);
     delete mesa.desfazer;
     mesa.itens = mesa.itens.filter(linha => !(linha.id in guardado.criados) && !(linha.id in guardado.depois));
     for (const { item, indice } of guardado.antes) mesa.itens.splice(indice, 0, copia(item));
-    acertar(mesa, { costasAntes });
+    acertar(mesa);
     const volta = guardado.antes.every(({ item }) => {
       const era = item.grade || {};
       const ficou = (acharLinha(mesa, item.id) || {}).grade || {};
@@ -655,10 +653,9 @@ function criarFichaViva({ grade: G, ator: A, criacao: C, troca: T, regras: R, mo
     const pilha = G.quantidadeDaPilha(linha.qtd);
     const quantas = qtd === undefined || qtd === null ? pilha : Number(qtd);
     if (empilha && quantas !== pilha && !(Number.isSafeInteger(quantas) && quantas >= 1 && quantas < pilha)) return { erro: pilha > 1 ? `${linha.nome}: escolha uma quantidade entre 1 e ${pilha}.` : `${linha.nome}: só tem ${pilha}.` };
-    const costasAntes = nasCostas(mesa);
     if (empilha && quantas < pilha) {
       linha.qtd = pilha - quantas;
-      acertar(mesa, { costasAntes });
+      acertar(mesa);
       return { pacote: empacotar([{ ...copia(linha), id: novoId(), qtd: quantas }]) };
     }
     const arvore = arvoreDe(mesa, linha);
@@ -668,7 +665,7 @@ function criarFichaViva({ grade: G, ator: A, criacao: C, troca: T, regras: R, mo
     mesa.itens = linhasDe(mesa).filter(outra => !ids.has(outra.id));
     for (const arma of mesa.itens) if (arma.tipo === 'weapon' && ids.has(String(arma.carregada || ''))) arma.carregada = '';
     if (mesa.desfazer && [...ids].some(outro => outro in mesa.desfazer.depois || outro in mesa.desfazer.criados)) delete mesa.desfazer;
-    acertar(mesa, { costasAntes });
+    acertar(mesa);
     return { pacote };
   }
   // Põe um pacote na ficha, com ids novos. para: { lugar, x, y, girado } (recusa quando não cabe ali); sem ele, o primeiro
@@ -708,7 +705,7 @@ function criarFichaViva({ grade: G, ator: A, criacao: C, troca: T, regras: R, mo
       raiz.uso = costasAntes ? 'carried' : 'equipped';
     }
     mesa.itens = [...linhasDe(mesa), ...linhas];
-    acertar(mesa, { costasAntes });
+    acertar(mesa);
     const lugar = (raiz.grade && raiz.grade.lugar) || '';
     if (soSeCouber && lugar === 'organizar' && !para) return { erro: `Sem espaço para ${raiz.nome}: arrume o inventário antes.` };
     doc.mesa = mesa;
