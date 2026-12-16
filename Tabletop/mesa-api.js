@@ -184,8 +184,14 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   // (system-2077.js), lidas dos mesmos arquivos que a wiki carrega, como faz o build do módulo do Foundry. Só o servidor
   // lê as fichas de NPC.
   const emptyWiki = { skills: new Map(), critBody: [], critHead: [], npcs: [], armas2077: new Map(), regras: { rangeDV: [], rangeBandLimits: [] } };
-  let wikiCache = { key: '', data: emptyWiki };
+  // Estes arquivos só mudam com uma publicação, e são pedidos para cada token de cada pessoa: confere se mudaram no máximo
+  // uma vez por segundo.
+  const CONFERIR_A_CADA = 1000;
+  let wikiCache = { key: '', data: emptyWiki, conferida: -Infinity };
   function wikiData() {
+    const agora = performance.now();
+    if (agora - wikiCache.conferida < CONFERIR_A_CADA) return wikiCache.data;
+    wikiCache.conferida = agora;
     const files = ['system-rules.js', 'mestre-npcs.js', 'system-2077.js'].map(file => path.join(wikiDir, file));
     let key;
     try { key = files.map(file => fs.statSync(file).mtimeMs).join(':'); } catch { return wikiCache.data; }
@@ -242,7 +248,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       });
     }
     const table = rows => (Array.isArray(rows) ? rows : []).map(row => row.map((cell, i) => (i ? stripTags(cell) : Number(cell))));
-    wikiCache = { key, data: { skills, ptOf, enOf, critBody: table(rules.critBody), critHead: table(rules.critHead), npcs, armas2077, regras: { rangeDV: rules.rangeDV || [], rangeBandLimits: rules.rangeBandLimits || [] } } };
+    wikiCache = { key, conferida: agora, data: { skills, ptOf, enOf, critBody: table(rules.critBody), critHead: table(rules.critHead), npcs, armas2077, regras: { rangeDV: rules.rangeDV || [], rangeBandLimits: rules.rangeBandLimits || [] } } };
     return wikiCache.data;
   }
 
@@ -290,10 +296,13 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   }
   // O catálogo da loja (loja-catalogo.js, o mesmo da wiki): as armas e armaduras da criação e a classe das armas.
   let catalogCache = { mtime: 0, porId: new Map(), porNome: new Map() };
+  let catalogoConferido = -Infinity;
   function catalog() {
     const file = path.join(wikiDir, 'loja-catalogo.js');
     try {
-      const { mtimeMs } = fs.statSync(file);
+      const agora = performance.now();
+      const mtimeMs = agora - catalogoConferido < CONFERIR_A_CADA ? catalogCache.mtime : fs.statSync(file).mtimeMs;
+      if (agora - catalogoConferido >= CONFERIR_A_CADA) catalogoConferido = agora;
       if (mtimeMs !== catalogCache.mtime) {
         const text = fs.readFileSync(file, 'utf8');
         const data = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));

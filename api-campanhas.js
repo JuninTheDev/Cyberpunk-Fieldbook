@@ -55,8 +55,17 @@ function createCampaigns({ dataDir, legacyDir = dataDir, writeJsonAtomic, docsDi
 
   // ---------------- Lista ----------------
   const clean = item => ({ id: item.id, nome: String(item.nome || item.id).slice(0, 60), nomeJogadores: String(item.nomeJogadores ?? (item.id === FIRST.id ? FIRST.nomeJogadores : '')).trim().slice(0, 60), cor: COLOR_RE.test(item.cor || '') ? item.cor : FIRST.cor, mundo: WORLD_RE.test(item.mundo || '') ? String(item.mundo || '') : '', mesa: item.mesa === 'wiki' ? 'wiki' : 'foundry', criada: item.criada || null });
+  // A lista é pedida várias vezes em cada pedido (quem é, de qual campanha, a chave da mesa), e na mesa a cada passo de um
+  // token: o arquivo só é lido de novo quando muda. O clean devolve objetos novos: quem recebe pode mexer neles.
+  let lida = { marca: null, data: null };
+  function readList() {
+    let marca = null;
+    try { const { mtimeMs, ctimeMs, size, ino } = fs.statSync(listFile); marca = [mtimeMs, ctimeMs, size, ino].join('-'); } catch { return null; }
+    if (marca !== lida.marca) lida = { marca, data: readFile(listFile) };
+    return lida.data && structuredClone(lida.data);
+  }
   function list() {
-    const data = readFile(listFile);
+    const data = readList();
     const items = data && Array.isArray(data.campanhas) ? data.campanhas.filter(item => item && ID_RE.test(item.id)).map(clean) : [];
     return items.length ? items : [clean(FIRST)];
   }
