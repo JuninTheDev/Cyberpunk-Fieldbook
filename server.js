@@ -410,6 +410,9 @@ function tableFor(identity, mesa) {
   const campaign = mesa.aberta ? characterApi.campaigns.byWorld(mundo) : null;
   const card = campaign ? characterApi.campaignCard(campaign, identity) : null;
   if (identity.papel === 'mestre') return { ...mesa, campanha: card };
+  // Todas as campanhas da pessoa (para quem não entrou, todas) na mesa da wiki: o Foundry não aparece para ela.
+  const dela = identity.campanhas.length ? identity.campanhas : characterApi.campaigns.list().map(item => item.id);
+  if (dela.length && dela.every(id => characterApi.campaigns.mesaNaWiki(id))) return null;
   if (!campaign) return rest;
   // Com a chave da campanha na wiki, o mundo aberto no Foundry não é a mesa dela.
   return identity.campanhas.includes(campaign.id) && !characterApi.campaigns.mesaNaWiki(campaign.id) ? { ...rest, campanha: card } : { ...rest, aberta: false, usuarios: 0 };

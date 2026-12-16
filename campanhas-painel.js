@@ -34,6 +34,7 @@
     html: `<div class="section"><h3>Relógio da cidade (2077)</h3><p>Avance uma fase a cada uma ou duas sessões. Cada fase muda a segurança e quem está distraído na cidade. Clique num segmento para marcá-lo; clique no último marcado para desmarcar.</p><div class="clock" id="clock-city"></div></div>
       <div class="section"><h3>Bloco de mesa</h3><textarea id="session-note" class="note-area" placeholder="Cena atual, iniciativa, nomes, pistas, dívidas, consequências..."></textarea><p class="note-status" id="note-status">Salvo automaticamente neste navegador.</p><button class="action" data-session-draft type="button" title="Cria uma sessão não publicada, com este bloco, em Visão dos jogadores → Sessões">Virar rascunho de sessão</button> <button class="action cc-ghost cc-ghost-danger note-clear" id="clear-notes" type="button">Limpar notas</button></div>`
   };
+  const naWiki = item => item.mesa === 'wiki';
   const overviewPage = item => ({
     eyebrow: 'Campanha / visão geral', title: escapeHtml(item.nome),
     lede: 'Os personagens, os jogadores, o que foi publicado e os documentos desta campanha.',
@@ -51,7 +52,7 @@
         <section class="tile"><span class="tag">Personagens</span><h3>${plural(item.personagens, 'personagem', 'personagens')}</h3><p>${plural(item.jogadores, 'jogador', 'jogadores')} com código nesta campanha.</p><button type="button" data-page="personagens">Personagens e códigos</button></section>
         <section class="tile"><span class="tag">Jogadores</span><h3>Visão dos jogadores</h3><p>Resumo, pessoas, lugares e notícias que o grupo já conhece.</p><button type="button" data-page="playerView">Publicar</button></section>
         <section class="tile"><span class="tag">Agenda</span><h3>${next ? escapeHtml(window.wikiApp.sessionTime(next).curto) : 'Nenhuma sessão marcada'}</h3><p>${next ? `${escapeHtml(window.wikiApp.sessionTime(next).relativo)}${next.titulo ? ` · ${escapeHtml(next.titulo)}` : ''}. Os jogadores veem no Resumo.` : 'Marque a próxima: os jogadores veem no Resumo e põem no calendário.'}</p><button type="button" data-page="agenda">Agenda das mesas</button></section>
-        <section class="tile"><span class="tag">Foundry</span><h3>${item.mundo ? escapeHtml(item.mundo) : 'Sem mundo ligado'}</h3><p>${item.mundo ? 'O mundo desta campanha. A barra da wiki mostra quando ele está aberto.' : 'Diga qual é o mundo do Foundry desta campanha na página Campanhas.'}</p><button type="button" data-page="campanhas">Campanhas</button></section>
+        ${naWiki(item) ? `<section class="tile"><span class="tag">Mesa</span><h3>Na wiki</h3><p>Os jogadores entram na mesa pela barra da wiki, e a ficha muda na hora. Para voltar ao Foundry, vire a chave na página Campanhas.</p><p><a class="action" href="/mesa?campanha=${encodeURIComponent(id)}" target="mesa-da-wiki">Entrar na mesa</a></p><button type="button" data-page="campanhas">Campanhas</button></section>` : `<section class="tile"><span class="tag">Foundry</span><h3>${item.mundo ? escapeHtml(item.mundo) : 'Sem mundo ligado'}</h3><p>${item.mundo ? 'O mundo desta campanha. A barra da wiki mostra quando ele está aberto.' : 'Diga qual é o mundo do Foundry desta campanha na página Campanhas.'}</p><button type="button" data-page="campanhas">Campanhas</button></section>`}
       </div>
       <div class="section" data-toc="Documentos"><h3>Documentos</h3>${docs.length
         ? `<ul>${docs.map(doc => `<li><button class="action" type="button" data-page="${escapeHtml(docEntries(id, [doc])[0].id)}">${escapeHtml(doc.titulo)}</button></li>`).join('')}</ul>`
@@ -68,6 +69,7 @@
         <li><b>Nome para os jogadores:</b> o que eles veem no menu e no topo. O nome da campanha pode entregar um segredo (o Protocolo Morana aparece para eles como "Night City, 2077"); vazio, eles veem o nome.</li>
         <li>Para levar um personagem para outra campanha (crossover), use <b>Mover</b> na lista de personagens. Só o mestre move.</li>
         <li><b>Documentos:</b> os arquivos .md de <code>documentos/&lt;id&gt;/</code> no projeto. Os de <code>documentos/night-city/</code> aparecem em todas as campanhas.</li>
+        <li><b>Mesa:</b> onde esta campanha joga. No <b>Foundry</b>, como sempre. Na <b>wiki</b>, os jogadores entram pela barra da wiki, e o que muda na ficha aparece na mesa na hora. Antes de virar a chave, abra a mesa da wiki e prepare as cenas: até lá, só você entra. Dá para voltar.</li>
         <li><b>Mundo do Foundry:</b> o id da pasta do mundo (o nome em <code>Data/worlds/</code>). Com ele, a barra da wiki diz de qual campanha é a mesa aberta (e só para quem joga nela), e o módulo cpr-2077 desse mundo já sabe qual é a campanha dele. Uma licença abre um mundo por vez: as sessões de campanhas diferentes precisam ser em horários diferentes.</li>
       </ul></div>
       <div class="section" data-toc="Campanhas"><h3>Campanhas</h3><div id="cp-list" class="pv-list">Carregando…</div></div>
@@ -92,7 +94,11 @@
         <label class="pv-field"><span>Nome para os jogadores</span><input name="nomeJogadores" maxlength="60" value="${escapeHtml(item.nomeJogadores || '')}" placeholder="igual ao nome"></label>
         <label class="pv-field small"><span>Cor</span><input name="cor" type="color" value="${escapeHtml(item.cor)}"></label>
         <label class="pv-field"><span>Mundo do Foundry</span><input name="mundo" maxlength="80" value="${escapeHtml(item.mundo || '')}" placeholder="id do mundo"></label>
-      </div><p><button class="action" type="submit">Salvar</button>${openWorld && !item.mundo ? ` <button class="action" type="button" data-cp-world="${escapeHtml(openWorld)}">Usar o mundo aberto agora (${escapeHtml(openWorld)})</button>` : ''} <span class="note-status" data-cp-msg role="status"></span></p></form>`;
+      </div>
+      <div class="cp-table"><span class="cp-table-label" id="cp-table-${escapeHtml(item.id)}">Mesa</span>
+        <div class="cp-table-keys" role="group" aria-labelledby="cp-table-${escapeHtml(item.id)}">${[['foundry', 'Foundry'], ['wiki', 'Wiki']].map(([key, label]) => `<button type="button" data-cp-table="${key}" aria-pressed="${naWiki(item) === (key === 'wiki')}">${label}</button>`).join('')}</div>
+        <span class="note-status">${naWiki(item) ? 'Os jogadores entram pela barra da wiki, e o Foundry não aparece para eles.' : 'Os jogadores entram no Foundry. Na mesa da wiki, só você, para preparar.'} <a href="/mesa?campanha=${encodeURIComponent(item.id)}" target="mesa-da-wiki">${naWiki(item) ? 'Entrar na mesa' : 'Preparar a mesa da wiki'}</a></span></div>
+      <p><button class="action" type="submit">Salvar</button>${openWorld && !item.mundo ? ` <button class="action" type="button" data-cp-world="${escapeHtml(openWorld)}">Usar o mundo aberto agora (${escapeHtml(openWorld)})</button>` : ''} <span class="note-status" data-cp-msg role="status"></span></p></form>`;
   }
 
   async function setupManager(content) {
@@ -117,10 +123,27 @@
       if (saved.status !== 200) { msg.textContent = saved.data.erro || 'Não consegui salvar.'; return; }
       reloadAt('campanhas');
     };
+    // A chave da mesa: diz o que muda para cada um antes de virar. O que estava digitado nos campos fica de fora.
+    async function moveTable(item, mesa) {
+      const toWiki = mesa === 'wiki';
+      const sure = await window.wikiPopup.confirm({
+        title: toWiki ? 'Jogar na mesa da wiki' : 'Voltar para o Foundry',
+        html: toWiki
+          ? `<p>A partir de agora, os jogadores de <b>${escapeHtml(item.nome)}</b> entram na mesa da wiki, pela barra dela.</p><ul><li>A ficha passa a ser a da wiki: o que muda nela aparece na mesa na hora, e o Foundry deixa de mandar fichas desta campanha.</li><li>Nada do mundo do Foundry se apaga, e dá para voltar.</li></ul>`
+          : `<p>Os jogadores de <b>${escapeHtml(item.nome)}</b> voltam a entrar pelo Foundry, e quem estiver na mesa da wiki sai em alguns segundos.</p><ul><li>As cenas da mesa da wiki ficam guardadas, e você continua entrando nela.</li><li>Antes da próxima sessão, confira no Foundry as fichas que mudaram na mesa da wiki.</li></ul>`,
+        ok: toWiki ? 'Jogar na wiki' : 'Voltar para o Foundry'
+      });
+      if (!sure) return;
+      const saved = await api(`api/campanhas/${encodeURIComponent(item.id)}`, { method: 'PUT', body: { mesa } });
+      if (saved.status !== 200) return window.wikiPopup.toast(saved.data.erro || 'Não consegui mudar a mesa.', { tone: 'bad' });
+      reloadAt('campanhas');
+    }
     list.onclick = async event => {
       const form = event.target.closest('[data-cp-id]');
       if (!form) return;
       if (event.target.closest('[data-cp-open]')) return window.wikiApp.openPage(homeOf(form.dataset.cpId));
+      const key = event.target.closest('[data-cp-table]');
+      if (key) return key.getAttribute('aria-pressed') === 'true' ? undefined : moveTable(items.find(entry => entry.id === form.dataset.cpId) || {}, key.dataset.cpTable);
       const world = event.target.closest('[data-cp-world]');
       if (world) { form.elements.mundo.value = world.dataset.cpWorld; form.requestSubmit(); return; }
       if (!event.target.closest('[data-cp-delete]')) return;

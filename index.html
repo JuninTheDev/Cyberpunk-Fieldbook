@@ -273,7 +273,7 @@
         </div>
         <div class="desk-people" hidden><h3 class="desk-title">Personagens</h3><div class="desk-people-grid"></div></div>`;
       (content.querySelector('.rule') || content.querySelector('.lede')).after(block);
-      // Os botões do título: marcar a sessão e abrir a mesa (este, só com o Foundry no ar).
+      // Os botões do título: marcar a sessão e abrir a mesa (este, na wiki ou com o Foundry no ar).
       const head = content.querySelector('.page-head');
       if (head) head.insertAdjacentHTML('beforeend', '<div class="desk-head-actions"><button class="nw-btn" type="button" data-page="agenda">Marcar sessão</button><a class="nw-btn nw-btn--primary" data-desk-open-table target="_blank" rel="noopener" hidden>Abrir a mesa</a></div>');
       const fill = (key, { big, sub = '', meta = '', actions = '', tone = '' }) => {
@@ -343,6 +343,20 @@
       if (!box) return;
       const mesa = state && state.mesa;
       const big = box.querySelector('.desk-card-big');
+      const open = document.querySelector('[data-desk-open-table]');
+      const ofWiki = window.wikiApp.wikiTable(state);
+      const button = (href, label, target = 'target="_blank" rel="noopener"', tone = ' nw-btn--primary') => `<a class="nw-btn${tone}" href="${window.wikiApp.escapeHtml(href)}" ${target}>${label}</a>`;
+      const WIKI_TAB = 'target="mesa-da-wiki"';
+      // A campanha com a chave na wiki: a mesa é a daqui, e o Foundry não aparece.
+      if (ofWiki && ofWiki.ligada) {
+        big.textContent = 'Na wiki';
+        big.className = 'desk-card-big desk-on';
+        box.querySelector('.desk-card-sub').textContent = 'Os jogadores entram pela barra da wiki.';
+        box.querySelector('.desk-card-meta').innerHTML = `<span>${ofWiki.pessoas} ${ofWiki.pessoas === 1 ? 'conectado' : 'conectados'}</span>`;
+        box.querySelector('.desk-card-actions').innerHTML = button(ofWiki.url, 'Entrar na mesa', WIKI_TAB);
+        if (open) { open.hidden = false; open.href = ofWiki.url; open.target = 'mesa-da-wiki'; open.removeAttribute('rel'); }
+        return;
+      }
       const [text, tone, sub] = !mesa ? ['Sem mesa', '', 'Esta wiki não vê o Foundry.']
         : !mesa.online ? ['Fora do ar', 'bad', 'O Foundry não respondeu.']
           : mesa.aberta ? ['Aberta', 'on', `Foundry${mesa.foundry ? ` ${mesa.foundry}` : ''} no ar`]
@@ -352,9 +366,8 @@
       box.querySelector('.desk-card-sub').textContent = sub;
       box.querySelector('.desk-card-meta').innerHTML = mesa && mesa.online ? `<span>${mesa.usuarios || 0} ${mesa.usuarios === 1 ? 'conectado' : 'conectados'}</span>` : '';
       const link = mesa && mesa.online && mesa.url ? window.wikiApp.escapeHtml(mesa.url) : '';
-      box.querySelector('.desk-card-actions').innerHTML = link ? `<a class="nw-btn nw-btn--primary" href="${link}" target="_blank" rel="noopener">Entrar na mesa</a>` : '<button class="nw-btn" type="button" data-page="notes">Estado da campanha</button>';
-      const open = document.querySelector('[data-desk-open-table]');
-      if (open) { open.hidden = !link; if (link) open.setAttribute('href', mesa.url); }
+      box.querySelector('.desk-card-actions').innerHTML = `${link ? `<a class="nw-btn nw-btn--primary" href="${link}" target="_blank" rel="noopener">Entrar na mesa</a>` : '<button class="nw-btn" type="button" data-page="notes">Estado da campanha</button>'}${ofWiki ? button(ofWiki.url, 'Preparar a da wiki', WIKI_TAB, '') : ''}`;
+      if (open) { open.hidden = !link; if (link) { open.href = mesa.url; open.target = '_blank'; open.rel = 'noopener'; } }
     }
 
     // Livros de referência: os PDFs ficam fora do git (são grandes e de terceiros), então só existem no PC do mestre.
