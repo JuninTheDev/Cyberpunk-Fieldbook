@@ -158,7 +158,7 @@ function serverHealth() {
   // A última cópia fora do servidor: o servidor\baixar-backup.bat do PC (conferida) ou o "Baixar backup" da wiki marcam.
   let copiaFora = null;
   try { copiaFora = fs.statSync(path.join(dataDir, '.copia-fora')).mtime.toISOString(); } catch { /* nenhuma ainda */ }
-  return { backup, disco, copiaFora, csp: cspCount(), moduloPendente: fs.existsSync(path.join(dataDir, '.modulo-pendente')), sistemaPendente: fs.existsSync(path.join(dataDir, '.sistema-pendente')), registro, mesas: tablesInstalled() };
+  return { backup, disco, copiaFora, csp: cspCount(), moduloPendente: fs.existsSync(path.join(dataDir, '.modulo-pendente')), sistemaPendente: fs.existsSync(path.join(dataDir, '.sistema-pendente')), wikiPendente: fs.existsSync(path.join(dataDir, '.wiki-pendente')), registro, mesas: tablesInstalled() };
 }
 
 // ---------------- Troca de mesa: o Foundry 12 ou o 14 (só no servidor) ----------------
@@ -246,9 +246,11 @@ function scriptHashes(file, mtimeMs) {
   inlineHashes.set(file, { mtimeMs, hashes });
   return hashes;
 }
-const cspFor = (file, mtimeMs) => [
-  "default-src 'self'", `script-src 'self' ${scriptHashes(file, mtimeMs).join(' ')}`.trim(), "style-src 'self' 'unsafe-inline'",
+// youtube: só a página da mesa, que toca vídeos do YouTube no player dele.
+const cspFor = (file, mtimeMs, { youtube = false } = {}) => [
+  "default-src 'self'", `script-src 'self' ${[...scriptHashes(file, mtimeMs), ...(youtube ? ['https://www.youtube.com'] : [])].join(' ')}`.trim(), "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self'", "media-src 'self' data: blob:", "worker-src 'self'",
+  ...(youtube ? ["frame-src 'self' https://www.youtube-nocookie.com"] : []),
   "object-src 'none'", "frame-ancestors 'self'", "base-uri 'self'", "form-action 'self'", 'report-uri /api/csp'
 ].join('; ');
 // Com os dados (no servidor, o DADOS; no PC, a pasta de teste dos personagens, e não a do repositório).
@@ -361,7 +363,43 @@ const { ROUTES: characterApiRoutes } = require('./api-personagens');
 // A IA do NetWire (api-netwire-ia.js), que rascunha mensagens na Caixa do mestre: o Claude (ANTHROPIC_API_KEY) e/ou o
 // Gemini (GEMINI_API_KEY); sem nenhuma das duas, desligada.
 const netwireIa = { chave: process.env.ANTHROPIC_API_KEY || '', url: process.env.ANTHROPIC_BASE_URL || '', gemini: { chave: process.env.GEMINI_API_KEY || '', url: process.env.GEMINI_BASE_URL || '' }, modelo: process.env.NETWIRE_MODELO || '', limite: Number(process.env.NETWIRE_IA_LIMITE) || 30, tetoMensal: process.env.NETWIRE_TETO_MENSAL_USD === undefined || process.env.NETWIRE_TETO_MENSAL_USD === '' ? 5 : Number(process.env.NETWIRE_TETO_MENSAL_USD), fetch: (...args) => fetch(...args) };
-const characterApi = require('./api-personagens')({ dataDir: charactersDataDir, legacyDir: dataDir, docsDir: path.join(root, 'documentos'), isGameMaster, send, writeJsonAtomic, sameSecret, foundryUrl, catalogFile: path.join(root, 'loja-catalogo.js'), secureCookies: hosted, hospedado: hosted, ia: netwireIa, discoMinimoLivre: Number(process.env.DISCO_MIN_LIVRE_MB || 300) * 1024 * 1024, tableStatus });
+const discoMinimoLivre = Number(process.env.DISCO_MIN_LIVRE_MB || 300) * 1024 * 1024;
+const characterApi = require('./api-personagens')({ dataDir: charactersDataDir, legacyDir: dataDir, docsDir: path.join(root, 'documentos'), isGameMaster, send, writeJsonAtomic, sameSecret, foundryUrl, catalogFile: path.join(root, 'loja-catalogo.js'), secureCookies: hosted, hospedado: hosted, ia: netwireIa, discoMinimoLivre, tableStatus });
+
+// ---------------- A mesa da wiki ----------------
+// O tabuleiro ao vivo de cada campanha (Tabletop/mesa-api.js), em /mesa. Usa a mesma instância dos personagens (quem é
+// quem, as campanhas e a fila de gravação). Os dados ficam em mesa/<campanha>/, junto dos personagens. A página sai da
+// memória, com a versão dela e do servidor juntos (Tabletop/pagina.js): página nova com servidor velho daria "Operação
+// desconhecida". Se a mesa não carregar, a wiki liga sem ela.
+let tableApi = null;
+let tablePage = null;
+try {
+  const createTableApi = require('./Tabletop/mesa-api');
+  tablePage = require('./Tabletop/pagina').carregarPagina();
+  tableApi = createTableApi({
+    dataDir: charactersDataDir, charactersDir: path.join(charactersDataDir, 'personagens'), wikiDir: root,
+    who: characterApi.who, campaigns: characterApi.campaigns, updateCharacter: characterApi.updateCharacter,
+    send, writeJsonAtomic, versao: tablePage.versao, discoMinimoLivre
+  });
+} catch (error) {
+  console.error('A mesa da wiki não ligou (a wiki segue sem ela):', error);
+}
+// Um personagem mudou (a compra aprovada, o item mexido na wiki): a mesa aberta confere as fichas na hora. Várias gravações
+// seguidas viram uma conferência só. (Sem o aoMudar, ela confere a cada 4 segundos.)
+let checkingTable = null;
+if (tableApi) characterApi.aoMudar?.(() => {
+  checkingTable = checkingTable || setTimeout(() => { checkingTable = null; tableApi.syncCharacters(); }, 20);
+});
+function serveTablePage(request, response, file) {
+  const etag = `"${tablePage.versao}"`;
+  const headers = { ...SERVER_VERSION, ETag: etag, 'Cache-Control': 'no-cache' };
+  if (request.headers['if-none-match'] === etag) { response.writeHead(304, headers); return response.end(); }
+  response.writeHead(200, {
+    ...headers, 'Content-Type': file.tipo, 'Content-Length': file.conteudo.length,
+    ...(file.tipo.startsWith('text/html') ? { 'Content-Security-Policy-Report-Only': cspFor(path.join(root, 'Tabletop', 'mesa.html'), tablePage.versao, { youtube: true }) } : {})
+  });
+  response.end(request.method === 'HEAD' ? undefined : file.conteudo);
+}
 
 // A mesa na barra lateral, para cada um. Mundo ligado a uma campanha (o "mundo do Foundry" dela): quem joga nela vê
 // a mesa aberta e o nome da campanha; quem não joga vê o Foundry sem mundo aberto (não fica sabendo de outra mesa).
@@ -373,10 +411,11 @@ function tableFor(identity, mesa) {
   const card = campaign ? characterApi.campaignCard(campaign, identity) : null;
   if (identity.papel === 'mestre') return { ...mesa, campanha: card };
   if (!campaign) return rest;
-  return identity.campanhas.includes(campaign.id) ? { ...rest, campanha: card } : { ...rest, aberta: false, usuarios: 0 };
+  // Com a chave da campanha na wiki, o mundo aberto no Foundry não é a mesa dela.
+  return identity.campanhas.includes(campaign.id) && !characterApi.campaigns.mesaNaWiki(campaign.id) ? { ...rest, campanha: card } : { ...rest, aberta: false, usuarios: 0 };
 }
 
-http.createServer((request, response) => {
+const server = http.createServer((request, response) => {
   let url;
   let pathname;
   try {
@@ -418,7 +457,9 @@ http.createServer((request, response) => {
   }
   // Estado para a barra lateral: a mesa do Foundry, a versão no ar e se este aparelho é o do mestre.
   if (pathname === '/api/estado') {
-    return Promise.all([version(), tableStatus()]).then(([versao, mesa]) => sendJson(response, 200, { modo: hosted ? 'hospedado' : 'local', mestre: gameMaster, login: Boolean(gmKey), versao, mesa: tableFor(characterApi.who(request), mesa), backup: gameMaster && Boolean(backupDir), servidor: gameMaster ? serverHealth() : null }));
+    // mesaDaWiki: as campanhas de quem pede, com a chave da mesa de cada uma e quantos estão nela.
+    const identity = characterApi.who(request);
+    return Promise.all([version(), tableStatus()]).then(([versao, mesa]) => sendJson(response, 200, { modo: hosted ? 'hospedado' : 'local', mestre: gameMaster, login: Boolean(gmKey), versao, mesa: tableFor(identity, mesa), mesaDaWiki: tableApi ? tableApi.campanhasPara(identity) : [], backup: gameMaster && Boolean(backupDir), servidor: gameMaster ? serverHealth() : null }));
   }
   if (pathname === '/mestre') pathname = '/mestre.html';
   // Backup mais recente (dados da wiki e mundos do Foundry), para o mestre guardar uma cópia fora do servidor.
@@ -438,8 +479,17 @@ http.createServer((request, response) => {
     if (!gameMaster) return send(response, 403, 'Só o mestre.');
     return health().then(reverted => send(response, 200, JSON.stringify({ git: reverted !== null, revertidos: reverted || [] }), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' }));
   }
+  // Quantos estão na mesa da wiki, para o servidor/atualizar.sh esperar: só de dentro do servidor (pelo Caddy e pelo túnel
+  // vem o cabeçalho deles).
+  if (pathname === '/api/mesa/pessoas') {
+    if (!isLoopback(request.socket.remoteAddress) || viaTunnel(request)) return sendJson(response, 404, { erro: 'Rota da mesa não encontrada.' });
+    return sendJson(response, 200, tableApi ? tableApi.pessoas() : { pessoas: 0, jogadores: 0 });
+  }
+  if (/^\/api\/mesa(\/|$)/.test(pathname)) return tableApi ? void tableApi(request, response, pathname) : sendJson(response, 503, { erro: 'A mesa da wiki não ligou: veja o registro do servidor.' });
   if (characterApiRoutes.test(pathname)) return void characterApi(request, response, pathname);
   if (request.method !== 'GET' && request.method !== 'HEAD') return send(response, 405, 'Método não permitido.');
+  // A página da mesa é de todos, sem nada de segredo: quem não entrou vê a tela do código.
+  if (tablePage && tablePage.pagina.has(pathname)) return serveTablePage(request, response, tablePage.pagina.get(pathname));
 
   if (pathname === '/') pathname = gameMaster ? '/index.html' : '/jogadores.html';
 
@@ -513,7 +563,28 @@ http.createServer((request, response) => {
       stream.destroy();
     }
   });
-}).listen(port, host, () => {
+});
+
+// ---------------- Desligar ----------------
+// O systemd reinicia a wiki a cada publicação que muda o servidor (o SIGTERM), e o Ctrl+C desliga a do PC. A mesa grava o
+// que espera, quem está nela reconecta sozinho, e os pedidos em andamento (uma ficha sendo gravada) têm até 1,5 segundo.
+// Nada trava a saída: em 8 segundos ela acontece do mesmo jeito.
+let stopping = false;
+async function stop() {
+  if (stopping) return;
+  stopping = true;
+  setTimeout(() => process.exit(1), 8000);
+  const closed = new Promise(resolve => server.close(() => resolve()));
+  if (tableApi) tableApi.close();
+  server.closeIdleConnections?.();
+  await Promise.race([closed, new Promise(resolve => setTimeout(resolve, 1500))]);
+  if (tableApi) await tableApi.flush().catch(error => console.error('Mesa: não gravou ao desligar', error));
+  server.closeAllConnections?.();
+  process.exit(0);
+}
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, stop);
+
+server.listen(port, host, () => {
   if (hosted) {
     console.log(`Wiki hospedada na porta ${port} (atrás do Caddy). Dados em ${dataDir}.`);
     if (!gmKey) console.log('\x1b[31mATENÇÃO: sem GM_KEY ninguém entra como mestre.\x1b[0m');

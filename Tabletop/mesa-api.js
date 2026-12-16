@@ -18,6 +18,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { pipeline } = require('stream');
 const vm = require('vm');
 const characterGame = require('../personagem-jogo');
 const characterRoles = require('../personagem-roles');
@@ -56,6 +57,16 @@ const IMAGE_FILE = /\.(png|jpg|webp|svg)$/;
 const WIKI_LINK = /^(?:https?:\/\/[^/\s#]+)?\/?(#[A-Za-z0-9\-_/.%~]{1,200})$/;
 const PULSE = 20_000;
 const SYNC = 4_000;
+// O servidor tem 1 GB de memória e divide com o Foundry. Cada pessoa tem até MAX_ABAS conexões ao vivo: a mais antiga cai
+// (a aba dela avisa), porque o celular que perdeu a rede deixa conexões mortas que ainda contam. A conexão que não lê o
+// que chega acumula na memória: passou de MAX_FILA, cai e volta com o estado de agora. O cursor e a régua são
+// passageiros: com mais de FILA_DO_CURSOR esperando, nem vão.
+const MAX_ABAS = 8;
+const MAX_FILA = 8 * 1024 * 1024;
+const FILA_DO_CURSOR = 64 * 1024;
+// O jogador envia até 40 imagens por hora (cada uma fica no disco).
+const ENVIOS_DO_JOGADOR = 40;
+const SEM_CHAVE = 'A mesa desta campanha ainda é no Foundry.';
 // Mapas e tiles: imagem ou vídeo (as cenas animadas do Foundry). SVG só para imagem de token, entregue em caixa de areia.
 // Música (mesa-audio.js): MP3, OGG (e Opus), M4A, WAV e FLAC; o WebM só de áudio fica como .webm.
 const MEDIA_TYPES = {
@@ -135,7 +146,7 @@ function looksLike(head, extension) {
 
 // versao: a da página e do servidor juntos (quem carrega a mesa calcula). A página aberta compara a cada conexão e, se
 // mudou (o servidor reiniciou com código novo), pede para recarregar.
-module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who, campaigns, updateCharacter = null, send, writeJsonAtomic, random = faces => crypto.randomInt(faces), prazoDefesa = 60_000, versao = '', tituloDoYoutube = null }) {
+module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who, campaigns, updateCharacter = null, send, writeJsonAtomic, random = faces => crypto.randomInt(faces), prazoDefesa = 60_000, versao = '', tituloDoYoutube = null, discoMinimoLivre = 300 * 1024 * 1024 }) {
   const json = (response, status, data) => send(response, status, JSON.stringify(data), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' });
   const tableDir = id => path.join(dataDir, 'mesa', id);
   const die = faces => random(faces) + 1;
@@ -149,9 +160,18 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const list = campaigns.list();
     const text = String(wanted || '');
     const id = text ? (list.find(item => item.id === text) || list.find(item => publicId(item.id) === text) || { id: '' }).id
-      : identity.papel === 'mestre' ? campaigns.first : identity.campanhas[0];
+      : identity.papel === 'mestre' ? campaigns.first : identity.campanhas.find(item => campaigns.mesaNaWiki(item)) || identity.campanhas[0];
     return id && identity.campanhas.includes(id) ? id : null;
   }
+  // O jogador só entra na mesa da campanha com a chave na wiki (campanha.mesa, no painel Campanhas). O mestre entra sempre:
+  // prepara as cenas antes de virar a chave.
+  const podeEntrar = (identity, campaignId) => identity.papel === 'mestre' || campaigns.mesaNaWiki(campaignId);
+  // As campanhas de quem pede (e só elas), com a chave e quantos estão na mesa: a barra da wiki (/api/estado) e a página da
+  // mesa, para escolher em qual entrar.
+  const campanhasPara = identity => identity.campanhas.map(id => campaigns.get(id)).filter(Boolean).map(item => ({
+    id: idFor(identity, item.id), nome: identity.papel === 'mestre' ? item.nome : item.nomeJogadores || item.nome, cor: item.cor,
+    ligada: campaigns.mesaNaWiki(item.id), pessoas: presenceOf(item.id).length
+  }));
   const viewerOf = identity => ({ papel: identity.papel, conta: identity.conta ? identity.conta.id : null, nome: identity.papel === 'mestre' ? 'Mestre' : line(identity.conta && identity.conta.nome, 40) || 'Jogador' });
   const isGm = viewer => viewer.papel === 'mestre';
   const colorOfAccount = account => COLORS[Number.parseInt(crypto.createHash('sha1').update(String(account || '')).digest('hex').slice(0, 6), 16) % COLORS.length];
@@ -338,20 +358,43 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     // pendentes: os ataques esperando a defesa (só na memória: o servidor que reinicia cancela).
     table = { id, file, state, seq: 0, timer: null, writing: Promise.resolve(), pendentes: new Map() };
     tables.set(id, table);
+    limparEnvios(path.join(tableDir(id), 'midia'));
     return table;
   }
-  // Grava um pouco depois da última mudança (arrastar um token não vira dez gravações), sempre uma de cada vez.
+  // O envio que caiu junto com o servidor deixa o temporário (um vídeo tem 150 MB): o de mais de uma hora sai quando a mesa
+  // abre de novo.
+  function limparEnvios(folder) {
+    try {
+      for (const nome of fs.readdirSync(folder).filter(nome => /^\.envio-.*\.tmp$/.test(nome))) {
+        const file = path.join(folder, nome);
+        if (Date.now() - fs.statSync(file).mtimeMs > 3600_000) fs.rmSync(file, { force: true });
+      }
+    } catch { /* ainda sem a pasta, ou o arquivo em uso */ }
+  }
+  // Grava um pouco depois da última mudança (arrastar um token não vira dez gravações), sempre uma de cada vez. Com a mesa
+  // cheia, as mudanças não param: passados 5 segundos da primeira que espera, grava do mesmo jeito. O writeJsonAtomic
+  // escreve o texto todo na hora em que é chamado: não precisa de uma cópia do estado (que dobrava a memória).
+  // Não gravou (o disco cheio): tenta de novo em 30 segundos.
+  let fechada = false;
   function flushTable(table) {
     clearTimeout(table.timer);
     table.timer = null;
-    const snapshot = JSON.parse(JSON.stringify(table.state));
+    table.desde = 0;
     table.writing = table.writing.then(async () => {
       fs.mkdirSync(path.dirname(table.file), { recursive: true });
-      await writeJsonAtomic(table.file, snapshot);
-    }).catch(error => console.error(`Mesa: não gravou ${table.file} (${error.message}).`));
+      await writeJsonAtomic(table.file, table.state);
+    }).catch(error => {
+      console.error(`Mesa: não gravou ${table.file} (${error.message}).`);
+      if (!table.timer && !fechada) { table.timer = setTimeout(() => flushTable(table), 30_000); table.timer.unref?.(); }
+    });
     return table.writing;
   }
-  const save = table => { clearTimeout(table.timer); table.timer = setTimeout(() => flushTable(table), 400); };
+  const save = table => {
+    const agora = Date.now();
+    table.desde = table.desde || agora;
+    clearTimeout(table.timer);
+    table.timer = setTimeout(() => flushTable(table), agora - table.desde > 5000 ? 0 : 400);
+  };
   const sceneById = (state, id) => state.cenas.find(scene => scene.id === id) || null;
   function findToken(state, id) {
     for (const scene of state.cenas) {
@@ -551,7 +594,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     return {
       conexao: connection.id || null, versao,
       eu: { papel: viewer.papel, nome: viewer.nome, cor: connection.cor, conta: viewer.conta },
-      campanha: { id: idFor(viewer, connection.campanha), nome: gm ? campaign.nome : campaign.nomeJogadores || campaign.nome, cor: campaign.cor },
+      campanha: { id: idFor(viewer, connection.campanha), nome: gm ? campaign.nome : campaign.nomeJogadores || campaign.nome, cor: campaign.cor, ligada: campaigns.mesaNaWiki(connection.campanha) },
       cena: scene ? sceneFor(viewer, scene, connection.campanha, connection) : null,
       combate: combatFor(viewer, state, connection.campanha),
       registro: state.registro.filter(entry => canSeeEntry(viewer, entry)).map(entry => entryFor(viewer, entry)),
@@ -592,6 +635,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   function sendEvent(connection, event, data) {
     const { response } = connection;
     if (response.destroyed || response.writableEnded) return;
+    if (response.writableLength > MAX_FILA) return void response.destroy();
     response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   }
   function presenceOf(campaignId) {
@@ -612,15 +656,21 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     response.write('retry: 2000\n\n');
     const viewer = viewerOf(identity);
     const connection = { id: newId(), campanha: campaignId, viewer, cor: colorOf(viewer), response, cena: null, vistos: new Map() };
+    const dela = [...connections.values()].filter(other => other.viewer.papel === viewer.papel && other.viewer.conta === viewer.conta);
+    for (const velha of dela.slice(0, Math.max(0, dela.length - MAX_ABAS + 1))) { sendEvent(velha, 'trocada', {}); velha.response.end(); }
     connections.set(connection.id, connection);
-    sendEvent(connection, 'estado', stateFor(connection));
+    try { sendEvent(connection, 'estado', stateFor(connection)); } catch (error) { connections.delete(connection.id); throw error; }
     broadcastPresence(campaignId);
     // O pulso mantém a conexão aberta no Caddy e no túnel, e confere de novo quem é quem: o jogador desconectado pela
     // wiki (ou tirado da campanha) sai da mesa em até 20 segundos.
+    // Virou a chave da campanha de volta para o Foundry: os jogadores saem do mesmo jeito.
     const pulse = setInterval(() => {
-      const now = who(request);
-      if (now.papel !== viewer.papel || (now.conta ? now.conta.id : null) !== viewer.conta || !now.campanhas.includes(campaignId)) return response.end();
-      response.write(': pulso\n\n');
+      try {
+        const now = who(request);
+        if (now.papel !== viewer.papel || (now.conta ? now.conta.id : null) !== viewer.conta || !now.campanhas.includes(campaignId) || !podeEntrar(now, campaignId)) return response.end();
+        if (response.writableLength > MAX_FILA) return void response.destroy();
+        response.write(': pulso\n\n');
+      } catch (error) { console.error('Mesa: pulso', error); }
     }, PULSE);
     const close = () => {
       clearInterval(pulse);
@@ -1897,7 +1947,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     }
     if (body.regua !== undefined) message.regua = Array.isArray(body.regua) ? body.regua.slice(0, 2).map(point).filter(Boolean) : null;
     for (const other of connections.values()) {
-      if (other !== connection && other.campanha === campaignId && sceneIdOf(other, state) === sceneId) sendEvent(other, 'atividade', message);
+      if (other !== connection && other.campanha === campaignId && sceneIdOf(other, state) === sceneId && !(other.response.writableLength > FILA_DO_CURSOR)) sendEvent(other, 'atividade', message);
     }
     return json(response, 200, { ok: true });
   }
@@ -1905,6 +1955,16 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   // Mapas, vídeos, tiles e imagens de token, guardados pelo hash do conteúdo (o mesmo arquivo duas vezes ocupa um só).
   // Vai direto para o disco enquanto chega: o servidor tem 1 GB de memória e um mapa do Foundry passa de 60 MB.
   // limites: o tamanho de cada tipo (o mestre, todos; o jogador, só a imagem do retrato).
+  // Sem espaço no disco (o DISCO_MIN_LIVRE_MB do server.js, contando o que vai chegar), nada entra: a wiki grava no mesmo.
+  const espacoPara = bytes => { try { const s = fs.statfsSync(dataDir); return s.bavail * s.bsize - bytes >= discoMinimoLivre; } catch { return true; } };
+  const envios = new Map();
+  function passouDosEnvios(conta) {
+    const agora = Date.now();
+    const recentes = (envios.get(conta) || []).filter(quando => agora - quando < 3600_000);
+    if (recentes.length >= ENVIOS_DO_JOGADOR) return true;
+    envios.set(conta, [...recentes, agora]);
+    return false;
+  }
   function receiveMedia(request, response, campaignId, limites = MEDIA_LIMIT_MB) {
     return new Promise(resolve => {
       const type = String(request.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
@@ -1912,6 +1972,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       if (extension && !limites[extension]) { json(response, 415, { erro: 'Você envia só a imagem do retrato: PNG, JPEG ou WebP.' }); return resolve(); }
       if (!extension) { json(response, 415, { erro: 'Envie PNG, JPEG, WebP, SVG, WebM ou MP4 (imagem e vídeo), ou MP3, OGG, M4A, WAV ou FLAC (música).' }); return resolve(); }
       const limit = limites[extension] * 1024 * 1024;
+      const declarado = Number(request.headers['content-length']) || 0;
+      if (declarado <= limit && !espacoPara(declarado)) { json(response, 507, { erro: 'O servidor está sem espaço em disco: apague um mapa antigo ou avise quem cuida dele.' }); return resolve(); }
       const folder = path.join(tableDir(campaignId), 'midia');
       fs.mkdirSync(folder, { recursive: true });
       const temporary = path.join(folder, `.envio-${newId()}.tmp`);
@@ -1984,16 +2046,20 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       headers['Content-Length'] = end - start + 1;
       response.writeHead(status, headers);
       if (request.method === 'HEAD' || response.destroyed) return response.end();
-      fs.createReadStream(file, { start, end }).on('error', () => response.destroy()).pipe(response);
+      // O pipeline fecha o arquivo quando o navegador desiste no meio (pular um pedaço do vídeo). Com o .pipe, ele ficava
+      // aberto, e a wiki chegava ao limite de arquivos abertos.
+      pipeline(fs.createReadStream(file, { start, end }), response, () => {});
     });
   }
 
   async function route(request, response, pathname) {
     const identity = who(request);
     if (identity.papel === 'visitante') return json(response, 401, { erro: 'Entre com o seu código para usar a mesa.' });
+    if (pathname === '/api/mesa/campanhas' && request.method === 'GET') return json(response, 200, { campanhas: campanhasPara(identity) });
     const query = new URL(request.url, 'http://localhost').searchParams;
     const campaignId = campaignFor(identity, query.get('campanha'));
     if (!campaignId) return json(response, 404, { erro: 'Campanha não encontrada.' });
+    if (!podeEntrar(identity, campaignId)) return json(response, 403, { erro: SEM_CHAVE, foundry: true });
     const method = request.method;
     if (pathname === '/api/mesa/estado' && method === 'GET') {
       const viewer = viewerOf(identity);
@@ -2002,6 +2068,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     if (pathname === '/api/mesa/eventos' && method === 'GET') return openStream(request, response, identity, campaignId);
     if (pathname === '/api/mesa/op' && method === 'POST') return runOperation(request, response, identity, campaignId);
     if (pathname === '/api/mesa/atividade' && method === 'POST') return relayActivity(request, response, identity, campaignId);
+    if (pathname === '/api/mesa/midia' && method === 'POST' && identity.papel !== 'mestre' && passouDosEnvios(identity.conta.id)) return json(response, 429, { erro: 'Muitas imagens enviadas seguidas: espere uma hora.' });
     if (pathname === '/api/mesa/midia' && method === 'POST') return receiveMedia(request, response, campaignId, identity.papel === 'mestre' ? MEDIA_LIMIT_MB : MEDIA_DO_JOGADOR);
     const media = pathname.match(/^\/api\/mesa\/midia\/([^/]+)$/);
     if (media && (method === 'GET' || method === 'HEAD')) return serveMedia(request, response, campaignId, media[1]);
@@ -2032,7 +2099,9 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       sendCards(campaignId);
     }
   }
-  const syncTimer = setInterval(syncCharacters, SYNC);
+  // Um erro aqui (uma ficha estranha) não pode derrubar a wiki: fica no registro, e a próxima conferência tenta de novo.
+  const conferirPersonagens = () => { try { syncCharacters(); } catch (error) { console.error('Mesa: as fichas', error); } };
+  const syncTimer = setInterval(conferirPersonagens, SYNC);
   syncTimer.unref();
 
   async function handle(request, response, pathname) {
@@ -2047,10 +2116,17 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   }
   // Grava já o que estiver esperando (ao desligar o servidor e nos testes).
   handle.flush = () => Promise.all([...tables.values()].map(flushTable));
-  // Quantos estão na mesa da wiki de cada campanha (para a barra lateral, quando a mesa entrar no server.js).
+  // Quantos estão na mesa da wiki de cada campanha, e as campanhas de quem pede com a chave e a conta (a barra da wiki).
   handle.connected = campaignId => presenceOf(campaignId).length;
-  handle.close = () => { clearInterval(syncTimer); for (const connection of connections.values()) connection.response.end(); };
-  handle.syncCharacters = syncCharacters;
+  handle.campanhasPara = campanhasPara;
+  // Todos os que estão em alguma mesa: a atualização do servidor espera os jogadores saírem (servidor/atualizar.sh).
+  handle.pessoas = () => {
+    const todas = new Map([...connections.values()].map(({ viewer }) => [isGm(viewer) ? 'mestre' : viewer.conta, viewer.papel]));
+    return { pessoas: todas.size, jogadores: [...todas.values()].filter(papel => papel !== 'mestre').length };
+  };
+  handle.close = () => { fechada = true; clearInterval(syncTimer); for (const connection of connections.values()) connection.response.end(); };
+  // Confere as fichas na hora (o characterApi.aoMudar do server.js), sem esperar os 4 segundos.
+  handle.syncCharacters = conferirPersonagens;
   return handle;
 };
 module.exports.ROUTES = ROUTES;

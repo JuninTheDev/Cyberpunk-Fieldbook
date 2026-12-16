@@ -8,7 +8,8 @@ const { iniciar } = require('./testar');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function montar(t, { prazoDefesa, tituloDoYoutube } = {}) {
+// chave: false deixa a campanha no Foundry, como nasce (o jogador não entra na mesa).
+async function montar(t, { prazoDefesa, tituloDoYoutube, chave = true } = {}) {
   const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'mesa-teste-'));
   const fila = [];
   // random(faces) devolve de 0 a faces-1; a fila guarda a face que deve sair (1 a faces). Sem fila, sai a face do meio,
@@ -16,7 +17,7 @@ async function montar(t, { prazoDefesa, tituloDoYoutube } = {}) {
   const random = faces => (fila.length ? fila.shift() - 1 : Math.floor(faces / 2) - 1);
   // O título do vídeo do YouTube, sem ir à internet.
   const titulo = tituloDoYoutube || (async id => `Vídeo ${id}`);
-  const mesa = await iniciar({ porta: 0, dados, semente: false, silencioso: true, random, prazoDefesa, tituloDoYoutube: titulo });
+  const mesa = await iniciar({ porta: 0, dados, semente: false, silencioso: true, chave, random, prazoDefesa, tituloDoYoutube: titulo });
   const base = mesa.url.replace('localhost', '127.0.0.1');
   t.after(async () => { await mesa.fechar(); fs.rmSync(dados, { recursive: true, force: true }); });
 
@@ -30,6 +31,11 @@ async function montar(t, { prazoDefesa, tituloDoYoutube } = {}) {
     let json = null;
     try { json = JSON.parse(text); } catch { /* sem JSON */ }
     return { status: response.status, json, text, cookie: (response.headers.get('set-cookie') || '').split(';')[0] };
+  }
+  // Vira a chave da mesa de uma campanha ('wiki' ou 'foundry'), como o mestre no painel Campanhas.
+  async function virarChave(mesaDela, campanha = 'morana') {
+    const virada = await pedir(`/api/campanhas/${campanha}`, { method: 'PUT', body: { mesa: mesaDela } });
+    assert.equal(virada.status, 200, virada.text);
   }
   const op = (tipo, corpo = {}, cookie) => pedir('/api/mesa/op', { method: 'POST', body: { tipo, ...corpo }, cookie });
   async function jogador(nome, personagem) {
@@ -77,7 +83,7 @@ async function montar(t, { prazoDefesa, tituloDoYoutube } = {}) {
     t.after(() => controle.abort());
     return { eventos, esperar, estado, limpar: () => { eventos.length = 0; } };
   }
-  return { mesa, dados, fila, pedir, op, jogador, ouvir };
+  return { mesa, dados, fila, pedir, op, virarChave, jogador, ouvir };
 }
 
 const fichaJax = { nome: 'Jax "Ferrugem" Moreno', role: 'solo', stats: { REF: 8, DEX: 7, MOVE: 6, BODY: 7, WILL: 6 }, resultado: { stats: { REF: 8, DEX: 7, MOVE: 6, BODY: 7, WILL: 6 }, derivados: { hp: 45 }, pericias: [{ nome: 'Handgun', stat: 'REF', nivel: 6 }, { nome: 'Evasion', stat: 'DEX', nivel: 6 }] } };

@@ -1,9 +1,10 @@
-// Mesa da wiki, versão de teste. Sobe a wiki de verdade (o server.js, sem mudar nada nele) com a mesa junto, em
-// http://localhost:8010, e dados de teste fora do OneDrive (%LOCALAPPDATA%\FieldbookTeste\mesa-wiki). Não mexe nos dados
+// Mesa da wiki, versão de teste. Sobe a wiki de verdade (o server.js, que já traz a mesa), em
+// http://localhost:8010, com dados de teste fora do OneDrive (%LOCALAPPDATA%\FieldbookTeste\mesa-wiki). Não mexe nos dados
 // da wiki nem no servidor de casa (porta 8000).
 //   · a wiki do mestre fica em /, a mesa em /mesa;
 //   · a mesa usa o mesmo api-personagens.js que a wiki (códigos, sessões, personagens, campanhas e a fila de gravação):
-//     o HP mexido na mesa aparece na ficha da wiki, e o da ficha aparece na mesa.
+//     o HP mexido na mesa aparece na ficha da wiki, e o da ficha aparece na mesa;
+//   · a campanha de teste já começa com a chave da mesa na wiki (campanha.mesa), para os jogadores entrarem.
 //
 //   node Tabletop/testar.js            liga (na primeira vez, cria os dados de teste)
 //   node Tabletop/testar.js --limpar   apaga os dados de teste e começa de novo
@@ -18,58 +19,58 @@ const vm = require('vm');
 
 const here = __dirname;
 const root = path.resolve(here, '..');
-const createTableApi = require('./mesa-api');
-const { carregarPagina } = require('./pagina');
-const SEMENTE = 8; // muda quando os dados de teste mudam de formato: os antigos são refeitos
+const SEMENTE = 9; // muda quando os dados de teste mudam de formato: os antigos são refeitos
 // As cenas do Foundry entram sozinhas nos dados de teste quando o backup completo está neste computador.
 const BACKUP_FOUNDRY = path.join(process.env.USERPROFILE || '', 'Backups', 'Night City Fieldbook', 'foundry12-completo-2026-10-12.tar');
 
-// Como no server.js: grava num temporário com nome único e troca, tentando de novo se o Windows segurar o arquivo.
-let temporaryCount = 0;
-async function writeJsonAtomic(file, data) {
-  temporaryCount = (temporaryCount + 1) % 1e6;
-  const temporary = `${file}.${process.pid}-${temporaryCount}.tmp`;
-  fs.writeFileSync(temporary, `${JSON.stringify(data, null, 2)}\n`);
-  for (let attempt = 1; ; attempt += 1) {
-    try { fs.renameSync(temporary, file); return; } catch (error) {
-      if (attempt >= 20 || !['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) { fs.rmSync(temporary, { force: true }); throw error; }
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-  }
-}
 const send = (response, status, text, headers = {}) => { response.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', ...headers }); response.end(text); };
 const hasPlayerCookie = request => /(?:^|;\s*)jogador=[^;]+/.test(request.headers.cookie || '');
 const defaultData = () => path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'FieldbookTeste', 'mesa-wiki');
 
 // O server.js de verdade, carregado como nos testes isolados (tests/lib/servidor-isolado.js): o http.createServer dele
-// só entrega a função que atende, e o require do api-personagens.js entrega a instância que ele criou (a mesma que a
-// mesa usa).
-function carregarWiki(dados) {
+// só entrega a função que atende, e os require do api-personagens.js e da mesa entregam as instâncias que ele criou.
+// daMesa: o que o teste troca na mesa (os dados rolados, o prazo da defesa, o título do YouTube); outraVersao: a versão da
+// página, para os testes simularem o servidor reiniciado com código novo.
+function carregarWiki(dados, { daMesa = {}, outraVersao = '' } = {}) {
   const arquivo = path.join(root, 'server.js');
   const carregar = createRequire(arquivo);
   let atender = null;
   let characterApi = null;
+  let tableApi = null;
+  let versao = '';
   const env = { ...process.env, HOST: '127.0.0.1', PORT: '0', DADOS: dados, MODO: 'local', GM_KEY: '', FOUNDRY_URL: '', FOUNDRY_STATUS: '', BACKUPS: '' };
   const requireDaWiki = nome => {
-    if (nome === 'http') return { createServer(fn) { atender = fn; return { listen() { return this; } }; } };
+    if (nome === 'http') return { createServer(fn) { atender = fn; return { listen() { return this; }, close() {} }; } };
     if (nome === './api-personagens') {
       const real = carregar(nome);
       const embrulho = opcoes => (characterApi = real(opcoes));
       Object.assign(embrulho, real); // ROUTES, limiteDeTentativas, ipDoCliente…
       return embrulho;
     }
+    if (nome === './Tabletop/mesa-api') { const real = carregar(nome); return opcoes => (tableApi = real({ ...opcoes, ...daMesa })); }
+    if (nome === './Tabletop/pagina') {
+      const real = carregar(nome);
+      return { ...real, carregarPagina() {
+        const { pagina, versao: calculada } = real.carregarPagina();
+        versao = outraVersao || calculada;
+        // Só no teste: a página ganha o mesa-config.js (os jogadores de teste, para entrar com um clique), antes do mesa.js.
+        const { conteudo, tipo } = pagina.get('/mesa');
+        pagina.set('/mesa', { tipo, conteudo: Buffer.from(conteudo.toString('utf8').replace('</head>', '  <script src="/mesa-config.js"></script>\n</head>')) });
+        return { pagina, versao };
+      } };
+    }
     return carregar(nome);
   };
   const iniciar = vm.runInNewContext(wrap(fs.readFileSync(arquivo, 'utf8')), {
     Buffer, URL, URLSearchParams, console, setTimeout, clearTimeout, setInterval, clearInterval, fetch, AbortSignal, TextDecoder, TextEncoder,
-    process: { env, pid: process.pid, platform: process.platform, cwd: process.cwd }
+    process: { env, pid: process.pid, platform: process.platform, cwd: process.cwd, on() {} }
   }, { filename: arquivo });
   iniciar({}, requireDaWiki, { exports: {} }, arquivo, root);
-  if (!atender || !characterApi) throw new Error('O server.js não montou a wiki.');
-  return { atender, characterApi };
+  if (!atender || !characterApi || !tableApi) throw new Error('O server.js não montou a wiki com a mesa.');
+  return { atender, characterApi, tableApi, versao };
 }
 
-async function iniciar({ porta = Number(process.env.PORTA || 8010), host = process.env.HOST || '127.0.0.1', dados = process.env.DADOS_MESA || defaultData(), limpar = false, semente = true, cenasDoFoundry = true, random, prazoDefesa, tituloDoYoutube, silencioso = false, versao: outraVersao } = {}) {
+async function iniciar({ porta = Number(process.env.PORTA || 8010), host = process.env.HOST || '127.0.0.1', dados = process.env.DADOS_MESA || defaultData(), limpar = false, semente = true, cenasDoFoundry = true, chave = true, random, prazoDefesa, tituloDoYoutube, silencioso = false, versao: outraVersao } = {}) {
   const infoFile = path.join(dados, 'teste.json');
   const readInfo = () => { try { return JSON.parse(fs.readFileSync(infoFile, 'utf8')); } catch { return null; } };
   const velho = readInfo();
@@ -77,15 +78,10 @@ async function iniciar({ porta = Number(process.env.PORTA || 8010), host = proce
   fs.mkdirSync(dados, { recursive: true });
   const log = (...args) => { if (!silencioso) console.log(...args); };
 
-  const { atender, characterApi } = carregarWiki(dados);
-  // outraVersao: só para os testes simularem o servidor reiniciado com código novo.
-  const { pagina, versao: calculada } = carregarPagina();
-  const versao = outraVersao || calculada;
-  const tableApi = createTableApi({
-    dataDir: dados, charactersDir: path.join(dados, 'personagens'), wikiDir: root,
-    who: characterApi.who, campaigns: characterApi.campaigns, updateCharacter: characterApi.updateCharacter,
-    send, writeJsonAtomic, versao, ...(random ? { random } : {}), ...(prazoDefesa ? { prazoDefesa } : {}), ...(tituloDoYoutube ? { tituloDoYoutube } : {})
-  });
+  const novos = !fs.existsSync(path.join(dados, 'campanhas.json'));
+  const { atender, characterApi, tableApi, versao } = carregarWiki(dados, { outraVersao, daMesa: { ...(random ? { random } : {}), ...(prazoDefesa ? { prazoDefesa } : {}), ...(tituloDoYoutube ? { tituloDoYoutube } : {}) } });
+  // Com dados novos, a campanha de teste joga na mesa da wiki (chave: false deixa como nasce, no Foundry).
+  if (novos && chave) await characterApi.campaigns.update(characterApi.campaigns.first, { mesa: 'wiki' });
 
   const server = http.createServer((request, response) => {
     // Só no teste: em casa, o server.js trata "este computador" sempre como mestre. Para ver a visão de um jogador no
@@ -94,24 +90,18 @@ async function iniciar({ porta = Number(process.env.PORTA || 8010), host = proce
     if (hasPlayerCookie(request) && !request.headers['x-forwarded-for']) request.headers['x-forwarded-for'] = '127.0.0.1';
     let pathname;
     try { pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname); } catch { return send(response, 400, 'Endereço inválido.'); }
-    if (createTableApi.ROUTES.test(pathname)) return void tableApi(request, response, pathname);
     if (pathname === '/mesa-config.js') {
       const config = { teste: true, contas: (readInfo() || {}).contas || [] };
       return send(response, 200, `window.mesaConfig = ${JSON.stringify(config)};\n`, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
     }
-    const arquivo = pagina.get(pathname);
-    if (!arquivo) return void atender(request, response);
-    const etag = `"${versao}"`;
-    if (request.headers['if-none-match'] === etag) { response.writeHead(304, { ETag: etag, 'Cache-Control': 'no-cache' }); return response.end(); }
-    response.writeHead(200, { 'Content-Type': arquivo.tipo, 'Content-Length': arquivo.conteudo.length, 'Cache-Control': 'no-cache', ETag: etag });
-    response.end(request.method === 'HEAD' ? undefined : arquivo.conteudo);
+    return void atender(request, response);
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(porta, host, resolve); });
   const url = `http://localhost:${server.address().port}`;
 
   if (semente && !readInfo()) {
     log('Criando os dados de teste…');
-    await seed(url.replace('localhost', '127.0.0.1'), writeJsonAtomic, infoFile, cenasDoFoundry);
+    await seed(url.replace('localhost', '127.0.0.1'), infoFile, cenasDoFoundry);
   }
   const fechar = async () => {
     tableApi.close();
@@ -127,7 +117,7 @@ async function iniciar({ porta = Number(process.env.PORTA || 8010), host = proce
 // jogadores fariam pela wiki. Os mapas são os do Frag Maps que já estão no Foundry deste computador (com a grade que o
 // próprio módulo usa: 100 px, 2 m); sem eles, a cena fica só com a grade. As cenas do Foundry de verdade entram pelo
 // importar-foundry.js.
-async function seed(url, writeJson, infoFile, cenasDoFoundry = true) {
+async function seed(url, infoFile, cenasDoFoundry = true) {
   const call = async (pathname, { method = 'GET', body, cookie, type } = {}) => {
     const response = await fetch(url + pathname, {
       method,
@@ -225,7 +215,7 @@ async function seed(url, writeJson, infoFile, cenasDoFoundry = true) {
       console.log(`As cenas do Foundry não entraram (${error.message}). Rode o importar-foundry.js à mão.`);
     }
   }
-  await writeJson(infoFile, { semente: SEMENTE, criado: new Date().toISOString(), contas });
+  fs.writeFileSync(infoFile, `${JSON.stringify({ semente: SEMENTE, criado: new Date().toISOString(), contas }, null, 2)}\n`);
 }
 
 if (require.main === module) {

@@ -267,7 +267,8 @@ module.exports = function createCombat(ctx) {
     clearTimeout(timers.get(registro.id));
     registro.prazo = new Date(Date.now() + prazo).toISOString();
     timers.set(registro.id, setTimeout(() => {
-      for (const alvo of registro.alvos) if (!alvo.escolha) defender(campaignId, registro, alvo, R.escolhaPadrao(alvo.opcoes));
+      // Fora de um pedido, um erro daqui derrubaria a wiki.
+      try { for (const alvo of registro.alvos) if (!alvo.escolha) defender(campaignId, registro, alvo, R.escolhaPadrao(alvo.opcoes)); } catch (error) { return console.error('Mesa: defesa', error); }
       concluir(campaignId, registro).catch(error => console.error('Mesa: ataque', error));
     }, Math.max(50, prazo)));
     timers.get(registro.id).unref();

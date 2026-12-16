@@ -211,7 +211,7 @@ module.exports = function createAudio(ctx) {
           }
         }
         pedirTitulos(pedido.campaignId, []);
-      });
+      }).catch(error => console.error('Mesa: título do YouTube', error));
     }
   }
 
