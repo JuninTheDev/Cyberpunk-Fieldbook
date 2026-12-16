@@ -1,4 +1,5 @@
-// Verificações independentes das outras sessões: sem Edge, portas ou Foundry.
+// Verificações independentes das outras sessões: sem Edge, portas fixas ou Foundry (os testes da mesa da wiki, em Tabletop/,
+// ligam um servidor só neste computador, numa porta livre).
 // Uso: node tests/validar.js [sintaxe documentos base regressoes]
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,8 +12,8 @@ const tarefas = {
   base: () => require('./lib/base-estatica').validarBase({ raiz, r }),
   regressoes: () => {
     // As regressões dos validadores também usam só dados temporários próprios.
-    const pasta = path.join(__dirname, 'isolados');
-    const arquivos = fs.readdirSync(pasta).filter(nome => nome.endsWith('.test.js')).sort().map(nome => path.join(pasta, nome));
+    const testesDe = pasta => fs.readdirSync(pasta).filter(nome => nome.endsWith('.test.js')).sort().map(nome => path.join(pasta, nome));
+    const arquivos = [...testesDe(path.join(__dirname, 'isolados')), ...testesDe(path.join(raiz, 'Tabletop'))];
     if (!arquivos.length) throw new Error('Nenhuma regressão isolada encontrada.');
     const resultado = spawnSync(process.execPath, ['--test', ...arquivos], { cwd: raiz, stdio: 'inherit', windowsHide: true });
     if (resultado.error) throw resultado.error;

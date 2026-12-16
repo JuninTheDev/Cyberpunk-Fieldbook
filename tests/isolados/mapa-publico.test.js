@@ -134,9 +134,9 @@ function serviceWorker() {
     const pendentes = []; ouvintes.get(nome)({ waitUntil: p => pendentes.push(p) });
     await Promise.all(pendentes);
   };
-  e.iniciarPedido = (url, { method = 'GET', mode = 'cors' } = {}) => {
+  e.iniciarPedido = (url, { method = 'GET', mode = 'cors', referrer = '' } = {}) => {
     const pendentes = []; let resposta, ativo = true;
-    ouvintes.get('fetch')({ request: { url: endereco(url), method, mode },
+    ouvintes.get('fetch')({ request: { url: endereco(url), method, mode, referrer: referrer && endereco(referrer) },
       waitUntil: p => { assert.equal(ativo, true, 'waitUntil deve ser registrado durante o evento'); pendentes.push(p); },
       respondWith: p => { resposta = p; } });
     ativo = false;
@@ -356,4 +356,14 @@ test('ao ativar, sai do cache o arquivo que deixou de ser público; os da lista,
   assert.equal(caminhos.includes('/arquivo-que-saiu.js'), false);
   for (const fica of ['/system-rules.js', '/api/eu', TILE + '?v=20261025']) assert.ok(caminhos.includes(fica), fica);
   assert.equal(await (await cache.match('/system-rules.js')).text(), 'precache /system-rules.js', 'a instalação baixou de novo');
+});
+
+test('o service worker não entra na mesa da wiki: nem a página, nem a API, nem as regras que ela pede', async () => {
+  const e = serviceWorker(); await e.evento('install');
+  e.rede = false;
+  assert.equal(await e.pedir('/mesa?campanha=abc', { mode: 'navigate' }), null, 'sem rede, a página dos jogadores não entra no lugar da mesa');
+  for (const caminho of ['/mesa.js', '/mesa-entrada.js', '/mesa.css', '/api/mesa/estado?campanha=abc', '/api/mesa/eventos?campanha=abc']) assert.equal(await e.pedir(caminho), null, caminho);
+  assert.equal(await e.pedir('/system-rules.js', { referrer: '/mesa?campanha=abc' }), null, 'as regras da mesa vêm do servidor');
+  assert.ok(await e.pedir('/system-rules.js', { referrer: '/jogadores.html' }), 'as da wiki continuam guardadas');
+  assert.ok(await e.pedir('/', { mode: 'navigate' }), 'a wiki abre sem rede');
 });

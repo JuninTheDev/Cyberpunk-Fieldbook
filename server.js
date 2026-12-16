@@ -576,7 +576,7 @@ let stopping = false;
 async function stop() {
   if (stopping) return;
   stopping = true;
-  setTimeout(() => process.exit(1), 8000);
+  setTimeout(() => process.exit(1), 8000).unref?.();
   const closed = new Promise(resolve => server.close(() => resolve()));
   if (tableApi) tableApi.close();
   server.closeIdleConnections?.();
