@@ -604,3 +604,26 @@ test('as paredes vão por diferença, e quem junta as diferenças tem as mesmas 
     criadas.splice(0, 2);
   }
 });
+
+test('um passo no meio da gravação entra nela: o disco nunca fica com metade de antes e metade de depois', async t => {
+  const m = await montar(t);
+  const ana = await m.jogador('Ana', fichaJax);
+  const bruno = await m.jogador('Bruno', fichaNyx);
+  const ids = await cenaComTokens(m, ana, bruno);
+  await m.op('cena.criar', { nome: 'Doca' });
+  // A gravação para entre uma cena e outra: na primeira parada dela, com a cena do token já lida, o token anda.
+  const deVerdade = globalThis.setImmediate;
+  let andou = null;
+  t.after(() => { globalThis.setImmediate = deVerdade; });
+  globalThis.setImmediate = (fn, ...resto) => {
+    if (andou || !new Error().stack.includes('mesa-guarda.js')) return deVerdade(fn, ...resto);
+    andou = m.op('token.mover', { token: ids.jax, x: 450, y: 350 }).then(r => { assert.equal(r.status, 200); fn(); });
+    return undefined;
+  };
+  await m.mesa.tableApi.flush();
+  globalThis.setImmediate = deVerdade;
+  assert.ok(andou, 'o passo aconteceu no meio da gravação');
+  const gravada = JSON.parse(fs.readFileSync(path.join(m.dados, 'mesa', 'morana', 'cenas', `${ids.cena}.json`), 'utf8'));
+  const jax = gravada.tokens.find(token => token.id === ids.jax);
+  assert.deepEqual([jax.x, jax.y], [450, 350]);
+});

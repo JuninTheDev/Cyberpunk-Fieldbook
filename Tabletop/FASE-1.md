@@ -67,3 +67,6 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
     chave para o Foundry antes (`m.virarChave('foundry')`), sem afrouxar o teste;
   - o texto "O mestre leva para o Foundry quando estiver pronto" (o Início do jogador sem personagem) com a chave na wiki;
   - virar a chave no painel recarrega e perde o que estava digitado sem salvar.
+- **O motor (2026-12-16):** comparado com o do Foundry 14 e medido em `MOTOR.md`. Para as outras partes: o servidor manda
+  paredes, luzes, tiles e notas por diferença (`paredes.mudou`, `luzes`, `tiles`, `notas`), a cena vai para o arquivo dela
+  (`mesa-guarda.js`), e as operações devolvem `{ tokens: true }` (luz, nota) ou `{ tiles: cena }`, e não `{ cena }`.
