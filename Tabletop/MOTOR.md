@@ -53,6 +53,21 @@ seguida do outro, no mesmo PC:
 
 ## A tela
 
-Com a cena da medida, neste PC, o trabalho de cada quadro (sem contar a placa de vídeo) é de até 2 ms, e o monitor pede um
-a cada 8,3 ms. O canvas 2D basta para esta carga: trocar para WebGL, como o PIXI do Foundry, não se paga agora.
-Falta medir no celular e num PC fraco (`CPU=6 node Tabletop/medir.js --tela` imita um 6 vezes mais lento).
+O trabalho de cada quadro com a cena da medida, sem contar a placa de vídeo. O monitor do PC pede um quadro a cada 8,3 ms; um
+celular comum, a cada 16,7 ms. "Lento" é este PC imitando um 6 vezes mais devagar (`CPU=6 node Tabletop/medir.js --tela`).
+
+| O jogador | Neste PC | Lento |
+|---|---|---|
+| Parado | 0,1 ms | 1,4 ms |
+| Zoom e arrasto do mapa | 0,9 ms | 9,4 ms |
+| O token dele andando | 0,6 ms | 7,0 ms |
+| Uma porta abrindo | 2,1 ms | **engasga: 90 a 160 ms no quadro em que abre** |
+
+- O canvas 2D basta para esta carga: trocar para WebGL, como o PIXI do Foundry, não se paga agora.
+- **Para a parte 3:**
+  - a porta que abre recalcula as 40 luzes da cena. Só as que têm a porta no alcance mudam: as outras ficam com o polígono
+    de antes. A meta é menos de 33 ms no lento;
+  - o zoom do mestre leva 15 ms por quadro no lento: não desenhar token nem rótulo fora da tela;
+  - no servidor, o `noCaminho` (a vista de cada token) cria um conjunto e uma lista a cada chamada, e é a conta que mais
+    pesa num passo: andar pelas células sem criar nada.
+- Não medido: um celular de verdade e um mapa grande de vídeo.
