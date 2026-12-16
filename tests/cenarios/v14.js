@@ -768,7 +768,15 @@ module.exports = async ({ edge, servidores, r }) => {
           janela().querySelector('.window-header [data-action="close"]').click();
           const fechou = await esperar(() => !janela());
           await new Promise(r => setTimeout(r, 200));
-          return { pergunta, dividiu, cancelou: { fechou, antes, depois: ator.items.map(i => [i.id, i.system.quantidade]).sort() }, fonte: { nome: fonte.name, imagem: fonte.img }, avisos };
+          // Sem upgrade, nenhum aviso (o C159); com um instalado na pilha, avisa e pergunta do mesmo jeito.
+          const semUpgrade = avisos.length;
+          const depois = ator.items.map(i => [i.id, i.system.quantidade]).sort();
+          const upgrade = foundry.utils.deepClone(cat['core_upgrades:backup-drive']); upgrade.system.instaladoEm = id;
+          await ator.createEmbeddedDocuments('Item', [upgrade]);
+          await esperar(() => botao()); botao().click();
+          const comUpgrade = { perguntou: await esperar(() => janela()?.querySelector('input[name="quantidade"]')), avisos: avisos.slice(semUpgrade) };
+          janela()?.querySelector('.window-header [data-action="close"]').click(); await esperar(() => !janela());
+          return { semUpgrade, comUpgrade, pergunta, dividiu, cancelou: { fechou, antes, depois }, fonte: { nome: fonte.name, imagem: fonte.img }, avisos };
         } finally {
           ui.notifications.warn = warn;
           for (const app of [...foundry.applications.instances.values()]) if (app.options.classes?.includes('dividir-pilha')) await app.close();
@@ -780,7 +788,7 @@ module.exports = async ({ edge, servidores, r }) => {
         && dividiu.nome === fonte.nome && dividiu.imagem === fonte.imagem && dividiu.preco === 137 && dividiu.configuracao && dividiu.catalogo === dividiu.catalogoOriginal
         && dividiu.uidOriginal === 'c17:pilha-impar' && dividiu.uidNovo === null && dividiu.flagOriginal === 'conservar' && dividiu.flagNova === null
         && cancelou.fechou && JSON.stringify(cancelou.antes) === JSON.stringify(cancelou.depois)
-        && info.avisos.length === 2 && info.avisos.every(a => a === 'Retire os upgrades antes de dividir a pilha.'), JSON.stringify(info)];
+        && info.semUpgrade === 0 && info.comUpgrade.perguntou && JSON.stringify(info.comUpgrade.avisos) === JSON.stringify(['Retire os upgrades antes de dividir a pilha.']), JSON.stringify(info)];
     });
 
     await r.passo('inventário (C17): a divisão recusa quantidades inválidas, confere o estoque que mudou enquanto a pergunta estava aberta e conserva as unidades se a criação ou a atualização falhar', async () => {
@@ -846,7 +854,7 @@ module.exports = async ({ edge, servidores, r }) => {
         && info.criacao.chamou && igual(info.criacao.antes, info.criacao.depois) && info.atualizacao.chamou && igual(info.atualizacao.antes, info.atualizacao.depois)
         && info.parcial.erro && igual(info.parcial.antes, info.parcial.depois)
         && info.compensacao.erro && info.compensacao.original === 3 && info.compensacao.quantidades.join() === '1,3'
-        && info.avisos.filter(a => a === 'Retire os upgrades antes de dividir a pilha.').length === 1, JSON.stringify(info)];
+        && info.avisos.filter(a => a === 'Retire os upgrades antes de dividir a pilha.').length === 0, JSON.stringify(info)];
     });
 
     await r.passo('inventário (C17): munição, equipamento, roupa e droga dividem; zero e uma unidade não oferecem o botão; duas divisões e dois drops concorrentes conservam a quantidade total', async () => {
@@ -928,7 +936,7 @@ module.exports = async ({ edge, servidores, r }) => {
         }
       })()`);
       return [info.resultados.length === 2 && info.resultados.every(i => i.sugerida === 5 && i.esperou && i.original === 5 && i.nova === 4 && i.nome && i.pai && i.parceiro === null)
-        && info.avisos.length === 2 && info.avisos.every(a => a === 'Retire os upgrades antes de dividir a pilha.'), JSON.stringify(info)];
+        && info.avisos.length === 0, JSON.stringify(info)];
     });
 
     await r.passo('inventário (C17): o critério literal do CORE conserva os dados da primeira munição; equipamento e roupa só juntam com upgrade no primeiro homônimo; dividir copia efeito ligado, mas não flags de uso', async () => {
@@ -1049,7 +1057,7 @@ module.exports = async ({ edge, servidores, r }) => {
           && recusas.propria.nova === 2 && recusas.propria.original === 5 && recusas.propria.ids && recusas.propria.itens === 2
           && recusas.recusouObservador && recusas.recusouConteiner && recusas.observado.join() === '7' && recusas.estoque.join() === '7' && !recusas.botao && !recusas.janela
           && liberou.sincronizou && liberou.sugerida === 4 && liberou.esperou && liberou.original === 5 && liberou.nova === 2 && liberou.ids
-          && liberou.avisos.length === 1 && liberou.avisos[0] === 'Retire os upgrades antes de dividir a pilha.'
+          && liberou.avisos.length === 0
           && noMestre.esperou && JSON.stringify(noMestre.quantidades) === JSON.stringify([[2, 5], [7], [2, 5]]) && avisos.length === 0 && erros.length === 0;
         return [ok, JSON.stringify({ recusas, liberou, noMestre, avisos, erros })];
       } finally {
@@ -23649,8 +23657,8 @@ module.exports = async ({ edge, servidores, r }) => {
         sombraNoCinto: 'grade-sombra nao', recusado: { lugar: ['bolsos', 0, 0], aviso: 'Computer passa da borda de Cinto.' },
         sombraNaMochila: 'grade-sombra ok', arrastado: ['mochila', 0, 0], escolhido: true, tocado: [['esconderijo', 0, 0], 'guardado'],
         sombraDoTeclado: 'grade-sombra ok', peloTeclado: ['bolsos', 0, 0], arrumado: ['coldre', 0, 0], qtd: '20', dividir: true, abriu: true,
-        // O aviso do dividir na munição é o do CORE (o _splitItem avisa dos upgrades, sem interromper, fora do equipamento e da roupa).
-        avisos: ['Computer passa da borda de Cinto.', 'Retire os upgrades antes de dividir a pilha.']
+        // Dividir a munição, sem upgrade, não avisa nada (o C159).
+        avisos: ['Computer passa da borda de Cinto.']
       };
       return [JSON.stringify(c109) === JSON.stringify(esperado), JSON.stringify(c109)];
     });

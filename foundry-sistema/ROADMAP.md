@@ -1230,6 +1230,8 @@ O menu do inventário, pedido pelo usuário em 2026-12-16:
 
 - [x] **C158. O menu de contexto do inventário:** feito no ciclo 269 (sessão KouArt, 2026-12-16). O botão direito num item ou num
   lugar da grade (a ficha, o contêiner e a wiki) abre um menu com o que se faz com ele ali.
+- [x] **C159. O aviso ao dividir uma pilha:** feito no ciclo 270 (sessão KouArt, 2026-12-16). "Retire os upgrades" só aparece
+  quando há upgrade na pilha.
 
 ## Fora do plano: o que só existe no CORE 0.93
 

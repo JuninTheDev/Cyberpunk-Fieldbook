@@ -58,8 +58,9 @@ export function dividirPilha(item, quantidade) {
 
 export async function perguntarDivisao(item) {
   if (!item || !podeMudar(item.actor) || !divisaoDaPilha(item.type, item.system.quantidade, 1)) return null;
-  // _splitItem do CORE avisa, mas não interrompe (inclusive em munição/droga, sem installedUpgrades).
-  if (!['equipamento', 'roupa'].includes(item.type) || upgradesDaPilha(item)) ui.notifications.warn('Retire os upgrades antes de dividir a pilha.');
+  // Avisa, sem interromper, como o _splitItem do CORE; mas só quando há upgrade (decisão do usuário, 2026-12-16, o C159):
+  // o do CORE avisava em toda munição e droga, que não têm installedUpgrades.
+  if (upgradesDaPilha(item)) ui.notifications.warn('Retire os upgrades antes de dividir a pilha.');
   const quantidade = await foundry.applications.api.DialogV2.prompt({
     window: { title: 'Dividir pilha' }, classes: [SISTEMA, 'dividir-pilha'],
     content: `<p>Dividir <b>${foundry.utils.escapeHTML(item.name)}</b> (tem ${item.system.quantidade}).</p><label>Quantos na nova pilha <input type="number" name="quantidade" value="${parteSugerida(item.system.quantidade)}" min="1" max="${item.system.quantidade - 1}" step="1" autofocus></label>`,

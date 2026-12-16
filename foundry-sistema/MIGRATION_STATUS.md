@@ -12175,6 +12175,18 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Fica para o próximo:** as decisões do mestre do ciclo 259 (o coldre como "fácil acesso"; o recarregar com a munição
   do esconderijo).
 
+### Ciclo 270 (2026-12-16): C159, o aviso ao dividir uma pilha (sessão KouArt)
+
+- **Origem:** a dúvida aberta no ciclo 269; o usuário decidiu em 2026-12-16: sem upgrade na pilha, sem aviso.
+- **Entrega:** o `perguntarDivisao` (`pilhas.mjs`) avisa "Retire os upgrades antes de dividir a pilha." só quando há upgrade
+  instalado nela, de qualquer tipo. Com upgrade, continua como no CORE: avisa e deixa dividir.
+- **Diferença do CORE 0.92.4, de propósito:** o `_splitItem` dele avisa em toda munição e droga, que não têm
+  `installedUpgrades`.
+- **Testes de referência:** G4, cinco conferências que esperavam o aviso antigo passaram a esperar nenhum (o C17 e o C109),
+  e o passo "Dividir pela ficha" ganhou a pilha com upgrade, que avisa uma vez.
+- **Portões:** G1 e G2 limpos; G3 1053/1053; G4 405/405.
+- **Mutações:** 3 de 3 caíram no G4 (sempre avisar, nunca avisar e a condição antiga, por tipo).
+
 ### Ciclo 269 (2026-12-16): C158, o menu de contexto do inventário (sessão KouArt)
 
 - **Origem:** o pedido do usuário de 2026-12-16: o botão direito num item ou num lugar do inventário abre um menu com o que
@@ -12201,7 +12213,7 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
   teclado e o toque de verdade. G4, dois passos "C158", com o navegador do jogador no saque e na ficha de outro.
 - **Portões:** G1 e G2 limpos; G3 1053/1053; G4 405/405 (760 s; a rodada inteira de antes caiu em dois passos que conferem a lista exata de botões da folha do item, o C130 e o C132: o ⋯ entrou nela); os isolados, 273 de 274 (um pulado); a wiki: `inventario` 9/9, `criador` 68/68, `trocas` 11/11, `jogadores` 27/27, `app` 6/6, `documentos` 11/11 e `base` 25/25.
 - **Mutações:** 56 de 56 caíram: 13 no G3, 21 no cenário da wiki e 22 no G4. Treze tinham sobrevivido na primeira rodada, e os testes foram reforçados (o nome do item numa linha, a borda da tela, o botão direito no meio do arraste, o pedido a mais, o porquê do item que mudou, o Apagar no contêiner, a arma da mão antes da do coldre, o colete inteiro, o pente vazio, a tecla que vazava, a outra ficha que redesenha). Os 44 px do toque têm duas regras no CSS: a mutação tira as duas. Os arquivos voltaram pelo md5.
-- **Aberto:** dividir uma pilha de munição ou de droga mostra "Retire os upgrades antes de dividir a pilha." mesmo sem
+- **Aberto (resolvido no ciclo 270, o C159):** dividir uma pilha de munição ou de droga mostra "Retire os upgrades antes de dividir a pilha." mesmo sem
   nenhum upgrade (é a cópia do CORE, `pilhas.mjs`). O menu deixa o Dividir mais à mão: calar o aviso quando não há upgrade
   é decisão do usuário.
 
