@@ -10,7 +10,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
 const { converterCena14, converterAtores14, converterDiario, playlistDosLugares, nomesDasPericias, htmlLimpo, hpMaximo } = require('./importar-foundry-14');
-const { porQueNaoVai, tipoDe, backupMaisNovo, classicLevel } = require('./importar-foundry-arquivos');
+const { porQueNaoVai, tipoDe, backupMaisNovo, classicLevel, origemTar, mundosDe } = require('./importar-foundry-arquivos');
 const { importar } = require('./importar-foundry');
 const { criarServidorIsolado } = require('../tests/lib/servidor-isolado');
 const { montar, fichaJax } = require('./teste-ajuda');
@@ -237,6 +237,28 @@ test('o arquivo que a mesa não aceita fica de fora com o motivo, e o backup mai
   assert.equal(path.basename(backupMaisNovo(pasta)), 'foundry14-data-completo-2026-12-14.tar.gz');
 });
 
+test('o backup feito no servidor (Linux) guarda os acentos em UTF-8, e cada arquivo é achado pelo nome do banco', t => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'mesa-tar-teste-'));
+  t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
+  // Um .tar à mão, com os nomes em bytes UTF-8, como o tar do Linux escreve.
+  const membro = (nome, conteudo) => {
+    const cabeca = Buffer.alloc(512);
+    const campo = (texto, onde) => cabeca.write(texto, onde, 'utf8');
+    campo(nome, 0); campo('0000644\0', 100); campo('0001750\0', 108); campo('0001750\0', 116); campo(`${conteudo.length.toString(8).padStart(11, '0')}\0`, 124); campo('14700000000\0', 136); campo('        ', 148); campo('0', 156); campo('ustar  \0', 257); campo('foundry', 265); campo('foundry', 297);
+    campo(`${cabeca.reduce((soma, byte) => soma + byte, 0).toString(8).padStart(6, '0')}\0 `, 148);
+    return Buffer.concat([cabeca, conteudo, Buffer.alloc((512 - conteudo.length % 512) % 512)]);
+  };
+  const tar = path.join(pasta, 'servidor.tar');
+  fs.writeFileSync(tar, Buffer.concat([membro('./Data/worlds/inventado/world.json', Buffer.from('{"id":"inventado","system":"cpr-fieldbook"}')), membro('./Data/mapas/Galpão [1].png', Buffer.from('o mapa')), membro('./Data/mapas/outro.png', Buffer.from('outro')), Buffer.alloc(1024)]));
+  assert.deepEqual(mundosDe({ tar }), ['inventado']);
+  const origem = origemTar(tar, 'inventado', fs.mkdtempSync(path.join(pasta, 't-')));
+  assert.equal(origem.mundo.system, 'cpr-fieldbook');
+  assert.equal(origem.tamanho('mapas/Galpão [1].png'), 6);
+  origem.buscar(['mapas/galpão [1].png', 'mapas/sumiu.png']);
+  assert.equal(fs.readFileSync(origem.arquivo('mapas/galpão [1].png'), 'utf8'), 'o mapa', 'sem diferenciar as maiúsculas');
+  assert.deepEqual([origem.tamanho('mapas/sumiu.png'), origem.arquivo('mapas/sumiu.png'), origem.arquivo('mapas/outro.png')], [null, '', ''], 'só sai do backup o que se pede');
+});
+
 // ---------------- O caminho inteiro ----------------
 let ClassicLevel = null;
 try { ClassicLevel = classicLevel(); } catch { /* sem o Foundry neste PC */ }
@@ -264,6 +286,7 @@ async function mundoInventado(t) {
       ['!scenes.walls!cena1.w1', { _id: 'w1', c: [X, Y, X + 500, Y], door: 1, ds: 0 }],
       ['!scenes.lights!cena1.l1', { _id: 'l1', x: X, y: Y, config: { bright: 2, dim: 4 } }],
       ['!scenes.tiles!cena1.i1', { _id: 'i1', x: X, y: Y, width: 100, height: 100, texture: { src: 'tiles/caixa.png', anchorX: 0.5, anchorY: 0.5 } }],
+      ['!scenes.tiles!cena1.i2', { _id: 'i2', x: X, y: Y, width: 300, height: 300, elevation: 10, sort: 9, texture: { src: 'tiles/caixa.png', anchorX: 0.5, anchorY: 0.5 } }],
       ['!scenes.sounds!cena1.s1', { _id: 's1', x: X, y: Y, path: 'sons/chuva.ogg', radius: 10, volume: 0.5 }],
       ['!scenes.notes!cena1.o1', { _id: 'o1', x: X + 50, y: Y + 50, entryId: 'j1', pageId: 'p1' }],
       ['!scenes.tokens!cena1.t1', { _id: 't1', name: 'Jax', actorId: 'pj1', actorLink: true, x: X, y: Y, width: 1, height: 1 }],
@@ -304,7 +327,8 @@ test('o mundo inteiro, da pasta Data para a mesa: rodar de novo não duplica nem
   const ver = async () => (await m.pedir('/api/mesa/estado')).json;
   const { cena: naMesa, meusNpcs, audio } = await ver();
   assert.equal((await m.pedir(naMesa.imagem)).status, 200, 'o mapa com colchetes e acento no nome subiu');
-  assert.deepEqual([naMesa.paredes.length, naMesa.paredes[0].porta, naMesa.luzes.length, naMesa.tiles.length, naMesa.notas.length], [1, 1, 1, 1, 1]);
+  assert.deepEqual([naMesa.paredes.length, naMesa.paredes[0].porta, naMesa.luzes.length, naMesa.tiles.length, naMesa.notas.length], [1, 1, 1, 2, 1]);
+  assert.deepEqual(naMesa.tiles.map(tile => tile.acima), [undefined, true], 'o tile acima dos tokens');
   const [jax, bruto, bau] = naMesa.tokens;
   assert.deepEqual([jax.tipo, jax.personagem], ['pj', ana.personagem.id], 'o token do ator ligado é o personagem da wiki');
   const ficha = meusNpcs.find(npc => npc.nome === 'Brutamontes');
@@ -357,14 +381,14 @@ test('do .tar.gz, com a queda no meio: a segunda vez só manda o que faltou, e o
   let cair = true;
   let engasgos = 1;
   const url = await naFrente(t, m.mesa.url, (request, corpo, response) => {
-    // Um engasgo do túnel: o importador espera e pede de novo.
-    if (request.url.startsWith('/api/personagens') && engasgos) { engasgos -= 1; return responderJson(response, 502, {}); }
     if (request.method === 'POST' && request.url.startsWith('/api/mesa/midia')) {
       if (cair && envios.length === 3) return responderJson(response, 507, { erro: 'sem espaço' });
       envios.push(request.url);
     }
     if (!request.url.startsWith('/api/mesa/op')) return false;
     const pedido = JSON.parse(corpo);
+    // Um engasgo do túnel: o importador espera e pede de novo.
+    if (pedido.tipo === 'npc.salvar' && engasgos) { engasgos -= 1; return responderJson(response, 502, {}); }
     if (pedido.tipo !== 'diario.importar') return false;
     if (pedido.entradas.length) lotes.push(pedido);
     return responderJson(response, 200, { resultado: {} });
@@ -372,7 +396,8 @@ test('do .tar.gz, com a queda no meio: a segunda vez só manda o que faltou, e o
   const opcoes = { tar, mundo: 'inventado', mesa: url, silencioso: true };
   await assert.rejects(importar(opcoes), /sem espaço/);
   cair = false;
-  const { diario } = await importar(opcoes);
+  const { diario, npcs } = await importar(opcoes);
+  assert.deepEqual([porStatus(npcs), engasgos], [{ ok: 4 }, 0], 'a ficha do engasgo também veio');
   // O mapa (com acento e colchetes no nome), o token, o tile, as duas imagens do diário e o som. O retrato do Jax não vai:
   // nesta mesa, ninguém está ligado a ele.
   assert.equal(envios.length, 6, 'os 3 de antes da queda não foram de novo');
