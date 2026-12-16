@@ -736,6 +736,11 @@ ROADMAP, e os testes não se tiram nem se mudam para passar:
 - **O passo com o jogador, na rodada parcial, precisa dele** (ciclo 268): além do "Foundry 14 abre", o `SO_PASSOS` leva
   "personagem novo: HP 10", "cena: Atiradora" e "jogador: entra no mesmo mundo", nesta ordem, e só então os passos novos
   têm o Alvo, o Capanga e o navegador do jogador.
+- **A pilha que "não pode juntar" se testa com a que juntaria** (ciclo 271): a conferência de que a mochila cheia não vira
+  pilha com uma igual passava mesmo sem a trava, porque a regra do C17 só junta equipamento quando a pilha do destino tem
+  upgrade. O passo ganhou o upgrade na vazia, e a trava passou a ser o que segura.
+- **A mutação que sobrevive pode ser código sobrando** (ciclo 271): tirar a ordem das mochilas na importação não derrubava nada,
+  porque o ator nasce com todos os itens de uma vez. A resposta foi apagar a ordem, não escrever um teste para ela.
 - **A recusa do servidor esconde o pedido a mais** (ciclo 269): o arraste com outro item escolhido mandava dois pedidos,
   e o segundo era recusado; a fila ficava certa, e a mutação sobrevivia. O passo conta os pedidos que saem da página
   (`window.fetch`), e não só os que entram na fila.

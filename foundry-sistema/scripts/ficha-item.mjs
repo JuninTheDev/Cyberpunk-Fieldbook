@@ -23,6 +23,8 @@ import { TIPOS_DE_VEICULO } from './regras-veiculos.mjs';
 import { porVeiculoNaCena } from './vinculo-veiculo.mjs';
 import { ehArmaDaCombinacao, ehArmaDoUpgrade, ehArmaMontadaEmItem, idDaOrigem } from './armas-cyberware.mjs';
 import { ligaAMao, resumoDasMudancas } from './regras-efeitos.mjs';
+import { FLAG_DA_MOCHILA, itemNaRegra } from './regras-grade-ator.mjs';
+import { campoDaMochila, mudancaDaMochila, PROPRIA } from './regras-mochila.mjs';
 import { perceberArmadura } from './black-chrome.mjs';
 
 const { HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
@@ -38,6 +40,9 @@ const opcoesDeArtesMarciais = ator => ({
   [FAMILIA_ARTES_MARCIAIS]: 'Artes Marciais (a forma com mais pontos)',
   ...Object.fromEntries(Object.entries(ator?.system.pericias ?? {}).filter(([, p]) => p.familia === FAMILIA_ARTES_MARCIAIS).map(([id, p]) => [id, `Artes Marciais (${p.nome})`]))
 });
+
+// O campo Mochila do equipamento (regras-mochila.mjs), com o que está dentro dela.
+const mochilaDaFicha = item => campoDaMochila(itemNaRegra(item), item.actor?.items.map(outro => ({ ...itemNaRegra(outro), qtd: outro.system.quantidade })) ?? []);
 
 // O alto da ficha, como a maquete "Item Sheets" do usuário: o resumo (o que o item é) e as etiquetas (o estado dele; as
 // cheias são as que valem agora: equipado, vestido, instalado, ativo).
@@ -63,7 +68,7 @@ function cabecalhoDoItem(item) {
     programa: () => [[CLASSES_PROGRAMA[s.classe] ?? s.classe, item.instaladoNo ? `no ${item.instaladoNo.name}` : 'fora do deck'], [s.ativo && cheia('ATIVO')]],
     cyberdeck: () => [[`${item.slotsUsados} de ${s.slots} slots`, QUALIDADES[s.qualidade]], []],
     roupa: () => [[TIPOS_ROUPA[s.tipo] ?? s.tipo, ESTILOS_ROUPA[s.estilo] ?? s.estilo], []],
-    equipamento: () => [[], [s.eletronico && vazada('ELETRÔNICO'), s.ocultavel && vazada('OCULTÁVEL')]],
+    equipamento: () => [[mochilaDaFicha(item)?.medida && `mochila de ${mochilaDaFicha(item).medida.l}×${mochilaDaFicha(item).medida.a}`], [s.eletronico && vazada('ELETRÔNICO'), s.ocultavel && vazada('OCULTÁVEL')]],
     upgrade: () => [[`para ${(ALVOS_UPGRADE[s.alvo] ?? s.alvo).toLowerCase()}`, item.instaladoNo ? `em ${item.instaladoNo.name}` : 'não instalado'], []],
     veiculo: () => [[`SDP ${s.sdp?.value}/${s.sdp?.max}`, `SP ${s.blindagem.sp}/${s.blindagem.max}`, `${s.assentos} assentos`], [s.familia && vazada('DA FAMÍLIA'), s.acessoNomade > 0 && vazada(`ACESSO NÔMADE ${s.acessoNomade}`), item.actor?.veiculoAtivo?.id === item.id && cheia(item.actor.system.dirigindo ? 'DIRIGINDO' : 'EM USO')]]
   };
@@ -76,6 +81,14 @@ function cabecalhoDoItem(item) {
 }
 
 export class FichaItem extends HandlebarsApplicationMixin(ItemSheetV2) {
+  // O tamanho da mochila (o C160): os campos do formulário viram a flag. Só o mestre muda (para o jogador, o campo só mostra).
+  _processFormData(evento, form, formData) {
+    const { mochila, ...dados } = super._processFormData(evento, form, formData);
+    const novo = game.user.isGM ? mudancaDaMochila(itemNaRegra(this.item), mochila) : undefined;
+    if (novo !== undefined) foundry.utils.setProperty(dados, `flags.${SISTEMA}.${FLAG_DA_MOCHILA}`, novo);
+    return dados;
+  }
+
   // No contêiner, o jogador só muda os itens com a permissão "Mudar os itens" (o players-modify do CORE); sem ela, a
   // ficha do item abre só para ler.
   get isEditable() {
@@ -165,6 +178,7 @@ export class FichaItem extends HandlebarsApplicationMixin(ItemSheetV2) {
     return Object.assign(contexto, {
       item, sistema: item.system, fonte, editavel: this.isEditable, ...cabecalhoDoItem(item), usavel: item.usavelAMao, emUso: item.emUso,
       temEletronica: 'eletronico' in fonte,
+      mochila: mochilaDaFicha(item), mestreMudaMochila: game.user.isGM, mochilaPropria: mochilaDaFicha(item)?.escolhido === PROPRIA,
       // A arma de um personagem ataca e recarrega pela ficha dela; a armadura mostra o SP de cada local em caixas.
       armaDeAtor: tipo === 'arma' && Boolean(item.actor),
       armaMontada: tipo === 'arma' && Boolean(fonte.instaladoEm), veiculosDaArma, soAutofogo: Boolean(item.getFlag(SISTEMA, 'armaVeicular')?.soAutofogo),

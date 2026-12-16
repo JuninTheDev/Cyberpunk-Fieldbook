@@ -2,24 +2,37 @@
 // saque ou do esconderijo), pegar com quem a ficha troca e a trava (o jogador só move o token do contêiner com a
 // permissão "Mover o contêiner", o players-move do CORE).
 import { SISTEMA, TIPOS_QUE_A_LOJA_COMPRA } from './config.mjs';
+import { conteudoDaMochila, copiaDaMochilaCheia, copiaDeDentro, mochilaDoLugar, mochilaNasCostas } from './compartilhado/regras-grade.mjs';
+import { temGrade } from './regras-grade-ator.mjs';
 import { custoDaCompra, EMPILHAVEIS, ofertaDaLoja, quantidadeDe } from './regras.mjs';
 import { mesmaPilha } from './regras-inventario.mjs';
 import { naFilaDoInventario, upgradesDaPilha } from './pilhas.mjs';
 
 // O item e tudo o que está instalado nele, nos andares de baixo (o upgrade na arma, a arma no veículo, o programa no
-// deck, a opção na fundação).
+// deck, a opção na fundação), e o que está dentro da mochila, com o que está instalado em cada um (o C161).
+const dentroDe = item => (item.parent ? conteudoDaMochila(item, item.parent.items.contents) : []);
 function arvoreDe(item) {
   const ator = item.parent;
-  const arvore = [item];
+  const arvore = [item, ...dentroDe(item)];
   for (let i = 0; i < arvore.length; i++) arvore.push(...(ator?.items.filter(outro => outro.system.instaladoEm === arvore[i].id) ?? []));
   return arvore;
+}
+// A linha da pergunta de apagar a mochila com coisas: elas ficam na ficha.
+export const avisoDaMochila = item => {
+  const dentro = dentroDe(item);
+  return dentro.length ? `<p class="dica">O que está dentro fica, em "Para organizar": ${dentro.map(outro => foundry.utils.escapeHTML(outro.name)).join(', ')}.</p>` : '';
+};
+// A loja é uma vitrine, sem grade: a mochila se vende vazia.
+export function motivoDaMochilaCheia(item, destino) {
+  return destino?.type === 'conteiner' && !temGrade(destino) && dentroDe(item).length ? `${item.name} tem coisas dentro: esvazie antes de pôr na loja.` : '';
 }
 
 // Leva o item (com o que está instalado nele) para o destino, como o CORE quando um item vai de uma ficha para outra:
 // cria no destino e tira da origem. O item em pilha (regras.EMPILHAVEIS) soma no mesmo item do destino (o tipo e o
 // nome), e "quantidade" leva só uma parte da pilha. Com manterNaOrigem (o estoque infinito, ou o item que veio do
 // diretório ou de um compêndio), a origem fica como estava. O que chega vem guardado (equipada = false): quem recebe
-// equipa pela conferência das mãos. O cyberware instalado não sai (como no CORE): desinstale antes.
+// equipa pela conferência das mãos. O cyberware instalado não sai (como no CORE): desinstale antes. A mochila vai com o que
+// está dentro (o C161), e chega nas costas, se quem recebe não tem outra nelas.
 export function levarItem(item, destino, opcoes = {}) {
   return naFilaDoInventario([item.parent, destino], () => transferirItem(item, destino, opcoes));
 }
@@ -29,6 +42,8 @@ async function transferirItem(item, destino, { quantidade = null, manterNaOrigem
   if (origem && !origem.items.has(item.id)) return null;
   if (item.type === 'cyberware' && item.system.instalado) { ui.notifications.warn(`${item.name}: cyberware instalado não sai da ficha; desinstale antes.`); return null; }
   if (origem && !manterNaOrigem && !origem.isOwner) { ui.notifications.warn(`${item.name}: sem permissão para tirar da ficha de ${origem.name}.`); return null; }
+  const cheia = motivoDaMochilaCheia(item, destino);
+  if (cheia) { ui.notifications.warn(cheia); return null; }
   const pilha = quantidadeDe(item.type, item.system);
   if (quantidade !== null && (!EMPILHAVEIS.includes(item.type) || !Number.isSafeInteger(quantidade) || quantidade < 1 || quantidade > pilha)) {
     ui.notifications.warn('Escolha uma quantidade inteira disponível na pilha.'); return null;
@@ -36,9 +51,10 @@ async function transferirItem(item, destino, { quantidade = null, manterNaOrigem
   const parte = quantidade !== null && quantidade < pilha;
   const levar = parte ? quantidade : pilha;
   const arvore = parte ? [item] : arvoreDe(item);
+  const dentro = parte ? [] : dentroDe(item);
   // O CORE examina só o primeiro homônimo, mesmo quando a condição dos upgrades o impede de juntar.
   const candidato = destino.items.find(outro => outro.type === item.type && outro.name === item.name);
-  const mesmo = candidato && mesmaPilha(item, { type: candidato.type, name: candidato.name, upgrades: upgradesDaPilha(candidato) }) ? candidato : null;
+  const mesmo = candidato && !dentro.length && mesmaPilha(item, { type: candidato.type, name: candidato.name, upgrades: upgradesDaPilha(candidato) }) ? candidato : null;
   const originais = arvore.map(parteDaArvore => parteDaArvore.toObject());
   const quantidadeAnterior = mesmo?.system.quantidade;
   let criado, dados = [], retirando = false;
@@ -52,12 +68,20 @@ async function transferirItem(item, destino, { quantidade = null, manterNaOrigem
     } else {
       // Ids novos, com a montagem (o instaladoEm) apontando para eles; o item de cima sai do que o segurava na origem.
       const ids = new Map(arvore.map(parteDaArvore => [parteDaArvore.id, foundry.utils.randomID()]));
+      const dona = ids.get(item.id);
       dados = arvore.map((parteDaArvore, i) => {
         const d = parteDaArvore.inCompendium ? game.items.fromCompendium(parteDaArvore, { clearFolder: true }) : parteDaArvore.toObject();
         d._id = ids.get(parteDaArvore.id);
         if ('instaladoEm' in d.system) d.system.instaladoEm = i === 0 ? '' : ids.get(d.system.instaladoEm) ?? '';
         if ('equipada' in d.system) d.system.equipada = false;
         if (i === 0 && EMPILHAVEIS.includes(item.type)) d.system.quantidade = levar;
+        if (dentro.length) {
+          // A arma dentro da mochila acha a munição que veio junto.
+          if (ids.has(d.system.carregada)) d.system.carregada = ids.get(d.system.carregada);
+          if (dentro.includes(parteDaArvore)) return copiaDeDentro(d, dona);
+          if (i === 0 && destino.type === 'personagem') return copiaDaMochilaCheia(d, { costasLivres: !mochilaNasCostas(destino.items.contents) });
+        // O que sai de uma mochila guardada para a mão de outro chega com ele, e não no esconderijo dele.
+        } else if (i === 0 && destino.type === 'personagem' && mochilaDoLugar(parteDaArvore.getFlag(SISTEMA, 'grade')?.lugar) && 'uso' in d.system) d.system.uso = 'carregando';
         return d;
       });
       const criados = await destino.createEmbeddedDocuments('Item', dados, { keepId: true });
@@ -145,6 +169,8 @@ export async function venderParaALoja(loja, item) {
   const regra = TIPOS_QUE_A_LOJA_COMPRA.includes(item.type) ? loja.system.compra[item.type] : null;
   if (!regra?.compra) { ui.notifications.warn(`${loja.name}: esta loja não compra ${game.i18n.localize(`TYPES.Item.${item.type}`).toLowerCase()}.`); return null; }
   if (item.type === 'cyberware' && item.system.instalado) { ui.notifications.warn(`${item.name}: cyberware instalado não sai da ficha; desinstale antes.`); return null; }
+  const cheia = motivoDaMochilaCheia(item, loja);
+  if (cheia) { ui.notifications.warn(cheia); return null; }
   const quantidade = quantidadeDe(item.type, item.system);
   const nome = `${quantidade > 1 ? `${quantidade}× ` : ''}${item.name}`;
   const oferta = ofertaDaLoja(item.type, item.system, regra.porcentagem, loja.system.dinheiro);

@@ -7,7 +7,7 @@
 //
 // Os itens aqui são objetos simples, como o toObject do Foundry: { id, type, name, system }. O ator:
 // { id, nome, dinheiro, itens }. Nenhuma função muda o que recebe.
-import { ARMAS_NATURAIS, EMPILHAVEIS } from './regras-grade.mjs';
+import { ARMAS_NATURAIS, conteudoDaMochila, copiaDaMochilaCheia, copiaDeDentro, EMPILHAVEIS, mochilaNasCostas } from './regras-grade.mjs';
 
 // ---------------- O estado ----------------
 // aberta (os dois mexem e travam) → pronta (os dois fecharam a mesma versão) → executando → concluida. A conferência
@@ -113,9 +113,9 @@ export function terminarExecucao(troca, { ok, motivo = '' }) {
 
 // ---------------- Os itens ----------------
 // O item e tudo o que está instalado nele, nos andares de baixo (o upgrade na arma, o programa no deck), como o arvoreDe
-// do conteiner.mjs.
+// do conteiner.mjs; a mochila vai com o que está dentro (o C161).
 export function arvoreDoItem(item, itens) {
-  const arvore = [item];
+  const arvore = [item, ...conteudoDaMochila(item, itens)];
   for (let i = 0; i < arvore.length; i++) arvore.push(...itens.filter(outro => outro.system?.instaladoEm && outro.system.instaladoEm === idDe(arvore[i])));
   return arvore;
 }
@@ -124,7 +124,8 @@ export function arvoreDoItem(item, itens) {
 // não entra (arrumar a mochila não desfaz a troca).
 export function assinaturaDoItem(item, itens = []) {
   const s = item.system ?? {};
-  const instalados = arvoreDoItem(item, itens).slice(1).map(parte => `${idDe(parte)}:${parte.name}`).sort();
+  const dentro = new Set(conteudoDaMochila(item, itens));
+  const instalados = arvoreDoItem(item, itens).slice(1).map(parte => `${idDe(parte)}:${parte.name}${dentro.has(parte) ? `:${quantidadeDoItem(parte)}` : ''}`).sort();
   return JSON.stringify([item.type, item.name, quantidadeDoItem(item), s.pente?.value ?? null, s.carregada ?? null, instalados]);
 }
 
@@ -152,11 +153,17 @@ export function conferirOferta(ator, oferta, { emCombate = false } = {}) {
   if (!inteiro(eb) || eb < 0) motivos.push('Os eurodólares precisam ser um número inteiro, sem sinal.');
   else if (eb > (Number(ator.dinheiro) || 0)) motivos.push(`${ator.nome || 'O personagem'} tem ${Math.trunc(Number(ator.dinheiro) || 0)}eb; a oferta pede ${eb}eb.`);
   const vistos = new Set();
+  // O que está dentro de uma mochila que também está na oferta vai com ela, uma vez só.
+  const comAMochila = new Map((oferta?.itens ?? []).flatMap(({ id }) => {
+    const mochila = ator.itens.find(outro => idDe(outro) === id);
+    return mochila ? conteudoDaMochila(mochila, ator.itens).map(item => [idDe(item), mochila.name]) : [];
+  }));
   for (const oferecido of oferta?.itens ?? []) {
     const item = ator.itens.find(outro => idDe(outro) === oferecido.id);
     if (!item) { motivos.push(`${oferecido.nome || 'Um item'} não está mais com ${ator.nome || 'o personagem'}.`); continue; }
     if (vistos.has(oferecido.id)) { motivos.push(`${item.name} está duas vezes na oferta.`); continue; }
     vistos.add(oferecido.id);
+    if (comAMochila.has(oferecido.id)) motivos.push(`${item.name} já vai dentro de ${comAMochila.get(oferecido.id)}: tire um dos dois da oferta.`);
     const pilha = quantidadeDoItem(item), quantidade = oferecido.quantidade;
     // O que não empilha tem a pilha de 1: vai inteiro.
     if (!inteiro(quantidade) || quantidade < 1 || quantidade > pilha) motivos.push(`${item.name}: escolha uma quantidade entre 1 e ${pilha}.`);
@@ -210,6 +217,8 @@ export function entregaComoTroca({ id, de, para, itens = [], eb = 0, criador = '
 export function planoDaTroca(troca, atores, novoId, { manter = [] } = {}) {
   const passos = [];
   const tirar = [];
+  // Duas mochilas cheias na mesma troca: só uma vai para as costas.
+  const chegouMochila = new Set();
   for (const lado of LADOS) {
     const de = atores[lado], para = atores[outroLado(lado)];
     const mantem = manter.includes(de.id);
@@ -218,10 +227,12 @@ export function planoDaTroca(troca, atores, novoId, { manter = [] } = {}) {
       const pilha = quantidadeDoItem(item);
       const parte = EMPILHAVEIS.includes(item.type) && oferecido.quantidade < pilha;
       const arvore = parte ? [item] : arvoreDoItem(item, de.itens);
-      const s = item.system ?? {};
-      const municao = item.type === 'arma' && s.carregada ? de.itens.find(outro => idDe(outro) === s.carregada) : null;
-      if (!mantem && item.type === 'arma' && municao && Number(s.pente?.value) > 0) {
-        passos.push({ tipo: 'descarregar', ator: de.id, arma: idDe(item), municao: idDe(municao), balas: Number(s.pente.value) });
+      const dentro = parte ? [] : conteudoDaMochila(item, de.itens);
+      // A arma oferecida, e a que está dentro da mochila, vão descarregadas; a que tem a munição na mesma mochila vai como está.
+      const municoes = new Map([item, ...dentro].filter(arma => arma.type === 'arma' && arma.system?.carregada)
+        .map(arma => [arma, de.itens.find(outro => idDe(outro) === arma.system.carregada)]).filter(([, municao]) => municao && !arvore.includes(municao)));
+      for (const [arma, municao] of municoes) {
+        if (!mantem && Number(arma.system.pente?.value) > 0) passos.push({ tipo: 'descarregar', ator: de.id, arma: idDe(arma), municao: idDe(municao), balas: Number(arma.system.pente.value) });
       }
       const ids = new Map(arvore.map(parteDaArvore => [idDe(parteDaArvore), novoId()]));
       const itens = arvore.map((parteDaArvore, i) => {
@@ -234,10 +245,12 @@ export function planoDaTroca(troca, atores, novoId, { manter = [] } = {}) {
         if (i === 0 && EMPILHAVEIS.includes(item.type)) d.system.quantidade = oferecido.quantidade;
         // A arma vai descarregada (a decisão 5): o pente vazio e sem a munição, que ficou com quem deu.
         if (d.type === 'arma' && 'carregada' in d.system) {
-          d.system.carregada = '';
-          if (municao && d.system.pente) d.system.pente.value = 0;
+          const comigo = dentro.includes(parteDaArvore) && ids.get(d.system.carregada);
+          d.system.carregada = comigo || '';
+          if ((dentro.includes(parteDaArvore) ? municoes.has(parteDaArvore) : municoes.has(item)) && d.system.pente) d.system.pente.value = 0;
         }
-        return d;
+        if (dentro.includes(parteDaArvore)) return copiaDeDentro(d, ids.get(idDe(item)));
+        return i === 0 && dentro.length ? copiaDaMochilaCheia(d, { costasLivres: !mochilaNasCostas(para.itens) && !chegouMochila.has(para.id) && Boolean(chegouMochila.add(para.id)) }) : d;
       });
       passos.push({ tipo: 'criar', ator: para.id, de: de.id, itens });
       if (!mantem) tirar.push(parte
@@ -356,7 +369,8 @@ export function atorDaFichaDaMesa(mesa, { id = '', nome = '' } = {}) {
     const regra = linha.regra && typeof linha.regra === 'object' ? linha.regra : {};
     return {
       id: String(linha.id), name: String(linha.nome ?? ''), type: regra.type || TIPO_DO_FOUNDRY[linha.tipo] || String(linha.tipo ?? ''),
-      system: { tipo: regra.system?.tipo ?? '', quantidade: Number(linha.qtd) || 1, instaladoEm: String(linha.instaladoEm ?? ''), instalado: Boolean(linha.instalado ?? regra.system?.instalado) }
+      system: { tipo: regra.system?.tipo ?? '', quantidade: Number(linha.qtd) || 1, instaladoEm: String(linha.instaladoEm ?? ''), instalado: Boolean(linha.instalado ?? regra.system?.instalado) },
+      ...(linha.grade && typeof linha.grade === 'object' ? { grade: linha.grade } : {})
     };
   });
   return { id, nome, dinheiro: Math.max(0, Math.trunc(Number(mesa?.dinheiro) || 0)), itens };

@@ -23,7 +23,7 @@ import { mudouDeCampanha, pertenceACampanha, prepararAtorTransferido, resolverCa
 import { avisoDaEntrega, cobrancaDoPedido, umaEntregaPorVez } from './wiki-pedidos.mjs';
 import { upgradesDaPilha } from './pilhas.mjs';
 import { aplicadorDaFila, bodyDoAtor, compatDoItem, gradeParaAWiki, itemNaRegra, lugaresDoAtor } from './regras-grade-ator.mjs';
-import { pilhasDoItem } from './compartilhado/regras-grade.mjs';
+import { ehCarryall, pilhasDoItem } from './compartilhado/regras-grade.mjs';
 import { gradeDaCriacao } from './grade-da-criacao.mjs';
 
 // O Foundry deste sistema, para o vínculo na wiki (o do 12 é o do módulo cpr-2077).
@@ -268,15 +268,16 @@ function veiculosDaWiki(catalogo, veiculos, notas) {
 
 // A grade da criação (o C113, parte 2): cada item entra no lugar em que a wiki o mostrava antes da importação (a mesma
 // conta do servidor, com os mesmos dados: o resultado, o catálogo e o que o jogador mexeu), com o uso que o lugar dá. As
-// cópias do mesmo uid vão na ordem (o uid, o uid#1…). Os veículos ganham o id agora: o porta-malas da wiki (veiculo:<uid>)
-// vira o do item.
+// cópias do mesmo uid vão na ordem (o uid, o uid#1…). Os veículos e as mochilas ganham o id agora: o porta-malas da wiki
+// (veiculo:<uid>) e o que está dentro da mochila (mochila:<uid>, o C161) viram os do item.
 function comAGradeDaCriacao(itens, resultado, catalogo, salvos) {
   const { dados } = gradeDaCriacao(resultado, catalogo, salvos ?? {});
   const daCriacao = new Map(dados.items.map(item => [item._id, item]));
-  const idDoVeiculo = new Map();
-  for (const data of itens.filter(item => item.type === 'veiculo')) {
+  const ehMochila = item => item.type === 'equipamento' && ehCarryall(itemNaRegra(item));
+  const idDoUid = new Map();
+  for (const data of itens.filter(item => item.type === 'veiculo' || ehMochila(item))) {
     data._id = foundry.utils.randomID();
-    idDoVeiculo.set(data.flags?.[SISTEMA]?.wikiUid, data._id);
+    idDoUid.set(data.flags?.[SISTEMA]?.wikiUid, data._id);
   }
   const vistos = new Map();
   for (const data of itens) {
@@ -287,7 +288,7 @@ function comAGradeDaCriacao(itens, resultado, catalogo, salvos) {
     const igual = daCriacao.get(copia ? `${uid}#${copia}` : uid);
     const grade = igual?.flags?.[SISTEMA]?.grade;
     if (!grade || igual.type !== data.type) continue;
-    const lugar = grade.lugar.startsWith('veiculo:') ? `veiculo:${idDoVeiculo.get(grade.lugar.slice('veiculo:'.length)) ?? ''}` : grade.lugar;
+    const lugar = grade.lugar.replace(/^(veiculo|mochila):(.*)$/, (_, tipo, uid) => `${tipo}:${idDoUid.get(uid) ?? ''}`);
     foundry.utils.setProperty(data, `flags.${SISTEMA}.grade`, { ...grade, lugar });
     for (const campo of ['equipada', 'uso']) if (campo in igual.system && campo in data.system) data.system[campo] = igual.system[campo];
   }

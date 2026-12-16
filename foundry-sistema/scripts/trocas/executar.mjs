@@ -10,7 +10,7 @@ import { SISTEMA } from '../config.mjs';
 import { naFilaDoInventario, upgradesDaPilha } from '../pilhas.mjs';
 import { FLAG_DA_GRADE } from '../regras-grade-ator.mjs';
 import { mesmaPilha } from '../regras-inventario.mjs';
-import { EMPILHAVEIS } from '../compartilhado/regras-grade.mjs';
+import { conteudoDaMochila, EMPILHAVEIS, gradeDoItem, mochilaDoLugar } from '../compartilhado/regras-grade.mjs';
 import { conferirTroca, LADOS, outroLado, planoDaTroca, quantidadeDoItem } from '../compartilhado/regras-troca.mjs';
 
 // O ator como a regra pura o lê: os itens pelo toObject, com o id.
@@ -18,6 +18,9 @@ export const atorPuro = ator => ({ id: ator.id, nome: ator.name, dinheiro: Numbe
 
 // O combate que já começou com o ator nele (o mesmo do C114).
 export const estaEmCombate = ator => Boolean(game.combats?.some(combate => combate.started && combate.combatants.some(dele => dele.actorId === ator.id)));
+
+// O que chega dentro de uma mochila que chega junto.
+const vemDentro = (dados, itens) => { const dona = mochilaDoLugar(gradeDoItem(dados)?.lugar); return dona !== null && itens.some(outro => outro._id === dona); };
 
 const falhou = mensagem => { throw new Error(mensagem); };
 
@@ -37,10 +40,11 @@ async function aplicar(atores, passo, motivos) {
     return { tipo: 'recarregar', ator: passo.ator, arma: arma.id, municao: municao.id, balas: passo.balas, quantidade };
   }
   if (passo.tipo === 'criar') {
-    // Sem o lugar da grade de quem deu: a cópia ganha o primeiro lugar livre do uso em quem recebe (o aoCriar da grade).
+    // Sem o lugar da grade de quem deu: a cópia ganha o primeiro lugar livre do uso em quem recebe (o aoCriar da grade). A
+    // mochila cheia e o que está dentro dela (o C161) já vêm com o lugar certo da regra pura.
     const dados = passo.itens.filter(d => !ator.items.has(d._id)).map(d => {
       const copia = foundry.utils.deepClone(d);
-      if (copia.flags?.[SISTEMA]) delete copia.flags[SISTEMA][FLAG_DA_GRADE];
+      if (copia.flags?.[SISTEMA] && !vemDentro(d, passo.itens) && !conteudoDaMochila(d, passo.itens).length) delete copia.flags[SISTEMA][FLAG_DA_GRADE];
       return copia;
     });
     if (dados.length) await ator.createEmbeddedDocuments('Item', dados, { keepId: true });
@@ -138,7 +142,7 @@ export function executarTroca(troca, { a, b }, { motivos = null, travarNoCombate
     const criados = [];
     for (const passo of plano.filter(p => p.tipo === 'criar')) {
       const ids = new Set(passo.itens.map(d => d._id));
-      for (const d of passo.itens.filter(d => !ids.has(d.system?.instaladoEm))) {
+      for (const d of passo.itens.filter(d => !ids.has(d.system?.instaladoEm) && !vemDentro(d, passo.itens))) {
         const quantidade = quantidadeDoItem(documentos[passo.ator].items.get(d._id));
         criados.push({ ator: passo.ator, id: await juntarNaPilha(documentos[passo.ator], d._id), quantidade });
       }
@@ -152,7 +156,7 @@ export function executarTroca(troca, { a, b }, { motivos = null, travarNoCombate
 // ficou com as unidades.
 async function juntarNaPilha(ator, id) {
   const copia = ator.items.get(id);
-  if (!copia || !EMPILHAVEIS.includes(copia.type)) return id;
+  if (!copia || !EMPILHAVEIS.includes(copia.type) || conteudoDaMochila(copia, ator.items.contents).length) return id;
   const candidato = ator.items.find(outro => outro.id !== id && outro.type === copia.type && outro.name === copia.name);
   if (!candidato || !mesmaPilha(copia, { type: candidato.type, name: candidato.name, upgrades: upgradesDaPilha(candidato) })) return id;
   const antes = candidato.system.quantidade, soma = antes + copia.system.quantidade;

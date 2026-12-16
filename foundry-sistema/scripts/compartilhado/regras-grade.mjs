@@ -80,7 +80,7 @@ export function tamanhoDoItem(item = {}) {
       return tam(TAMANHO_DA_ARMA[s.tipo] ?? [2, 2]);
     case 'municao': return tam(MUNICAO[s.tipo] ?? MUNICAO.custom);
     case 'droga': return tam([1, 1, 10]);
-    case 'equipamento': return tam(doCatalogo || [1, 1]);
+    case 'equipamento': return tam(mochilaFechada(item) || doCatalogo || [1, 1]);
     case 'roupa': return tam(ROUPA_PEQUENA.includes(s.tipo) ? [1, 1] : [2, 2]);
     case 'armadura': {
       if (s.escudo) return tam([3, 4]);
@@ -150,10 +150,74 @@ export const GRADES_FIXAS = { bolsos: { nome: 'Bolsos', l: 4, a: 2 }, cinto: { n
 export const TAMANHOS_DA_MOCHILA = { P: { l: 4, a: 4 }, M: { l: 5, a: 5 }, G: { l: 6, a: 6 } };
 // O Carryall de cada tamanho, pelo id do catálogo (a P é o do CORE).
 export const MOCHILAS_DO_CATALOGO = { 'core_gear:carryall': 'P', 'casa:carryall-media': 'M', 'casa:carryall-grande': 'G' };
-// É uma mochila: pelo catálogo, ou, sem ele (o item feito à mão), pelo nome ("Carryall", "Carryall (média)"…).
-export const ehCarryall = item => Boolean(MOCHILAS_DO_CATALOGO[item?.catalogo]) || /^carryall(\s*\(.*\))?$/i.test(String(item?.name ?? '').trim());
+// O tamanho próprio (o C160; decisão do usuário, 2026-12-16: criar a mochila e mudar o tamanho pelo Foundry): "5x7", a largura
+// e a altura. A largura vai até 6, a da coluna do que está com o personagem na tela.
+export const LADO_DA_MOCHILA = { l: 6, a: 10 };
+export function medidaDoTamanho(valor) {
+  if (Object.hasOwn(TAMANHOS_DA_MOCHILA, String(valor))) return { ...TAMANHOS_DA_MOCHILA[valor] };
+  const [, l, a] = (/^(\d{1,2})x(\d{1,2})$/.exec(String(valor ?? '')) ?? []).map(Number);
+  return l >= 1 && a >= 1 && l <= LADO_DA_MOCHILA.l && a <= LADO_DA_MOCHILA.a ? { l, a } : null;
+}
+// É uma mochila: pelo tamanho gravado no item (a flag, o campo Mochila da ficha), pelo catálogo ou, sem eles (o item feito à
+// mão), pelo nome ("Carryall", "Carryall (média)"…).
+export const ehCarryall = item => Boolean(medidaDoTamanho(item?.mochila)) || Boolean(MOCHILAS_DO_CATALOGO[item?.catalogo]) || /^carryall(\s*\(.*\))?$/i.test(String(item?.name ?? '').trim());
 // O tamanho da mochila: o que o item diz (a flag), senão o do catálogo, senão a P.
-export const tamanhoDaMochila = item => (['P', 'M', 'G'].includes(item?.mochila) ? item.mochila : MOCHILAS_DO_CATALOGO[item?.catalogo] ?? 'P');
+export const tamanhoDaMochila = item => (medidaDoTamanho(item?.mochila) ? item.mochila : MOCHILAS_DO_CATALOGO[item?.catalogo] ?? 'P');
+// Quanto a mochila ocupa fora das costas, pelo espaço que tem dentro: a P, 2×2; a M, 2×3; a G, 3×3 (as mesmas do catálogo).
+function mochilaFechada(item) {
+  const medida = medidaDoTamanho(item.mochila);
+  if (!medida) return null;
+  const dentro = medida.l * medida.a;
+  return dentro <= 4 ? [1, 1] : dentro <= 16 ? [2, 2] : dentro <= 25 ? [2, 3] : [3, 3];
+}
+
+// ---------------- O que está dentro da mochila (o C161) ----------------
+// Decisão do usuário, 2026-12-16: o que está dentro continua dentro quando a mochila sai das costas e quando muda de mãos. Nas
+// costas, o lugar do que está dentro é "mochila", como sempre foi (está com o personagem); fora delas, "mochila:<id>", uma
+// grade de cada mochila, com tudo guardado. Só quando ela vai para as costas ou sai delas o lugar muda de nome, com o mesmo
+// quadrado. A mochila vazia se dobra e vai no bolso, no cinto ou dentro de outra, e aí não tem grade; com coisas, não vai.
+export const lugarDentro = id => `mochila:${id}`;
+export const mochilaDoLugar = lugar => (String(lugar ?? '').startsWith('mochila:') ? String(lugar).slice('mochila:'.length) : null);
+const idDe = item => item?.id ?? item?._id ?? '';
+// A grade do item: o da regra ({ grade }), o documento do Foundry ou os dados dele (a flag do sistema).
+export const gradeDoItem = item => item?.grade ?? item?.flags?.['cpr-fieldbook']?.grade ?? null;
+const ondeEsta = item => gradeDoItem(item)?.lugar ?? '';
+export const vaiDobrada = lugar => ['bolsos', 'cinto', 'mochila'].includes(lugar) || mochilaDoLugar(lugar) !== null;
+export const mochilaNasCostas = itens => itens.find(item => ondeEsta(item) === 'corpo:mochila') ?? null;
+// O que está dentro da mochila, entre os itens do mesmo dono (só o de cima: a mira vai com a arma em que está).
+export function conteudoDaMochila(mochila, itens) {
+  const id = idDe(mochila), dentro = lugarDentro(id), nasCostas = ondeEsta(mochila) === 'corpo:mochila';
+  return itens.filter(outro => idDe(outro) !== id && (ondeEsta(outro) === dentro || (nasCostas && ondeEsta(outro) === 'mochila')));
+}
+// A mochila nas costas mudou (antes e depois: os ids, ou null): o conteúdo da que saiu e o da que entrou mudam de lugar com
+// elas. Devolve { [id]: grade } só dos que mudam. A que não está mais na ficha não leva ninguém (o reconciliar cuida).
+export function levarOConteudo(itens, antes, depois) {
+  const grades = {};
+  if (antes === depois) return grades;
+  const saiu = antes && itens.some(item => item.id === antes) ? lugarDentro(antes) : null;
+  for (const item of itens) {
+    const { lugar, x = 0, y = 0, girado = false } = item.grade ?? {};
+    const novo = lugar === 'mochila' ? saiu : depois && lugar === lugarDentro(depois) ? 'mochila' : null;
+    if (novo) grades[item.id] = { lugar: novo, x, y, girado: Boolean(girado) };
+  }
+  return grades;
+}
+// A cópia do que muda de mãos junto com a mochila (a troca, o contêiner, o saque): dados é a cópia, com o id novo; dona, o id
+// novo da mochila. O quadrado fica, e quem recebe a confere (o aoCriar da grade). A mochila nas costas de quem recebe é dele
+// que sabe: aqui tudo chega como guardado dentro dela.
+export function copiaDeDentro(dados, dona) {
+  const { x = 0, y = 0, girado = false } = gradeDoItem(dados) ?? {};
+  dados.flags = { ...dados.flags, 'cpr-fieldbook': { ...dados.flags?.['cpr-fieldbook'], grade: { lugar: lugarDentro(dona), x, y, girado: Boolean(girado) } } };
+  if (dados.system && 'uso' in dados.system) dados.system.uso = 'guardado';
+  return dados;
+}
+// A mochila com coisas que chega a um personagem: nas costas, se estão livres; senão, "Para organizar" (ela não se dobra).
+export function copiaDaMochilaCheia(dados, { costasLivres = false } = {}) {
+  const uso = costasLivres ? 'equipado' : 'carregando';
+  dados.flags = { ...dados.flags, 'cpr-fieldbook': { ...dados.flags?.['cpr-fieldbook'], grade: { lugar: costasLivres ? 'corpo:mochila' : 'organizar', x: 0, y: 0, girado: false, ...(costasLivres ? {} : { uso }) } } };
+  if (dados.system && 'uso' in dados.system) dados.system.uso = uso;
+  return dados;
+}
 
 // O esconderijo pela moradia da wiki (system-criacao.js, moradias). O ator guarda a moradia como { custo, descricao }
 // (moradiaDaWiki, regras.mjs), com o nome; o id e o aluguel também servem.
@@ -211,16 +275,18 @@ export const CLASSE_DO_VEICULO = {
 // como o carro.
 export const classeDoVeiculo = ({ catalogo = '', tipo = '' } = {}) => CLASSE_DO_VEICULO[catalogo] ?? (tipo === 'maritimo' ? 'compacto' : 'carro');
 
+const gradesDasMochilas = mochilas => mochilas.map(({ id, nome, tamanho }) => ({ id: lugarDentro(id), nome: `Dentro de ${nome}`, tipo: 'grade', uso: 'guardado', ...(medidaDoTamanho(tamanho) ?? TAMANHOS_DA_MOCHILA.P) }));
 // Os lugares de um personagem: moradia { custo, descricao }; veiculos [{ id, nome, catalogo, tipo }]; mochila: o tamanho
-// (P, M ou G) do Carryall no encaixe "Mochila nas costas", ou null sem ele; abertas: { [mão]: { id, nome } }, a arma de
-// cyberware aberta no braço dela (o C150): nada mais vai nessa mão.
-export function lugaresDoPersonagem({ moradia = {}, veiculos = [], mochila = null, abertas = {} } = {}) {
+// (P, M, G ou o próprio) do Carryall no encaixe "Mochila nas costas", ou null sem ele; mochilas: as que estão fora das costas,
+// [{ id, nome, tamanho }] (o C161); abertas: { [mão]: { id, nome } }, a arma de cyberware aberta no braço dela (o C150): nada
+// mais vai nessa mão.
+export function lugaresDoPersonagem({ moradia = {}, veiculos = [], mochila = null, mochilas = [], abertas = {} } = {}) {
   const lugares = [
     ...Object.entries(ENCAIXES).map(([id, nome]) => ({ id, nome, tipo: 'encaixe', uso: usoDoLugar(id), ...(abertas[id] ? { aberta: abertas[id] } : {}) })),
     ...['corpo:roupa', 'corpo:emUso'].map(id => ({ id, nome: LISTAS[id], tipo: 'lista', uso: usoDoLugar(id) })),
     ...Object.entries(GRADES_FIXAS).map(([id, g]) => ({ id, nome: g.nome, tipo: 'grade', uso: usoDoLugar(id), l: g.l, a: g.a }))
   ];
-  const daMochila = TAMANHOS_DA_MOCHILA[mochila];
+  const daMochila = medidaDoTamanho(mochila);
   if (daMochila) lugares.push({ id: 'mochila', nome: 'Mochila', tipo: 'grade', uso: usoDoLugar('mochila'), ...daMochila });
   const casa = MORADIAS[moradiaDoPersonagem(moradia)];
   if (casa.l) lugares.push({ id: 'esconderijo', nome: 'Esconderijo', tipo: 'grade', uso: usoDoLugar('esconderijo'), l: casa.l, a: casa.a });
@@ -228,20 +294,21 @@ export function lugaresDoPersonagem({ moradia = {}, veiculos = [], mochila = nul
     const [l, a] = PORTA_MALAS[classeDoVeiculo(veiculo)];
     if (l) lugares.push({ id: `veiculo:${veiculo.id}`, nome: `Porta-malas: ${veiculo.nome}`, tipo: 'grade', uso: usoDoLugar(`veiculo:${veiculo.id}`), l, a });
   }
-  lugares.push({ id: 'organizar', nome: LISTAS.organizar, tipo: 'lista', uso: null });
+  lugares.push(...gradesDasMochilas(mochilas), { id: 'organizar', nome: LISTAS.organizar, tipo: 'lista', uso: null });
   return lugares;
 }
 
 // O contêiner (o C109, parte 2): o saque, o esconderijo e o personalizado têm uma grade só, o "Conteúdo", com o tamanho
 // que o mestre escolhe (de 1 a 20 quadrados de cada lado; sem escolha, 10×8); o que está nele está guardado. A loja não
-// tem grade: é uma vitrine, com estoque que pode ser infinito.
+// tem grade: é uma vitrine, com estoque que pode ser infinito. mochilas: as que estão nele, cada uma com a grade dela (o C161).
 export const TAMANHO_DO_CONTEINER = { l: 10, a: 8 };
 export const LADO_DO_CONTEINER = { min: 1, max: 20 };
 const ladoDoConteiner = (valor, padrao) => Math.max(LADO_DO_CONTEINER.min, Math.min(LADO_DO_CONTEINER.max, Math.floor(Number(valor)) || padrao));
 export const conteinerTemGrade = tipo => tipo !== 'loja';
-export function lugaresDoConteiner({ l, a } = {}) {
+export function lugaresDoConteiner({ l, a } = {}, mochilas = []) {
   return [
     { id: 'conteudo', nome: 'Conteúdo', tipo: 'grade', uso: 'guardado', l: ladoDoConteiner(l, TAMANHO_DO_CONTEINER.l), a: ladoDoConteiner(a, TAMANHO_DO_CONTEINER.a) },
+    ...gradesDasMochilas(mochilas),
     { id: 'organizar', nome: LISTAS.organizar, tipo: 'lista', uso: null }
   ];
 }
@@ -250,7 +317,7 @@ export function lugaresDoConteiner({ l, a } = {}) {
 export function usoDoLugar(lugar, usoAtual = null) {
   if (lugar === 'organizar') return usoAtual;
   if (String(lugar).startsWith('corpo:')) return 'equipado';
-  if (lugar === 'esconderijo' || lugar === 'conteudo' || String(lugar).startsWith('veiculo:')) return 'guardado';
+  if (lugar === 'esconderijo' || lugar === 'conteudo' || String(lugar).startsWith('veiculo:') || mochilaDoLugar(lugar) !== null) return 'guardado';
   return 'carregando';
 }
 
@@ -302,6 +369,13 @@ export function conferirLugar(lugares, estado, item, destino, { body = 0 } = {})
   const tamanho = tamanhoDoItem(item);
   if (!tamanho) return `${item.name} não ocupa lugar no inventário.`;
   const outros = estado.filter(outro => outro.item.id !== item.id && outro.grade);
+  if (ehCarryall(item)) {
+    const nasCostas = item.grade?.lugar === 'corpo:mochila', dentro = lugarDentro(item.id);
+    if (lugar.id === dentro || (nasCostas && lugar.id === 'mochila')) return `${item.name} não vai dentro dela mesma.`;
+    if (vaiDobrada(lugar.id) && outros.some(outro => outro.grade.lugar === dentro || (nasCostas && outro.grade.lugar === 'mochila'))) {
+      return `${item.name} tem coisas dentro: só vai nas costas, no esconderijo, no porta-malas ou em "Para organizar".`;
+    }
+  }
   if (lugar.tipo === 'lista') return aceitaNaLista(lugar.id, item) ? null : `${lugar.nome}: não serve para ${item.name}.`;
   if (lugar.tipo === 'encaixe') {
     const ocupa = encaixesDoItem(item, lugar.id, body);
@@ -435,11 +509,12 @@ export const MAXIMO_PENDENTE = 200;
 // wiki na linha do item: o servidor confere a operação com o item igual ao do Foundry, sem a ficha inteira. O G3 confere,
 // em cada item do catálogo, que o item resumido dá a mesma regra que o inteiro. upgrades: quantos upgrades estão na
 // pilha (o juntar do CORE olha isso).
+// mochila: o tamanho gravado na mochila (o C160).
 export function regraDoItem(item = {}, { upgrades = 0 } = {}) {
   const s = item.system ?? {};
   const sp = lado => ({ max: Number(s.sp?.[lado]?.max) || 0 });
   return {
-    type: item.type ?? '', catalogo: item.catalogo ?? '', montada: Boolean(item.montada), upgrades: Number(upgrades) || 0,
+    type: item.type ?? '', catalogo: item.catalogo ?? '', montada: Boolean(item.montada), upgrades: Number(upgrades) || 0, ...(item.mochila ? { mochila: item.mochila } : {}),
     system: {
       tipo: s.tipo ?? '', maos: s.maos ?? null, aDistancia: s.aDistancia ?? null, escudo: Boolean(s.escudo), sp: { cabeca: sp('cabeca'), corpo: sp('corpo') },
       penalidade: Number(s.penalidade) || 0, instalado: Boolean(s.instalado), fundacional: Boolean(s.fundacional), alvo: s.alvo ?? '',
@@ -469,8 +544,8 @@ const estadoDosItens = itens => itens.filter(item => item.grade && tamanhoDoItem
 export const MOTIVO_DO_COMBATE = 'Em combate, mudar o uso (sacar, guardar) custa uma Ação: faça na mesa.';
 export const MOTIVO_DA_VAZIA = nome => `${nome} está vazia: não há o que juntar.`;
 const MAOS = ['corpo:maoPrincipal', 'corpo:maoSecundaria'];
-export const MOTIVO_DA_SESSAO = 'Com a mesa aberta, o esconderijo e o porta-malas são na mesa: ir para casa ou ao carro faz parte da sessão.';
-const guardaLonge = lugar => lugar === 'esconderijo' || String(lugar ?? '').startsWith('veiculo:');
+export const MOTIVO_DA_SESSAO = 'Com a mesa aberta, o esconderijo, o porta-malas e a mochila fora das costas são na mesa: ir para casa ou ao carro faz parte da sessão.';
+const guardaLonge = lugar => lugar === 'esconderijo' || String(lugar ?? '').startsWith('veiculo:') || mochilaDoLugar(lugar) !== null;
 function trava(itens, op, { emCombate, mesaAberta }) {
   const item = itens.find(outro => outro.id === op.item);
   const alvo = op.tipo === 'juntar' ? itens.find(outro => outro.id === op.alvo) : null;

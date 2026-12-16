@@ -17,7 +17,7 @@ import { abrirExtrato } from './extrato.mjs';
 import { correr, corridaDe, levantar, movimentoDe } from './estados.mjs';
 import { contextoDaCura, descansar, estabilizar } from './estabilizar.mjs';
 import { contextoDaEstase, porEmEstase, sairDaEstase } from './cryo.mjs';
-import { levarItem } from './conteiner.mjs';
+import { avisoDaMochila, levarItem } from './conteiner.mjs';
 import { abrirEntregar, abrirPagar } from './trocas/entregar.mjs';
 import { abrirProporTroca } from './trocas/janela.mjs';
 import { perguntarDivisao } from './pilhas.mjs';
@@ -1157,7 +1157,7 @@ export class FichaPersonagem extends HandlebarsApplicationMixin(ActorSheetV2) {
     const montagem = junto => apagarComInstalados(item.id, this.actor.items.map(outro => ({ id: outro.id, instaladoEm: outro.system.instaladoEm ?? '', propria: ehArmaMontadaEmItem(outro) || Boolean(outro.getFlag(SISTEMA, 'mod')) })), junto);
     const locais = lugaresDaInstalacao(item, this.actor.items.contents);
     const mudouDeLugar = () => lugaresDaInstalacao(item, this.actor.items.contents).some(local => !locais.includes(local));
-    const aviso = locais.length ? '<p class="dica">Instalado em: ' + locais.map(local => foundry.utils.escapeHTML(local)).join(', ') + '.</p>' : '';
+    const aviso = (locais.length ? '<p class="dica">Instalado em: ' + locais.map(local => foundry.utils.escapeHTML(local)).join(', ') + '.</p>' : '') + avisoDaMochila(item);
     // Sem a munição carregada na ficha, a arma só sai (sem o aviso do descarregar).
     const descarregar = junto => (descarregaAoApagar({ tipo: item.type, pente: item.system.pente?.value, municaoNaFicha: Boolean(item.municaoCarregada), junto }) ? item.descarregar() : null);
     const dentro = montagem(false).soltar.map(id => this.actor.items.get(id)?.name).filter(Boolean);

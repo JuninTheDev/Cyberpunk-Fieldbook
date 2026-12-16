@@ -373,4 +373,46 @@ module.exports = async ({ edge, servidores, r }) => {
     return [js(Object.values(telas)) === js([[true, [true, true]], [true, [true, true]]]) && /Kaz Inventário/.test(texto) && /HP 32\/45/.test(texto) && /2× Speedheal/.test(texto) && /1 para organizar/.test(texto) && /A mesa mandou em/.test(texto) && semMesaFora && abriuFicha,
       js({ telas, texto, semMesaFora, abriuFicha })];
   });
+
+  await r.passo('C161: a mochila fora das costas, na wiki: no Guardado, a grade "Dentro de…" com o que está nela, no celular e na tela cheia; pegar dela vai para a fila, e ela cheia não se oferece para o bolso nem para dentro dela', async () => {
+    const { dados: { personagem: { id: outro } } } = await pedir('/api/personagens', 'POST', { nome: 'Kaz Mochila' });
+    await pedir(`/api/personagens/${outro}/foundry`, 'PUT', { ator: 'mochila14', nomeAtor: 'Kaz Mochila', geracao: 14 });
+    const comMochila = regras.lugaresDoPersonagem({ moradia: { descricao: 'Apartamento' }, mochilas: [{ id: 'm', nome: 'Mochila de couro', tamanho: '5x7' }] });
+    const couro = linha('m', 'core_gear:carryall', 'esconderijo', 0, 0, { linha: { nome: 'Mochila de couro' } });
+    couro.regra = { ...couro.regra, mochila: '5x7' };
+    couro.tamanho = regras.tamanhoDoItem({ ...couro.regra, name: 'Mochila de couro' });
+    const enviada = await pedir(`/api/personagens/${outro}/mesa`, 'PUT', { ...mesa, ator: 'mochila14', lugares: comMochila, itens: [couro, linha('pc', 'core_gear:computer', 'mochila:m', 0, 0), linha('agent', 'core_gear:agent', 'mochila:m', 4, 6), linha('lanterna', 'core_gear:flashlight', 'bolsos', 0, 0)] });
+    const telas = {};
+    for (const [nome, l, a, celular] of [['celular', 390, 844, true], ['fullhd', 1920, 1080]]) {
+      await tela(l, a, Boolean(celular));
+      await edge.ir(`${wiki}/#ficha/${outro}`, 1200);
+      await espere(`!!document.querySelector('[data-cc-tab="inventario"]')`);
+      await edge.evaluate(`document.querySelector('[data-cc-tab="inventario"]').click(), true`);
+      await espere(`!!document.querySelector('[data-cc-grade] .grade-inventario.editavel')`);
+      if (celular) await edge.evaluate(`[...document.querySelectorAll('.cc-grade-abas [role="tab"]')].find(aba => /Guardado/.test(aba.textContent)).click(), true`);
+      await espere(`!!${IT('pc')}`);
+      await edge.sleep(400);
+      telas[nome] = await edge.evaluate(`(() => {
+        const pc = ${IT('pc')}, lugar = pc.closest('[data-lugar]'), caixa = lugar.getBoundingClientRect();
+        return [lugar.dataset.lugar, lugar.getAttribute('style'), /Dentro de Mochila de couro/i.test(pc.closest('.grade-bloco').textContent), pc.closest('.grade-grades').dataset.grupo, lugar.contains(${IT('agent')}), caixa.width > 150 && caixa.right <= innerWidth + 1, document.documentElement.scrollWidth <= innerWidth];
+      })()`);
+      await edge.evaluate(`${IT('pc')}.scrollIntoView({ block: 'center' }), true`);
+      await edge.shot(`mochila-${nome}`);
+    }
+    const escolher = item => edge.evaluate(`(() => { const el = ${IT(item)}; el.scrollIntoView({ block: 'center' }); const c = el.getBoundingClientRect(); const p = { bubbles: true, cancelable: true, clientX: c.left + c.width / 2, clientY: c.top + c.height / 2, button: 0, pointerId: 1, isPrimary: true }; el.dispatchEvent(new PointerEvent('pointerdown', p)); window.dispatchEvent(new PointerEvent('pointerup', p)); return true; })()`);
+    await edge.evaluate(`document.querySelector('[data-cc-grade-painel] [data-painel="soltar"]')?.click(), true`);
+    // Os destinos dela e o Pegar do que está dentro.
+    await escolher('m');
+    await espere(`/nas costas/i.test((document.querySelector('[data-cc-grade-painel] [data-painel-principal]') || {}).textContent)`);
+    const dela = await edge.evaluate(`[document.querySelector('[data-cc-grade-painel] [data-painel-principal]')?.textContent.trim(), [...document.querySelectorAll('[data-cc-grade-painel] [data-painel-mover] option')].map(opcao => opcao.textContent.trim()).filter(Boolean).join('|')]`);
+    await escolher('agent');
+    await espere(`/Pegar/i.test((document.querySelector('[data-cc-grade-painel] [data-painel-principal]') || {}).textContent)`);
+    await edge.evaluate(`document.querySelector('[data-cc-grade-painel] [data-painel-principal]').click(), true`);
+    let op;
+    for (let i = 0; i < 40 && !op; i++) { await edge.sleep(100); [op] = (await pedir(`/api/personagens/${outro}/inventario/ops`)).dados.ops; }
+    await edge.send('Emulation.clearDeviceMetricsOverride');
+    const certa = ['mochila:m', '--l: 5; --a: 7', true, 'guardado', true, true, true];
+    return [enviada.status === 200 && js(telas) === js({ celular: certa, fullhd: certa }) && /^Pôr nas costas/i.test(dela[0]) && !/Bolsos|Cinto|Dentro de/i.test(dela[1]) && op?.item === 'agent' && ['bolsos', 'cinto'].includes(op?.para?.lugar),
+      js({ enviada: enviada.status, telas, dela, op })];
+  });
 };

@@ -5,10 +5,10 @@ import { ehArmaMontadaEmItem } from './armas-cyberware.mjs';
 import { SISTEMA } from './config.mjs';
 import { armasAbertas } from './regras-armas-abertas.mjs';
 import { estaAMao } from './compartilhado/prontidao.mjs';
-import { arrumar, conteinerTemGrade, ehCarryall, ENCAIXES, encaixesDoItem, lugaresDoConteiner, lugaresDoPersonagem, regraDoItem, tamanhoDaMochila, tamanhoDoItem, usoDoItem } from './compartilhado/regras-grade.mjs';
+import { arrumar, conteinerTemGrade, conteudoDaMochila, ehCarryall, ENCAIXES, encaixesDoItem, levarOConteudo, lugaresDoConteiner, lugaresDoPersonagem, mochilaNasCostas, regraDoItem, tamanhoDaMochila, tamanhoDoItem, usoDoItem, vaiDobrada } from './compartilhado/regras-grade.mjs';
 
 // A grade do item: flags.cpr-fieldbook.grade = { lugar, x, y, girado, rev } (e o uso, em "Para organizar"). O tamanho da
-// mochila no Carryall: flags.cpr-fieldbook.mochila ('P', 'M' ou 'G'; sem nada, a P).
+// mochila: flags.cpr-fieldbook.mochila ('P', 'M', 'G' ou o próprio, "5x7"; sem nada, o do catálogo, ou a P no Carryall).
 export const FLAG_DA_GRADE = 'grade';
 export const FLAG_DA_MOCHILA = 'mochila';
 
@@ -78,17 +78,20 @@ export const usoNoAtor = (ator, item) => ((ator?._source ?? ator)?.type === 'con
 
 // Os lugares do ator pelos itens dele. No contêiner, o "Conteúdo" do tamanho que o mestre escolheu. No personagem, os
 // veículos (cada um, um porta-malas) e a mochila do Carryall que está no encaixe das costas. previsto: o Carryall equipado
-// que ainda não tem lugar (a migração) conta como posto.
+// que ainda não tem lugar (a migração) conta como posto. Cada mochila fora das costas, e não dobrada, é um lugar também (o
+// C161); a que ainda não tem lugar, só se já traz coisas dentro.
 export function lugaresDoAtor(ator, itens, { previsto = false } = {}) {
-  if ((ator?._source ?? ator)?.type === 'conteiner') return lugaresDoConteiner((ator?._source ?? ator).system?.grade ?? {});
+  const fechadas = menos => itens.filter(item => item.type === 'equipamento' && !item.montada && item !== menos && ehCarryall(item)
+    && (item.grade ? item.grade.lugar !== 'corpo:mochila' && !vaiDobrada(item.grade.lugar) : conteudoDaMochila(item, itens).length)).map(item => ({ id: item.id, nome: item.name, tamanho: tamanhoDaMochila(item) }));
+  if ((ator?._source ?? ator)?.type === 'conteiner') return lugaresDoConteiner((ator?._source ?? ator).system?.grade ?? {}, fechadas(null));
   const veiculos = itens.filter(item => item.type === 'veiculo' && !item.montada).map(item => ({ id: item.id, nome: item.name, catalogo: item.catalogo, tipo: item.system.tipo ?? '' }));
-  const nasCostas = itens.find(item => item.grade?.lugar === 'corpo:mochila')
+  const nasCostas = mochilaNasCostas(itens)
     ?? (previsto ? itens.filter(item => ehCarryall(item) && !item.grade && usoDoItem(item) === 'equipado').sort((x, y) => (x.id < y.id ? -1 : 1))[0] : null);
   const mochila = nasCostas ? tamanhoDaMochila(nasCostas) : null;
   const fonte = ator?._source ?? ator ?? {};
   // A mão da arma de cyberware aberta (o C150): o encaixe diz qual é, e o conferirLugar recusa outra arma ali.
   const abertas = Object.fromEntries(armasAbertas(itens).filter(arma => arma.mao).map(({ id, nome, mao }) => [mao, { id, nome }]));
-  return lugaresDoPersonagem({ moradia: fonte.system?.moradia ?? {}, veiculos, mochila, abertas });
+  return lugaresDoPersonagem({ moradia: fonte.system?.moradia ?? {}, veiculos, mochila, mochilas: fechadas(nasCostas), abertas });
 }
 // O BODY da grade (o C136): o do documento é o preparado, com o quadro linear (o body.quadro do dados.mjs), o mesmo que a
 // ficha, as mãos (o podeEmpunhar) e a wiki usam; nos dados (a migração, a criação), o gravado.
@@ -130,6 +133,15 @@ export function arrumarDadosDoAtor(dados) {
     item.flags ??= {};
     item.flags[SISTEMA] ??= {};
     item.flags[SISTEMA][FLAG_DA_GRADE] = { ...grade, rev: 1 };
+  }
+  // A mochila que foi para as costas agora leva o que estava dentro dela.
+  const depois = (dados.items ?? []).map((item, i) => ({ ...itemNaRegra(item), id: item._id || `#${i}` }));
+  const junto = levarOConteudo(depois, null, mochilaNasCostas(depois)?.id ?? null);
+  for (const [i, item] of dados.items.entries()) {
+    const grade = junto[item._id || `#${i}`];
+    if (!grade) continue;
+    item.flags[SISTEMA][FLAG_DA_GRADE] = { ...grade, rev: 1 };
+    if ('uso' in (item.system ?? {})) item.system.uso = 'carregando';
   }
   return true;
 }

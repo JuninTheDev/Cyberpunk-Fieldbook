@@ -7,8 +7,9 @@
 // O contêiner que não é loja (o saque, o esconderijo, o personalizado; o C109, parte 2) tem a grade dele, o "Conteúdo",
 // onde tudo está guardado; mexer nela é do mestre, ou do jogador com "Mudar os itens". De uma grade para a de outro ator,
 // o item vai pelo caminho de sempre (o levarItem, o "Pegar" do contêiner) e chega no quadrado escolhido (receberNaGrade).
+// A mochila leva o que está dentro (o C161): ao sair das costas ou ir para elas, o conteúdo muda de lugar junto.
 import { SISTEMA } from './config.mjs';
-import { ehCarryall as ehCarryallDaRegra, arrumar, conferirLugar, gradeParaUso, juntarPilhas, limiteDaPilha, maosDaArma, MOTIVO_DA_VAZIA, mudancasDoUso, quantidadeDaPilha, reconciliar, tamanhoDoItem, usoDoLugar } from './compartilhado/regras-grade.mjs';
+import { ehCarryall as ehCarryallDaRegra, arrumar, conferirLugar, gradeParaUso, juntarPilhas, levarOConteudo, limiteDaPilha, maosDaArma, mochilaDoLugar, mochilaNasCostas, MOTIVO_DA_VAZIA, mudancasDoUso, quantidadeDaPilha, reconciliar, tamanhoDoItem, usoDoLugar } from './compartilhado/regras-grade.mjs';
 import { arrumarDadosDoAtor, bodyDoAtor, estadoDe, FLAG_DA_GRADE, FLAG_DA_MOCHILA, itemNaRegra, lugaresDoAtor, temGrade, usoNoAtor } from './regras-grade-ator.mjs';
 import { levarItem, pegarDoConteiner } from './conteiner.mjs';
 import { naFilaDoInventario, upgradesDaPilha } from './pilhas.mjs';
@@ -21,7 +22,15 @@ const podeMexer = ator => Boolean(ator?.isOwner) && (ator.type !== 'conteiner' |
 const itensDe = ator => ator.items.map(itemNaRegra);
 const revDe = item => Number(item?.getFlag?.(SISTEMA, FLAG_DA_GRADE)?.rev ?? item?.grade?.rev) || 0;
 const mesmoLugar = (a, b) => Boolean(a && b) && a.lugar === b.lugar && a.x === b.x && a.y === b.y && Boolean(a.girado) === Boolean(b.girado);
-const ehCarryall = item => ehCarryallDaRegra({ catalogo: item.getFlag(SISTEMA, 'catalogo'), name: item.name });
+const ehCarryall = item => ehCarryallDaRegra(itemNaRegra(item));
+const idNasCostas = itens => mochilaNasCostas(itens)?.id ?? null;
+// A mudança de lugar que já leva o conteúdo da mochila junto: o gancho não leva de novo.
+const JUNTO = () => ({ [SISTEMA]: { mochilaJunto: true } });
+// O conteúdo da mochila que foi para as costas ou saiu delas: as mudanças de cada item, com o uso do lugar novo.
+const mudancasDoConteudo = (ator, grades) => Object.entries(grades).map(([id, grade]) => {
+  const item = ator.items.get(id);
+  return { _id: id, ...mudancasDoUso(itemNaRegra(item), usoDoLugar(grade.lugar)), [CAMINHO]: { ...grade, rev: revDe(item) + 1 } };
+});
 // O ator apagado no meio (a reconciliação que ficou na fila): nada a fazer, nem a avisar.
 const existe = ator => (ator.isToken ? Boolean(ator.token?.parent?.tokens.has(ator.token.id)) : game.actors.get(ator.id) === ator);
 const avisarErro = ator => erro => { if (existe(ator)) console.warn(`${SISTEMA} | a grade de ${ator.name}:`, erro); };
@@ -49,9 +58,23 @@ function aoCriar(item, _dados, _opcoes, usuario) {
   const novo = itemNaRegra(item);
   novo.id ||= `novo:${foundry.utils.randomID()}`;
   if (!tamanhoDoItem(novo)) return;
-  const itens = itensDe(ator);
-  const outros = [...estadoDe(itens), ...(reservas.get(ator.uuid) ?? [])];
-  const grade = gradeParaUso(novo, usoNoAtor(ator, { ...novo, grade: null }), lugaresDoAtor(ator, itens), outros, { body: bodyDoAtor(ator) });
+  const reservados = reservas.get(ator.uuid) ?? [];
+  // Com os que estão chegando junto: a mochila que vem cheia já conta, com o lugar que ganhou, para o que vem dentro dela.
+  const itens = [...itensDe(ator), ...reservados.map(reserva => reserva.item)];
+  const lugares = lugaresDoAtor(ator, itens);
+  const outros = [...estadoDe(itensDe(ator)), ...reservados];
+  // Dentro da mochila que veio (o C161): no mesmo quadrado, com o uso dela (nas costas, está com o personagem).
+  const dona = mochilaDoLugar(novo.grade?.lugar), mochila = dona && itens.find(item => item.id === dona);
+  if (mochila) {
+    const dentro = { lugar: mochila.grade?.lugar === 'corpo:mochila' ? 'mochila' : novo.grade.lugar, x: novo.grade.x ?? 0, y: novo.grade.y ?? 0, girado: Boolean(novo.grade.girado) };
+    if (!conferirLugar(lugares, outros, novo, dentro, { body: bodyDoAtor(ator) })) {
+      const final = { ...dentro, rev: revDe(novo) + 1 };
+      item.updateSource({ ...mudancasDoUso(novo, usoDoLugar(dentro.lugar)), [CAMINHO]: final });
+      reservar(ator, { ...novo, grade: final }, final);
+      return;
+    }
+  }
+  const grade = gradeParaUso(novo, usoNoAtor(ator, { ...novo, grade: null }), lugares, outros, { body: bodyDoAtor(ator) });
   const final = grade ? { ...grade, rev: revDe(novo) + 1 } : novo.grade;
   if (grade) item.updateSource({ [CAMINHO]: final });
   reservar(ator, { ...novo, grade: final }, final);
@@ -114,16 +137,47 @@ function aoCriarAtor(ator, _dados, _opcoes, usuario) {
   const dados = ator.toObject();
   if (arrumarDadosDoAtor(dados)) ator.updateSource({ items: dados.items });
 }
-// A mochila (o Carryall nas costas, e o tamanho dela) e os veículos fazem lugares: mudou um deles, confere tudo.
+// A mochila (nas costas ou guardada, e o tamanho dela) e os veículos fazem lugares: mudou um deles, confere tudo.
 function mexeNosLugares(item, mudancas) {
   if (item.type === 'veiculo') return !mudancas || foundry.utils.hasProperty(mudancas, 'system.tipo');
   // A arma de cyberware que abriu (o C150) toma a mão dela.
   if (item.type === 'cyberware') return Boolean(mudancas) && foundry.utils.hasProperty(mudancas, `flags.${SISTEMA}.aberta`);
-  return ehCarryall(item) && (!mudancas || foundry.utils.hasProperty(mudancas, CAMINHO) || foundry.utils.hasProperty(mudancas, `flags.${SISTEMA}.${FLAG_DA_MOCHILA}`));
+  // A que deixou de ser mochila também: o lugar dela some.
+  if (mudancas && [FLAG_DA_MOCHILA, `-=${FLAG_DA_MOCHILA}`].some(flag => foundry.utils.hasProperty(mudancas, `flags.${SISTEMA}.${flag}`))) return true;
+  return ehCarryall(item) && (!mudancas || foundry.utils.hasProperty(mudancas, CAMINHO));
+}
+// A mochila que estava nas costas antes de uma mudança feita por outro caminho (o uso na ficha, uma macro): depois dela, o
+// conteúdo acompanha (o C161). O moverNaGrade e o moverVarios já mandam tudo junto.
+const costasAntes = new Map();
+function guardarCostas(item, mudancas, opcoes, usuario) {
+  costasAntes.delete(item.uuid);
+  if (usuario !== game.user.id || opcoes?.[SISTEMA]?.mochilaJunto || !comGrade(item.parent) || !ehCarryall(item)) return;
+  costasAntes.set(item.uuid, idNasCostas(itensDe(item.parent)));
+}
+function acompanharAMochila(ator, antes) {
+  return naFilaDoInventario([ator], async () => {
+    if (!comGrade(ator) || !ator.isOwner || !existe(ator)) return;
+    const itens = itensDe(ator);
+    const mudancas = mudancasDoConteudo(ator, levarOConteudo(itens, antes, idNasCostas(itens)));
+    if (mudancas.length) await ator.updateEmbeddedDocuments('Item', mudancas);
+  });
+}
+// A ficha aberta de uma mochila diz o que está dentro (o C160): mudou o lugar, o nome ou a quantidade de um item do mesmo
+// dono, ela se desenha de novo.
+function redesenharMochilas(item, mudancas = null) {
+  if (!comGrade(item.parent) || (mudancas && ![CAMINHO, 'name', 'system.quantidade'].some(campo => foundry.utils.hasProperty(mudancas, campo)))) return;
+  for (const outra of item.parent.items) if (outra !== item && ehCarryall(outra)) for (const ficha of Object.values(outra.apps)) if (ficha.rendered) ficha.render();
 }
 function depoisDoItem(item, mudancas, usuario) {
-  if (usuario !== game.user.id || !comGrade(item.parent) || !mexeNosLugares(item, mudancas)) return;
-  reconciliarAtor(item.parent).catch(avisarErro(item.parent));
+  if (usuario !== game.user.id || !comGrade(item.parent)) return;
+  const ator = item.parent, levou = costasAntes.has(item.uuid), antes = costasAntes.get(item.uuid);
+  costasAntes.delete(item.uuid);
+  const mexe = mexeNosLugares(item, mudancas);
+  if (!levou && !mexe) return;
+  (async () => {
+    if (levou) await acompanharAMochila(ator, antes);
+    if (mexe) await reconciliarAtor(ator);
+  })().catch(avisarErro(ator));
 }
 
 // Mover pela grade: destino { lugar, x, y, girado }. Confere o lugar, muda o uso pelo lugar (o corpo equipa; o resto do
@@ -151,7 +205,10 @@ export function moverNaGrade(item, destino, { avisar = true } = {}) {
       return { ok: false, motivo: motivoDasMaos };
     }
     const grade = { ...pedido, ...(pedido.lugar === 'organizar' ? { uso } : {}), rev: revDe(documento) + 1 };
-    await documento.update({ ...mudancasDoUso(atual, uso), [CAMINHO]: grade });
+    // A mochila que sai das costas, ou que vai para elas, leva o que está dentro (o C161), na mesma gravação.
+    const depois = itens.map(outro => (outro.id === item.id ? { ...outro, grade: pedido } : outro));
+    const junto = mudancasDoConteudo(ator, levarOConteudo(depois, idNasCostas(itens), idNasCostas(depois)));
+    await ator.updateEmbeddedDocuments('Item', [{ _id: item.id, ...mudancasDoUso(atual, uso), [CAMINHO]: grade }, ...junto], JUNTO());
     const ficou = ator.items.get(item.id)?.getFlag(SISTEMA, FLAG_DA_GRADE);
     return mesmoLugar(ficou, pedido) ? { ok: true, motivo: '' } : { ok: false, motivo: `${documento.name} não foi para lá: a mesa não deixou.` };
   });
@@ -165,9 +222,12 @@ export function moverVarios(ator, grades, { avisar = true } = {}) {
   return naFilaDoInventario([ator], async () => {
     const recusar = motivo => { if (avisar) ui.notifications.warn(motivo); return { ok: false, motivo }; };
     if (!comGrade(ator) || !podeMexer(ator)) return recusar('Sem permissão para mexer neste inventário.');
-    const ids = Object.keys(grades);
-    if (ids.some(id => !ator.items.get(id)?.getFlag(SISTEMA, FLAG_DA_GRADE)?.lugar)) return recusar('O inventário mudou: confira de novo.');
+    if (Object.keys(grades).some(id => !ator.items.get(id)?.getFlag(SISTEMA, FLAG_DA_GRADE)?.lugar)) return recusar('O inventário mudou: confira de novo.');
     const itens = itensDe(ator);
+    // A mochila que troca de lugar nas costas leva o que está dentro, menos o que já tem um pedido (o C161).
+    const trocou = itens.map(item => (grades[item.id] ? { ...item, grade: grades[item.id] } : item));
+    grades = { ...levarOConteudo(trocou, idNasCostas(itens), idNasCostas(trocou)), ...grades };
+    const ids = Object.keys(grades);
     const pedidas = Object.fromEntries(ids.map(id => [id, { lugar: grades[id].lugar, x: Number(grades[id].x) || 0, y: Number(grades[id].y) || 0, girado: Boolean(grades[id].girado), ...(grades[id].uso ? { uso: grades[id].uso } : {}) }]));
     const depois = itens.map(item => (pedidas[item.id] ? { ...item, grade: pedidas[item.id] } : item));
     const lugares = lugaresDoAtor(ator, depois);
@@ -183,7 +243,7 @@ export function moverVarios(ator, grades, { avisar = true } = {}) {
         const { lugar: onde, x = 0, y = 0, girado = false } = alvo[id];
         return { uso, dados: { _id: id, ...mudancasDoUso(item, uso), [CAMINHO]: { lugar: onde, x, y, girado, ...(onde === 'organizar' ? { uso } : {}), rev: revDe(ator.items.get(id)) + 1 } } };
       });
-      for (const fase of [mudancas.filter(m => m.uso !== 'equipado'), mudancas.filter(m => m.uso === 'equipado')]) if (fase.length) await ator.updateEmbeddedDocuments('Item', fase.map(m => m.dados));
+      for (const fase of [mudancas.filter(m => m.uso !== 'equipado'), mudancas.filter(m => m.uso === 'equipado')]) if (fase.length) await ator.updateEmbeddedDocuments('Item', fase.map(m => m.dados), JUNTO());
     };
     await gravarVarias(pedidas);
     const falhou = ids.find(id => !mesmoLugar(ator.items.get(id)?.getFlag(SISTEMA, FLAG_DA_GRADE), pedidas[id]));
@@ -195,12 +255,14 @@ export function moverVarios(ator, grades, { avisar = true } = {}) {
   });
 }
 
-// O botão "Arrumar": tudo de novo, do maior para o menor, sem mudar o uso de nenhum item.
+// O botão "Arrumar": tudo de novo, do maior para o menor, sem mudar o uso de nenhum item. O que está na mochila fora das
+// costas fica nela (o C161).
 export function arrumarAtor(ator) {
   return naFilaDoInventario([ator], async () => {
     if (!comGrade(ator) || !podeMexer(ator)) return 0;
-    const itens = itensDe(ator);
-    const resultado = arrumar(itens.map(item => ({ ...item, uso: usoNoAtor(ator, item) })), lugaresDoAtor(ator, itens), { body: bodyDoAtor(ator) });
+    const itens = itensDe(ator), lugares = lugaresDoAtor(ator, itens);
+    const ficam = itens.filter(item => mochilaDoLugar(item.grade?.lugar) && lugares.some(lugar => lugar.id === item.grade.lugar));
+    const resultado = arrumar(itens.filter(item => !ficam.includes(item)).map(item => ({ ...item, uso: usoNoAtor(ator, item) })), lugares, { body: bodyDoAtor(ator), fixos: estadoDe(ficam) });
     return gravar(ator, Object.fromEntries(Object.entries(resultado).filter(([id, grade]) => !mesmoLugar(itens.find(item => item.id === id)?.grade, grade))));
   });
 }
@@ -304,8 +366,11 @@ export function registrarInventarioGrade() {
   Hooks.on('preCreateItem', aoCriar);
   Hooks.on('createItem', aoChegar);
   Hooks.on('preUpdateItem', aoMudar);
+  Hooks.on('preUpdateItem', guardarCostas);
   Hooks.on('updateItem', (item, mudancas, _opcoes, usuario) => { depoisDoItem(item, mudancas, usuario); conferirBody(item.parent, usuario); });
   Hooks.on('deleteItem', (item, _opcoes, usuario) => { depoisDoItem(item, null, usuario); conferirBody(item.parent, usuario); });
+  for (const gancho of ['createItem', 'deleteItem']) Hooks.on(gancho, item => redesenharMochilas(item));
+  Hooks.on('updateItem', (item, mudancas) => redesenharMochilas(item, mudancas));
   Hooks.on('preCreateActor', aoCriarAtor);
   // A moradia nova e o contêiner de outro tamanho reconciliam; o contêiner que deixou de ser loja arruma o que não tem lugar.
   Hooks.on('updateActor', (ator, mudancas, _opcoes, usuario) => {

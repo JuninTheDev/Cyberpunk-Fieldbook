@@ -196,6 +196,12 @@ no alto; as abas Detalhes (os campos em células), Descrição e Efeitos, e Banc
       {{#if eh.equipamento}}
       <label class="celula"><span>Os efeitos valem</span><select name="system.ativacao">{{selectOptions ativacoes selected=fonte.ativacao}}</select></label>
       <label class="caixa"><input type="checkbox" name="system.ocultavel" {{checked fonte.ocultavel}}> Ocultável</label>
+      <label class="celula"><span>Mochila</span><select name="mochila.tamanho" {{disabled (not mestreMudaMochila)}} data-tooltip="{{#if mestreMudaMochila}}O espaço por dentro, em quadrados{{else}}Só o mestre muda o tamanho{{/if}}">{{selectOptions mochila.opcoes selected=mochila.escolhido}}</select></label>
+      {{#if mochilaPropria}}
+      <label class="celula"><span>Quadrados de largura</span><input type="number" name="mochila.l" value="{{mochila.propria.l}}" min="1" max="{{mochila.limite.l}}" step="1" {{disabled (not mestreMudaMochila)}}></label>
+      <label class="celula"><span>Quadrados de altura</span><input type="number" name="mochila.a" value="{{mochila.propria.a}}" min="1" max="{{mochila.limite.a}}" step="1" {{disabled (not mestreMudaMochila)}}></label>
+      {{/if}}
+      {{#if mochila.medida}}<p class="nota dentro-da-mochila"><b>Dentro:</b> {{#each mochila.dentro}}{{this}}{{#unless @last}}, {{/unless}}{{else}}vazia{{/each}}</p>{{/if}}
       {{#if usavel}}<div class="acoes-do-item"><button type="button" class="acao" data-action="usar" aria-pressed="{{#if emUso}}true{{else}}false{{/if}}" data-tooltip="Liga ou desliga os efeitos (ativação à mão)">{{#if emUso}}DESLIGAR{{else}}USAR{{/if}}</button></div>{{/if}}
       {{/if}}
       {{#if eh.roupa}}

@@ -10,15 +10,20 @@ import { pathToFileURL } from 'node:url';
 
 const eb = valor => `${Number(valor).toLocaleString('pt-BR')}eb`;
 const comQtd = ({ nome, qtd }) => (qtd > 1 ? `${qtd}× ${nome}` : nome);
-// Onde está, para a lista: em casa, no veículo ou com o personagem (as mãos, os bolsos, a mochila, para organizar).
-const ondeEsta = lugar => (lugar === 'esconderijo' ? 'casa' : String(lugar ?? '').startsWith('veiculo:') ? 'veiculo' : 'com ele');
+// Onde está, para a lista: em casa, no veículo ou com o personagem (as mãos, os bolsos, a mochila, para organizar). O que está
+// dentro de uma mochila fora das costas está onde ela está.
+const ondeEsta = (lugar, itens = []) => {
+  const dona = /^mochila:(.+)$/.exec(String(lugar ?? ''));
+  const onde = dona ? itens.find(item => item.id === dona[1])?.grade?.lugar : lugar;
+  return onde === 'esconderijo' ? 'casa' : String(onde ?? '').startsWith('veiculo:') ? 'veiculo' : 'com ele';
+};
 
 // O retrato de um personagem, pelo documento da wiki: só o que a comparação usa. null: a mesa ainda não mandou a ficha.
 export function retratoDoPersonagem(doc) {
   if (!doc?.mesa || !Array.isArray(doc.mesa.itens)) return null;
   const itens = {};
   for (const item of doc.mesa.itens) {
-    const nome = item.nome || 'Sem nome', onde = ondeEsta(item.grade?.lugar);
+    const nome = item.nome || 'Sem nome', onde = ondeEsta(item.grade?.lugar, doc.mesa.itens);
     itens[nome] ??= {};
     itens[nome][onde] = (itens[nome][onde] ?? 0) + Math.max(0, Number(item.qtd ?? 1) || 0);
   }

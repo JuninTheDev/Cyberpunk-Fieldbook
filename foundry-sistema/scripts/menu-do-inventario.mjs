@@ -22,7 +22,9 @@ const esc = texto => foundry.utils.escapeHTML(String(texto));
 const MAOS = ['corpo:maoPrincipal', 'corpo:maoSecundaria'];
 // O que se cria pelo menu: o que tem lugar na grade.
 const TIPOS_QUE_SE_CRIAM = CATEGORIAS_DO_CONTEINER.filter(tipo => !['veiculo', 'programa', 'arquitetura'].includes(tipo));
-const criar = fazer => ({ id: 'criar', texto: 'Criar item', icone: 'criar', filhos: TIPOS_QUE_SE_CRIAM.map(tipo => ({ id: `criar:${tipo}`, texto: game.i18n.localize(`TYPES.Item.${tipo}`), fazer: () => fazer(tipo) })) });
+// A mochila (o C160) é um equipamento com o tamanho, logo depois dele.
+const criar = fazer => ({ id: 'criar', texto: 'Criar item', icone: 'criar', filhos: TIPOS_QUE_SE_CRIAM.flatMap(tipo => (tipo === 'equipamento' ? [tipo, 'mochila'] : [tipo]))
+  .map(tipo => ({ id: `criar:${tipo}`, texto: tipo === 'mochila' ? 'Mochila' : game.i18n.localize(`TYPES.Item.${tipo}`), fazer: () => fazer(tipo) })) });
 const doMestre = doc => (game.user.isGM ? { segredo: { texto: 'Segredo…', icone: 'segredo', fazer: () => abrirSegredo(doc) } } : {});
 const apagar = fazer => ({ apagar: { texto: 'Apagar…', icone: 'apagar', perigo: true, fazer } });
 // Ao abrir, o menu do Foundry e a dica que estavam na tela saem.

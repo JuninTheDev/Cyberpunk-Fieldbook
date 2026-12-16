@@ -801,7 +801,7 @@ Sistema próprio de Cyberpunk RED para o **Foundry VTT 14**, feito em volta da w
   a ficha dele, e o **PAGAR** junto do Extrato dos eurodólares. A janela pergunta a quem (os personagens dos jogadores e
   os da cena, os conectados primeiro), quantos da pilha (1, 10, Metade, Tudo, a barra ou o número) e se é **Discreto**.
   Quem recebe não precisa aceitar. O pedido vai ao mestre ativo, que confere se quem pediu é dono de quem dá e executa
-  tudo ou nada (a arma vai descarregada, a mochila vazia, a pilha igual junta, e o que chega ganha o primeiro lugar livre
+  tudo ou nada (a arma vai descarregada, a mochila com tudo dentro, a pilha igual junta, e o que chega ganha o primeiro lugar livre
   da grade). Os eb aparecem no extrato dos dois ("Pagamento a Kai", "Pagamento de Vex"). O cartão no chat diz "Vex →
   Kai" e o que passou (com o Discreto, só o mestre o vê), com o **Desfazer** do mestre, que devolve o que chegou uma vez.
   Sem o mestre conectado, nada acontece, com o aviso; se ele não responde em 10 s, o jogador para de esperar, com o
@@ -964,7 +964,7 @@ E a do navegador de cada um:
   sem nada na ficha ainda. A regra existe desde o ciclo 231, e a grade no ator desde o 232: cada item do personagem tem um
   lugar (a flag `grade`), que acompanha o uso que o sistema já dá (equipar e desequipar pela ficha, pelo Painel Tático ou
   por macro mudam o lugar; o item que chega da importação, da loja ou do saque ganha o primeiro lugar livre do uso dele), e
-  a mochila tirada, o veículo que sai e a moradia nova mandam o que não cabe mais para "Para organizar". A migração 11 dá
+  o veículo que sai, a mochila apagada ou menor e a moradia nova mandam o que não cabe mais para "Para organizar". A migração 11 dá
   um lugar a cada item dos personagens de antes, sem mudar o uso. Mover pela grade (`game.system.api.inventario.moverNaGrade`)
   confere o lugar, recusa com o motivo e muda o uso pelo lugar (o corpo equipa, com a conferência das mãos de sempre; o
   esconderijo e o porta-malas guardam). A aba **Inventário** da ficha (ciclo 233) desenha o corpo e os quadrados:
@@ -997,7 +997,7 @@ E a do navegador de cada um:
   **Sem o mestre** (ciclo 240), o primeiro jogador dono conectado aplica o que veio da wiki nos
   atores dele, e a mesa recusa, ao aplicar, a mudança de uso em combate. **A mochila** (ciclo 241, a regra da casa): o Carryall do
   CORE é a P (4×4 nas costas, 20eb); a média (`casa:carryall-media`, 5×5, 50eb) e a grande (`casa:carryall-grande`, 6×6,
-  100eb) estão no catálogo e na loja; guardadas, 2×2, 2×3 e 3×3. **Da wiki para a mesa** (ciclo 236): o pedido de mover, dividir ou
+  100eb) estão no catálogo, na loja e no compêndio Equipamento; guardadas, 2×2, 2×3 e 3×3 (adiante, "As mochilas"). **Da wiki para a mesa** (ciclo 236): o pedido de mover, dividir ou
   juntar que chega na fila da wiki (`/api/personagens/:id/inventario/ops`, conferido com a mesma regra contra o estado
   projetado) o mestre ativo aplica na hora (com "Mandar a ficha para a wiki" ligado; o SSE `/api/inventario/eventos`, ou a
   cada 15 s), no ator ligado, e confirma ou recusa com o motivo. Pela macro: `game.system.api.inventario.aplicarDaWiki()`. O `scripts/compartilhado/regras-grade.mjs`, sem import (o
@@ -1091,6 +1091,23 @@ E a do navegador de cada um:
   - **Na wiki:** só o que a fila dela pede à mesa (mover, girar, dividir, juntar) e Desfazer o pedido do item.
   - O que não vale ali não aparece; o que está travado agora aparece apagado, com o motivo. O menu continua aberto quando
     a mesa atualiza, e o que mudou desde então não se faz.
+- **As mochilas** (ciclo 271, pedido pelo usuário em 2026-12-16):
+  - **Criar:** arraste a Carryall, a média ou a grande do compêndio **Equipamento**; ou, na grade da ficha ou de um
+    contêiner, botão direito num lugar vazio, **Criar item**, **Mochila** (a ficha dela abre na hora).
+  - **O tamanho:** na ficha de qualquer equipamento, o campo **Mochila**: Não é mochila, Pequena (4×4), Média (5×5),
+    Grande (6×6) ou Tamanho próprio, com a largura (até 6) e a altura (até 10). Só o mestre muda; o jogador vê. A mudança
+    vale na hora, e o que não cabe mais vai para "Para organizar". A linha **Dentro** diz o que está nela. Guardada, a
+    mochila ocupa o espaço que tem por dentro: até 4 quadrados, 1×1; até 16, 2×2; até 25, 2×3; mais que isso, 3×3.
+  - **O conteúdo fica nela:** tirada das costas, ela vira uma grade própria, **Dentro de…**, com cada coisa no mesmo
+    quadrado, guardada (a munição e a droga de lá não estão à mão). Dá para pôr e tirar coisas dela em casa, no carro e
+    num contêiner. De volta às costas, tudo volta a estar com o personagem. Vale pelo arraste, pelo uso, pelo Desfazer e
+    pelos kits, e trocar uma mochila por outra leva o conteúdo das duas.
+  - **Vai junto quando muda de mãos:** no Entregar, na troca, no contêiner, no saque, na revista e na devolução. Chega nas
+    costas de quem não tem outra; senão, em "Para organizar". A arma de dentro continua carregada se a munição dela está na
+    mesma mochila. A loja e a banca só aceitam a mochila vazia.
+  - **Com coisas, ela não se dobra:** não entra no bolso, no cinto nem em outra mochila; vazia, entra. Apagada, o que
+    estava nela fica com o personagem, em "Para organizar", e a pergunta avisa.
+  - **Na wiki:** a mesma grade. Com a mesa aberta, a mochila fora das costas só se mexe na mesa, como o esconderijo.
 - **As ferramentas do mestre para o grupo** (ciclo 268; as escolhas do usuário de 2026-12-15, do C150 ao C157):
   - **O painel Grupo:** o botão **Grupo** na aba de Atores (ou no Balcão), só do mestre. Um quadro por personagem de
     jogador: o HP, os eddies, a arma na mão com o pente e as recargas, as curas e as granadas à mão, e os avisos (ferido,
@@ -1130,7 +1147,7 @@ E a do navegador de cada um:
   `game.system.api.trocas.executarTroca`) aplica esse plano nas fichas, no cliente do mestre, dentro da fila do inventário
   dos dois: confere tudo de novo, faz cada passo e o confere, e o passo que falha desfaz os anteriores (os itens voltam
   com os mesmos ids). As linhas do extrato dizem "Troca com Kai" e "Troca com Vex". O que chega ganha o primeiro lugar
-  livre da grade de quem recebe, e a mochila entregue sai vazia (o conteúdo vai para "Para organizar" de quem deu). Em
+  livre da grade de quem recebe, e a mochila entregue leva o que está dentro (o ciclo 271). Em
   combate, a troca é recusada e o Entregar vale. Desde o ciclo 247, o Entregar e o Pagar (em "O que já faz") usam o
   executor; a janela da troca dos dois lados ainda não (o C122).
 - **Os NPCs prontos do CORE** (o capanga se faz à mão, com a ficha de capanga).

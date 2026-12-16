@@ -6,6 +6,7 @@
 // mestre" (o padrão: a decisão 11) e o item de trama esperam na fila do Balcão; o "balcão aberto" fecha sozinho.
 import { TIPOS_QUE_A_LOJA_COMPRA } from '../config.mjs';
 import { custoDaCompra, ofertaDaLoja } from '../regras.mjs';
+import { conteudoDaMochila } from '../compartilhado/regras-grade.mjs';
 import { assinaturaDoItem, LADOS, motivoDoItem, novaTroca, quantidadeDoItem } from '../compartilhado/regras-troca.mjs';
 import { ehDeTrama, DE_TRAMA, SO_COM_O_MESTRE } from './regras-balcao.mjs';
 
@@ -39,6 +40,8 @@ export function motivoDaCompra(item, itens, loja, { nomeDoTipo = tipo => tipo } 
   if (!loja.permissoes?.vender) return `${loja.nome} não compra dos jogadores.`;
   const regra = TIPOS_QUE_A_LOJA_COMPRA.includes(item.type) ? loja.compra?.[item.type] : null;
   if (!regra?.compra) return `${loja.nome} não compra ${nomeDoTipo(item.type)}.`;
+  // A banca paga pela mochila, não pelo que está nela (o C161).
+  if (conteudoDaMochila(item, itens).length) return `${item.name}: tem coisas dentro; esvazie antes de vender.`;
   return '';
 }
 

@@ -3,7 +3,8 @@
 // direita, os itens por categoria, com a quantidade, o preço e os botões de pegar e apagar. Arrastar um item para a
 // ficha o põe no contêiner (o mestre, ou o jogador com "Criar e pôr itens"); para tirar, o jogador usa o "Pegar".
 import { CATEGORIAS_DO_CONTEINER, caminho, PERMISSOES_DO_CONTEINER, SISTEMA, TIPOS_DE_CONTEINER, TIPOS_QUE_A_LOJA_COMPRA } from './config.mjs';
-import { levarItem, parceirosDoUsuario, pegarDoConteiner, venderParaALoja } from './conteiner.mjs';
+import { avisoDaMochila, levarItem, parceirosDoUsuario, pegarDoConteiner, venderParaALoja } from './conteiner.mjs';
+import { dadosDoItemNovo, ehTipoMochila } from './regras-mochila.mjs';
 import { abrirExtrato } from './extrato.mjs';
 import { custoDaCompra, EMPILHAVEIS, parteSugerida, parteValida, precoDaUnidade, precoNaLista, quantidadeDe } from './regras.mjs';
 import { perguntarDivisao } from './pilhas.mjs';
@@ -211,7 +212,7 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
   static #criarItem(evento, alvo) { return this.#criarDoTipo(alvo.dataset.tipo); }
   async #criarDoTipo(tipo) {
     if (!game.user.isGM && !this.actor.system.permissoes.criar) return;
-    const [criado] = await this.actor.createEmbeddedDocuments('Item', [{ name: game.i18n.localize(`TYPES.Item.${tipo}`), type: tipo }]);
+    const [criado] = await this.actor.createEmbeddedDocuments('Item', [ehTipoMochila(tipo) ? dadosDoItemNovo(tipo) : { name: game.i18n.localize(`TYPES.Item.${tipo}`), type: tipo }]);
     criado?.sheet.render(true);
   }
 
@@ -227,7 +228,7 @@ export class FichaConteiner extends HandlebarsApplicationMixin(ActorSheetV2) {
     const locais = lugaresDaInstalacao(item, this.actor.items.contents);
     const aviso = locais.length ? '<p class="dica">Instalado em: ' + locais.map(local => foundry.utils.escapeHTML(local)).join(', ') + '.</p>' : '';
     // O contêiner conserva o C25: o conteúdo instalado sai junto, com um aviso obrigatório mesmo sem a opção.
-    const conteudo = dentro.length ? '<p class="dica">O conteúdo instalado sai junto: ' + dentro.map(id => foundry.utils.escapeHTML(this.actor.items.get(id).name)).join(', ') + '.</p>' : '';
+    const conteudo = (dentro.length ? '<p class="dica">O conteúdo instalado sai junto: ' + dentro.map(id => foundry.utils.escapeHTML(this.actor.items.get(id).name)).join(', ') + '.</p>' : '') + avisoDaMochila(item);
     const confirmar = perguntar || dentro.length || pedeConfirmacaoAoApagar(config('confirmarExclusaoItem'), locais);
     const ok = !confirmar || await DialogV2.confirm({ window: { title: 'Apagar item' }, rejectClose: false, content: '<p>Apagar <b>' + foundry.utils.escapeHTML(item.name) + '</b> do contêiner?</p>' + aviso + conteudo });
     if (!ok || !permitido()) return;

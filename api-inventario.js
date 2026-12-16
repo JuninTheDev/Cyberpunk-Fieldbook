@@ -68,14 +68,19 @@ module.exports.createInventory = function createInventory({ charactersDir, write
     return { projetado: loaded.mod.itensDaGradeDaCriacao(dados), lugares, body };
   }
   // Mexer na grade da criação: só mover (dividir e juntar são na mesa, depois da importação), conferido com a regra.
-  // Devolve { motivo } ou { item, para }, para quem grava (o api-personagens.js, na fila do arquivo do personagem).
+  // Devolve { motivo } ou { lugares: { uid: lugar } }, para quem grava (o api-personagens.js, na fila do arquivo do personagem):
+  // o item e, com a mochila que sai das costas ou vai para elas, o que está dentro dela (o C161).
   function checkCreationMove(loaded, doc, input) {
     const pedido = cleanRequest(input);
     if (pedido.tipo !== 'mover') return { motivo: 'Antes da importação, a grade só muda de lugar: dividir e juntar são na mesa.' };
     const grid = creationGrid(loaded, doc);
     if (!grid) return { motivo: `${doc.nome || 'Este personagem'} ainda não tem a ficha pronta: abra no criador e deixe salvar.` };
     const motivo = loaded.rules.conferirOperacao(grid.projetado, grid.lugares, pedido, { body: grid.body });
-    return motivo ? { motivo } : { item: pedido.item, para: pedido.para };
+    if (motivo) return { motivo };
+    const r = loaded.rules;
+    const nasCostas = itens => (r.mochilaNasCostas(itens) || {}).id || null;
+    const depois = r.aplicarOperacao(grid.projetado, pedido);
+    return { lugares: { ...r.levarOConteudo(depois, nasCostas(grid.projetado), nasCostas(depois)), [pedido.item]: pedido.para } };
   }
 
   // As operações do personagem (as pendentes e as decididas nas últimas 24 h) e o estado projetado. emCriacao: o

@@ -93,8 +93,8 @@ export function destinosDoItem(item, lugares, conferir) {
   const giros = quadrado ? [Boolean(item.grade?.girado)] : [Boolean(item.grade?.girado), !item.grade?.girado];
   const destinos = [];
   for (const lugar of lugares) {
-    // A mochila vestida não vai para dentro dela mesma (o C158): o lugar some com ela.
-    if (lugar.id === item.grade?.lugar || (lugar.id === 'mochila' && item.grade?.lugar === 'corpo:mochila')) continue;
+    // A mochila não vai para dentro dela mesma (o C158), nas costas ou fora delas.
+    if (lugar.id === item.grade?.lugar || (lugar.id === 'mochila' && item.grade?.lugar === 'corpo:mochila') || lugar.id === `mochila:${item.id}`) continue;
     let destino = null;
     if (lugar.tipo !== 'grade') destino = conferir(item, { lugar: lugar.id, x: 0, y: 0, girado: false }) ? null : { lugar: lugar.id, x: 0, y: 0, girado: false };
     else {
@@ -108,16 +108,18 @@ export function destinosDoItem(item, lugares, conferir) {
   return destinos;
 }
 
+// O que não está com o personagem: em casa, no carro e na mochila fora das costas (o C161).
+const GUARDADO = /^(esconderijo$|veiculo:|mochila:)/;
 // A ação principal do escolhido (o C147), pelo que ele é e onde está: a arma e o escudo fora da mão, "Empunhar"; a armadura,
-// "Vestir"; o guardado, "Pegar"; o que está no corpo, "Guardar". O destino é o primeiro dos destinosDoItem que serve. Null
+// "Vestir"; a mochila, "Pôr nas costas"; o guardado, "Pegar"; o que está no corpo, "Guardar". O destino é o primeiro dos destinosDoItem que serve. Null
 // sem nenhuma. Quem usa pode trocar por outra (o Usar e o Recarregar da ficha do Foundry).
 export function acaoPrincipal(item, destinos = []) {
   const onde = item?.grade?.lugar ?? '';
   const para = (texto, ...ids) => { const d = ids.map(id => destinos.find(outro => outro.id === id)).find(Boolean); return d ? { texto, destino: d.destino } : null; };
-  const guardado = onde === 'esconderijo' || onde.startsWith('veiculo:');
+  const guardado = GUARDADO.test(onde);
   const carregar = ['coldre', 'costas', 'bolsos', 'cinto', 'mochila'];
   if (onde.startsWith('corpo:')) return para('Guardar', ...carregar, 'esconderijo');
-  return para('Empunhar', 'corpo:maoPrincipal', 'corpo:maoSecundaria') ?? para('Vestir', 'corpo:tronco', 'corpo:cabeca', 'corpo:roupa') ?? (guardado || onde === 'organizar' ? para('Pegar', ...carregar) : null);
+  return para('Empunhar', 'corpo:maoPrincipal', 'corpo:maoSecundaria') ?? para('Vestir', 'corpo:tronco', 'corpo:cabeca', 'corpo:roupa') ?? para('Pôr nas costas', 'corpo:mochila') ?? (guardado || onde === 'organizar' ? para('Pegar', ...carregar) : null);
 }
 
 // principal: { texto, motivo } da ação principal; com o motivo, o botão aparece apagado e diz por quê. menu: o ⋯ que abre o
@@ -191,8 +193,8 @@ export function htmlDaGrade(modelo, { editavel = true, selecionado = '', organiz
   const grade = lugar => `<div class="grade-bloco" style="--ocupado: ${ocupado(lugar)}%"><span class="rotulo">${esc(lugar.nome)} <small>${lugar.l}×${lugar.a}</small><span class="ocupacao">${ocupacaoDoLugar(lugar)}/${lugar.l * lugar.a}</span></span><div class="grade-lugar" data-lugar="${esc(lugar.id)}" style="--l: ${lugar.l}; --a: ${lugar.a}">${
     lugar.itens.map(item => botaoDoItem(item, opcoes, `grid-column: ${item.grade.x + 1} / span ${item.l}; grid-row: ${item.grade.y + 1} / span ${item.a}`, item.grade.girado ? 'data-girado' : '')).join('')}</div></div>`;
   // O que está com o personagem (os bolsos, o cinto, a mochila) numa coluna e o que ficou guardado (o esconderijo e os
-  // porta-malas) noutra (o C146). O contêiner tem uma só.
-  const guardado = lugar => lugar.id === 'esconderijo' || String(lugar.id).startsWith('veiculo:');
+  // porta-malas, e as mochilas fora das costas) noutra (o C146). O contêiner tem uma só.
+  const guardado = lugar => GUARDADO.test(lugar.id);
   const coluna = (nome, rotulo, dela) => (dela.length ? `<div class="grade-grades"${nome ? ` data-grupo="${nome}" role="group" aria-label="${rotulo}"` : ''}>${dela.map(grade).join('')}</div>` : '');
   // Sem corpo (o contêiner: só o Conteúdo), a tela tem uma coluna só.
   const semCorpo = !encaixes.length && !listas.length;
@@ -632,7 +634,7 @@ export function ligarGrade(raiz, opcoes) {
       if (daVez) acoes.lugar = leva(daVez.texto, daVez.texto === 'Guardar' || daVez.texto === 'Pegar' ? 'guardar' : 'mao', item, daVez.destino);
       const equipa = !onde.startsWith('corpo:') && (!daVez || daVez.texto === 'Pegar') && em('corpo:deck', 'corpo:mochila', 'corpo:emUso');
       if (equipa) acoes.equipar = leva('Equipar', 'mao', item, equipa.destino);
-      const longe = onde === 'esconderijo' || onde === 'organizar' || onde.startsWith('veiculo:');
+      const longe = onde === 'organizar' || GUARDADO.test(onde);
       const carrega = longe && daVez?.texto !== 'Pegar' && em('coldre', 'costas', 'bolsos', 'cinto', 'mochila');
       if (carrega) acoes.pegar = leva('Pegar', 'guardar', item, carrega.destino);
       if (lugares.length > 1) {
@@ -667,7 +669,7 @@ export function ligarGrade(raiz, opcoes) {
     }
     let sobra = [];
     if (editavel && lugar.tipo !== 'grade' && lugar.id !== 'organizar' && !lugar.aberta) {
-      const comEle = item => item.grade && item.id !== selecionado && item.grade.lugar !== lugar.id && !/^(esconderijo|organizar|veiculo:.*)$/.test(item.grade.lugar);
+      const comEle = item => item.grade && item.id !== selecionado && item.grade.lugar !== lugar.id && item.grade.lugar !== 'organizar' && !GUARDADO.test(item.grade.lugar);
       const servem = itens.filter(item => comEle(item) && !conferir(item, { lugar: lugar.id, x: 0, y: 0, girado: false }))
         .map(item => ({ id: `por:${item.id}`, ...leva(item.name, 'mao', item, { lugar: lugar.id, x: 0, y: 0, girado: false }), atalho: lugarDe(item.grade.lugar)?.nome ?? '' }));
       sobra = servem.splice(5);

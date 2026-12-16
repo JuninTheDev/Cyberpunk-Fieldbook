@@ -1246,7 +1246,7 @@ module.exports = async ({ edge, servidores, r }) => {
       // Iniciativa 12: REF 8 + Kerenzikov 2 + Reação de Iniciativa 2 (os pontos do Solo de exemplo). Os de 2077 são os da
       // loja da wiki de 2026-10-17 (C29; eram 58, 62 e 48 antes da revisão do suplemento de fã), e o de netrunning tem
       // também os 16 quickhacks, que não se compram.
-      return [t.armas === 100 && t.armaduras === 18 && t.municao === 55 && t.cyberware === 107 && t.equipamento === 51 && t.roupas === 90 && t.drogas === 10 && t.netrunning === 30 && t.upgrades === 51 && t.veiculos === 14 && t['armas-2077'] === 53 && t['cyberware-2077'] === 38 && t['netrunning-2077'] === 37 && t.lesoes === 22 && t.exemplos === 2 && s.hp === 45 && s.ini === 12 && s.sp.join() === '11,11' && s.pente === 25 && s.municao === 'Rifle (Basic)' && s.hum === 36 && s.humMax === 48,
+      return [t.armas === 100 && t.armaduras === 18 && t.municao === 55 && t.cyberware === 107 && t.equipamento === 53 && t.roupas === 90 && t.drogas === 10 && t.netrunning === 30 && t.upgrades === 51 && t.veiculos === 14 && t['armas-2077'] === 53 && t['cyberware-2077'] === 38 && t['netrunning-2077'] === 37 && t.lesoes === 22 && t.exemplos === 2 && s.hp === 45 && s.ini === 12 && s.sp.join() === '11,11' && s.pente === 25 && s.municao === 'Rifle (Basic)' && s.hum === 36 && s.humMax === 48,
         JSON.stringify(info)];
     });
 
@@ -23495,10 +23495,10 @@ module.exports = async ({ edge, servidores, r }) => {
           const facaAntes = g(faca);
           const facaNaMao = await api.moverNaGrade(faca, { lugar: 'corpo:maoSecundaria' });
           const facaDepois = [g(ator.items.get(faca.id)), ator.items.get(faca.id).system.equipada];
-          // A mochila tirada: o Carryall vai ao esconderijo, e o computador que estava nela, a "Para organizar".
+          // A mochila tirada (o C161): o Carryall vai ao esconderijo com o computador dentro, no mesmo quadrado, guardado.
           const tirar = await api.moverNaGrade(por(ids.mochila), { lugar: 'esconderijo', x: 0, y: 0 });
-          await esperar(() => por(ids.pc).getFlag(S, 'grade')?.lugar === 'organizar');
-          const semMochila = [g(por(ids.pc)), por(ids.pc).getFlag(S, 'grade')?.uso, por(ids.mochila).system.uso];
+          await esperar(() => por(ids.pc).getFlag(S, 'grade')?.lugar === 'mochila:' + por(ids.mochila).id);
+          const semMochila = [[g(por(ids.pc))[0].replace(por(ids.mochila).id, 'ELA'), ...g(por(ids.pc)).slice(1)], por(ids.pc).system.uso, por(ids.mochila).system.uso];
           // O veículo que sai: o Agent no porta-malas vai a "Para organizar", guardado.
           const moto = por(ids.moto);
           const agent = ator.items.get(tres[0].id);
@@ -23544,7 +23544,7 @@ module.exports = async ({ edge, servidores, r }) => {
         naMochila: { ok: true, motivo: '' }, pcNaMochila: ['mochila', 0, 0, 2],
         mediaNaMao: { ok: true, motivo: '' }, mediaOrganizar: { ok: true, motivo: '' }, mediaDepois: [['organizar', 0, 0, 3], 'equipado', true],
         facaAntes: ['coldre', 0, 0, 1], facaNaMao: { ok: false, motivo: true }, facaDepois: [['coldre', 0, 0, 1], false],
-        tirar: true, semMochila: [['organizar', 0, 0, 3], 'carregando', 'guardado'],
+        tirar: true, semMochila: [['mochila:ELA', 0, 0, 3], 'guardado', 'guardado'],
         noPortaMalas: true, agentGuardado: ['veiculo:' + 'moto', 'guardado'], semMoto: ['organizar', 'guardado', 'guardado'],
         semGrade: 0, migracao: { versao: 12, mudados: ['C108 Grade'] }, erros: []
       };
@@ -24681,7 +24681,7 @@ module.exports = async ({ edge, servidores, r }) => {
         const botao = (classe, acao) => janela(classe)?.querySelector('button[data-action="' + acao + '"]');
         const DONO = { [game.users.getName('Jogador').id]: 3 };
         const limpar = async padrao => {
-          for (const app of [...foundry.applications.instances.values()]) if (/^C15/.test(app.actor?.name ?? app.item?.actor?.name ?? '') || app.id === S + '-grupo') await app.close();
+          for (const app of [...foundry.applications.instances.values()]) if (/^C1[56]/.test(app.actor?.name ?? app.item?.actor?.name ?? '') || app.id === S + '-grupo') await app.close();
           for (const ator of game.actors.filter(a => padrao.test(a.name))) await ator.delete();
         };
     `;
@@ -24951,6 +24951,332 @@ module.exports = async ({ edge, servidores, r }) => {
       } finally {
         await edge.evaluate(`(async () => { for (const app of [...foundry.applications.instances.values()]) if (/^C158/.test(app.actor?.name ?? app.item?.actor?.name ?? '')) await app.close(); for (const ator of game.actors.filter(a => /^C158/.test(a.name))) await ator.delete(); delete window.__c158; return true; })()`);
       }
+    });
+
+    await r.passo('C160: a mochila pelo Foundry: a média e a grande no compêndio Equipamento; "Criar item > Mochila" na grade e no contêiner abre a ficha dela; o campo Mochila muda o tamanho (P, M, G ou o próprio) na hora, com o que não cabe em "Para organizar"; qualquer equipamento vira mochila, e só o mestre muda', async () => {
+      const c160 = await edge.evaluate(`(async () => {
+        ${DO_MENU}
+        const cat = await api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const jogador = game.users.getName('Jogador');
+        const g = item => { const x = item?.getFlag(S, 'grade'); return x ? [x.lugar, x.x, x.y].join(':') : null; };
+        const mover = async (item, para, x = 0, y = 0) => (await api.inventario.moverNaGrade(item, { lugar: para, x, y, girado: false }, { avisar: false })).ok;
+        const grade = (ator, id) => { const l = api.inventario.lugaresDe(ator).find(um => um.id === id); return l ? l.l + 'x' + l.a : null; };
+        const campo = (item, nome) => item.sheet.element?.querySelector('[name="mochila.' + nome + '"]');
+        const por = async (item, nome, valor) => { await esperar(() => campo(item, nome)); const el = campo(item, nome); el.value = valor; el.dispatchEvent(new Event('change', { bubbles: true })); };
+        const flag = item => item.getFlag(S, 'mochila') ?? null;
+        // 1. O compêndio.
+        const pack = game.packs.get(S + '.equipamento');
+        const doPack = ['Carryall', 'Carryall (média)', 'Carryall (grande)'].map(nome => pack.index.some(e => e.name === nome));
+        const grande = (await pack.getDocument(pack.index.find(e => e.name === 'Carryall (grande)')._id)).toObject();
+        const ator = await Actor.implementation.create({ name: 'C160 Mochilas', type: 'personagem', ownership: { [jogador.id]: 3 }, system: { moradia: { descricao: 'Apartamento' } }, items: [pegar('core_gear:computer'), pegar('core_gear:agent'), pegar('core_gear:carryall')] });
+        const caixa = await Actor.implementation.create({ name: 'C160 Caixa', type: 'conteiner', ownership: { default: 0 }, system: { tipo: 'saque' } });
+        window.__c160 = { ator: ator.id };
+        const do_ = id => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+        const [pc, agent, carryall] = ['core_gear:computer', 'core_gear:agent', 'core_gear:carryall'].map(do_);
+        const compendio = [doPack, grande.flags[S].mochila, grande.system.preco];
+        // 2. Criar pela grade: a ficha abre com o tamanho.
+        const ficha = await inventario(ator);
+        direito(lugar(ficha, 'bolsos'), 0.95, 0.95);
+        escolher('criar');
+        const ordem = linhas().filter(l => /equipamento|mochila/.test(l)).join(' ');
+        escolher('criar:mochila');
+        await esperar(() => ator.items.getName('Mochila nova')?.sheet.rendered);
+        const nova = ator.items.getName('Mochila nova');
+        const criada = [ordem, nova.type, flag(nova), campo(nova, 'tamanho').value, [...campo(nova, 'tamanho').options].map(o => o.value).join(), Boolean(campo(nova, 'l')), /vazia/.test(nova.sheet.element.querySelector('.dentro-da-mochila')?.textContent ?? '')];
+        // 3. O tamanho muda na ficha, e a grade dela junto.
+        const tamanhos = [await mover(nova, 'corpo:mochila'), grade(ator, 'mochila')];
+        await por(nova, 'tamanho', 'G');
+        await esperar(() => flag(nova) === 'G' && grade(ator, 'mochila') === '6x6');
+        tamanhos.push(flag(nova), grade(ator, 'mochila'), await mover(pc, 'mochila', 4, 4), await mover(agent, 'mochila', 0, 0));
+        await esperar(() => /Computer/.test(nova.sheet.element.querySelector('.dentro-da-mochila').textContent));
+        const dentro = nova.sheet.element.querySelector('.dentro-da-mochila').textContent.replace(/\\s+/g, ' ').trim();
+        await por(nova, 'tamanho', 'propria');
+        await esperar(() => campo(nova, 'l'));
+        tamanhos.push(flag(nova), campo(nova, 'l').value + 'x' + campo(nova, 'a').value, campo(nova, 'l').max + 'x' + campo(nova, 'a').max);
+        await por(nova, 'a', 8);
+        await esperar(() => flag(nova) === '6x8');
+        await por(nova, 'l', 3);
+        await esperar(() => flag(nova) === '3x8' && /^organizar/.test(g(pc)));
+        tamanhos.push(flag(nova), grade(ator, 'mochila'), g(pc).split(':')[0], g(agent), /mochila de 3×8/i.test(nova.sheet.element.textContent));
+        await esperar(() => lugar(ficha, 'mochila')?.getAttribute('style')?.includes('--a: 8'));
+        tamanhos.push(lugar(ficha, 'mochila').getAttribute('style'));
+        // 4. Qualquer equipamento: o Agent vira mochila e deixa de ser; mudar outra coisa na ficha não grava o tamanho.
+        await agent.sheet.render({ force: true });
+        await esperar(() => campo(agent, 'tamanho'));
+        const outros = [campo(agent, 'tamanho').value, flag(agent)];
+        await por(agent, 'tamanho', 'M');
+        await esperar(() => flag(agent) === 'M');
+        outros.push(flag(agent));
+        await por(agent, 'tamanho', '');
+        await esperar(() => flag(agent) === null);
+        outros.push(flag(agent));
+        await carryall.sheet.render({ force: true });
+        await esperar(() => campo(carryall, 'tamanho'));
+        const preco = carryall.sheet.element.querySelector('[name="system.preco"]');
+        preco.value = 25; preco.dispatchEvent(new Event('change', { bubbles: true }));
+        await esperar(() => carryall.system.preco === 25);
+        outros.push(carryall.system.preco, flag(carryall), [...campo(carryall, 'tamanho').options].map(o => o.value).join());
+        // 5. No contêiner e no diretório de itens.
+        const dela = await inventario(caixa);
+        direito(dela.element.querySelector('.grade-montagem .grade-lugar'), 0.95, 0.95);
+        escolher('criar'); escolher('criar:mochila');
+        await esperar(() => caixa.items.getName('Mochila nova'));
+        const noConteiner = [flag(caixa.items.getName('Mochila nova')), g(caixa.items.getName('Mochila nova'))];
+        const doMundo = await Item.implementation.create({ name: 'C160 Mochila de couro', type: 'equipamento' });
+        await doMundo.sheet.render({ force: true });
+        await por(doMundo, 'tamanho', 'M');
+        await esperar(() => flag(doMundo) === 'M');
+        const mundo = flag(doMundo);
+        await doMundo.delete();
+        window.__c160.nova = nova.id;
+        return { compendio, criada, tamanhos, dentro, outros, noConteiner, mundo };
+      })()`);
+      try {
+        // O jogador, dono do personagem: vê o campo, não muda; o formulário dele não leva o tamanho.
+        const doJogador = jogador ? await jogador.evaluate(`(async () => {
+          const ids = ${JSON.stringify(await edge.evaluate('window.__c160'))}, S = game.system.id;
+          const esperar = async (teste, vezes = 80) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+          const nova = () => game.actors.get(ids.ator)?.items.get(ids.nova);
+          await esperar(() => nova()?.getFlag(S, 'mochila') === '3x8');
+          const ficha = nova().sheet;
+          await ficha.render({ force: true });
+          await esperar(() => ficha.element?.querySelector('[name="mochila.tamanho"]'));
+          const campos = ['tamanho', 'l', 'a'].map(nome => ficha.element.querySelector('[name="mochila.' + nome + '"]'));
+          const visto = [ficha.isEditable, campos.map(c => c.disabled).join()];
+          for (const c of campos) c.disabled = false;
+          campos[0].value = 'G';
+          campos[0].dispatchEvent(new Event('change', { bubbles: true }));
+          const nome = ficha.element.querySelector('[name="name"]');
+          nome.value = 'Mochila do Jogador'; nome.dispatchEvent(new Event('change', { bubbles: true }));
+          await esperar(() => nova().name === 'Mochila do Jogador');
+          visto.push(nova().name, nova().getFlag(S, 'mochila'));
+          await ficha.close();
+          return visto;
+        })()`) : null;
+        const c = c160;
+        const esperado = {
+          compendio: [[true, true, true], 'G', 100],
+          criada: ['criar:equipamento criar:mochila', 'equipamento', 'P', 'P', ',P,M,G,propria', false, true],
+          tamanhos: [true, '4x4', 'G', '6x6', true, true, '6x6', '6x6', '6x10', '3x8', '3x8', 'organizar', 'mochila:0:0', true, '--l: 3; --a: 8'],
+          outros: ['', null, 'M', null, 25, null, 'P,M,G,propria'], noConteiner: ['P', 'conteudo:0:0'], mundo: 'M'
+        };
+        const { dentro, ...resto } = c;
+        return [JSON.stringify(resto) === JSON.stringify(esperado) && /^Dentro: (Computer, Agent|Agent, Computer)$/.test(dentro)
+          && (!jogador || JSON.stringify(doJogador) === JSON.stringify([true, 'true,true,true', 'Mochila do Jogador', '3x8'])), JSON.stringify({ c160, doJogador })];
+      } finally {
+        await edge.evaluate(`(async () => { for (const app of [...foundry.applications.instances.values()]) if (/^C160/.test(app.actor?.name ?? app.item?.actor?.name ?? app.item?.name ?? '')) await app.close(); for (const ator of game.actors.filter(a => /^C160/.test(a.name))) await ator.delete(); for (const item of game.items.filter(i => /^C160/.test(i.name))) await item.delete(); delete window.__c160; return true; })()`);
+      }
+    });
+
+    await r.passo('C161: a mochila tirada das costas guarda o que está nela, no mesmo quadrado: pelo Guardar, pelo Desfazer, pelo uso, na troca de uma pela outra e no ARRUMAR; com coisas, não se dobra; o item entra e sai dela em casa; apagada, o que estava nela fica em "Para organizar"', async () => {
+      const c161 = await edge.evaluate(`(async () => {
+        ${DO_MENU}
+        const cat = await api.wiki.carregarCatalogo();
+        const pegar = (id, mudar = {}) => foundry.utils.mergeObject(foundry.utils.deepClone(cat[id]), mudar);
+        const g = item => { const x = item?.getFlag(S, 'grade'); return x ? [x.lugar, x.x, x.y].join(':') : null; };
+        const inv = api.inventario;
+        const mover = async (item, para, x = 0, y = 0) => (await inv.moverNaGrade(item, { lugar: para, x, y, girado: false }, { avisar: false })).ok;
+        let ator, ficha;
+        try {
+          ator = await Actor.implementation.create({ name: 'C161 Ana', type: 'personagem', ownership: { default: 0 }, system: { moradia: { descricao: 'Apartamento' } }, items: [
+            pegar('casa:carryall-media'), pegar('core_gear:carryall'), pegar('core_gear:computer'), pegar('core_weapons:heavy-pistol', { system: { pente: { value: 5 } } }), pegar('core_weapons:light-melee')] });
+          const por = id => ator.items.find(item => item.getFlag(S, 'catalogo') === id);
+          const [m, p, pc, pistola, faca] = ['casa:carryall-media', 'core_gear:carryall', 'core_gear:computer', 'core_weapons:heavy-pistol', 'core_weapons:light-melee'].map(por);
+          // Os ids viram nomes, para comparar.
+          const nomes = texto => String(texto).replaceAll(m.id, 'M').replaceAll(p.id, 'P');
+          const onde = () => [m, p, pc, pistola, faca].map(item => nomes(g(item)));
+          const aba = () => ficha.element.querySelector('.tab.inventario');
+          const tocar = alvo => { alvo.scrollIntoView({ block: 'center' }); const c = alvo.getBoundingClientRect(); const p = { bubbles: true, cancelable: true, clientX: c.left + c.width / 2, clientY: c.top + c.height / 2, button: 0, pointerId: 1, isPrimary: true }; alvo.dispatchEvent(new PointerEvent('pointerdown', p)); window.dispatchEvent(new PointerEvent('pointerup', p)); };
+          const inicio = [await mover(m, 'corpo:mochila'), await mover(pc, 'mochila', 2, 3), await mover(pistola, 'mochila', 0, 0), await mover(p, 'esconderijo', 8, 0), await mover(faca, 'mochila:' + p.id, 1, 2)];
+          const vestida = onde();
+          // 1. O Guardar do menu da grade: ela vai para casa com tudo; a tela mostra o lugar dela, com os itens.
+          ficha = await inventario(ator);
+          await esperar(() => el(ficha, m));
+          tocar(el(ficha, m));
+          await esperar(() => aba().querySelector('.grade-painel [data-painel-principal]'));
+          const guardar = aba().querySelector('.grade-painel [data-painel-principal]').textContent.trim();
+          aba().querySelector('.grade-painel [data-painel-principal]').click();
+          await esperar(() => /^mochila:/.test(g(pc)) && el(ficha, pc)?.closest('[data-lugar]')?.dataset.lugar === 'mochila:' + m.id);
+          const guardada = [...onde(), m.system.uso, pc.system.uso, pistola.system.equipada];
+          const tela = [el(ficha, pc).closest('[data-lugar]').dataset.lugar === 'mochila:' + m.id, /Dentro de Carryall \\(média\\)/i.test(el(ficha, pc).closest('.grade-bloco').textContent), Boolean(lugar(ficha, 'mochila')), el(ficha, pc).closest('.grade-grades').dataset.grupo];
+          // 2. Com coisas, não se dobra; e o Desfazer traz tudo de volta.
+          const dobrou = await inv.moverNaGrade(p, { lugar: 'bolsos', x: 0, y: 0 }, { avisar: false });
+          await esperar(() => aba().querySelector('.grade-desfazer button'));
+          aba().querySelector('.grade-desfazer button').click();
+          await esperar(() => /^mochila:2/.test(g(pc)));
+          const desfeita = onde();
+          // 3. O item entra e sai da mochila de casa.
+          const entra = [await mover(pistola, 'mochila:' + p.id, 0, 0), nomes(g(pistola)), await mover(pistola, 'bolsos', 0, 0), pistola.system.equipada, await mover(pistola, 'mochila', 0, 0)];
+          // 4. Pelo uso (a ficha, uma macro): o conteúdo acompanha, e volta.
+          await m.update({ 'system.uso': 'guardado' });
+          await esperar(() => /^mochila:[^:]{16}:/.test(g(pc)) && /^mochila:[^:]{16}:/.test(g(pistola)));
+          const peloUso = [...onde().slice(1), g(m).split(':')[0], pc.system.uso];
+          await m.update({ 'system.uso': 'equipado' });
+          await esperar(() => g(m).startsWith('corpo:mochila') && g(pc) === 'mochila:2:3' && g(pistola) === 'mochila:0:0');
+          const deVolta = [...onde(), pc.system.uso];
+          // 5. Uma no lugar da outra, numa vez só.
+          const trocar = await inv.moverVarios(ator, { [m.id]: { lugar: 'esconderijo', x: 0, y: 0 }, [p.id]: { lugar: 'corpo:mochila', x: 0, y: 0 } }, { avisar: false });
+          const trocadas = [trocar.ok, ...onde(), inv.lugaresDe(ator).find(l => l.id === 'mochila').l];
+          // 6. O ARRUMAR não tira nada da que está em casa (a faca, na das costas, é dele: vai ao coldre vazio).
+          await mover(pc, 'mochila:' + m.id, 3, 1);
+          await inv.arrumarAtor(ator);
+          const arrumado = [pc, pistola].map(item => nomes(g(item)));
+          // 7. O Pôr nas costas do painel traz a de casa, com tudo; a outra, antes, para casa.
+          await mover(p, 'esconderijo', 8, 0);
+          await esperar(() => el(ficha, m) && !lugar(ficha, 'mochila'));
+          aba().querySelector('.grade-painel [data-painel="soltar"]')?.click();
+          tocar(el(ficha, m));
+          await esperar(() => /Pôr nas costas/i.test(aba().querySelector('.grade-painel [data-painel-principal]')?.textContent ?? ''));
+          const botao = aba().querySelector('.grade-painel [data-painel-principal]')?.textContent.trim();
+          aba().querySelector('.grade-painel [data-painel-principal]').click();
+          await esperar(() => g(m).startsWith('corpo:mochila') && /^mochila:3/.test(g(pc)));
+          const nasCostas = onde();
+          // 8. Apagar: a pergunta diz o que fica, e fica em "Para organizar".
+          const apagar = ficha.apagarItem(m, { perguntar: true });
+          await esperar(() => janela('dialog'));
+          const pergunta = janela('dialog').textContent.replace(/\\s+/g, ' ');
+          janela('dialog').querySelector('button[data-action="yes"]').click();
+          await apagar;
+          await esperar(() => !ator.items.has(m.id) && /^organizar/.test(g(pc)) && /^organizar/.test(g(pistola)));
+          const apagada = [/fica, em "Para organizar": (Computer, Heavy Pistol|Heavy Pistol, Computer)\\./.test(pergunta), ator.items.size, ...[pc, pistola, faca].map(item => nomes(g(item)).replace(/^organizar.*/, 'organizar'))];
+          return { inicio, vestida, guardar, guardada, tela, dobrou, desfeita, entra, peloUso, deVolta, trocadas, arrumado, botao, nasCostas, apagada };
+        } finally {
+          await ficha?.close();
+          await ator?.delete();
+        }
+      })()`);
+      const tudo = ['corpo:mochila:0:0', 'esconderijo:8:0', 'mochila:2:3', 'mochila:0:0', 'mochila:P:1:2'];
+      const { dobrou, guardar, botao, guardada, ...resto } = c161;
+      const esperado = {
+        inicio: [true, true, true, true, true], vestida: tudo, tela: [true, true, false, 'guardado'], desfeita: tudo,
+        entra: [true, 'mochila:P:0:0', true, false, true],
+        peloUso: ['esconderijo:8:0', 'mochila:M:2:3', 'mochila:M:0:0', 'mochila:P:1:2', 'esconderijo', 'guardado'], deVolta: [...tudo, 'carregando'],
+        trocadas: [true, 'esconderijo:0:0', 'corpo:mochila:0:0', 'mochila:M:2:3', 'mochila:M:0:0', 'mochila:1:2', 4], arrumado: ['mochila:M:3:1', 'mochila:M:0:0'],
+        nasCostas: ['corpo:mochila:0:0', 'esconderijo:8:0', 'mochila:3:1', 'mochila:0:0', 'coldre:0:0'], apagada: [true, 4, 'organizar', 'organizar', 'coldre:0:0']
+      };
+      return [JSON.stringify(resto) === JSON.stringify(esperado) && /^Guardar/i.test(guardar) && /^Pôr nas costas/i.test(botao) && !dobrou.ok && /tem coisas dentro/.test(dobrou.motivo)
+        && /^esconderijo/.test(guardada[0]) && JSON.stringify(guardada.slice(1)) === JSON.stringify(['esconderijo:8:0', 'mochila:M:2:3', 'mochila:M:0:0', 'mochila:P:1:2', 'guardado', 'guardado', false]), JSON.stringify(c161)];
+    });
+
+    await r.passo('C161: a mochila cheia muda de mãos com tudo: o Entregar e a troca (nas costas de quem não tem, "Para organizar" de quem tem, a arma com a munição que veio junto), o Desfazer da entrega, o contêiner (guardar, Pegar ela ou só uma coisa de dentro), a loja que a recusa cheia, o saque do derrotado e a revista com a devolução', async () => {
+      const c161 = await edge.evaluate(`(async () => {
+        ${DO_GRUPO}
+        const avisos = [], avisar = ui.notifications.warn;
+        const quadro = item => { const x = item?.getFlag(S, 'grade'); return x ? [x.lugar, x.x, x.y].join(':') : null; };
+        // A mochila de um ator e o que está nela: o lugar de cada um, com o id dela trocado por "ELA".
+        const retrato = ator => {
+          const ela = por(ator, 'casa:carryall-media');
+          if (!ela) return [null, ...ator.items.map(i => i.name).sort()];
+          const arma = por(ator, 'core_weapons:heavy-pistol'), balas = por(ator, 'core_ammo:heavy-pistol-basic'), pc = por(ator, 'core_gear:computer');
+          return [quadro(ela).replace(/:\\d+:\\d+$/, ''), ela.system.uso, ...[pc, arma, balas].map(i => (i ? quadro(i).replace(ela.id, 'ELA') : null)), arma?.system.pente.value ?? null, arma ? arma.system.carregada === balas?.id : null, balas?.system.quantidade ?? null];
+        };
+        const cheia = async (nome, mudar = {}) => {
+          const ator = await criar(nome, [pegar('casa:carryall-media'), pegar('core_gear:computer'), pegar('core_weapons:heavy-pistol', { system: { pente: { value: 5 } } }), pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 20 } })], { ownership: DONO, system: { moradia: { descricao: 'Apartamento' } }, ...mudar });
+          const [m, pc, arma, balas] = ['casa:carryall-media', 'core_gear:computer', 'core_weapons:heavy-pistol', 'core_ammo:heavy-pistol-basic'].map(id => por(ator, id));
+          await arma.update({ 'system.carregada': balas.id });
+          const foi = [await mover(m, 'corpo:mochila'), await mover(pc, 'mochila', 3, 2), await mover(arma, 'mochila', 0, 0), await mover(balas, 'mochila', 2, 0)];
+          if (!foi.every(Boolean)) throw new Error('C161: a mochila de ' + nome + ' não encheu: ' + foi);
+          return ator;
+        };
+        let cena;
+        try {
+          ui.notifications.warn = texto => { avisos.push(String(texto)); };
+          const ana = await cheia('C161 Ana');
+          const beto = await criar('C161 Beto', [pegar('core_ammo:heavy-pistol-basic', { system: { quantidade: 7 } })], { ownership: DONO, system: { moradia: { descricao: 'Apartamento' } } });
+          const caio = await criar('C161 Caio', [pegar('casa:carryall-grande')], { ownership: DONO, system: { moradia: { descricao: 'Apartamento' } } });
+          await mover(por(caio, 'casa:carryall-grande'), 'corpo:mochila');
+          const inicio = retrato(ana);
+          // 1. O Entregar: chega nas costas, com tudo no lugar; as balas dela não se juntam às dele. O Desfazer devolve.
+          const ela = de => ({ id: por(de, 'casa:carryall-media').id, quantidade: 1 });
+          const entrega = await api.trocas.executarEntrega(ana, beto, { itens: [ela(ana)], discreto: true });
+          await esperar(() => por(beto, 'casa:carryall-media'));
+          const dasCostas = por(beto, 'casa:carryall-media'), naMochila = beto.items.filter(i => g(i) === 'mochila');
+          const entregue = [entrega.ok, ana.items.size, beto.items.size, quadro(dasCostas), naMochila.map(i => i.name + '@' + quadro(i)).sort(), beto.items.filter(i => i.type === 'municao').map(i => i.system.quantidade).sort((a, b) => a - b)];
+          // 2. A troca, para quem já tem uma nas costas: "Para organizar", com o lugar dela cheio.
+          const regras = api.trocas.regras;
+          const troca = regras.entregaComoTroca({ id: foundry.utils.randomID(), de: api.trocas.atorPuro(beto), para: api.trocas.atorPuro(caio), itens: [ela(beto)], eb: 0 });
+          const feita = await api.trocas.executarTroca(troca, { a: beto, b: caio });
+          const trocada = [feita.ok, ...retrato(caio), beto.items.size];
+          // 3. Do personagem para o contêiner, e o Pegar de volta: cheia nos dois.
+          const caixa = await Actor.implementation.create({ name: 'C161 Caixa', type: 'conteiner', ownership: { default: 0 }, system: { tipo: 'saque' } });
+          const guardou = Boolean(await api.conteiner.levarItem(por(caio, 'casa:carryall-media'), caixa));
+          await esperar(() => caixa.items.size === 4);
+          const naCaixa = [guardou, ...retrato(caixa), caio.items.size];
+          const solto = await api.conteiner.pegarDoConteiner(caixa, por(caixa, 'core_gear:computer'), { para: beto });
+          await esperar(() => por(beto, 'core_gear:computer'));
+          const soUm = [Boolean(solto), por(beto, 'core_gear:computer').system.uso, g(por(beto, 'core_gear:computer')), caixa.items.size];
+          const pegou = Boolean(await api.conteiner.pegarDoConteiner(caixa, por(caixa, 'casa:carryall-media'), { para: ana }));
+          await esperar(() => ana.items.size === 3);
+          const pegada = [pegou, ...retrato(ana), caixa.items.size];
+          // A cópia do que está dentro dela (tirada quando ela estava em casa), no quadrado já ocupado: não fica por cima do outro.
+          const pcDela = por(ana, 'core_gear:computer') ?? por(ana, 'core_weapons:heavy-pistol'), copia = pcDela.toObject();
+          delete copia._id;
+          copia.flags[S].grade.lugar = 'mochila:' + por(ana, 'casa:carryall-media').id;
+          const [duplicado] = await ana.createEmbeddedDocuments('Item', [copia]);
+          const copiada = [quadro(pcDela).split(':')[0], Boolean(quadro(duplicado)), quadro(duplicado) !== quadro(pcDela)];
+          await duplicado.delete();
+          // 3b. Quem já tem uma igual, vazia e com um upgrade (a pilha que o C17 juntaria): a cheia não vira pilha com ela, no
+          // Entregar nem no contêiner.
+          const comUpgrade = async ator => {
+            const vazia = ator.items.find(i => i.getFlag(S, 'catalogo') === 'casa:carryall-media');
+            await ator.createEmbeddedDocuments('Item', [{ name: 'C161 Alça', type: 'upgrade', system: { instaladoEm: vazia.id } }]);
+          };
+          const dora = await criar('C161 Dora', [pegar('casa:carryall-media')], { ownership: DONO, system: { moradia: { descricao: 'Apartamento' } } });
+          await comUpgrade(dora);
+          const duas = ator => ator.items.filter(i => i.getFlag(S, 'catalogo') === 'casa:carryall-media').map(i => [i.system.quantidade, ator.items.filter(o => g(o) === 'mochila:' + i.id || (g(i) === 'corpo:mochila' && g(o) === 'mochila')).length].join(':')).sort();
+          const paraDora = await api.trocas.executarEntrega(ana, dora, { itens: [ela(ana)], discreto: true });
+          await esperar(() => dora.items.size >= 5, 20);
+          const iguais = [paraDora.ok, duas(dora)];
+          await caixa.createEmbeddedDocuments('Item', [pegar('casa:carryall-media')]);
+          await comUpgrade(caixa);
+          const daDora = () => dora.items.find(i => i.getFlag(S, 'catalogo') === 'casa:carryall-media' && (g(i) === 'corpo:mochila' || dora.items.some(o => g(o) === 'mochila:' + i.id)));
+          await api.conteiner.levarItem(daDora(), caixa);
+          await esperar(() => caixa.items.size >= 5, 20);
+          iguais.push(duas(caixa), dora.items.size);
+          await api.conteiner.pegarDoConteiner(caixa, caixa.items.find(i => caixa.items.some(o => g(o) === 'mochila:' + i.id)), { para: ana });
+          await esperar(() => ana.items.size === 3);
+          iguais.push(caixa.items.size, duas(ana));
+          // 4. A loja: cheia, não; nada muda.
+          const loja = await Actor.implementation.create({ name: 'C161 Loja', type: 'conteiner', ownership: { default: 0 }, system: { tipo: 'loja', dinheiro: 1000 } });
+          avisos.length = 0;
+          const vendeu = await api.conteiner.levarItem(por(ana, 'casa:carryall-media'), loja);
+          const naLoja = [Boolean(vendeu), loja.items.size, ana.items.size, avisos.some(a => /tem coisas dentro/.test(a))];
+          // 5. A revista: apreender a mochila leva tudo; a devolução põe de volta nas costas.
+          const antes = retrato(ana);
+          const revista = api.grupo.revistaDe(ana).map(grupo => [grupo.id, grupo.itens.map(i => i.nome).sort()]);
+          const preso = await api.grupo.apreender(ana, [por(ana, 'casa:carryall-media').id]);
+          const apreendida = [ana.items.size, ...retrato(preso)];
+          const devolveu = await api.grupo.devolver(preso);
+          const devolvida = [devolveu, JSON.stringify(retrato(ana)) === JSON.stringify(antes)];
+          // 6. O derrotado: a mochila dele é uma linha, com o que está dentro, e vai cheia para o saque.
+          const npc = await cheia('C161 NPC', { ownership: {}, prototypeToken: { actorLink: true } });
+          cena = await Scene.implementation.create({ name: 'C161 Beco', width: 1000, height: 1000 });
+          await cena.createEmbeddedDocuments('Token', [(await npc.getTokenDocument({ x: 100, y: 100 }, { parent: cena })).toObject()]);
+          const [daCena] = api.grupo.npcsDaCena(cena);
+          const lista = daCena.itens.map(i => [i.nome, i.dentro.length]);
+          const saque = await api.grupo.juntarSaque([{ ...daCena, itens: daCena.itens.map(i => i.id), dinheiro: 0 }], { nome: 'C161 Saque', cena });
+          const saqueada = [lista, npc.items.size, ...retrato(saque)];
+          return { inicio, entregue, trocada, naCaixa, soUm, pegada, copiada, iguais, naLoja, revista, apreendida, devolvida, saqueada };
+        } finally {
+          ui.notifications.warn = avisar;
+          await limpar(/^C161 |de C161 /);
+          await cena?.delete();
+        }
+      })()`);
+      const cheia = ['mochila:ELA:3:2', 'mochila:ELA:0:0', 'mochila:ELA:2:0', 5, true, 20];
+      const esperado = {
+        inicio: ['corpo:mochila', 'equipado', 'mochila:3:2', 'mochila:0:0', 'mochila:2:0', 5, true, 20],
+        entregue: [true, 0, 5, 'corpo:mochila:0:0', ['Computer@mochila:3:2', 'Heavy Pistol (Basic)@mochila:2:0', 'Heavy Pistol@mochila:0:0'], [7, 20]],
+        trocada: [true, 'organizar', 'carregando', ...cheia, 1], naCaixa: [true, 'conteudo', 'carregando', ...cheia, 1],
+        soUm: [true, 'carregando', 'bolsos', 3], pegada: [true, 'corpo:mochila', 'equipado', null, 'mochila:0:0', 'mochila:2:0', 5, true, 20, 0],
+        copiada: ['mochila', true, true], iguais: [true, ['1:0', '1:2'], ['1:0', '1:2'], 2, 2, ['1:2']],
+        naLoja: [false, 0, 3, true], revista: [['vista', ['Carryall (média)']], ['mochila', ['Heavy Pistol', 'Heavy Pistol (Basic)']]],
+        apreendida: [0, 'conteudo', 'guardado', null, ...cheia.slice(1)], devolvida: [true, true],
+        saqueada: [[['Carryall (média)', 3]], 0, 'conteudo', 'guardado', ...cheia]
+      };
+      const faltas = Object.keys(esperado).filter(campo => JSON.stringify(c161[campo]) !== JSON.stringify(esperado[campo]));
+      return [!faltas.length, JSON.stringify(faltas.length ? Object.fromEntries(faltas.map(campo => [campo, [c161[campo], esperado[campo]]])) : c161)];
     });
 
     await r.passo('C151: a janela Grupo do mestre: o botão na aba de Atores, um quadro por personagem de jogador (o NPC fica de fora), com a arma, as recargas, a cura, a granada e os eddies; redesenha quando um muda; o nome abre a ficha; o jogador não tem', async () => {
@@ -26654,6 +26980,51 @@ module.exports = async ({ edge, servidores, r }) => {
       }
     });
 
+    await r.passo('C161: a mochila cheia da wiki para a mesa: o que o jogador pôs na mochila antes da importação chega dentro dela, nas costas ou em casa; com o personagem na mesa, mandar a mochila para casa pela wiki leva o que está nela', async () => {
+      const criar = async (nome, uso) => {
+        const resultado = { ...nomad.resultado, veiculos: [], itens: [{ uid: 'c161agent', id: 'core_gear:agent', qtd: 1, uso: 'carregando' }, { uid: 'c161pc', id: 'core_gear:computer', qtd: 1, uso: 'guardado' }, { uid: 'c161mochila', id: 'casa:carryall-media', qtd: 1, uso }] };
+        const { personagem } = await api('/api/personagens', 'POST', { nome, role: 'nomad', resultado });
+        const mover = (item, lugar, x, y) => api(`/api/personagens/${personagem.id}/inventario/ops`, 'POST', { tipo: 'mover', item, para: { lugar, x, y, girado: false } });
+        const dentro = uso === 'equipado' ? 'mochila' : 'mochila:c161mochila';
+        await mover('c161agent', dentro, 4, 4);
+        await mover('c161pc', dentro, 0, 2);
+        return personagem.id;
+      };
+      await edge.evaluate(`game.settings.set('${S}', 'wikiUrl', ${JSON.stringify(wiki)}).then(() => true)`);
+      const ids = [await criar('Teste C161 Costas', 'equipado'), await criar('Teste C161 Casa', 'guardado')];
+      const chegou = await edge.evaluate(`(async () => {
+        const S = game.system.id, api = game.system.api, resposta = [];
+        const esperar = async (teste, vezes = 100) => { for (let i = 0; i < vezes && !teste(); i++) await new Promise(r => setTimeout(r, 100)); return teste(); };
+        const atores = [];
+        try {
+          for (const id of ${JSON.stringify(ids)}) {
+            const { ator } = await api.wiki.importarPersonagem(id, '');
+            atores.push(ator);
+            const [m, agent, pc] = ['c161mochila', 'c161agent', 'c161pc'].map(uid => ator.items.find(i => i.getFlag(S, 'wikiUid') === uid));
+            const g = item => { const x = item.getFlag(S, 'grade'); return [x.lugar.replace(m.id, 'ELA'), x.x, x.y].join(':'); };
+            const onde = () => [g(m).split(':').slice(0, -2).join(':'), g(agent), g(pc), agent.system.uso];
+            resposta.push(onde());
+            if (resposta.length > 1) continue;
+            // A linha da ficha da mesa leva os lugares e a mochila; o pedido da wiki passa pela mesma regra.
+            const ligada = game.settings.get(S, 'wikiMesa');
+            await game.settings.set(S, 'wikiMesa', true);
+            try {
+              await api.wiki.mandarFicha(ator);
+              const url = '/api/personagens/' + id + '/inventario/ops';
+              const pedido = await fetch(game.settings.get(S, 'wikiUrl').replace(/\\/+$/, '') + url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo: 'mover', item: m.id, para: { lugar: 'esconderijo', x: 0, y: 0, girado: false } }) });
+              resposta.push([pedido.status]);
+              await api.inventario.aplicarDaWiki();
+              await esperar(() => /^mochila:ELA/.test(g(agent)));
+              resposta.push(onde());
+            } finally { await game.settings.set(S, 'wikiMesa', ligada); }
+          }
+          return resposta;
+        } finally { for (const ator of atores) await ator.delete(); }
+      })()`);
+      const esperado = [['corpo:mochila', 'mochila:4:4', 'mochila:0:2', 'carregando'], [201], ['esconderijo', 'mochila:ELA:4:4', 'mochila:ELA:0:2', 'guardado'], ['esconderijo', 'mochila:ELA:4:4', 'mochila:ELA:0:2', 'guardado']];
+      return [JSON.stringify(chegou) === JSON.stringify(esperado), JSON.stringify(chegou)];
+    });
+
     await r.passo('C114: sem o mestre, o jogador dono aplica o que veio da wiki (com o mestre, não; com dois donos, só o de menor id), e manda o inventário de volta; em combate, a mesa recusa a mudança de uso que estava na fila (mudar de quadrado no mesmo uso passa)', async () => {
       const regra = await import(pathToFileURL(path.join(servidores.raiz, 'foundry-sistema', 'scripts', 'compartilhado', 'regras-grade.mjs')).href);
       const atorId = await edge.evaluate(`(async () => {
@@ -26752,7 +27123,7 @@ module.exports = async ({ edge, servidores, r }) => {
       }
     });
 
-    await r.passo('C115: a mochila média e a grande do catálogo: a grande nas costas (com outro nome) abre a grade 6×6; tirada das costas, o que estava nela vai para "Para organizar"; a média dá a grade 5×5; guardadas, cada uma do tamanho dela; a Grapple Gun 2×1', async () => {
+    await r.passo('C115: a mochila média e a grande do catálogo: a grande nas costas (com outro nome) abre a grade 6×6; tirada das costas, o que estava nela continua nela (o C161); a média dá a grade 5×5; guardadas, cada uma do tamanho dela; a Grapple Gun 2×1', async () => {
       const c115 = await edge.evaluate(`(async () => {
         const S = game.system.id;
         const api = game.system.api.inventario;
@@ -26779,11 +27150,11 @@ module.exports = async ({ edge, servidores, r }) => {
           const comAGrande = mochila();
           const noCanto = (await api.moverNaGrade(pc, { lugar: 'mochila', x: 4, y: 4, girado: false }, { avisar: false })).ok;
           const pcNoCanto = g(pc);
-          // A grande (com outro nome) sai das costas para o esconderijo: a mochila some, e o computador vai para "Para organizar"
-          // (a reconciliação, pela mochila do catálogo).
+          // A grande (com outro nome) sai das costas para o esconderijo: o lugar "mochila" some, e o computador vai dentro dela,
+          // no mesmo canto (o C161).
           const guardou = (await api.moverNaGrade(grande, { lugar: 'esconderijo', x: 0, y: 0, girado: false }, { avisar: false })).ok;
-          await esperar(() => mochila() === null && g(pc)?.[0] === 'organizar');
-          const semAGrande = [mochila(), g(pc)?.[0]];
+          await esperar(() => mochila() === null && g(pc)?.[0] === 'mochila:' + grande.id);
+          const semAGrande = [mochila(), g(pc)?.[0] === 'mochila:' + grande.id, ...(g(pc) ?? []).slice(1)];
           // A média nas costas: a grade 5×5; o canto 4,4 não cabe o computador (2×2), o 3,3 cabe.
           const trocou = (await api.moverNaGrade(media, { lugar: 'corpo:mochila', x: 0, y: 0, girado: false }, { avisar: false })).ok;
           await esperar(() => JSON.stringify(mochila()) === '[5,5]');
@@ -26800,7 +27171,7 @@ module.exports = async ({ edge, servidores, r }) => {
       })()`);
       const esperado = {
         quantos: [4, 4], doCatalogo: [['Mochila do Rato', 100, 'G', 'casa:carryall-grande'], ['Carryall (média)', 50, 'M', 'casa:carryall-media']], semMochila: null,
-        nasCostas: true, comAGrande: [6, 6], noCanto: true, pcNoCanto: ['mochila', 4, 4], guardou: true, grandeGuardada: ['esconderijo', 0, 0], semAGrande: [null, 'organizar'],
+        nasCostas: true, comAGrande: [6, 6], noCanto: true, pcNoCanto: ['mochila', 4, 4], guardou: true, grandeGuardada: ['esconderijo', 0, 0], semAGrande: [null, true, 4, 4],
         trocou: true, comAMedia: [5, 5], pcDepois: [false, true, ['mochila', 3, 3]], medidas: [[3, 3], [2, 3], [2, 1]]
       };
       return [JSON.stringify(c115) === JSON.stringify(esperado), JSON.stringify(c115)];

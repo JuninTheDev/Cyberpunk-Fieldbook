@@ -44,11 +44,12 @@ function documentoDeItem(id, { ator = null, mudar = null } = {}) {
 // conteúdo de 2077 fica nos compêndios dele: as armas com os Rebuilds e a munição Smart melhorada do Mission Kit, e o
 // cyberware com a droga do Kit (Immunoblockers), como no cpr-2077. Os Black ICE da tabela da wiki (o Black ICE próprio do
 // netrunner) entram no de Netrunning. O Black Chrome (o C48, com o Black Chrome Plus) fica em três, como as páginas da
-// wiki: armas (com a munição e os acessórios), cyberware, e moda e equipamento.
+// wiki: armas (com a munição e os acessórios), cyberware, e moda e equipamento. A mochila média e a grande (a regra da casa, o
+// C115) vão no Equipamento, com o Carryall (o C160).
 const BLACK_CHROME = ['black-chrome_', 'dlc_black-chrome-plus:'];
 export const PACKS_DE_ITENS = {
   armas: ['core_', ['arma']], armaduras: ['core_', ['armadura']], municao: ['core_', ['municao']], cyberware: ['core_', ['cyberware']],
-  equipamento: ['core_', ['equipamento']], roupas: ['core_', ['roupa']], drogas: ['core_', ['droga']], netrunning: [['core_', 'black-ice:'], ['cyberdeck', 'programa']],
+  equipamento: [['core_', 'casa:'], ['equipamento']], roupas: ['core_', ['roupa']], drogas: ['core_', ['droga']], netrunning: [['core_', 'black-ice:'], ['cyberdeck', 'programa']],
   upgrades: ['core_', ['upgrade']], veiculos: ['core_', ['veiculo']], lesoes: ['core_', ['lesao']],
   'armas-2077': ['armas-2077:', ['arma', 'municao', 'upgrade']], 'cyberware-2077': ['cyberware-2077:', ['cyberware', 'droga']], 'netrunning-2077': ['netrunning-2077:', ['cyberdeck', 'programa']],
   'black-chrome-armas': [BLACK_CHROME, ['arma', 'municao', 'upgrade']], 'black-chrome-cyberware': [BLACK_CHROME, ['cyberware']],

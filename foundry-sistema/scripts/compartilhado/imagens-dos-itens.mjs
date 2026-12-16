@@ -42,7 +42,8 @@ export function familiaPeloTipo({ type, tipo, system = {}, compat = null } = {})
     default: return null;
   }
 }
-export const familiaDoItem = item => DO_CATALOGO.get(item?.catalogo) ?? familiaPeloTipo(item);
+// O equipamento com o tamanho de mochila (o C160) é uma mochila, de onde quer que venha.
+export const familiaDoItem = item => (item?.mochila ? 'mochila' : DO_CATALOGO.get(item?.catalogo) ?? familiaPeloTipo(item));
 
 // A imagem: a que o mestre escolheu fica; no lugar do ícone neon do tipo (ou de nenhuma), a da família. pasta: onde estão
 // os arquivos (cada lado tem o endereço dele). Sem família, a que o item tinha.

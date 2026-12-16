@@ -1936,10 +1936,10 @@
     return gradeCarregando;
   }
   // No celular, duas abas (o C146): o que está com o personagem (o corpo, os bolsos, o cinto, a mochila) e o que ficou
-  // guardado (o esconderijo e os porta-malas). A escolhida fica lembrada nesta página.
+  // guardado (o esconderijo, os porta-malas e as mochilas fora das costas). A escolhida fica lembrada nesta página.
   const GRADE_GROUPS = [['comigo', 'Comigo'], ['guardado', 'Guardado']];
-  const tabOfPlace = id => (id === 'esconderijo' || String(id).startsWith('veiculo:') ? 'guardado' : 'comigo');
-  const groupOfPlace = id => (id === 'bolsos' || id === 'cinto' ? 'bolsos' : String(id).startsWith('veiculo:') ? 'veiculos' : id);
+  const tabOfPlace = id => (id === 'esconderijo' || /^(veiculo|mochila):/.test(id) ? 'guardado' : 'comigo');
+  const groupOfPlace = id => (id === 'bolsos' || id === 'cinto' ? 'bolsos' : String(id).startsWith('veiculo:') ? 'veiculos' : String(id).startsWith('mochila:') ? 'mochilas' : id);
   let gradeGroup = 'comigo';
   // Cada aba com a ocupação das grades dela (o C132).
   const groupTabs = (lugares, itens = [], body = 0) => {

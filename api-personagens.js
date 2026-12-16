@@ -1331,7 +1331,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
                 if (inPlay(doc)) return { status: 409, data: { erro: `${doc.nome || 'Este personagem'} já foi para a mesa: mexa pela grade da mesa.` } };
                 const checked = inventory.checkCreationMove(loaded, doc, input);
                 if (checked.motivo) return { status: 409, data: { erro: checked.motivo } };
-                doc.inventarioCriacao = { ...(doc.inventarioCriacao || {}), [checked.item]: checked.para };
+                doc.inventarioCriacao = { ...(doc.inventarioCriacao || {}), ...checked.lugares };
                 return null;
               });
               if (!done.status) notifySheet(id, new Date().toISOString());

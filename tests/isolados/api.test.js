@@ -654,6 +654,31 @@ test('C113 (parte 2): a grade antes da importação: o dono e o mestre a veem e 
   assert.match(r.json.erro, /ainda não está na mesa do Foundry 14/);
 });
 
+test('C161: a mochila na grade da criação: tirada das costas, o que está nela vai junto e fica salvo; de volta às costas, volta com ela; com coisas, não se dobra', async t => {
+  const servidor = criarServidorIsolado(t);
+  const mestre = await servidor.entrarComoMestre();
+  const jogador = await criarJogador(servidor, mestre, 'Ana');
+  const resultado = { stats: { BODY: 6 }, moradia: { moradia: 'Quitinete', aluguel: 1500 }, itens: [
+    { uid: 'mochila', id: 'casa:carryall-media', qtd: 1, uso: 'equipado' }, { uid: 'agent', id: 'core_gear:agent', qtd: 1, uso: 'carregando' }, { uid: 'pc', id: 'core_gear:computer', qtd: 1, uso: 'guardado' }] };
+  const criado = await servidor.pedir('/api/personagens', { method: 'POST', cookie: jogador.cookie, body: { nome: 'Ricky', resultado } });
+  const ops = `/api/personagens/${criado.json.personagem.id}/inventario/ops`;
+  const mover = (item, lugar, x = 0, y = 0) => servidor.pedir(ops, { method: 'POST', cookie: jogador.cookie, body: { tipo: 'mover', item, para: { lugar, x, y, girado: false } } });
+  const onde = async () => {
+    const { projetado, lugares } = (await servidor.pedir(ops, { cookie: jogador.cookie })).json;
+    return [...['mochila', 'agent', 'pc'].map(id => { const { grade } = projetado.find(item => item.id === id); return [grade.lugar, grade.x, grade.y].join(':'); }), lugares.filter(lugar => lugar.id.startsWith('mochila')).map(lugar => lugar.id).join()];
+  };
+  assert.equal((await onde())[0], 'corpo:mochila:0:0');
+  assert.equal((await mover('agent', 'mochila', 4, 4)).status, 200);
+  assert.equal((await mover('mochila', 'esconderijo', 4, 0)).status, 200);
+  assert.deepEqual((await onde()).filter((_, i) => i !== 2), ['esconderijo:4:0', 'mochila:mochila:4:4', 'mochila:mochila']);
+  // Dentro dela, em casa; e ela cheia não vai no bolso.
+  assert.equal((await mover('pc', 'mochila:mochila', 0, 0)).status, 200);
+  const dobrar = await mover('mochila', 'bolsos');
+  assert.deepEqual([dobrar.status, /tem coisas dentro/.test(dobrar.json.erro)], [409, true]);
+  assert.equal((await mover('mochila', 'corpo:mochila')).status, 200);
+  assert.deepEqual(await onde(), ['corpo:mochila:0:0', 'mochila:4:4', 'mochila:0:0', 'mochila']);
+});
+
 test('C114: as travas no servidor: em combate (o que a mesa mandou), a wiki só move dentro do mesmo uso; com a mesa aberta (o Foundry com um mundo aberto), nada entra nem sai do esconderijo e do porta-malas', async t => {
   const { pathToFileURL } = require('node:url');
   const regras = await import(pathToFileURL(path.join(__dirname, '..', '..', 'foundry-sistema', 'scripts', 'compartilhado', 'regras-grade.mjs')).href);

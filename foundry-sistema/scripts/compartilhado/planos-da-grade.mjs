@@ -1,7 +1,7 @@
 // Os planos que mexem em vários itens de uma vez (o C147 e o C149): empunhar trocando com o que está na mão e aplicar um
 // kit de missão. Só a conta: cada função devolve para onde vai cada item, sem mexer em nada; quem aplica (o moverVarios do
 // inventario-grade.mjs) confere de novo. Sem o Foundry, para o G3 rodar.
-import { arrumar, conferirLugar, EMPILHAVEIS, encaixesDoItem, quantidadeDaPilha, tamanhoDoItem, usoDoItem } from './regras-grade.mjs';
+import { arrumar, conferirLugar, EMPILHAVEIS, encaixesDoItem, lugarDentro, mochilaNasCostas, quantidadeDaPilha, tamanhoDoItem, usoDoItem } from './regras-grade.mjs';
 
 const MAOS = ['corpo:maoPrincipal', 'corpo:maoSecundaria'];
 const noEncaixe = lugar => ({ lugar, x: 0, y: 0, girado: false });
@@ -53,10 +53,18 @@ export function kitDoInventario(itens) {
 }
 const serve = (linha, item) => item.type === linha.tipo && item.name === linha.nome && (item.catalogo ?? '') === (linha.catalogo ?? '');
 
+// A mochila das costas cabe em casa ou no carro, do jeito que está? Null quando cabe.
+function conferirGuardar(mochila, itens, lugaresDe, body) {
+  const outros = itens.map(item => (item.id === mochila.id ? { ...item, grade: null } : item));
+  const destino = arrumar([{ ...mochila, uso: 'guardado' }], lugaresDe(outros), { body, fixos: naGrade(outros).map(item => ({ item, grade: item.grade })) })[mochila.id];
+  return destino && destino.lugar !== 'organizar' ? null : 'sem espaço';
+}
+
 // O que muda para o personagem ficar com o kit. kit: as linhas do kitDoInventario; itens: os de agora, com a grade e o qtd;
 // lugaresDe(itens): os lugares com os itens assim (a mochila do kit faz o lugar dela). O que é do kit vai para o lugar
 // guardado nele, ou para outro do mesmo uso; o que está com o personagem e não é do kit vai para o esconderijo ou o
-// porta-malas. Devolve { grades, vao: [{ nome, para }], guardam: [{ nome, para }], naoCabem: [{ nome, motivo }], faltam:
+// porta-malas. A mochila que sai das costas guarda o que está nela (o C161); a que volta com o kit se esvazia do que não é
+// do kit. Devolve { grades, vao: [{ nome, para }], guardam: [{ nome, para }], naoCabem: [{ nome, motivo }], faltam:
 // [{ nome, qtd }] }: o que não cabe fica onde está, e a conta diz.
 export function planoDoKit(kit, itens, lugaresDe, { body = 0 } = {}) {
   const comTamanho = naGrade(itens);
@@ -74,13 +82,21 @@ export function planoDoKit(kit, itens, lugaresDe, { body = 0 } = {}) {
     if (falta) faltam.push({ nome: linha.nome, qtd: falta });
   }
   const doKit = comTamanho.filter(item => usados.has(item.id));
-  const sobra = comTamanho.filter(item => !usados.has(item.id) && comEle(item));
+  const antes = mochilaNasCostas(itens)?.id ?? null;
+  const depois = doKit.find(item => usados.get(item.id).grade.lugar === 'corpo:mochila')?.id ?? null;
+  const sai = antes !== null && antes !== depois && !conferirGuardar(itens.find(item => item.id === antes), itens, lugaresDe, body) ? antes : null;
+  const dentro = item => sai !== null && !usados.has(item.id) && item.grade.lugar === 'mochila';
+  const volta = item => depois !== null && depois !== antes && item.grade.lugar === lugarDentro(depois);
+  const sobra = comTamanho.filter(item => !usados.has(item.id) && (comEle(item) || volta(item)) && !dentro(item));
   // Os lugares de depois: com os itens do kit já no lugar deles (a mochila nas costas, ou fora delas).
-  const imaginado = itens.map(item => (usados.has(item.id) ? { ...item, grade: usados.get(item.id).grade } : sobra.includes(item) ? { ...item, grade: null } : item));
+  const imaginado = itens.map(item => (usados.has(item.id) ? { ...item, grade: usados.get(item.id).grade } : sobra.includes(item) ? { ...item, grade: null }
+    : item.grade && dentro(item) ? { ...item, grade: { ...semRev(item.grade), lugar: lugarDentro(sai) } } : item));
   const lugares = lugaresDe(imaginado);
   const nomeDe = lugar => lugares.find(outro => outro.id === lugar)?.nome ?? lugar;
-  const estado = comTamanho.filter(item => !usados.has(item.id) && !sobra.includes(item)).map(item => ({ item, grade: item.grade }));
+  const noLugarDeDepois = new Map(imaginado.map(item => [item.id, item]));
+  const estado = comTamanho.filter(item => !usados.has(item.id) && !sobra.includes(item)).map(item => ({ item, grade: noLugarDeDepois.get(item.id).grade }));
   const grades = {};
+  for (const { item, grade } of estado) if (!igual(item.grade, grade)) grades[item.id] = semRev(grade);
   const [vao, guardam, naoCabem] = [[], [], []];
   const por = (item, grade, lista) => {
     estado.push({ item, grade });
@@ -107,7 +123,8 @@ export function planoDoKit(kit, itens, lugaresDe, { body = 0 } = {}) {
     else fica(item, conferirLugar(lugares, estado, item, grade, { body }) ?? 'sem espaço');
   }
   const ordem = item => { const t = tamanhoDoItem(item); return t.l * t.a; };
-  for (const item of [...sobra].sort((a, b) => ordem(b) - ordem(a))) {
+  // A mochila que sai vai primeiro: o espaço dela em casa já foi conferido.
+  for (const item of [...sobra].sort((a, b) => (b.id === sai) - (a.id === sai) || ordem(b) - ordem(a))) {
     const longe = arrumar([{ ...item, uso: 'guardado' }], lugares, { body, fixos: estado })[item.id];
     if (longe && longe.lugar !== 'organizar') por(item, longe, guardam);
     else fica(item, 'não é do kit, e não há espaço no esconderijo nem no porta-malas');

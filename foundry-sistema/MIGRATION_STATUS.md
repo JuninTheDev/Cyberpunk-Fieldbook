@@ -12175,6 +12175,40 @@ Commit anterior: `63f011ca` (a reserva do C42; o usuário confirmou em 2026-10-2
 - **Fica para o próximo:** as decisões do mestre do ciclo 259 (o coldre como "fácil acesso"; o recarregar com a munição
   do esconderijo).
 
+### Ciclo 271 (2026-12-16): C160 e C161, as mochilas sem código e o conteúdo preso a elas (sessão KouArt)
+
+- **Origem:** o pedido do usuário de 2026-12-16: a Carryall média e a grande no compêndio, criar a mochila e mudar o tamanho
+  dela pelo Foundry, sem código, e o que está dentro continuar dentro quando ela sai das costas ou muda de mãos. O CORE
+  0.92.4 não tem mochila com espaço: é tudo regra da casa.
+- **Entrega (C160):**
+  - `build/compendios.mjs`: o compêndio Equipamento leva também os itens da casa (a média e a grande).
+  - `regras-mochila.mjs` e a ficha do equipamento: o campo Mochila (P, M, G ou o tamanho próprio, até 6×10) grava a flag
+    `mochila`, que antes só se punha por macro; só o mestre muda. "Criar item > Mochila", na ficha e no contêiner.
+  - O equipamento com a flag usa a figura da mochila, de onde quer que venha.
+- **Entrega (C161):**
+  - `regras-grade.mjs`: fora das costas, a mochila faz o lugar `mochila:<id>` ("Dentro de…"), guardado. Ir às costas ou sair
+    delas só troca o nome do lugar (`levarOConteudo`): o quadrado de cada coisa é o mesmo.
+  - `inventario-grade.mjs`, `planos-da-grade.mjs`: vale pelo arraste, pelo uso, pelo Desfazer, pelo ARRUMAR e pelos kits. O
+    tamanho que diminui e a mochila apagada mandam o que não cabe para "Para organizar".
+  - `conteiner.mjs`, `trocas/executar.mjs`, `regras-saque.mjs`, `revista.mjs`: o Entregar, a troca, o contêiner, o saque, a
+    revista e a devolução levam o conteúdo, com ids novos e a munição da arma religada. Cheia, ela não vira pilha com
+    outra igual, e a loja e a banca a recusam.
+  - A wiki (`api-inventario.js`, `criador.js`): a mesma grade, na criação e na ficha da mesa; a importação leva o conteúdo.
+- **O que mudou de antes, por decisão do usuário:** o conteúdo da mochila tirada das costas ia para o esconderijo ou para "Para
+  organizar"; agora fica nela. O G3 do C107, o C108 e o C115 do G4 passaram a esperar isso.
+- **Leituras minhas, para o mestre corrigir se quiser:**
+  - guardada, ela ocupa pelo espaço que tem por dentro: até 4 quadrados, 1×1; até 16, 2×2; até 25, 2×3; mais, 3×3;
+  - com coisas, ela não entra no bolso, no cinto nem em outra mochila; vazia, entra;
+  - o que está nela fora das costas conta como guardado: a munição e a droga de lá não estão à mão;
+  - na revista, o que está na mochila vestida continua aparecendo item por item, e apreender a mochila leva tudo.
+- **Testes de referência:** G3, `mochila.test.mjs` (24). Isolado, "C161: a mochila na grade da criação". A wiki, "C161: a
+  mochila fora das costas" no `inventario`, no celular e na tela cheia. G4, quatro passos, "C160" e "C161".
+- **Portões:** G1 e G2 limpos; G3 1077/1077; G4 409/409; os isolados, 274 de 275 (um pulado); a wiki: `inventario` 10/10, `criador` 68/68, `trocas` 11/11, `jogadores` 27/27, `app` 6/6, `documentos` 11/11 e `base` 25/25.
+- **Mutações:** 87 de 88 caíram: 60 no G3, 1 no isolado e 26 no G4. Seis tinham sobrevivido na primeira rodada, e os testes foram
+  reforçados (a cópia sobre um quadrado ocupado; a mochila igual, vazia e com upgrade, que é a pilha que o C17 juntaria). A
+  que sobra deixa o `mochila` do formulário seguir no envio: o Foundry descarta o campo que o item não tem, e nada muda.
+  Uma sétima mostrou código sem uso (a ordem das mochilas na importação), que saiu. Os arquivos voltaram pelo md5.
+
 ### Ciclo 270 (2026-12-16): C159, o aviso ao dividir uma pilha (sessão KouArt)
 
 - **Origem:** a dúvida aberta no ciclo 269; o usuário decidiu em 2026-12-16: sem upgrade na pilha, sem aviso.

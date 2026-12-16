@@ -7,14 +7,14 @@ import { registrarAcaoDoGrupo } from './grupo-mesa.mjs';
 import { mudarDeMaos } from './mudar-de-maos.mjs';
 import { itemNaRegra } from './regras-grade-ator.mjs';
 import { revistar } from './regras-revista.mjs';
-import { alturaQueCabe } from './regras-saque.mjs';
+import { alturaQueCabe, mochilaDe } from './regras-saque.mjs';
 import { ligarCaixas, linhaDoItem } from './saque-da-cena.mjs';
 
 const { DialogV2 } = foundry.applications.api;
 export const FLAG_DA_APREENSAO = 'apreendidoDe';
-const DICA = { vista: '', escondido: 'Achar pede Esconder/Revelar Objeto.', mochila: 'Só abrindo a mochila.', cyberware: 'Não se apreende: está no corpo.', organizar: '' };
+const DICA = { vista: '', escondido: 'Achar pede Esconder/Revelar Objeto.', mochila: 'Só abrindo a mochila. Apreender a mochila leva tudo o que está nela.', cyberware: 'Não se apreende: está no corpo.', organizar: '' };
 const avisarMesa = (ator, texto) => ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ actor: ator }), content: `<div class="${SISTEMA} cartao revista"><p>${texto}</p></div>` });
-const deCima = conteiner => conteiner.items.filter(item => !conteiner.items.has(item.system.instaladoEm));
+const deCima = conteiner => conteiner.items.filter(item => !conteiner.items.has(item.system.instaladoEm) && !mochilaDe(item, conteiner.items.contents));
 
 // A revista de um personagem: os grupos, com os itens { id, nome, quantidade, presa }. presa: a arma do cyberware aberta, que
 // está à vista e não se apreende. O ocultável é o do documento: a modificação da arma o muda.
