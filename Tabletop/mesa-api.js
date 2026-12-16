@@ -2055,7 +2055,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   async function route(request, response, pathname) {
     const identity = who(request);
     if (identity.papel === 'visitante') return json(response, 401, { erro: 'Entre com o seu código para usar a mesa.' });
-    if (pathname === '/api/mesa/campanhas' && request.method === 'GET') return json(response, 200, { campanhas: campanhasPara(identity) });
+    if (pathname === '/api/mesa/campanhas' && request.method === 'GET') return json(response, 200, { papel: identity.papel, campanhas: campanhasPara(identity) });
     const query = new URL(request.url, 'http://localhost').searchParams;
     const campaignId = campaignFor(identity, query.get('campanha'));
     if (!campaignId) return json(response, 404, { erro: 'Campanha não encontrada.' });

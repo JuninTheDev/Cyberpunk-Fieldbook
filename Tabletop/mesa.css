@@ -379,6 +379,13 @@ body.barra-recolhida .abas-recolher svg { transform: rotate(180deg); }
 .erro { color: var(--r) !important; }
 .entrar-teste { display: grid; gap: 6px; padding-top: 12px; border-top: 1px dashed var(--l); }
 .entrar-teste p { font: 11px var(--lbl); text-transform: uppercase; }
+/* Quem entra (mesa-entrada.js): o aviso da mesa no Foundry, da aba que saiu, e a marca de que só o mestre entra. */
+.caixa a:not(.botao) { color: var(--c); }
+.caixa.entrada > div:first-of-type { display: grid; gap: 8px; }
+.entrada-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.entrada-botoes a { text-decoration: none; }
+.entrada-chave { padding: 4px 8px; font: 11px var(--lbl); color: var(--y); background: rgba(15, 19, 20, .92); border: 1px solid var(--y); text-decoration: none; }
+.entrada-chave[hidden] { display: none; }
 .avisos { position: fixed; right: calc(var(--barra) + 16px); bottom: var(--avisos-baixo, 16px); z-index: 30; display: grid; gap: 8px; justify-items: end; pointer-events: none; }
 .aviso { background: var(--p); border: 1px solid var(--l); border-left: 3px solid var(--c); padding: 9px 12px; max-width: 340px; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); animation: entra .2s ease-out; }
 .aviso.erro { border-left-color: var(--r); }

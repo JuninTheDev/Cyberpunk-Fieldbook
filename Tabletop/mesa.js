@@ -3093,7 +3093,7 @@
       conta.textContent = 'Sair';
     }
   }
-  $('#campanha').addEventListener('change', event => { S.campanha = event.target.value; store.set('campanha', S.campanha); S.cenaVista = null; conectar(); });
+  $('#campanha').addEventListener('change', event => { S.campanha = event.target.value; store.set('campanha', S.campanha); history.replaceState(null, '', comCampanha('/mesa')); S.cenaVista = null; iniciar(); });
   $('#cena-ver').addEventListener('change', event => op('cena.ver', { cena: event.target.value === S.cenaAtiva ? null : event.target.value }).catch(() => {}));
   $('#cena-ativar').addEventListener('click', () => { if (S.cena) op('cena.ativar', { cena: S.cena.id }).then(() => op('cena.ver', { cena: null })).catch(() => {}); });
   $('#conta').addEventListener('click', async () => {
@@ -5412,8 +5412,10 @@
     try { eu = await (await fetch('/api/eu', { cache: 'no-store' })).json(); } catch { aviso('Sem conexão com a wiki.', 'erro'); setTimeout(iniciar, 4000); return; }
     if (eu.papel === 'visitante') { document.body.classList.add('jogador'); mostrarEntrar(); $('#ligacao').textContent = 'fora da mesa'; return; }
     S.campanhas = eu.campanhas || [];
-    const pedida = new URLSearchParams(location.search).get('campanha') || store.get('campanha');
+    const pedida = S.campanha || new URLSearchParams(location.search).get('campanha') || store.get('campanha');
     S.campanha = (S.campanhas.find(item => item.id === pedida) || S.campanhas[0] || {}).id || '';
+    // O mesa-entrada.js confere se a mesa da campanha é aqui ou no Foundry, e explica quando não dá para entrar.
+    if (window.MesaEntrada && !await window.MesaEntrada.podeEntrar(pedida)) return;
     if (!S.campanha) { aviso('Você não joga em nenhuma campanha.', 'erro'); return; }
     conectar();
   }
