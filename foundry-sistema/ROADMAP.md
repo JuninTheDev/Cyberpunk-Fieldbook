@@ -1232,6 +1232,10 @@ O menu do inventário, pedido pelo usuário em 2026-12-16:
   lugar da grade (a ficha, o contêiner e a wiki) abre um menu com o que se faz com ele ali.
 - [x] **C159. O aviso ao dividir uma pilha:** feito no ciclo 270 (sessão KouArt, 2026-12-16). "Retire os upgrades" só aparece
   quando há upgrade na pilha.
+- [~] **C160. A mochila criada no Foundry:** em andamento (sessão KouArt, 2026-12-16). A média e a grande no compêndio Equipamento, e o campo
+  Mochila na ficha do equipamento (o tamanho P, M, G ou próprio), sem código.
+- [~] **C161. O conteúdo preso à mochila:** em andamento (sessão KouArt, 2026-12-16). O que está dentro continua dentro quando ela sai das costas
+  e vai junto quando ela muda de mãos (entrega, troca, saque, revista, contêiner).
 
 ## Fora do plano: o que só existe no CORE 0.93
 
