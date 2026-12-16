@@ -1,10 +1,10 @@
-# Mesa da wiki (versão de teste)
+# Mesa da wiki
 
 Um tabuleiro ao vivo dentro da wiki, por campanha. Tem cenas com mapa (imagem ou vídeo) e grade, tiles, tokens dos personagens e das fichas de NPC, névoa, visão pelas paredes com portas, luz e escuridão, régua com a DV por alcance, ping, rolagens do RED, iniciativa, combate (o Fluxo de Combate), chat e áudio (playlists com música e YouTube). O desenho segue o da mesa do Foundry, com as regras e os dados da wiki. A diferença principal: **o servidor decide o que cada pessoa recebe**.
 
 **A meta é substituir o Foundry completamente** (decisão de 2026-10-20). O que falta, em ordem, está no [ROADMAP.md](ROADMAP.md).
 
-Esta pasta é a versão de teste. Ela sobe a wiki de verdade com a mesa junto, com dados de teste, sem mexer nos dados da wiki. O que muda para entrar no projeto está em **Para pôr na wiki**, no fim.
+A mesa entra pela wiki oficial: veja **Como ela está ligada na wiki**, no fim. O `testar.js` sobe a mesma wiki com dados de teste, sem mexer nos dados de verdade.
 
 ## Como testar
 
@@ -338,31 +338,28 @@ Não muda nada para quem não usa a mesa: sem `doc.jogo`, tudo funciona como ant
 - **`criador.js`:** a ficha mostra o que a mesa da wiki mudou (`sheetModel`, com a linha "Na mesa da wiki" e as mudanças do mestre) e confere a cada 30 segundos, com ou sem Foundry.
 - **`index.html`, `jogadores.html`, `server.js` (`playerFiles`), `sw.js` (o cache passou para `v14`):** carregam o `personagem-jogo.js`.
 
-## Para pôr na wiki
+## Como ela está ligada na wiki
 
-O M4 do roadmap. Quando você aprovar o teste:
+A mesa faz parte da wiki oficial desde a parte 1 da mesa nova (2026-12, o [FASE-1.md](FASE-1.md)).
 
-1. **`server.js`:**
-   - criar a mesa com `require('./Tabletop/mesa-api')({ dataDir, charactersDir: path.join(charactersDataDir, 'personagens'), wikiDir: root, who: characterApi.who, campaigns: characterApi.campaigns, updateCharacter: characterApi.updateCharacter, send, writeJsonAtomic })`;
-   - ligar a rota `ROUTES` antes da `characterApiRoutes`;
-   - pôr `/mesa` → `mesa.html` e acrescentar `mesa.html`, `mesa.js`, `mesa-visao.js`, `mesa-tocador.js`, `mesa-painel.js`, `mesa-areas.js`, `mesa-net.js` e `mesa.css` em `playerFiles` (eles não têm segredo);
-   - o YouTube: a página carrega `https://www.youtube.com/iframe_api` e o player de `youtube-nocookie.com`. Se a wiki ganhar uma Content-Security-Policy, ela precisa deixar esses dois (hoje não há nenhuma);
-   - não carregar o `mesa-config.js`: ele só existe no teste;
-   - entregar a página da mesa carregada na memória quando o servidor liga, e passar a `versao` (como o `testar.js`): página nova com servidor velho dá "Operação desconhecida".
-2. **Barra lateral:** o quadro **Mesa** ganha **Mesa da wiki**, com quantos estão nela (`mesa.connected(campanha)`).
-3. **`sw.js`:** já não guarda nada de `/api/mesa/`. O `/api/mesa/eventos` é uma conexão aberta e passa direto.
-4. **`api-personagens.js`:** exportar `idFor` e `realId`. A mesa usa a mesma conta do id público, que hoje está repetida em `mesa-api.js`.
-5. **Testes:** levar o `mesa.test.js` para `tests/isolados/` e ligar no `tests/validar.js`.
-6. **Servidor:**
-   - os dados ficam em `/srv/fieldbook/dados/mesa/` (215 MB só com as 13 cenas). Confira se o `backup.sh` leva essa pasta e se cabe no disco;
-   - o Caddy repassa Server-Sent Events sem configuração nova;
-   - as cenas entram com o `importar-foundry.js --dados /srv/foundry14/data/Data --mundo protocolo --mesa https://wiki.SEUDOMINIO --senha …`, rodado no servidor (ele usa o classic-level do Foundry de lá).
+- **Entrar:** pela barra lateral da wiki, em **Entrar na mesa** (`/mesa?campanha=<id>`).
+  - **O mestre** entra sempre. Com a campanha no Foundry, o botão é **Preparar a mesa da wiki**, e a mesa mostra "só o mestre entra".
+  - **O jogador** entra quando o mestre vira a chave: página **Campanhas**, em **Mesa**, **Wiki**. Antes disso, a página explica que a mesa ainda é no Foundry, e entra sozinha quando a chave vira.
+  - Quem não entrou na wiki vê a tela do código.
+- **O servidor:** o `server.js` cria a mesa com a mesma instância da API dos personagens. Se ela não carregar, a wiki liga sem ela, e `/api/mesa` responde 503.
+- **A página:** sai da memória, com a versão da página e do servidor juntos (`pagina.js`). Arquivo novo entra na lista dele.
+- **Os dados:** `mesa/<campanha>/` na pasta de dados (no servidor, `/srv/fieldbook/dados/mesa/`). O `mesa.json` vai no backup de todo dia; a `midia/`, no pacote `arquivos-<data>.tar`, só quando muda.
+- **Desligar e atualizar:** ao receber o SIGTERM, a wiki grava o que a mesa tem pendente e sai; quem está na mesa volta sozinho. Com jogadores na mesa, a publicação que reinicia a wiki espera eles saírem, no máximo 6 horas (`servidor/atualizar.sh`; `--ja` não espera).
+- **Os tetos** (o servidor tem 1 GB de memória): 8 conexões ao vivo por pessoa (a mais antiga sai, com aviso), 40 imagens por hora de cada jogador, o tamanho de cada tipo de mídia e 300 MB livres no disco.
+- **Os testes:** os desta pasta e o `tests/isolados/mesa-na-wiki.test.js` rodam no `node tests/validar.js`; a tela, no `node tests/rodar.js mesa`.
+- **As cenas do Foundry** entram com o `importar-foundry.js`, rodado onde o mundo está.
 
 ## Arquivos
 
 | Arquivo | Para que serve |
 |---|---|
 | `mesa-api.js` | O servidor da mesa: operações, permissões, o filtro de cada pessoa, os eventos ao vivo, as rolagens, o chat, as paredes, a mídia (imagem, vídeo, SVG; com Range) e a ficha de jogo dos personagens (o HP, o ajuste do mestre, o uso dos itens, as fichas ao vivo). |
+| `pagina.js`, `mesa-entrada.js` | A lista dos arquivos da página, com a versão; e quem entra, no navegador: a chave da campanha, o aviso de que a mesa é no Foundry e a aba que saiu. |
 | `mesa-combate.js`, `mesa-regras.js` | O combate: o caminho (quem ataca, quem defende, o que vai para a ficha, o registro do turno) e as regras puras do RED e do Mission Kit (DV, armadura, autofogo, cartucho, Death Save, Power, Smart, Tech, o agarrão, o arremesso e as Artes Marciais). |
 | `mesa-luta.js` | A luta: agarrar, escapar, soltar, estrangular, derrubar, o escudo humano, levantar-se e os movimentos das Artes Marciais contra a DV. |
 | `mesa-net.js` | A NET, as regras puras: a arquitetura (os andares, os ramos, o pai, o Pathfinder), as tabelas do CORE e a geração, o Black ICE, os demônios e os programas (os números da wiki), o editor (mover, criar) e os exemplos. Vai para o servidor e para o navegador. |

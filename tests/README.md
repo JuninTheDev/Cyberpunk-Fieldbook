@@ -21,7 +21,7 @@ node --test tests/isolados/api.test.js
 | `sintaxe` | JavaScript e módulos, JSON e manifesto, scripts executáveis embutidos nos HTMLs. Só analisa a sintaxe; não executa esses scripts. |
 | `documentos` | Termos, acentos, perícias, arquivos citados, links de seção e fichas, handouts e documentos registrados na wiki. |
 | `base` | Registros da campanha, citações, fichas, mapa e texto que alimenta os atores do elenco. |
-| `regressoes` | Casos isolados da API e dos próprios validadores, incluindo cookies malformados, autoria da ficha, conflito de versões e referências entre campanhas; também as duas Roles, seus controles de criação e a importação/sincronização com mocks do Foundry. |
+| `regressoes` | Os testes da mesa da wiki (`Tabletop/*.test.js`, num servidor só deste computador, em porta livre) e os casos isolados da API e dos próprios validadores, incluindo cookies malformados, autoria da ficha, conflito de versões e referências entre campanhas; também as duas Roles, seus controles de criação e a importação/sincronização com mocks do Foundry. |
 
 A descoberta de fontes inclui arquivos novos, mesmo antes de adicioná-los ao Git. Bibliotecas de terceiros,
 caches, compêndios gerados, exemplos de design, ícones e dados locais das contas/personagens ficam fora
