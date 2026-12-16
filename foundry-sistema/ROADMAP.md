@@ -1226,6 +1226,11 @@ de cada um.
   próxima.
 - [x] **C157. O item com segredo (17A):** feito no ciclo 268 (sessão KouArt, 2026-12-15). O nome público na ficha e o verdadeiro só com o mestre, que revela a um ou a todos.
 
+O menu do inventário, pedido pelo usuário em 2026-12-16:
+
+- [~] em andamento (sessão KouArt, 2026-12-16) **C158. O menu de contexto do inventário:** o botão direito num item ou num
+  lugar da grade (a ficha, o contêiner e a wiki) abre um menu com o que se faz com ele ali.
+
 ## Fora do plano: o que só existe no CORE 0.93
 
 A pasta `fvtt-cyberpunk-red-core-dev/` é a 0.93, de desenvolvimento; a mesa usa a 0.92.4. Pelo CHANGELOG, isto entrou
