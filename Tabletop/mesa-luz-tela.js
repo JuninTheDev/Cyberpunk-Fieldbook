@@ -32,6 +32,15 @@
     item.c.fillStyle = cor;
     item.c.fillRect(0, 0, item.tela.width, item.tela.height);
   }
+  function noPoligono(pontos, p) {
+    let dentro = false;
+    for (let i = 0, j = pontos.length - 1; i < pontos.length; j = i, i += 1) {
+      const a = pontos[i];
+      const b = pontos[j];
+      if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) dentro = !dentro;
+    }
+    return dentro;
+  }
   function caminhoDe(poligonos) {
     const caminho = new Path2D();
     for (const pontos of poligonos) {
@@ -129,7 +138,7 @@
     };
     pintar(figura.ilumina, lado, ilumina, 1);
     pintar(figura.brilho, Math.max(32, lado >> 1), tinge, 1.7);
-    Object.assign(figura, { x: luz.x, y: luz.y, raio, angulo: luz.angulo, direcao: luz.direcao, celulas: null });
+    Object.assign(figura, { x: luz.x, y: luz.y, raio, claro: luz.claro, penumbra: luz.penumbra, angulo: luz.angulo, direcao: luz.direcao, celulas: null });
   }
 
   // ---------------- O motor ----------------
@@ -143,6 +152,8 @@
     let olhos = null;      // { chave, caminhos, antes, desde }
     let chaveDoQuadro = '';
     let esperas = 0;
+    let escalaDeAntes = 0;
+    let mudouDeEscala = -Infinity;
     let obras = 0;         // conta cada mudança de figura: entra na chave do quadro
     let explorado = null;  // { mapa (mesa-explorado.js), tela, sujo, marcado }
     const figuraNova = () => sobras.pop() || { ilumina: nova(), brilho: nova() };
@@ -150,6 +161,9 @@
 
     // As figuras das luzes: refaz as que mudaram, dentro do limite de tempo. Devolve se ainda falta alguma.
     function cuidarDasLuzes(luzes, cena, versao, agora, e, limite) {
+      // No meio do zoom, vale a figura que já existe, esticada: a mais fina vem quando ele para.
+      if (e !== escalaDeAntes) { escalaDeAntes = e; mudouDeEscala = agora; }
+      const zoom = agora - mudouDeEscala < 160;
       const comeco = performance.now();
       const quadrado = cena.quadrado;
       let falta = false;
@@ -163,7 +177,8 @@
         if (!vaga) { vaga = { figura: null, antes: null, desde: agora, marca: null, versao: null, forma: '' }; vagas.set(luz.chave, vaga); }
         // O tamanho da figura: o que a tela mostra dela, em passos (o zoom não refaz a cada quadro).
         const querLado = Math.min(luzes.length > 60 ? 256 : 512, Math.max(64, 2 ** Math.ceil(Math.log2(raio * 2 * Math.min(e, 1) * 0.55))));
-        const lado = vaga.figura && vaga.forma ? Math.max(vaga.lado, luz.andando ? 0 : querLado) : querLado;
+        const lado = vaga.figura ? Math.max(vaga.lado, luz.andando || zoom ? 0 : querLado) : querLado;
+        if (zoom && vaga.figura && lado < querLado) falta = true;
         const forma = `${luz.x.toFixed(1)},${luz.y.toFixed(1)},${raio},${luz.claro},${luz.cor || ''},${luz.angulo || 360},${luz.direcao || 0}`;
         if (vaga.versao === versao && vaga.forma === forma && vaga.lado >= lado) continue;
         const { perto, marca } = paredesPerto(cena.paredes, luz, raio + quadrado * 0.2);
@@ -406,6 +421,18 @@
 
     return {
       desenhar,
+      // A luz num ponto do mapa (0 a 1), para o token escurecer com o chão: o ambiente mais as luzes que chegam ali.
+      claridade(p, escuridao, mestre) {
+        const ambiente = LUZ.ambienteDaCena(escuridao, mestre);
+        let nivel = (ambiente[0] + ambiente[1] + ambiente[2]) / 3;
+        if (nivel >= 0.99) return 1;
+        for (const { figura } of vagas.values()) {
+          if (!figura || nivel >= 1) continue;
+          const soma = LUZ.nivelNoPonto(figura, p, VIS.noCone);
+          if (soma > 0.02 && noPoligono(figura.pontos, p)) nivel += soma;
+        }
+        return Math.min(1, nivel);
+      },
       // O que esta conta já viu da cena, como o servidor guardou (null: nada ainda). O que já estava na tela, fica.
       abrirExplorado(guardado, largura, altura) { explorado = { mapa: EXP.abrir(guardado, largura, altura), tela: nova(), sujo: true, marcado: '', versao: (explorado ? explorado.versao : 0) + 1 }; },
       explorado: () => explorado && explorado.mapa,

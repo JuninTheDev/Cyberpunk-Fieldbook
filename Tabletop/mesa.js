@@ -439,6 +439,7 @@
   // as secretas, e tranca com Shift.
   const meioDe = parede => ({ x: (parede.c[0] + parede.c[2]) / 2, y: (parede.c[1] + parede.c[3]) / 2 });
   const ladoDaPorta = () => Math.max(grade().tamanho * 0.3, 16 / S.vista.escala);
+  let portasVistas = {};
   function portasVisiveis() {
     const cena = S.cena;
     if (!cena) return [];
@@ -446,12 +447,17 @@
     if (gm()) return portas;
     const meus = olhos();
     const luz = ambiente();
+    // A conta só roda quando algo muda (um olho, uma porta, uma luz, a névoa), e não a cada quadro.
+    const chave = JSON.stringify([S.visao && S.visao.numero, S.visao && S.visao.versao, meus, luz, cena.nevoa && cena.nevoa.ativa && cena.nevoa.tracos.length]);
+    if (portasVistas.chave === chave && portasVistas.de === cena.paredes) return portasVistas.lista;
     // O meio da porta fica na própria porta: ela não tapa a si mesma (encostar não conta).
-    return portas.filter(porta => {
+    const lista = portas.filter(porta => {
       const meio = meioDe(porta);
       if (!nevoaMostra(meio.x, meio.y)) return false;
       return !cena.visao || VIS.pontoVisto(meus, meio, cena.paredes, luz);
     });
+    portasVistas = { chave, de: cena.paredes, lista };
+    return lista;
   }
   function portaEm(ponto) {
     const lado = ladoDaPorta();
@@ -1323,6 +1329,8 @@
 
   // O tempo (ms) de um token aparecer ou sumir.
   const SURGIR = 220;
+  // O token com tudo o que vai em volta (os anéis, o HP, o nome, os estados).
+  const tokenNaTela = (token, px) => { const folga = raioDe(token) * 1.5 + 80 * px; return naTela(token.vx, token.vy, folga); };
   function desenhar(agora) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -1367,7 +1375,7 @@
       desenharToken(token, token.vx, token.vy, agora, px);
     }
     for (const token of tokensNaOrdem()) {
-      if (S.arrasto && S.arrasto.token === token.id) continue;
+      if ((S.arrasto && S.arrasto.token === token.id) || !tokenNaTela(token, px)) continue;
       ctx.globalAlpha = Math.max(0, Math.min(1, (agora - token.surgiu) / SURGIR));
       desenharToken(token, token.vx, token.vy, agora, px);
     }
@@ -1391,7 +1399,8 @@
     for (const original of S.cena.tiles || []) {
       const tile = tileVisto(original);
       const item = midia(tile.imagem, tile.video);
-      if (!pronta(item)) continue;
+      // Fora da tela (a diagonal, por causa do giro): nem desenha.
+      if (!pronta(item) || !naTela(tile.x + tile.largura / 2, tile.y + tile.altura / 2, Math.hypot(tile.largura, tile.altura) / 2)) continue;
       ctx.save();
       ctx.globalAlpha = (tile.alpha ?? 1) * (tile.escondido ? 0.5 : 1);
       ctx.translate(tile.x + tile.largura / 2, tile.y + tile.altura / 2);
@@ -1455,117 +1464,62 @@
       rotulo(texto, (token.vx + outro.vx) / 2, topo - (18 + pilha * 15) * px, px, { tamanho: 9, cor: '#140a04', fundo: '#ff3158' });
     }
   }
-  function rotulo(texto, x, y, px, { cor = '#f1f0df', fundo = 'rgba(11, 13, 15, .85)', tamanho = 12, peso = 600, alinhar = 'center', borda = null } = {}) {
-    ctx.font = `${peso} ${tamanho * px}px Oxanium, 'Segoe UI', sans-serif`;
+  // Cada rótulo fica pronto numa tela à parte: medir e escrever o texto a cada quadro era o que mais pesava no zoom. nitidez:
+  // os pontos da tela por px do rótulo.
+  const rotulos = new Map();
+  if (document.fonts) document.fonts.addEventListener('loadingdone', () => { rotulos.clear(); redesenhar(); });
+  function figuraDoRotulo(texto, nitidez, { cor = '#f1f0df', fundo = 'rgba(11, 13, 15, .85)', tamanho = 12, peso = 600, borda = null }) {
+    const chave = `${texto}|${nitidez}|${cor}|${fundo}|${tamanho}|${peso}|${borda}`;
+    let figura = rotulos.get(chave);
+    if (figura) return figura;
+    const tela = document.createElement('canvas');
+    const c = tela.getContext('2d');
+    const fonte = `${peso} ${tamanho}px Oxanium, 'Segoe UI', sans-serif`;
     const linhas = String(texto).split('\n');
-    const largura = Math.max(...linhas.map(linha => ctx.measureText(linha).width));
-    const alto = tamanho * 1.3 * px;
-    const pad = 5 * px;
-    const left = alinhar === 'center' ? x - largura / 2 - pad : x;
-    ctx.fillStyle = fundo;
-    ctx.fillRect(left, y, largura + pad * 2, alto * linhas.length + pad);
-    if (borda) { ctx.fillStyle = borda; ctx.fillRect(left, y, 2 * px, alto * linhas.length + pad); }
-    ctx.fillStyle = cor;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    linhas.forEach((linha, i) => ctx.fillText(linha, left + pad, y + pad / 2 + 1 * px + i * alto));
+    c.font = fonte;
+    const largura = Math.ceil(Math.max(...linhas.map(linha => c.measureText(linha).width)) + 10);
+    const alto = Math.ceil(tamanho * 1.3 * linhas.length + 5);
+    tela.width = Math.ceil(largura * nitidez);
+    tela.height = Math.ceil(alto * nitidez);
+    c.scale(nitidez, nitidez);
+    c.fillStyle = fundo;
+    c.fillRect(0, 0, largura + 1, alto + 1);
+    if (borda) { c.fillStyle = borda; c.fillRect(0, 0, 2, alto + 1); }
+    c.font = fonte;
+    c.fillStyle = cor;
+    c.textAlign = 'left';
+    c.textBaseline = 'top';
+    linhas.forEach((linha, i) => c.fillText(linha, 5, 3.5 + i * tamanho * 1.3));
+    figura = { tela, largura: tela.width / nitidez, alto: tela.height / nitidez };
+    if (rotulos.size > 300) rotulos.delete(rotulos.keys().next().value);
+    rotulos.set(chave, figura);
+    return figura;
   }
+  // O retângulo (o meio e a metade do tamanho) toca o pedaço do mapa que está na tela.
+  const naTela = (x, y, meiaLargura, meiaAltura = meiaLargura) => {
+    const { vista } = S;
+    const largura = canvas.width / S.dpr / vista.escala;
+    const altura = canvas.height / S.dpr / vista.escala;
+    return x + meiaLargura >= vista.x && x - meiaLargura <= vista.x + largura && y + meiaAltura >= vista.y && y - meiaAltura <= vista.y + altura;
+  };
+  function rotulo(texto, x, y, px, { alinhar = 'center', ...jeito } = {}) {
+    if (!naTela(x, y, 420 * px, 90 * px)) return;
+    const { vista } = S;
+    const e = vista.escala * S.dpr;
+    const { tela, largura, alto } = figuraDoRotulo(texto, Math.max(1, Math.ceil(px * e * 2 - 0.01) / 2), jeito);
+    // Encostado num ponto inteiro da tela, o texto não borra.
+    const certo = (valor, inicio) => Math.round((valor - inicio) * e) / e + inicio;
+    ctx.drawImage(tela, certo(alinhar === 'center' ? x - largura * px / 2 : x, vista.x), certo(y, vista.y), largura * px, alto * px);
+  }
+  const desenhista = window.mesaTokenTela.novo({ ctx, rotulo, calmo: window.mesaLuzTela.calmo });
   function desenharToken(token, x, y, agora, px, fantasma = false) {
-    const g = grade().tamanho;
     const r = raioDe(token);
-    ctx.save();
-    if (token.escondido || fantasma) ctx.globalAlpha *= fantasma ? 0.35 : 0.55;
-    if (S.combate && S.combate.vez === token.id && !fantasma) {
-      const pulso = (Math.sin(agora / 260) + 1) / 2;
-      ctx.beginPath();
-      ctx.arc(x, y, r + g * (0.07 + 0.05 * pulso), 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(0, 255, 210, ${0.45 + 0.5 * pulso})`;
-      ctx.lineWidth = Math.max(g * 0.05, 2 * px);
-      ctx.stroke();
-    }
-    ctx.shadowColor = 'rgba(0, 0, 0, .6)';
-    ctx.shadowBlur = 10 * px;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = '#1c2123';
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    const foto = imagem(token.imagem);
-    if (foto) {
-      ctx.save();
-      ctx.clip();
-      const lado = Math.min(larguraDe(foto), alturaDe(foto));
-      ctx.drawImage(foto, (larguraDe(foto) - lado) / 2, (alturaDe(foto) - lado) / 2, lado, lado, x - r, y - r, r * 2, r * 2);
-      ctx.restore();
-    } else {
-      ctx.fillStyle = token.cor;
-      ctx.font = `700 ${r * 0.72}px Oxanium, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(initials(token.nome), x, y + r * 0.04);
-    }
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.lineWidth = Math.max(g * 0.055, 2 * px);
-    ctx.strokeStyle = token.cor;
-    if (token.escondido) ctx.setLineDash([g * 0.1, g * 0.07]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    if (S.selecionado === token.id && !fantasma) {
-      ctx.beginPath();
-      ctx.arc(x, y, r + g * 0.09, 0, Math.PI * 2);
-      ctx.lineWidth = Math.max(g * 0.03, 1.5 * px);
-      ctx.strokeStyle = '#f8ef02';
-      ctx.stroke();
-    }
-    // Estado de ferimento de quem não mostra o HP (NPC para os jogadores): um ponto colorido.
-    if (!token.hp && token.estado && token.estado !== 'Sem ferimentos') {
-      ctx.beginPath();
-      ctx.arc(x + r * 0.72, y - r * 0.72, Math.max(r * 0.2, 4 * px), 0, Math.PI * 2);
-      ctx.fillStyle = { 'Levemente Ferido': '#f8ef02', 'Gravemente Ferido': '#ff8a3d', 'Mortalmente Ferido': '#ff3158' }[token.estado];
-      ctx.fill();
-      ctx.lineWidth = 1.5 * px;
-      ctx.strokeStyle = '#0b0d0f';
-      ctx.stroke();
-    }
-    // Mortalmente Ferido: o anel vermelho pulsa. Morto: escurece e ganha o X. Suprimido: a marca embaixo.
-    if (token.estado === 'Mortalmente Ferido' && !token.morto && !fantasma) {
-      const pulso = (Math.sin(agora / 180) + 1) / 2;
-      ctx.beginPath();
-      ctx.arc(x, y, r + g * 0.04, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(255, 49, 88, ${0.4 + 0.6 * pulso})`;
-      ctx.lineWidth = Math.max(g * 0.04, 2 * px);
-      ctx.stroke();
-    }
-    if (token.morto) {
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(5, 7, 8, .62)';
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(x - r * 0.55, y - r * 0.55); ctx.lineTo(x + r * 0.55, y + r * 0.55);
-      ctx.moveTo(x + r * 0.55, y - r * 0.55); ctx.lineTo(x - r * 0.55, y + r * 0.55);
-      ctx.strokeStyle = '#ff3158';
-      ctx.lineWidth = Math.max(g * 0.07, 3 * px);
-      ctx.stroke();
-    }
-    // Os estados que todos veem, empilhados em cima do token: Suprimido e os da luta (M9b). O agarrão tem um rótulo só,
-    // no meio do par (desenharRotulosDosAgarroes).
-    if (!fantasma) estadosDoToken(token).forEach(([texto, fundo], i) => rotulo(texto, x, y - r - (18 + i * 15) * px, px, { tamanho: 9, cor: '#140a04', fundo }));
-    ctx.restore();
-    if (fantasma) return;
-    let base = y + r + 4 * px;
-    if (token.hp && token.hp.max) {
-      const largura = r * 1.7;
-      const fracao = Math.max(0, Math.min(1, token.hp.atual / token.hp.max));
-      const alto = Math.max(g * 0.06, 4 * px);
-      ctx.fillStyle = 'rgba(11, 13, 15, .9)';
-      ctx.fillRect(x - largura / 2 - px, base - px, largura + 2 * px, alto + 2 * px);
-      ctx.fillStyle = fracao > 0.5 ? '#57e389' : fracao > 0 ? '#ff8a3d' : '#ff3158';
-      ctx.fillRect(x - largura / 2, base, largura * fracao, alto);
-      base += alto + 4 * px;
-    }
-    rotulo(nomeCurto(token.nome), x, base, Math.max(px, g * 0.0115), { tamanho: 12, cor: token.escondido ? '#a9aeaa' : '#f1f0df' });
+    const escuridao = luzDaCena().escuridao || 0;
+    desenhista.desenhar(token, x, y, {
+      agora, px, g: grade().tamanho, r, e: S.vista.escala * S.dpr, foto: imagem(token.imagem), letras: initials(token.nome), nome: nomeCurto(token.nome), fantasma,
+      vez: Boolean(S.combate && S.combate.vez === token.id), escolhido: S.selecionado === token.id, estados: estadosDoToken(token),
+      nivel: escuridao ? motorDaLuz.claridade({ x, y }, escuridao, gm()) : 1, sobre: Boolean(S.mouse) && Math.hypot(S.mouse.x - x, S.mouse.y - y) <= r
+    });
   }
   // O arrasto: o fantasma na origem, o caminho com as paradas e os metros. A cor é a do movimento do RED: verde até onde o
   // token anda, amarelo até onde corre, vermelho além disso (ou na parede, que o servidor também recusa).
