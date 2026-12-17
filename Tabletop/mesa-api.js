@@ -576,7 +576,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   }
   const scenesList = (state, campaignId) => state.cenas.map(scene => ({ id: scene.id, nome: scene.nome, tokens: scene.tokens.length, ativa: scene.id === state.cenaAtiva,
     // A miniatura vale enquanto o mapa for o mesmo; sem ela, o mestre a faz no navegador (mesa-listas.js).
-    ...(scene.fixada ? { fixada: true } : {}), mapa: Boolean(scene.imagem), ...(scene.miniatura && scene.miniatura.de === scene.imagem ? { miniatura: mediaUrl({ papel: 'mestre' }, campaignId, scene.miniatura.midia) } : {}),
+    ...(scene.fixada ? { fixada: true } : {}), mapa: mediaUrl({ papel: 'mestre' }, campaignId, scene.imagem), ...(VIDEO_FILE.test(scene.imagem || '') ? { video: true } : {}), ...(scene.miniatura && scene.miniatura.de === scene.imagem ? { miniatura: mediaUrl({ papel: 'mestre' }, campaignId, scene.miniatura.midia) } : {}),
     ...(scene.origem ? { origem: { mundo: scene.origem.mundo, id: scene.origem.id } } : {}) }));
   function combatFor(viewer, state, campaignId) {
     const combat = state.combate;

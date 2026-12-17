@@ -82,8 +82,6 @@
   const teclas = new Map();
   // Onde um módulo entra no meio de um gesto ou de uma lista da página: ganchos.nome = fn (mesa-gestos.js, mesa-listas.js).
   const ganchos = {};
-  // Duas partes na mesma tecla: a última registrada vem antes, e a que devolve false passa para a outra.
-  const registrarTecla = (combinacao, fn) => { const antes = teclas.get(combinacao); teclas.set(combinacao, antes ? event => (fn(event) === false ? antes(event) : true) : fn); };
   const ao = (evento, fn) => { if (!ouvintes.has(evento)) ouvintes.set(evento, []); ouvintes.get(evento).push(fn); };
   const avisarModulos = (evento, data) => { for (const fn of ouvintes.get(evento) || []) { try { fn(data); } catch (error) { console.error(`Mesa (módulo): ${evento}`, error); } } };
   const desenharCamada = (lugar, agora, px) => { for (const fn of camadas[lugar]) { ctx.save(); try { fn({ ctx, agora, px, cena: S.cena }); } catch (error) { console.error(`Mesa (camada ${lugar})`, error); } ctx.restore(); } };
@@ -3628,6 +3626,7 @@
           <div class="form-grade"><label class="inteiro">Nome <input id="livre-nome" type="text" maxlength="40" placeholder="Drone, carro, porta…"></label>
           <label>HP <input id="livre-hp" type="number" min="0" max="999" value="0"></label><label>Cor <input id="livre-cor" type="color" value="#a9aeaa"></label></div>
           <button class="botao pequeno" type="button" data-por-livre${S.cena ? '' : ' disabled'}>Pôr na cena</button></div>`;
+      avisarModulos('lista', 'fichas');
       if (foco) { const campo = caixa.querySelector(`#${foco}`); if (campo) { campo.focus(); if (campo.setSelectionRange && campo.type === 'search') campo.setSelectionRange(campo.value.length, campo.value.length); } }
       return;
     }
@@ -5337,6 +5336,7 @@
         <p class="nota">${contarParedes(cena.paredes || [])}. Com a visão ligada, cada jogador vê só o que os tokens dele veem, e o servidor nem manda os outros tokens. O que ele já viu fica na penumbra. Parede e porta fechada param o token do jogador, com a visão ligada ou não.</p>
         <div class="combate-acoes"><button class="botao vazado pequeno" type="button" data-ferramenta-paredes>Desenhar paredes (W)</button><button class="botao vazado pequeno" type="button" data-visao-esquecer${cena.visao ? '' : ' disabled'}>Esquecer o explorado</button></div></div>` : ''}
       <div class="bloco"><h3>Você</h3><label class="marcar"><input id="mostrar-cursor" type="checkbox"${S.mostrarCursor ? ' checked' : ''}> Mostrar meu cursor e minha régua aos jogadores</label></div>`;
+    avisarModulos('lista', 'cenas');
   }
   function contarLuzes(luzes) {
     const doCenario = luzes.filter(luz => luz.id).length;
@@ -5477,9 +5477,9 @@
     if (fn && fn(event) !== false) { event.preventDefault(); event.stopImmediatePropagation(); }
   }, true);
   window.Mesa = {
+    ganchos, teclas, telaParaMundo, dentro, raioDe, podeMover, fazerPing, encaixarCanto, meioLivre, celular, abrirPainel, abrirCartaoNaBarra, abrirNota, renderFichas, renderNotaOpcoes, iniciais: initials,
     S, $, $$, esc, gm, op, aviso, store, redesenhar, grade, ctx, canvas, config,
-    ao, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: registrarTecla, ganchos, avisarModulos,
-    telaParaMundo, dentro, raioDe, podeMover, fazerPing, encaixarCanto, meioLivre, celular, abrirPainel, abrirCartaoNaBarra, abrirNota, renderHud, renderCartao, renderFichas, iniciais: initials,
+    ao, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
     abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre
   };
   // Os módulos vêm depois deste arquivo: a mesa conecta quando todos carregaram.

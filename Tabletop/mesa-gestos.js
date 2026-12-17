@@ -3,12 +3,15 @@
 // Liga-se ao mapa pelos ganchos e pelas camadas do mesa.js. Só mostra o que a pessoa pode fazer; quem confere é o servidor
 // (mesa-gestos-servidor.js).
 (() => {
-  const { S, $, $$, esc, gm, op, aviso, redesenhar, grade, canvas, ao, camada, tecla, ganchos } = window.Mesa;
+  const { S, $, $$, esc, gm, op, aviso, redesenhar, grade, canvas, ao, camada, ganchos } = window.Mesa;
   const M = window.Mesa;
   const MC = window.MesaCondicoes;
   const palco = $('#palco');
   const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
   const nada = () => {};
+  // Duas partes na mesma tecla (o Espaço marca uma parada durante o arrasto): a última registrada vem antes, e a que devolve
+  // false passa para a outra.
+  const tecla = M.tecla = (combinacao, fn) => { const antes = M.teclas.get(combinacao); M.teclas.set(combinacao, antes ? event => (fn(event) === false ? antes(event) : true) : fn); };
 
   // ---------------- A escolha ----------------
   // S.selecionados é o conjunto; S.selecionado, o principal (o HUD, o cartão e o painel são dele).
@@ -268,11 +271,12 @@
   let aguardados = null;
   const escolherAguardados = () => { if (aguardados && aguardados.every(id => S.tokens.has(id))) { const ids = aguardados; aguardados = null; escolher(ids); } };
   ao('token', escolherAguardados);
+  const escolherQuandoChegar = ids => { aguardados = ids; escolherAguardados(); };
   function colar(ponto = S.mouse || M.meioLivre()) {
     if (!S.cena || !copiados.length) return;
     const centro = M.encaixar(ponto, copiados[0].tamanho);
     op('tokens.colar', { cena: S.cena.id, tokens: copiados.map(({ token, dx, dy }) => ({ token, ...M.dentro({ x: centro.x + dx, y: centro.y + dy }) })) })
-      .then(({ resultado }) => { aguardados = resultado.tokens; escolherAguardados(); }).catch(nada);
+      .then(({ resultado }) => escolherQuandoChegar(resultado.tokens)).catch(nada);
   }
   // No HUD, com vários escolhidos, esconder e pôr no combate valem para todos.
   $('#hud').addEventListener('click', event => {
@@ -585,5 +589,5 @@
     return false;
   });
 
-  Object.assign(M, { escolhidos, escolher, desfazer, avisoComDesfazer, mostrarMenu, fecharMenu, topoMeio: meio });
+  Object.assign(M, { escolhidos, escolher, escolherQuandoChegar, desfazer, avisoComDesfazer, mostrarMenu, fecharMenu, topoMeio: meio });
 })();

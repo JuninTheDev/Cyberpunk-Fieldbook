@@ -10,9 +10,10 @@ const path = require('path');
 
 const TIPOS = { '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const ARQUIVOS = [
-  'mesa.html', 'mesa.css',
+  'mesa.html', 'mesa.css', 'mesa-gestos.css',
+  'mesa-condicoes.js', 'mesa-gestos.js', 'mesa-listas.js',
   'mesa-visao.js', 'mesa-tocador.js', 'mesa-painel.js', 'mesa-areas.js', 'mesa-net.js',
-  'mesa-condicoes.js', 'mesa.js', 'mesa-entrada.js', 'mesa-gestos.js', 'mesa-gestos.css'
+  'mesa.js', 'mesa-entrada.js'
 ];
 const ROTAS = new Map([['/mesa', 'mesa.html'], ...ARQUIVOS.map(nome => [`/${nome}`, nome])]);
 
