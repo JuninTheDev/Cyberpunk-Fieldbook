@@ -142,13 +142,14 @@
     const sobras = [];     // figuras que ninguém usa, para reaproveitar as telas
     let olhos = null;      // { chave, caminhos, antes, desde }
     let chaveDoQuadro = '';
+    let esperas = 0;
     let obras = 0;         // conta cada mudança de figura: entra na chave do quadro
     let explorado = null;  // { mapa (mesa-explorado.js), tela, sujo, marcado }
     const figuraNova = () => sobras.pop() || { ilumina: nova(), brilho: nova() };
     const soltar = figura => { if (figura && sobras.length < 12) sobras.push(figura); };
 
     // As figuras das luzes: refaz as que mudaram, dentro do limite de tempo. Devolve se ainda falta alguma.
-    function cuidarDasLuzes(luzes, cena, versao, agora, e) {
+    function cuidarDasLuzes(luzes, cena, versao, agora, e, limite) {
       const comeco = performance.now();
       const quadrado = cena.quadrado;
       let falta = false;
@@ -165,9 +166,10 @@
         const lado = vaga.figura && vaga.forma ? Math.max(vaga.lado, luz.andando ? 0 : querLado) : querLado;
         const forma = `${luz.x.toFixed(1)},${luz.y.toFixed(1)},${raio},${luz.claro},${luz.cor || ''},${luz.angulo || 360},${luz.direcao || 0}`;
         if (vaga.versao === versao && vaga.forma === forma && vaga.lado >= lado) continue;
-        if (feitas && performance.now() - comeco > LIMITE_POR_QUADRO) { falta = true; continue; }
         const { perto, marca } = paredesPerto(cena.paredes, luz, raio + quadrado * 0.2);
         if (vaga.forma === forma && vaga.marca === marca && vaga.lado >= lado) { vaga.versao = versao; continue; }
+        // A luz que anda (a de um token, a que o mestre arrasta) não espera: ficaria para trás.
+        if (!(luz.andando && vaga.figura) && (feitas || !limite) && performance.now() - comeco >= limite) { falta = true; continue; }
         feitas += 1;
         const figura = figuraNova();
         fazerFigura(figura, luz, perto, { ...cena, lado, ponto: Math.min(quadrado * 0.16, raio * 0.08), amostras: luz.andando ? 3 : AMOSTRAS });
@@ -244,8 +246,13 @@
       const { ctx, vista, dpr, cena } = p;
       const tela = ctx.canvas;
       const e = vista.escala * dpr;
-      const falta = cuidarDasLuzes(p.luzes, cena, p.versao, agora, e);
-      if (p.olhos) { cuidarDosOlhos(p.olhos, cena, p.versao, agora); marcarExplorado(p.global); } else olhos = null;
+      // Os olhos primeiro: no quadro em que a vista custou caro (um aparelho lento), as luzes ficam para depois, mas não
+      // mais que três quadros seguidos.
+      const comeco = performance.now();
+      const andou = p.olhos && cuidarDosOlhos(p.olhos, cena, p.versao, agora);
+      esperas = andou && performance.now() - comeco >= LIMITE_POR_QUADRO / 2 && esperas < 3 ? esperas + 1 : 0;
+      const falta = cuidarDasLuzes(p.luzes, cena, p.versao, agora, e, esperas ? 0 : LIMITE_POR_QUADRO);
+      if (p.olhos) marcarExplorado(p.global); else olhos = null;
 
       const calma = calmo.matches;
       const animadas = !calma && p.luzes.some(luz => luz.animacao);
