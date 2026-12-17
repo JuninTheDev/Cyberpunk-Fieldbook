@@ -439,14 +439,15 @@ test('o HP do personagem volta para a ficha, e o da ficha volta para a mesa', as
   // A Ana leva dano pela mesa: a ficha e a lista de Personagens passam a mostrar 30.
   assert.equal((await m.op('token.editar', { token: ids.jax, hp: { atual: 30, max: 45 } }, ana.cookie)).status, 200);
   const ficha = (await m.pedir(`/api/personagens/${ana.personagem.id}`, { cookie: ana.cookie })).json.personagem;
-  assert.equal(ficha.jogo.hp.atual, 30);
+  assert.equal(ficha.mesa.hp.atual, 30);
   const lista = (await m.pedir('/api/personagens', { cookie: ana.cookie })).json.personagens;
   assert.deepEqual(lista.find(item => item.id === ana.personagem.id).numeros.hp, { atual: 30, max: 45 });
   // Salvar a ficha pela wiki não apaga o HP da mesa.
   assert.equal((await m.pedir(`/api/personagens/${ana.personagem.id}`, { method: 'PUT', cookie: ana.cookie, body: { ...ficha, aparencia: 'Jaqueta nova' } })).status, 200);
-  assert.equal((await m.pedir(`/api/personagens/${ana.personagem.id}`, { cookie: ana.cookie })).json.personagem.jogo.hp.atual, 30);
-  // O Foundry manda a ficha com HP 12 (mais recente): a mesa pega na próxima conferência e avisa a Ana.
-  const visao = await m.ouvir(ana.cookie);
+  assert.equal((await m.pedir(`/api/personagens/${ana.personagem.id}`, { cookie: ana.cookie })).json.personagem.mesa.hp.atual, 30);
+  // Com a mesa no Foundry, ele manda a ficha com HP 12 (mais recente): a mesa pega na próxima conferência e avisa o mestre.
+  await m.virarChave('foundry');
+  const visao = await m.ouvir();
   await sleep(20);
   assert.equal((await m.pedir(`/api/personagens/${ana.personagem.id}/mesa`, { method: 'PUT', body: { hp: { atual: 12, max: 45 }, stats: { REF: 8 } } })).status, 200);
   m.mesa.tableApi.syncCharacters();

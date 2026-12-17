@@ -41,7 +41,7 @@
   }
   let toasted = null; // os já avisados nesta visita (o primeiro carregamento não avisa)
   const ROLES = { rockerboy: 'Rockerboy', solo: 'Solo', netrunner: 'Netrunner', tech: 'Tech', medtech: 'Medtech', media: 'Media', exec: 'Exec', lawman: 'Lawman', fixer: 'Fixer', nomad: 'Nomad', face: 'Rockerboy', corpo: 'Exec' };
-  const rolesOf = doc => Array.isArray(doc.roles) ? doc.roles : doc.mesa && doc.foundry ? window.characterRoles.listaMesa(doc) : window.characterRoles.lista(doc);
+  const rolesOf = doc => Array.isArray(doc.roles) ? doc.roles : doc.mesa && (doc.foundry || doc.mesa.dona === 'wiki') ? window.characterRoles.listaMesa(doc) : window.characterRoles.lista(doc);
   const rolesLabel = doc => rolesOf(doc).map(role => `${window.characterRoles.nome(role.id) || role.nome || 'Role'} Rank ${role.rank}`).join(' / ') || 'sem Role';
 
   async function api(path, { method = 'GET', body } = {}) {

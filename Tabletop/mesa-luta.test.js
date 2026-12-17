@@ -4,7 +4,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const R = require('./mesa-regras');
-const { montar } = require('./teste-ajuda');
+const { montar, linhaDe } = require('./teste-ajuda');
 
 test('regras: o agarrão, o escudo humano, as mãos, o arremesso e as formas', () => {
   assert.equal(R.venceuResistido(16, 16), false, 'o empate é de quem resiste');
@@ -168,7 +168,7 @@ test('escapar, estrangular três vezes até desmaiar, desfazer, derrubar e solta
   assert.deepEqual(nyx.hp, { atual: 22, max: 40 });
   assert.equal((await r.m.op('luta.escapar', { token: r.nyx }, r.bruno.cookie)).status, 400, 'inconsciente não age');
   const doc = (await r.m.pedir(`/api/personagens/${r.bruno.personagem.id}`, { cookie: r.bruno.cookie })).json.personagem;
-  assert.equal(doc.jogo.hp.atual, 22, 'o HP vai para a ficha');
+  assert.equal(doc.mesa.hp.atual, 22, 'o HP vai para a ficha');
   assert.equal((await r.m.op('ataque', { atacante: r.nyx, arma: 'briga', alvo: r.capanga }, r.bruno.cookie)).status, 400, 'inconsciente não ataca');
   const entrada = (await r.ultima()).id;
   // Inconsciente, não esquiva nem o corpo a corpo.
@@ -260,7 +260,7 @@ test('arremessar a faca: DEX + Atletismo contra a DV do lança-granadas; sem met
   const faca = (await r.token(r.kai, r.ana.cookie)).armas.find(arma => arma.id === 'f1');
   assert.equal(faca.largada, true);
   const doc = (await r.m.pedir(`/api/personagens/${r.ana.personagem.id}`, { cookie: r.ana.cookie })).json.personagem;
-  assert.equal(doc.jogo.armas.f1.largada, true, 'a ficha guarda');
+  assert.equal(linhaDe(doc, 'f1').jogo.largada, true, 'a ficha guarda');
   await r.m.op('token.ficha', { token: r.kai });
   assert.equal((await r.token(r.kai, r.ana.cookie)).armas.find(arma => arma.id === 'f1').largada, true, 'e a mesa lê de lá');
   assert.equal((await r.m.op('ataque', { atacante: r.kai, arma: 'f1', modo: 'corpo', alvo: r.capanga }, r.ana.cookie)).status, 400, 'no chão, não ataca');

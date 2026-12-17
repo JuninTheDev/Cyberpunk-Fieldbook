@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
 const R = require('./mesa-regras');
-const { sleep, montar } = require('./teste-ajuda');
+const { sleep, montar, linhaDe } = require('./teste-ajuda');
 
 global.window = global;
 require(path.join(__dirname, '..', 'system-rules.js'));
@@ -101,7 +101,7 @@ test('tiro: o NPC com REF abaixo de 8 aguenta contra a DV; dano na armadura, abl
   assert.equal((await a.ultima()).ataque.alvos[0].dano.hp.depois, 30, 'o mestre vê o HP');
   // A ficha do personagem guarda a bala gasta.
   const doc = (await a.m.pedir(`/api/personagens/${a.ana.personagem.id}`, { cookie: a.ana.cookie })).json.personagem;
-  assert.equal(doc.jogo.armas.u1.pente, 7);
+  assert.equal(linhaDe(doc, 'u1').pente.atual, 7);
 });
 
 test('defesa às cegas: só quem controla o alvo é perguntado, e sem o total', async t => {
@@ -143,7 +143,7 @@ test('sem resposta no prazo, o alvo aguenta', async t => {
   assert.equal(cartao.pendente, false);
   assert.deepEqual([cartao.ataque.alvos[0].escolha, cartao.ataque.alvos[0].acertou], ['aguentar', true]);
   assert.deepEqual((await a.token(a.jax, a.ana.cookie)).hp, { atual: 44, max: 45 });
-  assert.equal((await a.m.pedir(`/api/personagens/${a.ana.personagem.id}`, { cookie: a.ana.cookie })).json.personagem.jogo.hp.atual, 44, 'o dano foi para a ficha');
+  assert.equal((await a.m.pedir(`/api/personagens/${a.ana.personagem.id}`, { cookie: a.ana.cookie })).json.personagem.mesa.hp.atual, 44, 'o dano foi para a ficha');
 });
 
 test('tiro mirado na cabeça: −8, o dano que passa ×2 e lesão crítica com dois 6', async t => {
@@ -178,7 +178,7 @@ test('autofogo: 10 balas, dano 2d6 × quanto passou (até ×3), e recarregar', a
   // A caixa tinha 50: 30 foram para o pente na montagem, e a recarga põe as 20 que sobraram.
   const recarga = await a.m.op('arma.recarregar', { token: a.jax, arma: 'u2' }, a.ana.cookie);
   assert.equal(recarga.status, 200, recarga.text);
-  assert.deepEqual(recarga.json.resultado, { arma: 'SMG', municao: 'Munição de pistola média', entrou: 20, sobra: 0 });
+  assert.deepEqual(recarga.json.resultado, { arma: 'SMG', municao: 'Munição de pistola média · básica', entrou: 20, sobra: 0 });
   assert.equal((await a.token(a.jax, a.ana.cookie)).armas.find(arma => arma.id === 'u2').pente.atual, 20);
   const vazia = await a.m.op('arma.recarregar', { token: a.jax, arma: 'u2' }, a.ana.cookie);
   assert.equal(vazia.status, 400);
@@ -260,7 +260,7 @@ test('Sorte soma no ataque e sai da ficha; fogo supressivo deixa Suprimido quem 
   const cartao = await a.ultima();
   assert.ok(cartao.ataque.rolagem.partes.some(parte => parte.rotulo === 'Sorte' && parte.valor === 2));
   assert.deepEqual((await a.token(a.jax, a.ana.cookie)).sorte, { atual: 3, max: 5 });
-  assert.equal((await a.m.pedir(`/api/personagens/${a.ana.personagem.id}`, { cookie: a.ana.cookie })).json.personagem.jogo.sorte, 3);
+  assert.equal((await a.m.pedir(`/api/personagens/${a.ana.personagem.id}`, { cookie: a.ana.cookie })).json.personagem.mesa.sorte.atual, 3);
   // Supressivo (REF 8 + Disparo Automático 4 + 5 = 17): a Nyx (WILL 0, 9) perde; o Guarda-costas (Concentração 6, 10 + 3) resiste.
   a.m.fila.push(5, 9, 10, 3);
   const supressivo = await a.m.op('ataque', { atacante: a.jax, arma: 'u2', modo: 'supressivo' }, a.ana.cookie);

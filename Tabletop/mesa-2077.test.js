@@ -8,7 +8,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 const R = require('./mesa-regras');
 const K = require('./mesa-2077');
-const { montar } = require('./teste-ajuda');
+const { montar, linhaDe } = require('./teste-ajuda');
 
 const wiki = path.join(__dirname, '..');
 const sandbox = {};
@@ -101,6 +101,22 @@ test('regras de 2077: modos, balas, dano, carga, segunda chance e o cartucho à 
   assert.equal(R.acertou({ modo: 'cartucho', escolha: 'aguentar', ataque: 14 }), true, 'a área já pegou');
 });
 
+test('na ficha viva, a arma, a munição, o Rebuild e o cromo valem pelo código do catálogo, mesmo com outro nome', () => {
+  const linhas = [
+    { id: 'a', tipo: 'weapon', nome: 'Minha Chao', catalogo: 'armas-2077:kang-tao-a-22b-chao', carregada: 'm', municao: 'Balas da sorte' },
+    { id: 'm', tipo: 'ammo', nome: 'Balas da sorte', catalogo: 'armas-2077:smart-melhorada-pistola-media' },
+    { id: 'p', tipo: 'weapon', nome: 'Velha', catalogo: 'core_weapons:heavy-pistol' },
+    { id: 'r', tipo: 'itemUpgrade', nome: 'Gambiarra', catalogo: 'armas-2077:smart-rebuild', instaladoEm: 'p' },
+    { id: 'n', tipo: 'cyberware', nome: 'Plug novo', catalogo: 'cyberware-2077:neuroport', instalado: true }
+  ];
+  const viva = K.daFicha({ mesa: { dona: 'wiki', itens: linhas } }, catalogo);
+  const chao = K.comPerfil({ nome: 'Minha Chao' }, armas2077, viva.armas['foundry:a']);
+  assert.deepEqual([chao.kit.classe, chao.kit.balas, chao.smartMelhorada, chao.cartucho], ['smart', 3, true, false]);
+  assert.deepEqual([viva.armas['foundry:p'].rebuild, viva.cromo.conexaoSmart], ['smart', true]);
+  // A do Foundry só tem o nome: com outro nome, a mesa não a reconhece.
+  assert.equal(K.perfil(armas2077, K.daFicha({ mesa: { itens: linhas } }, catalogo).armas['foundry:a'].nomes), null);
+});
+
 // A arena: 100 px = 2 m. Quem atira no quadrado (1, 1); os NPCs a 16 m (DV 20 da pistola).
 const solo = (nome, itensDaFicha, extra = {}) => ({
   nome, role: 'solo', stats: { REF: 8, DEX: 7, MOVE: 6, BODY: 7, WILL: 6, LUCK: 5, ...(extra.stats || {}) },
@@ -110,7 +126,8 @@ const solo = (nome, itensDaFicha, extra = {}) => ({
     itens: itensDaFicha
   }
 });
-const item = (uid, id, uso = 'equipado', municao = '', em = '') => ({ uid, id, nome: (catalogo.item(id) || {}).nome || id, qtd: 1, uso, ...(municao ? { municao } : {}), ...(em ? { em } : {}) });
+// A munição vem numa caixa de 100: o pente enche com o que há nela.
+const item = (uid, id, uso = 'equipado', municao = '', em = '') => ({ uid, id, nome: (catalogo.item(id) || {}).nome || id, qtd: (catalogo.item(id) || {}).municao ? 100 : 1, uso, ...(municao ? { municao } : {}), ...(em ? { em } : {}) });
 async function arena(t, fichaDeQuemAtira, fichaDoOutro = solo('Outro', [])) {
   const m = await montar(t);
   const ana = await m.jogador('Ana', fichaDeQuemAtira);
@@ -221,7 +238,7 @@ test('Tech: carregar, o tiro carregado ignora metade do SP, a carga sai, e o des
   let kenshin = (await a.token(a.atirador, a.ana.cookie)).armas.find(arma => arma.id === 'w');
   assert.equal(kenshin.carregada, true);
   const doc = (await a.m.pedir(`/api/personagens/${a.ana.personagem.id}`, { cookie: a.ana.cookie })).json.personagem;
-  assert.ok(doc.jogo.armas.w.carga, 'a carga fica na ficha');
+  assert.ok(linhaDe(doc, 'w').jogo.carga, 'a carga fica na ficha');
   // Excelente: 14 + 1 + 8 = 23 contra DV 20. Dano 2d6 = 10 contra metade do SP 7 (4): passam 6.
   a.m.fila.push(8, 5, 5);
   await a.m.op('ataque', { atacante: a.atirador, arma: 'w', modo: 'tiro', alvo: capanga }, a.ana.cookie);

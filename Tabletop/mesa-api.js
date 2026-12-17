@@ -148,7 +148,7 @@ function looksLike(head, extension) {
 
 // versao: a da página e do servidor juntos (quem carrega a mesa calcula). A página aberta compara a cada conexão e, se
 // mudou (o servidor reiniciou com código novo), pede para recarregar.
-module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who, campaigns, updateCharacter = null, send, random = faces => crypto.randomInt(faces), prazoDefesa = 60_000, versao = '', tituloDoYoutube = null, discoMinimoLivre = 300 * 1024 * 1024 }) {
+module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who, campaigns, updateCharacter = null, fichas = null, send, random = faces => crypto.randomInt(faces), prazoDefesa = 60_000, versao = '', tituloDoYoutube = null, discoMinimoLivre = 300 * 1024 * 1024 }) {
   const json = (response, status, data) => send(response, status, JSON.stringify(data), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' });
   const tableDir = id => path.join(dataDir, 'mesa', id);
   const die = faces => random(faces) + 1;
@@ -344,7 +344,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     // painel: o retrato do Painel Tático (uma imagem por estado de ferimento), que fica na mesa da campanha.
     return { id: doc.id, nome: line(doc.nome, 80) || 'Sem nome', apelido: line(doc.apelido, 80), retrato: portraitOf(doc), painel: retratos[doc.id] || null, hp: sheet.hp, stats: sheet.stats, pericias: sheet.pericias, fonte: sheet.fonte,
       jogo: { humanidade: ficha.humanidade, dinheiro: ficha.dinheiro, ip: ficha.ip, reputacao: ficha.reputacao, sorte: ficha.sorte, sp: ficha.sp, penalidade: ficha.penalidade,
-        itens: ficha.itens.map(({ catalogo, variedade, ...item }) => item), extrato: ficha.extrato.slice(-10), mesa: Boolean(characterGame.jogoValido(doc)),
+        itens: ficha.itens.map(({ catalogo, variedade, ...item }) => item), extrato: ficha.extrato.slice(-10), mesa: characterGame.viva(doc) || Boolean(characterGame.jogoValido(doc)),
         // O cyberware da loja, com os lugares em que pode ser instalado (do mínimo da peça ao hospital; nenhum: chipware).
         cyber: ficha.cyber.map(peca => ({ ...peca, lugares: !peca.instalacao ? [] : characterGame.LUGARES.slice(characterGame.LUGARES.indexOf(peca.instalacao)).map(id => ({ id, ...characterGame.LUGAR[id] })) })) } };
   };
@@ -1035,8 +1035,22 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     return { ...base, tipo: 'livre', nome: line(livre.nome, 40) || 'Token', dono: null, imagem: '', cor: COLOR_RE.test(livre.cor || '') ? livre.cor : '#a9aeaa', hp: hp ? { atual: hp, max: hp } : null, ref: int(livre.ref, 0, 20, 0), move: livre.move ? int(livre.move, 0, 20, 0) : null,
       armas: [], sp: { cabeca: { atual: 0, max: 0 }, corpo: { atual: 0, max: 0 } }, lesoes: [], deathSave: 0, morto: false };
   }
-  // O que mudou num personagem vai para a ficha dele (doc.jogo), pela fila do api-personagens.js. Os NPCs e os tokens
-  // livres guardam no próprio token (quem chama já mudou o token).
+  // A dona da ficha (a mesa nova, parte 2). Com a mesa da campanha na wiki, é a ficha viva (ficha-viva.js), e tudo o que
+  // muda aqui grava nela. Com a mesa no Foundry (a campanha ligada a um mundo, ou o personagem já importado), aqui só se
+  // prepara: pôr o personagem numa cena não o põe em jogo, e nada volta para a ficha.
+  const mesaNaWiki = campaignId => Boolean(campaigns.mesaNaWiki && campaigns.mesaNaWiki(campaignId));
+  const doFoundry = (campaignId, doc) => !mesaNaWiki(campaignId)
+    && Boolean((campaigns.get && (campaigns.get(campaignId) || {}).mundo) || [doc.foundry, doc.foundry14].some(link => link && link.importado));
+  // O personagem de um token entra em jogo: a ficha da criação vira a ficha viva, e os tokens dele pegam a ficha nova. Sem
+  // a ficha pronta, ele fica na cena como está e continua no criador.
+  async function entrarEmJogo(campaignId, personagem) {
+    if (!updateCharacter) return;
+    await gravando(personagem, () => updateCharacter(personagem, () => ({ status: 200 }), { jogar: true }));
+    const doc = readCharacter(campaignId, personagem);
+    if (doc && characterGame.viva(doc)) refreshTokensOf(campaignId, doc);
+  }
+  // O que mudou num personagem vai para a ficha dele, pela fila do api-personagens.js (a ficha viva, ou o doc.jogo). Os
+  // NPCs e os tokens livres guardam no próprio token (quem chama já mudou o token).
   // writing: a conferência das fichas pula quem está sendo gravado (senão leria a ficha de antes e voltaria o token).
   const writing = new Map();
   async function gravando(personagem, fn) {
@@ -1051,10 +1065,11 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     await gravando(token.personagem, async () => {
       const done = await updateCharacter(token.personagem, doc => {
         if ((doc.campanha || campaigns.first) !== campaignId) return { status: 404, data: { erro: 'Personagem de outra campanha.' } };
-        doc.jogo = characterGame.comJogo(doc, mudancas);
+        if (doFoundry(campaignId, doc) || (mesaNaWiki(campaignId) && !characterGame.viva(doc))) return { status: 409, quieto: true };
+        characterGame.gravar(doc, mudancas);
         return null;
-      });
-      if (done && done.status) console.error(`Mesa: a ficha de ${token.nome} não foi gravada (${done.data && done.data.erro}).`);
+      }, { jogar: true });
+      if (done && done.status && !done.quieto) console.error(`Mesa: a ficha de ${token.nome} não foi gravada (${done.data && done.data.erro}).`);
     });
   }
   // Uma mudança que parte da ficha gravada (não da cópia no token): o ajuste do mestre, o uso de um item, a recarga.
@@ -1066,11 +1081,13 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       let resultado = null;
       const done = await updateCharacter(personagem, doc => {
         if ((doc.campanha || campaigns.first) !== campaignId) return { status: 404, data: { erro: 'Personagem não encontrado nesta campanha.' } };
+        if (doFoundry(campaignId, doc)) return { status: 409, data: { erro: 'A mesa desta campanha é no Foundry: aqui a cena só se prepara, e a ficha se muda lá. Para jogar por aqui, o mestre passa a mesa da campanha para a wiki no painel Campanhas.' } };
+        if (mesaNaWiki(campaignId) && !characterGame.viva(doc)) return { status: 409, data: { erro: `${line(doc.nome, 80) || 'Este personagem'} ainda não tem a ficha pronta: abra no criador e deixe salvar.` } };
         resultado = conta(doc);
         if (resultado.erro) return { status: resultado.status || 400, data: { erro: resultado.erro } };
-        doc.jogo = characterGame.comJogo(doc, resultado.mudancas);
+        characterGame.gravar(doc, resultado.mudancas);
         return null;
-      });
+      }, { jogar: true });
       if (done && done.status) throw fail(done.status, (done.data && done.data.erro) || 'A ficha não foi gravada.');
       return { ...resultado, doc: done.doc };
     });
@@ -1272,7 +1289,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   const modulos = MODULOS.map(criar => criar({
     dataDir, charactersDir, wikiDir, campaigns, updateCharacter, random, die, pool, newId, fail, int, real, line, block,
     isGm, canControl, tokenArg, sceneArg, naCena, sceneById, sceneIdOf, tokenFor, buildToken, fogShows, vePonto, olhosDe, ambienteDe,
-    readCharacter, readCharacters, sheetOf, combatFields, catalog, writeSheet, writeCharacter, refreshTokensOf, characterArg, gravando,
+    readCharacter, readCharacters, sheetOf, combatFields, catalog, writeSheet, writeCharacter, refreshTokensOf, characterArg, gravando, fichas,
     addEntry, systemEntry, authorOf, connections, sendEvent, sendCards, broadcast, save, tableOf, mediaArg, mediaUrl, idFor, wikiData, cleanNpc,
     ajuda: combatFlow.ajuda, V, R
   }));
@@ -1365,7 +1382,9 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       // O personagem entrou na mesa da wiki: está em jogo (a criação trava para o jogador, e as compras viram pedidos
       // que a wiki entrega). A marca é um doc.jogo sem nada dentro: nenhum número muda.
       const doc = token.tipo === 'pj' ? readCharacter(campaignId, token.personagem) : null;
-      if (doc && !doc.jogo) await writeSheet(campaignId, token, {});
+      // Com a mesa da campanha na wiki, ele ganha a ficha viva; com a mesa no Foundry, nada muda nele.
+      if (doc && mesaNaWiki(campaignId)) { if (!characterGame.viva(doc)) await entrarEmJogo(campaignId, doc.id); }
+      else if (doc && !doc.jogo) await writeSheet(campaignId, token, {});
       return { tokens: true, cenas: true, fichas: Boolean(doc), resultado: { token: token.id } };
     } },
     'token.mover': { run({ state, viewer, body }) {
@@ -1458,16 +1477,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         // O máximo do personagem é o da ficha; o de NPC e de token livre, o mestre muda aqui.
         const max = isGm(viewer) && token.tipo !== 'pj' ? int(body.hp.max, 0, 999, current.max) : current.max;
         if (max || isGm(viewer)) token.hp = { atual: Math.min(int(body.hp.atual, -99, 999, current.atual), max || 999), max };
-        // O HP do personagem volta para a ficha (doc.jogo), pela fila do api-personagens.js.
-        if (token.tipo === 'pj' && updateCharacter && token.hp) {
-          const atual = token.hp.atual;
-          const done = await updateCharacter(token.personagem, doc => {
-            if ((doc.campanha || campaigns.first) !== campaignId) return { status: 404, data: { erro: 'Personagem de outra campanha.' } };
-            doc.jogo = characterGame.comHp(doc, atual);
-            return null;
-          });
-          if (done && done.status) console.error(`Mesa: o HP de ${token.nome} não voltou para a ficha (${done.data && done.data.erro}).`);
-        }
+        // O HP do personagem volta para a ficha, pela fila do api-personagens.js.
+        if (token.tipo === 'pj' && token.hp) await writeSheet(campaignId, token, { hp: token.hp.atual });
       }
       if (isGm(viewer)) {
         if (body.nome !== undefined) token.nome = line(body.nome, 40) || token.nome;
@@ -2120,6 +2131,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
           if (token.tipo !== 'pj' || writing.has(token.personagem)) continue;
           const doc = readCharacter(campaignId, token.personagem);
           if (!doc) continue;
+          // O token posto na preparação, com a mesa no Foundry: ele entra em jogo quando a mesa da campanha passa para a wiki.
+          if (mesaNaWiki(campaignId) && doc.resultado && !characterGame.viva(doc)) void entrarEmJogo(campaignId, doc.id).catch(error => console.error('Mesa:', error.message));
           const fresh = { ...combatFields(doc), imagem: portraitOf(doc), dono: doc.dono || null };
           if (Object.keys(fresh).some(key => JSON.stringify(fresh[key]) !== JSON.stringify(token[key]))) {
             Object.assign(token, fresh);
