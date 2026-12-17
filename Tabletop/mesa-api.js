@@ -117,6 +117,7 @@ const woundPenalty = state => (state === 'Mortalmente Ferido' ? -4 : state === '
 // que o navegador usa para a sombra.
 const { bloqueiaVista, bloqueiaLuz, algumVe, pontoVisto, atravessa } = V;
 const LZ = require('./mesa-luz');
+const C = require('./mesa-caminho');
 const createExplorado = require('./mesa-nevoa');
 const { escrever } = require('./mesa-guarda');
 // A lanterna do token (no Foundry, a tocha: 20 e 40 pés): o jogador acende e apaga a do próprio token.
@@ -451,11 +452,22 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     let pronta = null;
     return () => (pronta = pronta || { olhos: olhosDe(viewer, scene), ambiente: ambienteDe(viewer, scene) });
   }
+  // O token (que não é de quem olha) aparece para o jogador no ponto: não está escondido, a névoa não cobre e um olho vê.
+  function apareceEm(scene, token, ponto, vista) {
+    if (token.escondido || !fogShows(scene, ponto.x, ponto.y)) return false;
+    return !scene.visao || algumVe(vista().olhos, ponto, scene.paredes || [], (token.tamanho || 1) * scene.grade.tamanho * 0.4, vista().ambiente);
+  }
+  // O caminho que o token acabou de andar, como quem olha pode ver: o mestre e o dono, inteiro; os outros, só o pedaço que
+  // aparece para eles (o fim, se ele chegou à vista; o começo, se saiu dela). O resto não sai do servidor.
+  function caminhoPara(viewer, scene, token, pontos, vista, sentido) {
+    if (isGm(viewer) || (token.dono && token.dono === viewer.conta)) return pontos;
+    const visto = C.enxugar(C.trechoVisto(C.amostras(pontos, scene.grade.tamanho, 24), ponto => apareceEm(scene, token, ponto, vista), sentido));
+    return visto.map(({ x, y }) => ({ x: Math.round(x), y: Math.round(y) }));
+  }
   function tokenFor(viewer, scene, token, campaignId, vista = vistaDe(viewer, scene)) {
     const gm = isGm(viewer);
     const mine = Boolean(token.dono) && token.dono === viewer.conta;
-    if (!gm && !mine && (token.escondido || !fogShows(scene, token.x, token.y))) return null;
-    if (!gm && !mine && scene.visao && !algumVe(vista().olhos, token, scene.paredes || [], (token.tamanho || 1) * scene.grade.tamanho * 0.4, vista().ambiente)) return null;
+    if (!gm && !mine && !apareceEm(scene, token, token, vista)) return null;
     const view = { id: token.id, nome: token.nome, x: token.x, y: token.y, tamanho: token.tamanho, cor: token.cor, imagem: token.imagem || mediaUrl(viewer, campaignId, token.midia), tipo: token.tipo, meu: mine, estado: woundState(token.hp) };
     // O grupo vê o HP dos personagens; de NPC e de token livre, só o estado de ferimento. Morto e Suprimido, todos veem.
     if (gm || mine || token.tipo === 'pj') view.hp = token.hp;
@@ -708,20 +720,31 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     response.on('close', close);
     response.on('error', close);
   }
-  function diffTokens(connection, state) {
+  // movimentos: { token: [pontos] }, o caminho de quem andou agora. Vai junto do token que mudou (caminho), para a tela
+  // levar ele por ali.
+  function diffTokens(connection, state, movimentos = null) {
     const scene = sceneById(state, sceneIdOf(connection, state));
     const seen = new Map();
+    const vista = scene && vistaDe(connection.viewer, scene);
+    const caminhoDe = (token, sentido) => {
+      const pontos = movimentos && movimentos[token.id];
+      const caminho = pontos ? caminhoPara(connection.viewer, scene, token, pontos, vista, sentido) : [];
+      return caminho.length > 1 ? { caminho } : {};
+    };
     if (scene) {
-      const vista = vistaDe(connection.viewer, scene);
       for (const token of scene.tokens) {
         const view = tokenFor(connection.viewer, scene, token, connection.campanha, vista);
         if (!view) continue;
         const text = JSON.stringify(view);
         seen.set(token.id, text);
-        if (connection.vistos.get(token.id) !== text) sendEvent(connection, 'token', view);
+        if (connection.vistos.get(token.id) !== text) sendEvent(connection, 'token', { ...view, ...caminhoDe(token, 'chegando') });
       }
     }
-    for (const id of connection.vistos.keys()) if (!seen.has(id)) sendEvent(connection, 'token.sumir', { id });
+    for (const id of connection.vistos.keys()) {
+      if (seen.has(id)) continue;
+      const token = movimentos && movimentos[id] && scene && scene.tokens.find(item => item.id === id);
+      sendEvent(connection, 'token.sumir', { id, ...(token ? caminhoDe(token, 'saindo') : {}) });
+    }
     connection.vistos = seen;
     // As luzes dos tokens andam com eles.
     const luzes = scene ? JSON.stringify(lightsFor(connection.viewer, scene)) : '[]';
@@ -765,7 +788,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         if (effects.paredes && effects.paredes === sceneId) diffParedes(connection, sceneById(state, sceneId));
         if (effects.tiles && effects.tiles === sceneId) sendEvent(connection, 'tiles', { cena: sceneId, tiles: tilesFor(viewer, sceneById(state, sceneId), campaignId) });
         if (effects.desenhos && effects.desenhos === sceneId) sendEvent(connection, 'desenhos', { cena: sceneId, desenhos: desenhosFor(viewer, sceneById(state, sceneId)) });
-        if (effects.tokens || effects.nevoa || effects.paredes) diffTokens(connection, state);
+        if (effects.tokens || effects.nevoa || effects.paredes) diffTokens(connection, state, effects.movimentos);
         else if (effects.net || effects.combate) enviarNet(connection, state);
       }
       if (effects.cenas && isGm(viewer)) sendEvent(connection, 'cenas', { cenas: scenesList(state), cenaAtiva: state.cenaAtiva });
@@ -1401,23 +1424,30 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       const y = Number(body.y);
       if (!Number.isFinite(x) || !Number.isFinite(y)) throw fail(400, 'Posição inválida.');
       const destino = naCena(scene, x, y);
-      // O jogador não atravessa parede nem porta fechada (o mestre passa por tudo, como no Foundry).
-      if (!isGm(viewer) && atravessa(scene.paredes || [], token, destino)) throw fail(409, 'Uma parede bloqueia o caminho.');
       const origem = { x: token.x, y: token.y };
+      // caminho: as paradas entre a origem e o destino. O jogador não atravessa parede nem porta fechada em nenhum trecho (o
+      // mestre passa por tudo, como no Foundry).
+      const pontos = C.montar(origem, C.limparParadas(body.caminho).map(parada => naCena(scene, parada.x, parada.y)), destino);
+      if (!isGm(viewer) && V.trechoBloqueado(scene.paredes || [], pontos) >= 0) throw fail(409, 'Uma parede bloqueia o caminho.');
+      const movimentos = { [token.id]: pontos };
       token.x = destino.x;
       token.y = destino.y;
-      for (const ocupante of ocupantesDe(scene, token)) Object.assign(ocupante, destino);
-      // Quem agarra arrasta o agarrado no mesmo passo; se a parede fecha o caminho dele, ele vai para onde quem agarra estava.
+      for (const ocupante of ocupantesDe(scene, token)) { Object.assign(ocupante, destino); movimentos[ocupante.id] = pontos; }
+      // Quem agarra arrasta o agarrado no mesmo passo; se a parede fecha o caminho dele, ele vem atrás, até onde quem agarra
+      // estava antes do último trecho.
       const arrastado = token.agarrao && token.agarrao.papel === 'agarrando' && scene.tokens.find(item => item.id === token.agarrao.outro);
       if (arrastado) {
-        const junto = naCena(scene, arrastado.x + destino.x - origem.x, arrastado.y + destino.y - origem.y);
-        Object.assign(arrastado, atravessa(scene.paredes || [], arrastado, junto) ? origem : junto);
+        const dele = { x: arrastado.x, y: arrastado.y };
+        const aoLado = pontos.map(ponto => naCena(scene, dele.x + ponto.x - origem.x, dele.y + ponto.y - origem.y));
+        const caminho = V.trechoBloqueado(scene.paredes || [], aoLado) < 0 ? aoLado : C.montar(dele, pontos.slice(0, -1), pontos[Math.max(0, pontos.length - 2)]);
+        Object.assign(arrastado, caminho[caminho.length - 1]);
+        movimentos[arrastado.id] = caminho;
       }
       // Os metros andados no combate (a Voadora pede 4 m neste turno).
-      combatFlow.registrarPasso(state, scene.id, token, combatFlow.ajuda.distancia(scene, origem, destino));
+      combatFlow.registrarPasso(state, scene.id, token, pontos.slice(1).reduce((soma, ponto, i) => soma + combatFlow.ajuda.distancia(scene, pontos[i], ponto), 0));
       // Na NET: fora do alcance do ponto de acesso, ou com uma parede no meio, cai (desconexão insegura).
       netFlow.conferirAlcance(state, scene, token);
-      return { tokens: true };
+      return { tokens: true, movimentos };
     } },
     // Veículos (M17). Embarcar: { token, veiculo }. O jogador, com o token dele perto (até 2 quadrados da borda); o mestre,
     // de qualquer lugar. Quem está dentro fica no lugar do veículo (o alcance e a visão contam dali) e anda com ele.

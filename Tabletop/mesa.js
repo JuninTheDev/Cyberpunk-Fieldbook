@@ -45,6 +45,10 @@
     atividade: new Map(), pings: [], arrasto: null, minhaRegua: null, mouse: null,
     mostrarCursor: store.get('cursor') !== 'nao', sujo: true, dpr: 1, ultimoQuadro: 0, vezAnterior: null,
     previaGrade: null, ataque: null, escolhendoAlvo: false, defesas: [],
+    // Os tokens que acabaram de sair da vista, sumindo devagar: { token, fim }.
+    saindo: [],
+    // Quantos passos meus de cada token o servidor ainda não respondeu.
+    passosNoAr: new Map(),
     visao: null, paredeTipo: 'parede', paredeSel: null, tileSel: null, tilePrevia: null, aparenciaAberta: false, luzSel: null, luzPrevia: null,
     // A ficha de jogo: as fichas que o mestre abriu na aba Fichas, a munição escolhida para recarregar cada arma e a
     // ficha que mudou enquanto alguém digitava nela (redesenha quando o campo perde o foco).
@@ -130,7 +134,7 @@
     on('cena', data => { carregarCena(data.cena); renderTudo(); });
     on('cenas', data => { S.cenas = data.cenas; S.cenaAtiva = data.cenaAtiva; renderTopo(); renderCenaPainel(); });
     on('token', data => { guardarToken(data); renderDepoisDeToken(data.id); });
-    on('token.sumir', data => { S.tokens.delete(data.id); if (S.selecionado === data.id) S.selecionado = null; renderDepoisDeToken(data.id); });
+    on('token.sumir', data => { tirarToken(data); if (S.selecionado === data.id) S.selecionado = null; renderDepoisDeToken(data.id); });
     on('nevoa', data => { if (S.cena && data.cena === S.cena.id) receberNevoa(data.tracos || []); });
     on('paredes', data => {
       if (!S.cena || data.cena !== S.cena.id) return;
@@ -232,12 +236,43 @@
     renderRegistro();
     renderDefesas();
   }
-  function guardarToken(data) {
+  // caminho: por onde ele andou agora (o pedaço que dá para ver daqui).
+  function guardarToken({ caminho, ...data }) {
     const atual = S.tokens.get(data.id);
     // sx, sy: onde o servidor diz que o token está (a visão conta daí, não do lugar que o arrasto ainda não confirmou).
-    const token = { ...data, vx: atual ? atual.vx : data.x, vy: atual ? atual.vy : data.y, sx: data.x, sy: data.y };
+    const token = { ...data, vx: atual ? atual.vx : data.x, vy: atual ? atual.vy : data.y, sx: data.x, sy: data.y, anda: atual ? atual.anda : null, surgiu: atual ? atual.surgiu : performance.now() };
+    // Um passo meu ainda vai a caminho do servidor: este evento é do passo anterior e não puxa o token de volta.
+    if (atual && S.passosNoAr.get(data.id)) Object.assign(token, { x: atual.x, y: atual.y });
     // Arrastando este token agora: a posição na tela continua a do arrasto.
     S.tokens.set(data.id, token);
+    andarAte(token, caminho);
+    redesenhar();
+  }
+  // Leva o token na tela até o lugar dele, pelo caminho (sem ele, em linha reta), a uma velocidade constante. Quem já está a
+  // caminho de lá continua (o próprio movimento, que o servidor confirmou).
+  function andarAte(token, caminho = null) {
+    const fim = CAM.chegada(token);
+    if (token.dentro || (fim.x === token.x && fim.y === token.y)) return;
+    if (window.mesaLuzTela.calmo()) { Object.assign(token, { vx: token.x, vy: token.y, anda: null }); return; }
+    const alvo = { x: token.x, y: token.y };
+    const resto = CAM.resto(token);
+    let pontos = [...resto.slice(0, 1), alvo];
+    if (caminho && caminho.length > 1) {
+      const fimDoResto = resto[resto.length - 1];
+      const emenda = Math.hypot(fimDoResto.x - caminho[0].x, fimDoResto.y - caminho[0].y) < 2;
+      pontos = emenda ? [...resto, ...caminho.slice(1)] : caminho;
+      // Apareceu no meio do caminho (saiu de trás de uma parede): surge ali.
+      if (!emenda) token.surgiu = performance.now();
+    }
+    CAM.comecar(token, pontos, performance.now(), grade().tamanho);
+  }
+  // O token que saiu da vista anda até a borda do que se vê e some devagar.
+  function tirarToken({ id, caminho }) {
+    const token = S.tokens.get(id);
+    S.tokens.delete(id);
+    if (!token || window.mesaLuzTela.calmo()) return;
+    if (caminho && caminho.length > 1) CAM.comecar(token, [...CAM.resto(token).slice(0, 1), ...caminho.slice(1)], performance.now(), grade().tamanho);
+    S.saindo.push({ token, fim: performance.now() + (token.anda ? token.anda.duracao : 0) });
     redesenhar();
   }
   // Só tocam os vídeos desta cena (os de outra, guardados, param).
@@ -256,10 +291,11 @@
     S.tokens = new Map();
     for (const token of (cena && cena.tokens) || []) {
       const atual = mesma && antigos.get(token.id);
-      S.tokens.set(token.id, { ...token, vx: atual ? atual.vx : token.x, vy: atual ? atual.vy : token.y, sx: token.x, sy: token.y });
+      S.tokens.set(token.id, { ...token, vx: atual ? atual.vx : token.x, vy: atual ? atual.vy : token.y, sx: token.x, sy: token.y, anda: atual ? atual.anda : null, surgiu: -Infinity });
     }
     if (!S.tokens.has(S.selecionado)) S.selecionado = null;
     S.arrasto = null;
+    S.saindo = [];
     S.nevoaLocal = [];
     S.fundo = cena && cena.imagem ? midia(cena.imagem, cena.video, true) : null;
     tocarSoDaCena();
@@ -337,6 +373,7 @@
   // os tokens fora da vista). Sem a luz global, cada token vê o alcance dele e o que uma luz ilumina. O que ele já viu
   // fica na penumbra: quem guarda é o servidor, por conta (mesa-nevoa.js), e o mestre manda esquecer. O desenho da luz, da escuridão e da vista está em mesa-luz-tela.js.
   const VIS = window.mesaVisao;
+  const CAM = window.mesaCaminho;
   const motorDaLuz = window.mesaLuzTela.novo();
   let vezesPreparada = 0;
   // O explorado que ficava neste navegador (até 2026-12) agora é do servidor: sai daqui.
@@ -1284,6 +1321,8 @@
   }
   const podeMover = token => gm() || token.meu || Boolean(token.veiculo && token.veiculo.dirijo);
 
+  // O tempo (ms) de um token aparecer ou sumir.
+  const SURGIR = 220;
   function desenhar(agora) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -1323,10 +1362,16 @@
     desenharNotas(px);
     desenharPontos(px);
     desenharAgarroes(px);
-    for (const token of tokensNaOrdem()) {
-      if (S.arrasto && S.arrasto.token === token.id) continue;
+    for (const { token, fim } of S.saindo) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, 1 - (agora - fim) / SURGIR));
       desenharToken(token, token.vx, token.vy, agora, px);
     }
+    for (const token of tokensNaOrdem()) {
+      if (S.arrasto && S.arrasto.token === token.id) continue;
+      ctx.globalAlpha = Math.max(0, Math.min(1, (agora - token.surgiu) / SURGIR));
+      desenharToken(token, token.vx, token.vy, agora, px);
+    }
+    ctx.globalAlpha = 1;
     desenharRotulosDosAgarroes(px);
     desenharCamada('tokens', agora, px);
     desenharTokensNaArea(px);
@@ -1429,7 +1474,7 @@
     const g = grade().tamanho;
     const r = raioDe(token);
     ctx.save();
-    if (token.escondido || fantasma) ctx.globalAlpha = fantasma ? 0.35 : 0.55;
+    if (token.escondido || fantasma) ctx.globalAlpha *= fantasma ? 0.35 : 0.55;
     if (S.combate && S.combate.vez === token.id && !fantasma) {
       const pulso = (Math.sin(agora / 260) + 1) / 2;
       ctx.beginPath();
@@ -1522,34 +1567,94 @@
     }
     rotulo(nomeCurto(token.nome), x, base, Math.max(px, g * 0.0115), { tamanho: 12, cor: token.escondido ? '#a9aeaa' : '#f1f0df' });
   }
+  // O arrasto: o fantasma na origem, o caminho com as paradas e os metros. A cor é a do movimento do RED: verde até onde o
+  // token anda, amarelo até onde corre, vermelho além disso (ou na parede, que o servidor também recusa).
+  const CORES_DO_PASSO = { anda: '#57e389', corre: '#f8ef02', alem: '#ff3158', livre: '#f1f0df' };
   function desenharArrasto(agora, px) {
     const token = S.tokens.get(S.arrasto.token);
     if (!token) return;
-    const origem = S.arrasto.origem;
-    const alvo = S.arrasto.alvo;
+    const { origem, alvo, paradas, pos } = S.arrasto;
     desenharToken(token, origem.x, origem.y, agora, px, true);
-    // O jogador não passa por parede nem porta fechada (o servidor recusa; aqui a linha já avisa).
-    const bloqueado = !gm() && VIS.atravessa((S.cena && S.cena.paredes) || [], origem, alvo);
-    ctx.beginPath();
-    ctx.moveTo(origem.x, origem.y);
-    ctx.lineTo(alvo.x, alvo.y);
-    ctx.strokeStyle = bloqueado ? 'rgba(255, 49, 88, .9)' : 'rgba(248, 239, 2, .8)';
-    ctx.lineWidth = 3 * px;
-    ctx.setLineDash([10 * px, 6 * px]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    desenharToken(token, S.arrasto.pos.x, S.arrasto.pos.y, agora, px);
-    // Movimento do RED: MOVE × 2 m por Ação de Movimento; correndo, a Ação vira outro movimento (o dobro).
-    const { metros } = medir(origem, alvo);
-    let texto = textoDistancia(origem, alvo);
-    let cor = '#f1f0df';
-    if (token.move && emMetros()) {
-      const andar = token.move * 2;
-      texto += `\nMOVE ${token.move}: anda ${andar} m, corre ${andar * 2} m`;
-      cor = metros <= andar ? '#57e389' : metros <= andar * 2 ? '#f8ef02' : '#ff3158';
+    const pontos = CAM.montar(origem, paradas, alvo);
+    const fechado = gm() ? -1 : VIS.trechoBloqueado((S.cena && S.cena.paredes) || [], pontos);
+    const move = emMetros() ? token.move : 0;
+    const passos = [];
+    let metros = 0;
+    let quadrados = 0;
+    for (let i = 1; i < pontos.length; i += 1) {
+      const a = pontos[i - 1];
+      const b = pontos[i];
+      const trecho = medir(a, b);
+      const n = Math.max(1, trecho.quadrados ?? 12);
+      for (let k = 1; k <= n; k += 1) {
+        const ponto = t => ({ x: a.x + (b.x - a.x) * t / n, y: a.y + (b.y - a.y) * t / n });
+        passos.push({ a: ponto(k - 1), b: ponto(k), cor: fechado >= 0 && i - 1 >= fechado ? CORES_DO_PASSO.alem : CORES_DO_PASSO[CAM.faixa(metros + trecho.metros * k / n, move)] });
+      }
+      metros += trecho.metros;
+      quadrados += trecho.quadrados || 0;
     }
-    if (bloqueado) { texto += '\nUma parede no caminho'; cor = '#ff3158'; }
-    rotulo(texto, S.arrasto.pos.x + raioDe(token) + 8 * px, S.arrasto.pos.y - 20 * px, px, { alinhar: 'left', cor, borda: cor });
+    metros = Math.round(metros * 10) / 10;
+    const cor = passos.length ? passos[passos.length - 1].cor : CORES_DO_PASSO.livre;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (passos.length) {
+      ctx.beginPath();
+      pontos.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.strokeStyle = 'rgba(5, 7, 8, .75)';
+      ctx.lineWidth = 8 * px;
+      ctx.stroke();
+      ctx.lineWidth = 4 * px;
+      for (const passo of passos) { ctx.beginPath(); ctx.moveTo(passo.a.x, passo.a.y); ctx.lineTo(passo.b.x, passo.b.y); ctx.strokeStyle = passo.cor; ctx.stroke(); }
+      for (const passo of passos) { ctx.beginPath(); ctx.arc(passo.b.x, passo.b.y, 3.5 * px, 0, Math.PI * 2); ctx.fillStyle = passo.cor; ctx.fill(); }
+      // Onde ele vai parar: o lugar que ocupa na grade.
+      const lado = (token.tamanho || 1) * grade().tamanho;
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = cor;
+      ctx.fillRect(alvo.x - lado / 2, alvo.y - lado / 2, lado, lado);
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 2 * px;
+      ctx.strokeStyle = cor;
+      ctx.strokeRect(alvo.x - lado / 2, alvo.y - lado / 2, lado, lado);
+    }
+    paradas.forEach((parada, i) => {
+      ctx.beginPath();
+      ctx.arc(parada.x, parada.y, 9 * px, 0, Math.PI * 2);
+      ctx.fillStyle = '#0b0d0f';
+      ctx.fill();
+      ctx.lineWidth = 2 * px;
+      ctx.strokeStyle = '#f8ef02';
+      ctx.stroke();
+      ctx.fillStyle = '#f8ef02';
+      ctx.font = `700 ${10 * px}px Oxanium, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1), parada.x, parada.y + 0.5 * px);
+    });
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
+    desenharToken(token, pos.x, pos.y, agora, px);
+    const unidade = grade().unidade || 'm';
+    let texto = `${grade().tipo === 'nenhuma' ? '' : `${quadrados} ${quadrados === 1 ? 'quadrado' : 'quadrados'} · `}${metros} ${unidade}`;
+    if (move) { const { anda, corre } = CAM.limites(move); texto += `\nMOVE ${move}: anda ${anda} m, corre ${corre} m`; }
+    if (fechado >= 0) texto += '\nUma parede no caminho';
+    rotulo(texto, pos.x + raioDe(token) + 8 * px, pos.y - 20 * px, px, { alinhar: 'left', cor, borda: cor });
+  }
+  // Uma parada no caminho do arrasto (Espaço ou o botão direito); Backspace tira a última.
+  function marcarParada() {
+    if (!S.arrasto) return false;
+    const { paradas, alvo, origem } = S.arrasto;
+    const ultima = paradas[paradas.length - 1] || origem;
+    if (ultima.x === alvo.x && ultima.y === alvo.y) return true;
+    if (paradas.length >= CAM.MAX_PARADAS) { aviso(`Até ${CAM.MAX_PARADAS} paradas no caminho.`); return true; }
+    paradas.push({ x: alvo.x, y: alvo.y });
+    redesenhar();
+    return true;
+  }
+  function tirarParada() {
+    if (!S.arrasto || !S.arrasto.paradas.length) return false;
+    S.arrasto.paradas.pop();
+    redesenhar();
+    return true;
   }
   function desenharRegua(a, b, cor, px, nome = '') {
     ctx.beginPath();
@@ -1613,7 +1718,11 @@
     const dt = Math.min(0.05, (agora - (S.ultimoQuadro || agora)) / 1000);
     S.ultimoQuadro = agora;
     let anima = false;
+    for (const { token } of S.saindo) CAM.passo(token, agora);
+    if (S.saindo.length) { S.saindo = S.saindo.filter(item => agora - item.fim < SURGIR); anima = true; }
     for (const token of tokensNaOrdem()) {
+      if (agora - token.surgiu < SURGIR + 50) anima = true;
+      if (token.anda && !token.dentro) { CAM.passo(token, agora); anima = true; continue; }
       const alvo = posicaoDoToken(token);
       const dx = alvo.x - token.vx;
       const dy = alvo.y - token.vy;
@@ -1672,6 +1781,10 @@
   }
 
   canvas.addEventListener('contextmenu', event => event.preventDefault());
+  // O segundo botão, com o primeiro preso no arrasto, não manda pointerdown: só mousedown.
+  canvas.addEventListener('mousedown', event => { if (event.button === 2 && marcarParada()) event.preventDefault(); });
+  for (const combinacao of [' ', 'shift+ ']) teclas.set(combinacao, marcarParada);
+  teclas.set('backspace', tirarParada);
   canvas.addEventListener('pointerdown', event => {
     canvas.setPointerCapture(event.pointerId);
     const tela = posicao(event);
@@ -1858,7 +1971,7 @@
     if (gesto.tipo === 'token-talvez' && gesto.moveu) {
       if (gesto.pode) {
         gesto.tipo = 'token';
-        S.arrasto = { token: gesto.token, origem: gesto.origem, pos: gesto.origem, alvo: gesto.origem };
+        S.arrasto = { token: gesto.token, origem: gesto.origem, pos: gesto.origem, alvo: gesto.origem, paradas: [] };
         canvas.classList.add('arrastando');
       } else {
         gesto = { tipo: 'pan', inicio: gesto.inicio, vista: { ...S.vista }, moveu: true };
@@ -1944,14 +2057,14 @@
     gesto = null;
     if (atual.tipo === 'token' && S.arrasto) {
       const alvo = S.arrasto.alvo;
-      const solto = S.arrasto.pos;
+      const { pos: solto, paradas } = S.arrasto;
       S.arrasto = null;
       const token = S.tokens.get(atual.token);
       const veiculo = token && !token.veiculo && [...S.tokens.values()].find(item => item.veiculo && item.id !== token.id && item.id !== token.dentro && Math.hypot(solto.x - item.vx, solto.y - item.vy) <= raioDe(item));
       if (cancelar || !token) { /* nada */ }
       else if (veiculo && (gm() || token.meu)) op('veiculo.embarcar', { token: token.id, veiculo: veiculo.id }).catch(() => {});
       else if (token.dentro) op('veiculo.descer', { token: token.id, x: alvo.x, y: alvo.y }).catch(() => {});
-      else moverToken(atual.token, alvo);
+      else moverToken(atual.token, alvo, paradas);
       redesenhar();
     } else if (atual.tipo === 'pan-talvez' && !atual.moveu) {
       const nota = atual.nota && notasDaCena().find(item => item.id === atual.nota);
@@ -2029,19 +2142,31 @@
     zoomEm(tela.x, tela.y, Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.0015)));
   }, { passive: false });
 
-  function moverToken(id, alvo) {
+  // paradas: os pontos por onde ele passa antes do alvo.
+  function moverToken(id, alvo, paradas = []) {
     const token = S.tokens.get(id);
-    if (!token || (alvo.x === token.x && alvo.y === token.y)) return;
-    if (!gm() && VIS.atravessa((S.cena && S.cena.paredes) || [], token, alvo)) { aviso('Uma parede bloqueia o caminho.', 'erro'); return; }
-    const antes = { x: token.x, y: token.y };
-    // Já mostra no lugar novo; se o servidor recusar, volta.
-    Object.assign(token, { x: alvo.x, y: alvo.y, vx: alvo.x, vy: alvo.y });
+    if (!token || (alvo.x === token.x && alvo.y === token.y && !paradas.length)) return;
+    const pontos = CAM.montar(token, paradas, alvo);
+    if (!gm() && VIS.trechoBloqueado((S.cena && S.cena.paredes) || [], pontos) >= 0) { aviso('Uma parede bloqueia o caminho.', 'erro'); return; }
+    // Já começa a andar; se o servidor recusar, volta.
+    Object.assign(token, { x: alvo.x, y: alvo.y });
+    andarAte(token, pontos);
     if (token.veiculo) for (const ocupante of token.veiculo.ocupantes) { const dentro = S.tokens.get(ocupante); if (dentro) Object.assign(dentro, { x: alvo.x, y: alvo.y }); }
     redesenhar();
-    op('token.mover', { token: id, x: alvo.x, y: alvo.y }).catch(() => {
-      const ainda = S.tokens.get(id);
-      if (ainda) Object.assign(ainda, antes);
-      redesenhar();
+    S.passosNoAr.set(id, (S.passosNoAr.get(id) || 0) + 1);
+    op('token.mover', { token: id, x: alvo.x, y: alvo.y, ...(paradas.length ? { caminho: paradas } : {}) }).then(() => true, () => false).then(aceito => {
+      const faltam = S.passosNoAr.get(id) - 1;
+      if (faltam > 0) { S.passosNoAr.set(id, faltam); return; }
+      S.passosNoAr.delete(id);
+      // Respondido o último passo, vale o lugar que o servidor diz: recusado, o token volta já; aceito, o evento com o lugar
+      // pode chegar um instante depois da resposta.
+      setTimeout(() => {
+        const ainda = S.tokens.get(id);
+        if (!ainda || S.passosNoAr.has(id) || (ainda.x === ainda.sx && ainda.y === ainda.sy)) return;
+        Object.assign(ainda, { x: ainda.sx, y: ainda.sy });
+        andarAte(ainda);
+        redesenhar();
+      }, aceito ? 600 : 0);
     });
   }
 
@@ -2118,7 +2243,7 @@
   // pede atenção na hora (escolher o alvo no mapa).
   function renderDicas() {
     const dicas = {
-      mover: ['Mover · V', gm() ? 'Arraste tokens e o mapa. A roda aproxima. Segure o clique para ping (Shift traz todos). Shift solta fora da grade. Clique na porta abre e fecha; Shift tranca. Clique num alfinete abre a nota. Clique num ponto de acesso (NET) conecta o token escolhido.' : 'Arraste o seu token e o mapa. A roda ou a pinça aproxima. Segure o clique para ping. As setas movem um quadrado. Clique na porta abre e fecha. Clique num alfinete abre a nota. Clique num ponto de acesso (NET) conecta o seu token.'],
+      mover: ['Mover · V', gm() ? 'Arraste tokens e o mapa. No arrasto, Espaço ou o botão direito marca uma parada e Backspace tira. A roda aproxima. Segure o clique para ping (Shift traz todos). Shift solta fora da grade. Clique na porta abre e fecha; Shift tranca. Clique num alfinete abre a nota. Clique num ponto de acesso (NET) conecta o token escolhido.' : 'Arraste o seu token e o mapa. No arrasto, Espaço ou o botão direito marca uma parada e Backspace tira. A roda ou a pinça aproxima. Segure o clique para ping. As setas movem um quadrado. Clique na porta abre e fecha. Clique num alfinete abre a nota. Clique num ponto de acesso (NET) conecta o seu token.'],
       regua: ['Régua · R', 'Arraste para medir: quadrados, metros e a DV por alcance. Shift mede fora da grade.'],
       ping: ['Ping · P', `Clique para chamar atenção para um ponto.${gm() ? ' Shift traz todos para ele.' : ''}`],
       nevoa: ['Névoa · N', 'Pinte para revelar; Alt cobre. Revelar tudo e Cobrir tudo ficam na aba Cena.'],

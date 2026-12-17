@@ -71,6 +71,41 @@
       return Math.abs((p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x)) > 0.01 * Math.max(1, distancia(a, b));
     });
   }
+  // ---------------- O token que anda na tela ----------------
+  // O token (vx, vy: onde ele aparece) começa a andar pelos pontos, e cada quadro o leva um pouco adiante.
+  function comecar(token, pontos, agora, quadrado) {
+    const lista = montar(pontos[0], pontos.slice(1, -1), pontos[pontos.length - 1]);
+    token.vx = lista[0].x;
+    token.vy = lista[0].y;
+    if (lista.length < 2) { token.anda = null; return; }
+    token.anda = { pontos: lista, inicio: agora, duracao: duracao(lista, quadrado), total: comprimento(lista) };
+  }
+  // Leva o token até onde ele está agora (ms). Devolve se ele ainda anda.
+  function passo(token, agora) {
+    const { anda } = token;
+    if (!anda) return false;
+    const t = Math.max(0, (agora - anda.inicio) / anda.duracao);
+    const p = noCaminho(anda.pontos, anda.total * Math.min(1, t));
+    token.vx = p.x;
+    token.vy = p.y;
+    if (t >= 1) token.anda = null;
+    return t < 1;
+  }
+  // O que falta andar, a partir de onde ele aparece agora (só este ponto, se está parado).
+  function resto(token) {
+    const aqui = { x: token.vx, y: token.vy };
+    if (!token.anda) return [aqui];
+    const { pontos } = token.anda;
+    let trecho = 0;
+    let menor = Infinity;
+    for (let i = 1; i < pontos.length; i += 1) {
+      const folga = distancia(pontos[i - 1], aqui) + distancia(aqui, pontos[i]) - distancia(pontos[i - 1], pontos[i]);
+      if (folga < menor - 1e-6) { menor = folga; trecho = i; }
+    }
+    return montar(aqui, pontos.slice(trecho, -1), pontos[pontos.length - 1]);
+  }
+  const chegada = token => (token.anda ? token.anda.pontos[token.anda.pontos.length - 1] : { x: token.vx, y: token.vy });
+
   // O movimento do RED: MOVE × 2 m por Ação de Movimento; correndo, a Ação vira outro movimento (o dobro).
   function limites(move) { const anda = (Number(move) || 0) * 2; return { anda, corre: anda * 2 }; }
   function faixa(metros, move) {
@@ -79,5 +114,5 @@
     return metros <= anda + 1e-6 ? 'anda' : metros <= corre + 1e-6 ? 'corre' : 'alem';
   }
 
-  return { MAX_PARADAS, VELOCIDADE, limparParadas, montar, comprimento, noCaminho, duracao, amostras, trechoVisto, enxugar, limites, faixa };
+  return { MAX_PARADAS, VELOCIDADE, limparParadas, montar, comprimento, noCaminho, duracao, amostras, trechoVisto, enxugar, comecar, passo, resto, chegada, limites, faixa };
 });

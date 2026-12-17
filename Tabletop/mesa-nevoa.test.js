@@ -51,8 +51,7 @@ test('o explorado no servidor: por conta, pelo caminho que o token andou, em qua
 
   // A Ana vai à sala B e volta. O Bruno, parado, não ganha nada com isso, nem recebe o dela.
   await m.op('token.mover', { token: ids.jax, x: 350, y: 1350 }, ana.cookie);
-  await m.op('token.mover', { token: ids.jax, x: 900, y: 1350 }, ana.cookie);
-  await m.op('token.mover', { token: ids.jax, x: 350, y: 1350 }, ana.cookie);
+  await m.op('token.mover', { token: ids.jax, x: 350, y: 1350, caminho: [{ x: 900, y: 1350 }] }, ana.cookie);
   daAna = mapaDe(await cenaDe(ana.cookie));
   assert.deepEqual([viu(daAna, 900, 300), viu(daAna, 1500, 300)], [true, false], 'a sala B ficou vista; a C, não');
   const doBruno = mapaDe(await cenaDe(bruno.cookie));

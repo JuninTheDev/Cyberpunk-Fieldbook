@@ -121,9 +121,11 @@ module.exports = function createExplorado({ dirDaMesa, escrever, olhoDe, ambient
       const ambiente = ambientes.get(token.dono) || ambientes.set(token.dono, ambienteDaConta(token.dono, scene)).get(token.dono);
       const caminho = movimentos && movimentos[token.id];
       const chave = JSON.stringify([olho, paredes, ambiente]);
-      if (registro.chaves.get(token.id) === chave) continue;
+      const andou = Boolean(caminho) && caminho.length > 1;
+      // Parado e com tudo igual em volta: nada de novo (quem andou e voltou ao mesmo lugar viu o caminho).
+      if (!andou && registro.chaves.get(token.id) === chave) continue;
       registro.chaves.set(token.id, chave);
-      const pontos = caminho && caminho.length > 1 ? C.amostras(caminho, scene.grade.tamanho, maximo).slice(1) : [olho];
+      const pontos = andou ? C.amostras(caminho, scene.grade.tamanho, maximo).slice(1) : [olho];
       for (const ponto of pontos) mesa.fila.push({ cena: scene.id, conta: token.dono, olho: { ...olho, x: ponto.x, y: ponto.y }, paredes });
     }
     if (mesa.fila.length && !mesa.timer) mesa.timer = setImmediate(() => andarNaFila(campanha));

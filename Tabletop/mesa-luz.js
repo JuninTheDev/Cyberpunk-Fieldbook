@@ -88,7 +88,7 @@
   // A cor do que já foi explorado e não se vê agora: a penumbra fria, sempre mais escura que o que se vê.
   function penumbraDoExplorado(escuridao = 0) {
     const [r, g, b] = ambienteDaCena(escuridao);
-    const nivel = prender((r + g + b) / 3 * 0.36, 0.085, 0.34);
+    const nivel = prender((r + g + b) / 3 * 0.4, 0.11, 0.36);
     return [nivel * 0.82, nivel * 0.98, nivel * 1.2];
   }
   // A visão no escuro: o quanto ela clareia o que está no alcance dela (nada de dia, tudo de noite), em tom frio.
