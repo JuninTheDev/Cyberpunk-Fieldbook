@@ -44,6 +44,15 @@ test('diário: cada jogador só recebe o que foi mostrado a ele, e na hora', asy
   assert.deepEqual(certo(await m.op('diario.buscar', { texto: 'cais' }, ana.cookie)).entradas, [], 'a busca não conta da página que ela não lê');
   assert.deepEqual(certo(await m.op('diario.buscar', { texto: 'ONTEM' }, ana.cookie)).entradas, [entrada]);
   assert.deepEqual(certo(await m.op('diario.buscar', { texto: 'cais' })).entradas, [entrada]);
+  // As notas do mapa: a ligada à página que ela lê leva até lá; a ligada à página escondida chega sem a ligação.
+  const cena = certo(await m.op('cena.importar', { cena: { nome: 'Cais', largura: 1000, altura: 1000, grade: { tamanho: 100, metros: 2 }, origem: { mundo: 'teste', id: 'cais' } } })).cena;
+  certo(await m.op('cena.ativar', { cena }));
+  const nota = async (titulo, pagina) => certo(await m.op('nota.criar', { cena, x: 300, y: 300, titulo, mostrar: 'sempre', diario: { entrada, pagina } })).nota;
+  const [daFoto, doPlano] = [await nota('A foto', foto), await nota('O plano', plano)];
+  const notasDela = (await m.pedir('/api/mesa/estado', { cookie: ana.cookie })).json.cena.notas;
+  assert.deepEqual(notasDela.find(item => item.id === daFoto).diario, { entrada, pagina: foto, nome: 'Foto do cais' });
+  assert.equal(notasDela.find(item => item.id === doPlano).diario, undefined, 'a nota não conta da página escondida');
+  assert.equal((await m.pedir('/api/mesa/estado', { cookie: bruno.cookie })).json.cena.notas.find(item => item.id === daFoto).diario, undefined);
   await m.op('ping', {});
   for (const tela of Object.values(telas)) assert.ok(!/trai|Segredos|vende/.test(JSON.stringify(tela.eventos)), 'nada do que é do mestre passou pelos eventos');
   assert.ok(!telas.bruno.eventos.some(item => item.evento.startsWith('diario')), 'o Bruno nem soube');

@@ -179,10 +179,12 @@ test('as condições: o mestre liga à mão, todos que veem o token veem, e a do
 });
 
 test('a trava e a pausa: o jogador não move nem abre porta; o mestre, sim', async t => {
-  const { m, ana, cena, jax } = await mesaPronta(t);
+  const { m, ana, bruno, cena, jax } = await mesaPronta(t);
   const { paredes: [porta] } = certo(await m.op('parede.criar', { cena, paredes: [{ c: [1900, 0, 1900, 100], porta: 1 }] }));
   certo(await m.op('tokens.editar', { tokens: [jax], travado: true }));
   assert.equal((await tokenDe(m, jax, ana.cookie)).travado, true);
+  const visto = await tokenDe(m, jax, bruno.cookie);
+  assert.ok(visto && visto.travado === undefined, 'a trava do token dos outros não vai');
   for (const [tipo, corpo] of [['token.mover', { token: jax, x: 250, y: 250 }], ['tokens.mover', { tokens: [{ token: jax, x: 250, y: 250 }] }]]) recusado(await m.op(tipo, corpo, ana.cookie), 409, /travado/);
   certo(await m.op('token.mover', { token: jax, x: 250, y: 250 }));
   certo(await m.op('tokens.editar', { tokens: [jax], travado: false }));
