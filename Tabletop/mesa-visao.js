@@ -10,6 +10,9 @@
 //
 // As contas olham só as paredes perto do caminho (um índice das paredes por célula do mapa): a cena com milhares de
 // paredes continua rápida.
+//
+// A luz pode ser um cone (angulo menor que 360, com a direcao em graus como no Foundry: 0 aponta para baixo e cresce no
+// sentido horário): fora dele, ela não ilumina.
 ((root, factory) => {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -24,7 +27,6 @@
   const bloqueiaLuz = parede => luzDa(parede) > 0 && !aberta(parede);
   const VISTA = { bloqueia: bloqueiaVista, limitada: parede => parede.visao < 20 };
   const LUZ = { bloqueia: bloqueiaLuz, limitada: parede => luzDa(parede) < 20 };
-  const ponta = (parede, i) => ({ x: parede.c[i * 2], y: parede.c[i * 2 + 1] });
 
   // Os segmentos ab e cd se cruzam de verdade (encostar na ponta não conta: a vista passa rente ao canto).
   function cruza(a, b, c, d) {
@@ -60,7 +62,25 @@
         }
       }
     });
-    idx = { lado, celula: (cx, cy) => celulas.get(chaveDa(cx, cy)) || VAZIO };
+    // As paredes em números corridos e as pontas sem repetição (a quina de duas paredes é uma ponta só), para o polígono.
+    const n = paredes.length;
+    const c = new Float64Array(n * 4);
+    const pontaDe = new Int32Array(n * 2);
+    const porPonta = new Map();
+    const px = [];
+    const py = [];
+    paredes.forEach((parede, i) => {
+      for (let k = 0; k < 4; k += 1) c[i * 4 + k] = parede.c[k];
+      for (let k = 0; k < 2; k += 1) {
+        const x = parede.c[k * 2];
+        const y = parede.c[k * 2 + 1];
+        const linha = porPonta.get(x) || porPonta.set(x, new Map()).get(x);
+        let numero = linha.get(y);
+        if (numero === undefined) { numero = px.length; px.push(x); py.push(y); linha.set(y, numero); }
+        pontaDe[i * 2 + k] = numero;
+      }
+    });
+    idx = { lado, celula: (cx, cy) => celulas.get(chaveDa(cx, cy)) || VAZIO, c, pontaDe, px: Float64Array.from(px), py: Float64Array.from(py), marca: new Int32Array(n), volta: 0 };
     indices.set(paredes, idx);
     return idx;
   }
@@ -76,37 +96,72 @@
     };
   }
   const avancar = w => { if (w.tMX < w.tMY) { w.cx += w.passoX; w.tMX += w.tDX; } else { w.cy += w.passoY; w.tMY += w.tDY; } };
-  // As paredes que o segmento ab pode cruzar (as das células do caminho), cada uma uma vez.
-  function noCaminho(paredes, a, b) {
+  // Passa por cada parede que o segmento ab cruza de verdade, uma vez cada, sem criar nada: é a conta que mais roda num
+  // passo (a vista de cada token para cada pessoa). por(parede): true para parar. Devolve se parou.
+  // marca: em que volta cada parede já foi olhada (uma por célula do caminho se repete). filtro(parede): só as que valem.
+  function cruzadas(paredes, a, b, filtro, por) {
     const idx = indice(paredes);
-    const w = caminhada(idx.lado, a, b.x - a.x, b.y - a.y);
-    const fx = Math.floor(b.x / idx.lado);
-    const fy = Math.floor(b.y / idx.lado);
-    const vistos = new Set();
-    const lista = [];
+    const { c, marca, lado } = idx;
+    const { x: ax, y: ay } = a;
+    const { x: bx, y: by } = b;
+    const dx = bx - ax;
+    const dy = by - ay;
+    idx.volta += 1;
+    if (idx.volta > 2000000000) { marca.fill(0); idx.volta = 1; }
+    const { volta } = idx;
+    // Andar de célula em célula (a mesma conta da caminhada, em números soltos).
+    let cx = Math.floor(ax / lado);
+    let cy = Math.floor(ay / lado);
+    const fx = Math.floor(bx / lado);
+    const fy = Math.floor(by / lado);
+    const passoX = dx > 0 ? 1 : -1;
+    const passoY = dy > 0 ? 1 : -1;
+    let tMX = dx ? (dx > 0 ? (cx + 1) * lado - ax : ax - cx * lado) / Math.abs(dx) : Infinity;
+    let tMY = dy ? (dy > 0 ? (cy + 1) * lado - ay : ay - cy * lado) / Math.abs(dy) : Infinity;
+    const tDX = dx ? lado / Math.abs(dx) : Infinity;
+    const tDY = dy ? lado / Math.abs(dy) : Infinity;
     for (let passos = 0; passos < 1e6; passos += 1) {
-      for (const i of idx.celula(w.cx, w.cy)) if (!vistos.has(i)) { vistos.add(i); lista.push(paredes[i]); }
-      if ((w.cx === fx && w.cy === fy) || Math.min(w.tMX, w.tMY) > 1) break;
-      avancar(w);
+      const celula = idx.celula(cx, cy);
+      for (let j = 0; j < celula.length; j += 1) {
+        const i = celula[j];
+        if (marca[i] === volta) continue;
+        marca[i] = volta;
+        const parede = paredes[i];
+        if (!filtro(parede)) continue;
+        // O mesmo que cruza(a, b, as pontas da parede), com os números do índice.
+        const px = c[i * 4]; const py = c[i * 4 + 1]; const qx = c[i * 4 + 2]; const qy = c[i * 4 + 3];
+        if (Math.sign(dx * (py - ay) - dy * (px - ax)) * Math.sign(dx * (qy - ay) - dy * (qx - ax)) >= 0) continue;
+        const sx = qx - px;
+        const sy = qy - py;
+        if (Math.sign(sx * (ay - py) - sy * (ax - px)) * Math.sign(sx * (by - py) - sy * (bx - px)) >= 0) continue;
+        if (por(parede)) return true;
+      }
+      if ((cx === fx && cy === fy) || Math.min(tMX, tMY) > 1) break;
+      if (tMX < tMY) { cx += passoX; tMX += tDX; } else { cy += passoY; tMY += tDY; }
     }
-    return lista;
+    return false;
   }
 
   // ---------------- Ver, iluminar, passar ----------------
   // De um ponto se vê o outro: nenhuma parede inteira no caminho, nem duas limitadas. tipo: VISTA (padrão) ou LUZ.
   function enxerga(paredes, de, ate, tipo = VISTA) {
     let limitadas = 0;
-    for (const parede of noCaminho(paredes, de, ate)) {
-      if (!tipo.bloqueia(parede) || !cruza(de, ate, ponta(parede, 0), ponta(parede, 1))) continue;
-      if (!tipo.limitada(parede)) return false;
-      limitadas += 1;
-      if (limitadas >= 2) return false;
-    }
-    return true;
+    return !cruzadas(paredes, de, ate, tipo.bloqueia, parede => { limitadas += 1; return limitadas >= 2 || !tipo.limitada(parede); });
   }
   const dentroDoRaio = (a, b, raio) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= raio ** 2;
-  // Alguma luz alcança o ponto: dentro do raio dela e sem parede de luz no caminho. luzes: [{ x, y, raio }] em px.
-  const iluminado = (paredes, luzes, p) => luzes.some(luz => luz.raio > 0 && dentroDoRaio(luz, p, luz.raio) && enxerga(paredes, luz, p, LUZ));
+  // O ponto está dentro do cone da luz (a luz em círculo alcança todos os lados; a ponta do cone é dela).
+  const emCone = luz => Number(luz.angulo) > 0 && Number(luz.angulo) < 360;
+  function noCone(luz, p) {
+    if (!emCone(luz)) return true;
+    const dx = p.x - luz.x;
+    const dy = p.y - luz.y;
+    if (!dx && !dy) return true;
+    const desvio = Math.atan2(dy, dx) * 180 / Math.PI - ((Number(luz.direcao) || 0) + 90);
+    return Math.abs(((desvio % 360) + 540) % 360 - 180) <= luz.angulo / 2 + 1e-6;
+  }
+  // Alguma luz alcança o ponto: dentro do raio e do cone dela e sem parede de luz no caminho. luzes: [{ x, y, raio,
+  // angulo, direcao }], em px e graus.
+  const iluminado = (paredes, luzes, p) => luzes.some(luz => luz.raio > 0 && dentroDoRaio(luz, p, luz.raio) && noCone(luz, p) && enxerga(paredes, luz, p, LUZ));
   // O ponto aparece para quem olha: um olho o vê e ele está claro. olhos: [{ x, y, alcance }] (alcance em px; sem ele,
   // sem limite). ambiente: { global, luzes } (sem ele, a luz global).
   function pontoVisto(olhos, p, paredes, ambiente = {}) {
@@ -126,7 +181,31 @@
     return pontos.some(ponto => pontoVisto(olhos, ponto, paredes, ambiente));
   }
   // O caminho do token atravessa parede (ou porta fechada) que bloqueia o passo.
-  const atravessa = (paredes, de, ate) => noCaminho(paredes, de, ate).some(parede => bloqueiaPasso(parede) && cruza(de, ate, ponta(parede, 0), ponta(parede, 1)));
+  const SIM = () => true;
+  const atravessa = (paredes, de, ate) => cruzadas(paredes, de, ate, bloqueiaPasso, SIM);
+  // O caminho com paradas (a origem, as paradas e o fim): o primeiro trecho que uma parede fecha, ou -1.
+  function trechoBloqueado(paredes, pontos) {
+    for (let i = 1; i < pontos.length; i += 1) if (atravessa(paredes, pontos[i - 1], pontos[i])) return i - 1;
+    return -1;
+  }
+
+  // As paredes fechadas que tocam o quadrado do raio em volta do ponto (as únicas que mudam o polígono dele) e a marca
+  // delas: com a mesma marca, o polígono de antes serve (a porta que abriu longe não conta).
+  function pertoDe(paredes, p, raio, tipo = VISTA) {
+    const perto = [];
+    let marca = 17;
+    const juntar = n => { marca = (Math.imul(marca, 31) + Math.round(n * 8)) | 0; };
+    const x0 = p.x - raio; const x1 = p.x + raio; const y0 = p.y - raio; const y1 = p.y + raio;
+    for (let i = 0; i < paredes.length; i += 1) {
+      const parede = paredes[i];
+      const { c } = parede;
+      if ((c[0] < x0 && c[2] < x0) || (c[0] > x1 && c[2] > x1) || (c[1] < y0 && c[3] < y0) || (c[1] > y1 && c[3] > y1)) continue;
+      if (!tipo.bloqueia(parede)) continue;
+      perto.push(parede);
+      juntar(c[0]); juntar(c[1]); juntar(c[2]); juntar(c[3]); juntar(tipo.limitada(parede) ? 1 : 2);
+    }
+    return { perto, marca };
+  }
 
   // ---------------- O polígono ----------------
   // O pedaço do segmento dentro da caixa (Liang e Barsky), ou nada.
@@ -149,26 +228,23 @@
     const ty = dy > 0 ? (y1 - o.y) / dy : dy < 0 ? (y0 - o.y) / dy : Infinity;
     return Math.max(0, Math.min(tx, ty));
   }
-  // Onde a semirreta bate na parede (o t ao longo dela), ou null.
-  function batida(o, dx, dy, parede) {
-    const [x1, y1, x2, y2] = parede.c;
-    const sx = x2 - x1;
-    const sy = y2 - y1;
-    const den = dx * sy - dy * sx;
-    if (Math.abs(den) < 1e-12) return null;
-    const t = ((x1 - o.x) * sy - (y1 - o.y) * sx) / den;
-    const u = ((x1 - o.x) * dy - (y1 - o.y) * dx) / den;
-    return t > 1e-6 && u >= -1e-9 && u <= 1 + 1e-9 ? t : null;
-  }
-  // Onde o raio para: na primeira parede inteira ou na segunda limitada.
-  function parada(batidas) {
-    batidas.sort((a, b) => a.t - b.t);
-    let limitadas = 0;
-    for (const item of batidas) {
-      if (item.limitada && (limitadas += 1) < 2) continue;
-      return item.t;
+  // Os pontos do polígono sem os que caem no meio de um lado reto (a parede comprida tem dezenas de raios batendo nela).
+  function semOsDoMeio(pontos) {
+    if (pontos.length < 4) return pontos;
+    const ficam = [];
+    let a = pontos[pontos.length - 1];
+    for (let i = 0; i < pontos.length; i += 1) {
+      const p = pontos[i];
+      const b = pontos[(i + 1) % pontos.length];
+      const ux = p.x - a.x; const uy = p.y - a.y;
+      const vx = b.x - p.x; const vy = b.y - p.y;
+      // No meio: a volta é quase nenhuma (menos de 1/200 px fora da reta) e continua no mesmo sentido.
+      const comprimento = Math.hypot(b.x - a.x, b.y - a.y);
+      if (comprimento > 1e-9 && Math.abs(ux * vy - uy * vx) / comprimento < 0.005 && ux * vx + uy * vy >= 0) continue;
+      ficam.push(p);
+      a = p;
     }
-    return null;
+    return ficam.length >= 3 ? ficam : pontos;
   }
   // O polígono do que um olho vê (ou do que uma luz ilumina, com tipo LUZ) dentro da cena (largura × altura, mais a
   // margem em volta) e, com raio, dentro do quadrado do raio. Um raio vai para cada ponta de parede (e um pouco antes e
@@ -180,57 +256,74 @@
     if (x0 >= x1 || y0 >= y1) return [];
     const o = { x: Math.min(x1, Math.max(x0, olho.x)), y: Math.min(y1, Math.max(y0, olho.y)) };
     const idx = indice(paredes);
+    const { c, pontaDe, px, py, lado } = idx;
+    const n = paredes.length;
+    // O que cada parede faz agora (a porta abre sem a lista mudar): 0 deixa passar, 1 limitada, 2 inteira.
+    const faz = new Uint8Array(n);
+    const pontaVista = new Uint8Array(px.length);
     const angulos = [];
-    const pontas = new Set();
-    const juntar = (x, y) => {
-      const chave = `${x},${y}`;
-      if (pontas.has(chave)) return;
-      pontas.add(chave);
-      const angulo = Math.atan2(y - o.y, x - o.x);
-      angulos.push(angulo - 0.00005, angulo, angulo + 0.00005);
-    };
+    const juntar = (x, y) => { const angulo = Math.atan2(y - o.y, x - o.x); angulos.push(angulo - 0.00005, angulo, angulo + 0.00005); };
+    const naCaixa = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+    const juntarPonta = numero => { if (!pontaVista[numero]) { pontaVista[numero] = 1; juntar(px[numero], py[numero]); } };
     // As pontas das paredes dentro da caixa (a que sai da caixa vale onde sai) e os cantos.
-    for (const parede of paredes) {
+    for (let i = 0; i < n; i += 1) {
+      const parede = paredes[i];
       if (!tipo.bloqueia(parede)) continue;
+      faz[i] = tipo.limitada(parede) ? 1 : 2;
+      const a = pontaDe[i * 2];
+      const b = pontaDe[i * 2 + 1];
+      if (naCaixa(px[a], py[a]) && naCaixa(px[b], py[b])) { juntarPonta(a); juntarPonta(b); continue; }
       const dentro = recortar(parede.c, x0, y0, x1, y1);
       if (dentro) { juntar(dentro[0], dentro[1]); juntar(dentro[2], dentro[3]); }
     }
     for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) juntar(x, y);
-    angulos.sort((a, b) => a - b);
-    const marca = new Int32Array(paredes.length);
-    let numero = 0;
+    const ordem = Float64Array.from(angulos).sort();
+    const marca = new Int32Array(n);
     const pontos = [];
-    let anterior = null;
-    for (const angulo of angulos) {
-      if (anterior !== null && angulo - anterior < 1e-9) continue;
+    let anterior = NaN;
+    for (let k = 0; k < ordem.length; k += 1) {
+      const angulo = ordem[k];
+      if (angulo - anterior < 1e-9) continue;
       anterior = angulo;
-      numero += 1;
+      const numero = k + 1;
       const dx = Math.cos(angulo);
       const dy = Math.sin(angulo);
       const tFim = saida(o, dx, dy, x0, y0, x1, y1);
-      const w = caminhada(idx.lado, o, dx, dy);
-      const batidas = [];
-      let fim = tFim;
+      const w = caminhada(lado, o, dx, dy);
+      // A parede inteira mais perto, e as duas limitadas mais perto: o raio para na primeira delas.
+      let inteira = tFim;
+      let limitada1 = Infinity;
+      let limitada2 = Infinity;
       for (let passos = 0; passos < 1e6; passos += 1) {
         const tSai = Math.min(w.tMX, w.tMY, tFim);
-        for (const i of idx.celula(w.cx, w.cy)) {
+        const celula = idx.celula(w.cx, w.cy);
+        for (let j = 0; j < celula.length; j += 1) {
+          const i = celula[j];
           if (marca[i] === numero) continue;
           marca[i] = numero;
-          const parede = paredes[i];
-          if (!tipo.bloqueia(parede)) continue;
-          const t = batida(o, dx, dy, parede);
-          if (t !== null && t < tFim) batidas.push({ t, limitada: tipo.limitada(parede) });
+          if (!faz[i]) continue;
+          // Onde a semirreta bate na parede: o t ao longo dela, com u dentro do segmento.
+          const ax = c[i * 4] - o.x;
+          const ay = c[i * 4 + 1] - o.y;
+          const sx = c[i * 4 + 2] - c[i * 4];
+          const sy = c[i * 4 + 3] - c[i * 4 + 1];
+          const den = dx * sy - dy * sx;
+          if (den < 1e-12 && den > -1e-12) continue;
+          const u = (ax * dy - ay * dx) / den;
+          if (u < -1e-9 || u > 1 + 1e-9) continue;
+          const t = (ax * sy - ay * sx) / den;
+          if (t <= 1e-6 || t >= tFim) continue;
+          if (faz[i] === 2) { if (t < inteira) inteira = t; } else if (t < limitada1) { limitada2 = limitada1; limitada1 = t; } else if (t < limitada2) limitada2 = t;
         }
         // Batida antes de sair desta célula: nenhuma parede mais longe pode ser mais perto.
-        const t = parada(batidas);
-        if (t !== null && t <= tSai) { fim = t; break; }
-        if (tSai >= tFim) { if (t !== null) fim = t; break; }
+        if (Math.min(inteira, limitada2) <= tSai || tSai >= tFim) break;
         avancar(w);
       }
-      pontos.push({ x: o.x + dx * fim, y: o.y + dy * fim });
+      const t = Math.min(inteira, limitada2);
+      pontos.push({ x: o.x + dx * t, y: o.y + dy * t });
     }
-    return pontos;
+    return semOsDoMeio(pontos);
   }
 
-  return { aberta, bloqueiaVista, bloqueiaPasso, bloqueiaLuz, VISTA, LUZ, cruza, enxerga, iluminado, pontoVisto, algumVe, atravessa, poligono, indice };
+  return { aberta, bloqueiaVista, bloqueiaPasso, bloqueiaLuz, VISTA, LUZ, cruza, enxerga, emCone, noCone, iluminado, pontoVisto, algumVe, atravessa, trechoBloqueado, pertoDe, poligono, indice };
 });

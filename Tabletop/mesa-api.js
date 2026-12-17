@@ -117,6 +117,10 @@ const woundPenalty = state => (state === 'Mortalmente Ferido' ? -4 : state === '
 // A visão pelas paredes (quem vê qual token, quem abre a porta, por onde o token passa): mesa-visao.js, a mesma conta
 // que o navegador usa para a sombra.
 const { bloqueiaVista, bloqueiaLuz, algumVe, pontoVisto, atravessa } = V;
+const LZ = require('./mesa-luz');
+const C = require('./mesa-caminho');
+const createExplorado = require('./mesa-nevoa');
+const { escrever } = require('./mesa-guarda');
 // A lanterna do token (no Foundry, a tocha: 20 e 40 pés): o jogador acende e apaga a do próprio token.
 const LANTERNA = { claro: 6, penumbra: 12 };
 // O alcance da visão que o token tem sem o mestre mudar (o dos tokens do Foundry deste mundo).
@@ -419,22 +423,38 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   const emPx = (scene, metros) => (Number(metros) || 0) / (scene.grade.metros || 2) * scene.grade.tamanho;
   // Os olhos de quem olha na cena: os tokens dele, mesmo caído (sem token, com a visão ligada, não vê ninguém), com o
   // alcance da visão em px.
-  const olhosDe = (viewer, scene) => scene.tokens.filter(item => item.dono && item.dono === viewer.conta)
-    .map(item => ({ x: item.x, y: item.y, alcance: emPx(scene, item.alcance ?? ALCANCE_PADRAO) }));
+  const olhoDe = (scene, item) => ({ x: item.x, y: item.y, alcance: emPx(scene, item.alcance ?? ALCANCE_PADRAO) });
+  // A visão do token: o alcance sem luz, em metros, e o modo (no 'escuro', o que está no alcance aparece claro, em tom
+  // frio). token.alcance é o nome antigo do alcance, e continua valendo.
+  const modoDaVisao = modo => (modo === 'escuro' ? 'escuro' : 'normal');
+  const visaoDoToken = token => ({ modo: modoDaVisao(token.modoVisao), alcance: token.alcance ?? ALCANCE_PADRAO });
+  function mudarVisao(token, visao) {
+    if (!visao || typeof visao !== 'object') return;
+    if (visao.alcance !== undefined) token.alcance = Math.round(real(visao.alcance, 0, 1000, token.alcance ?? ALCANCE_PADRAO));
+    if (visao.modo !== undefined) { if (modoDaVisao(visao.modo) === 'escuro') token.modoVisao = 'escuro'; else delete token.modoVisao; }
+  }
+  const olhosDe = (viewer, scene) => scene.tokens.filter(item => item.dono && item.dono === viewer.conta).map(item => olhoDe(scene, item));
   const luzDaCena = scene => ({ global: !scene.luz || scene.luz.global !== false, escuridao: (scene.luz && scene.luz.escuridao) || 0 });
+  // O jeito da luz que vai para a tela: a intensidade (alpha é o nome antigo) e, só quando há, o cone e a animação.
+  function jeitoDaLuz(luz) {
+    const { intensidade, angulo, direcao, animacao, velocidade } = LZ.guardada(luz);
+    return { alpha: intensidade, intensidade, ...(angulo < 360 ? { angulo, direcao } : {}), ...(animacao ? { animacao, velocidade } : {}) };
+  }
   // As luzes que cada um recebe, em px: as do cenário (a escondida, só o mestre) e as dos tokens que ele pode saber que
   // estão ali (não escondidos e fora da névoa; os dele, sempre). Uma luz no escuro se vê de longe, como no Foundry.
   function lightsFor(viewer, scene) {
     const gm = isGm(viewer);
     const doCenario = (scene.luzes || []).filter(luz => gm || !luz.escondido)
-      .map(luz => ({ x: luz.x, y: luz.y, claro: emPx(scene, luz.claro), penumbra: emPx(scene, luz.penumbra), cor: luz.cor, alpha: luz.alpha ?? 0.5, ...(gm ? { id: luz.id, metros: { claro: luz.claro, penumbra: luz.penumbra }, ...(luz.escondido ? { escondido: true } : {}) } : {}) }));
+      .map(luz => ({ x: luz.x, y: luz.y, claro: emPx(scene, luz.claro), penumbra: emPx(scene, luz.penumbra), cor: luz.cor, ...jeitoDaLuz(luz), ...(gm ? { id: luz.id, metros: { claro: luz.claro, penumbra: luz.penumbra }, ...(luz.escondido ? { escondido: true } : {}) } : {}) }));
     const dosTokens = scene.tokens.filter(token => token.luz && (token.luz.claro || token.luz.penumbra)
       && (gm || (token.dono && token.dono === viewer.conta) || (!token.escondido && fogShows(scene, token.x, token.y))))
       .map(token => ({ x: token.x, y: token.y, claro: emPx(scene, token.luz.claro), penumbra: emPx(scene, token.luz.penumbra), token: true }));
     return [...doCenario, ...dosTokens];
   }
-  // O que a visão precisa saber da luz para quem olha: a luz global e as luzes (com o raio maior de cada uma).
-  const ambienteDe = (viewer, scene) => ({ global: luzDaCena(scene).global, luzes: lightsFor(viewer, scene).map(luz => ({ x: luz.x, y: luz.y, raio: Math.max(luz.claro, luz.penumbra) })) });
+  // O que a visão precisa saber da luz para quem olha: a luz global e as luzes (com o raio maior e o cone de cada uma).
+  const ambienteDe = (viewer, scene) => ({ global: luzDaCena(scene).global, luzes: lightsFor(viewer, scene).map(luz => ({ x: luz.x, y: luz.y, raio: Math.max(luz.claro, luz.penumbra), ...(luz.angulo ? { angulo: luz.angulo, direcao: luz.direcao } : {}) })) });
+  // O que cada jogador já viu de cada cena, calculado e guardado aqui (mesa-nevoa.js).
+  const explorado = createExplorado({ dirDaMesa: tableDir, escrever, olhoDe, ambienteDaConta: (conta, scene) => ambienteDe({ papel: 'jogador', conta }, scene), sceneById, tableOf });
   // A arma como o dono e o mestre veem: com os modos que ela faz e se a carga Tech ainda vale (mesa-regras.js).
   const armaParaVer = (arma, campaignId) => ({ ...arma, modos: R.modosDaArma(arma), carregada: R.cargaValida(arma.carga, tableOf(campaignId).state.combate) });
   // Os olhos e as luzes de quem olha, iguais para todos os tokens da cena: conta uma vez só por envio (e só se precisar).
@@ -442,11 +462,22 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     let pronta = null;
     return () => (pronta = pronta || { olhos: olhosDe(viewer, scene), ambiente: ambienteDe(viewer, scene) });
   }
+  // O token (que não é de quem olha) aparece para o jogador no ponto: não está escondido, a névoa não cobre e um olho vê.
+  function apareceEm(scene, token, ponto, vista) {
+    if (token.escondido || !fogShows(scene, ponto.x, ponto.y)) return false;
+    return !scene.visao || algumVe(vista().olhos, ponto, scene.paredes || [], (token.tamanho || 1) * scene.grade.tamanho * 0.4, vista().ambiente);
+  }
+  // O caminho que o token acabou de andar, como quem olha pode ver: o mestre e o dono, inteiro; os outros, só o pedaço que
+  // aparece para eles (o fim, se ele chegou à vista; o começo, se saiu dela). O resto não sai do servidor.
+  function caminhoPara(viewer, scene, token, pontos, vista, sentido) {
+    if (isGm(viewer) || (token.dono && token.dono === viewer.conta)) return pontos;
+    const visto = C.enxugar(C.trechoVisto(C.amostras(pontos, scene.grade.tamanho, 24), ponto => apareceEm(scene, token, ponto, vista), sentido));
+    return visto.map(({ x, y }) => ({ x: Math.round(x), y: Math.round(y) }));
+  }
   function tokenFor(viewer, scene, token, campaignId, vista = vistaDe(viewer, scene)) {
     const gm = isGm(viewer);
     const mine = Boolean(token.dono) && token.dono === viewer.conta;
-    if (!gm && !mine && (token.escondido || !fogShows(scene, token.x, token.y))) return null;
-    if (!gm && !mine && scene.visao && !algumVe(vista().olhos, token, scene.paredes || [], (token.tamanho || 1) * scene.grade.tamanho * 0.4, vista().ambiente)) return null;
+    if (!gm && !mine && !apareceEm(scene, token, token, vista)) return null;
     const view = { id: token.id, nome: token.nome, x: token.x, y: token.y, tamanho: token.tamanho, cor: token.cor, imagem: token.imagem || mediaUrl(viewer, campaignId, token.midia), tipo: token.tipo, meu: mine, estado: woundState(token.hp) };
     // O grupo vê o HP dos personagens; de NPC e de token livre, só o estado de ferimento. Morto e Suprimido, todos veem.
     if (gm || mine || token.tipo === 'pj') view.hp = token.hp;
@@ -470,7 +501,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     if (gm || mine) {
       Object.assign(view, {
         move: token.move ?? null, personagem: token.personagem || null, escondido: Boolean(token.escondido),
-        alcance: token.alcance ?? ALCANCE_PADRAO, luz: token.luz || { claro: 0, penumbra: 0 },
+        alcance: token.alcance ?? ALCANCE_PADRAO, visao: visaoDoToken(token), luz: token.luz || { claro: 0, penumbra: 0 },
         sp: token.sp || null, armas: (token.armas || []).map(arma => armaParaVer(arma, campaignId)), lesoes: token.lesoes || [], deathSave: token.deathSave || 0,
         ...(token.sorte ? { sorte: token.sorte } : {}), ...(token.humanidade ? { humanidade: token.humanidade } : {}), ...(token.cromo ? { cromo: token.cromo } : {})
       });
@@ -538,7 +569,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       tiles: tilesFor(viewer, scene, campaignId),
       tokens, visao: Boolean(scene.visao), paredes,
       luz: luzDaCena(scene), luzes, notas, desenhos: desenhosFor(viewer, scene), ...netDaCena(viewer, scene, campaignId, connection),
-      ...(gm ? { origem: scene.origem || null, musica: scene.musica || null } : {})
+      ...(gm ? { origem: scene.origem || null, musica: scene.musica || null } : scene.visao ? { explorado: explorado.para(campaignId, scene, viewer.conta) } : {})
     };
   }
   // A NET (M13): os pontos de acesso que cada um vê e os netruns dele. connection.netVisto: o último que foi (só manda o que mudou).
@@ -699,20 +730,31 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     response.on('close', close);
     response.on('error', close);
   }
-  function diffTokens(connection, state) {
+  // movimentos: { token: [pontos] }, o caminho de quem andou agora. Vai junto do token que mudou (caminho), para a tela
+  // levar ele por ali.
+  function diffTokens(connection, state, movimentos = null) {
     const scene = sceneById(state, sceneIdOf(connection, state));
     const seen = new Map();
+    const vista = scene && vistaDe(connection.viewer, scene);
+    const caminhoDe = (token, sentido) => {
+      const pontos = movimentos && movimentos[token.id];
+      const caminho = pontos ? caminhoPara(connection.viewer, scene, token, pontos, vista, sentido) : [];
+      return caminho.length > 1 ? { caminho } : {};
+    };
     if (scene) {
-      const vista = vistaDe(connection.viewer, scene);
       for (const token of scene.tokens) {
         const view = tokenFor(connection.viewer, scene, token, connection.campanha, vista);
         if (!view) continue;
         const text = JSON.stringify(view);
         seen.set(token.id, text);
-        if (connection.vistos.get(token.id) !== text) sendEvent(connection, 'token', view);
+        if (connection.vistos.get(token.id) !== text) sendEvent(connection, 'token', { ...view, ...caminhoDe(token, 'chegando') });
       }
     }
-    for (const id of connection.vistos.keys()) if (!seen.has(id)) sendEvent(connection, 'token.sumir', { id });
+    for (const id of connection.vistos.keys()) {
+      if (seen.has(id)) continue;
+      const token = movimentos && movimentos[id] && scene && scene.tokens.find(item => item.id === id);
+      sendEvent(connection, 'token.sumir', { id, ...(token ? caminhoDe(token, 'saindo') : {}) });
+    }
     connection.vistos = seen;
     // As luzes dos tokens andam com eles.
     const luzes = scene ? JSON.stringify(lightsFor(connection.viewer, scene)) : '[]';
@@ -756,7 +798,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         if (effects.paredes && effects.paredes === sceneId) diffParedes(connection, sceneById(state, sceneId));
         if (effects.tiles && effects.tiles === sceneId) sendEvent(connection, 'tiles', { cena: sceneId, tiles: tilesFor(viewer, sceneById(state, sceneId), campaignId) });
         if (effects.desenhos && effects.desenhos === sceneId) sendEvent(connection, 'desenhos', { cena: sceneId, desenhos: desenhosFor(viewer, sceneById(state, sceneId)) });
-        if (effects.tokens || effects.nevoa || effects.paredes) diffTokens(connection, state);
+        if (effects.tokens || effects.nevoa || effects.paredes) diffTokens(connection, state, effects.movimentos);
         else if (effects.net || effects.combate) enviarNet(connection, state);
       }
       if (effects.cenas && isGm(viewer)) sendEvent(connection, 'cenas', { cenas: scenesList(state), cenaAtiva: state.cenaAtiva });
@@ -773,6 +815,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       for (const modulo of modulos) if (modulo.depois) modulo.depois(connection, state, effects);
     }
     if (effects.fichas) sendCards(campaignId);
+    // O que os tokens dos jogadores passaram a ver entra no explorado de cada um (a conta roda depois de responder).
+    if (effects.tokens || effects.paredes || effects.cena || effects.ativa || effects.esquecer) explorado.conferir(campaignId, effects.movimentos);
   }
 
   // ---------------- Operações ----------------
@@ -911,10 +955,11 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   const cleanLuzDaCena = (input = {}, atual = {}) => ({ global: input.global === undefined ? atual.global !== false : Boolean(input.global), escuridao: Math.round(real(input.escuridao ?? atual.escuridao, 0, 1, 0) * 100) / 100 });
   // A luz que o token leva, em metros.
   const cleanLuzDoToken = (input = {}) => ({ claro: Math.round(real(input.claro, 0, 60, 0) * 10) / 10, penumbra: Math.round(real(input.penumbra, 0, 60, 0) * 10) / 10 });
-  const cleanLight = input => ({
+  // A luz do cenário. atual: a de antes (editar troca só o que veio); intensidade, cone e animação, em mesa-luz.js.
+  const cleanLight = (input, atual = {}) => ({
     id: newId(), x: Math.round(real(input.x, -50000, 50000, 0)), y: Math.round(real(input.y, -50000, 50000, 0)),
-    claro: real(input.claro, 0, 1000, 0), penumbra: real(input.penumbra, 0, 1000, 0), angulo: real(input.angulo, 0, 360, 360),
-    cor: COLOR_RE.test(input.cor || '') ? input.cor : null, alpha: Math.round(real(input.alpha, 0, 1, 0.5) * 100) / 100, escondido: Boolean(input.escondido)
+    claro: real(input.claro, 0, 1000, 0), penumbra: real(input.penumbra, 0, 1000, 0), ...LZ.camposDaLuz(input, atual),
+    cor: COLOR_RE.test(input.cor || '') ? input.cor : null, escondido: Boolean(input.escondido ?? input.escondida)
   });
   // Uma nota no mapa (no Foundry, a nota do diário na cena): o ponto, o título, o texto, a imagem (o handout), o link
   // para uma página da wiki, quem vê e a cor do alfinete. atual: a nota de antes (editar troca só o que veio).
@@ -1004,6 +1049,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       tamanho: int(input.tamanho, 1, 4, 1), escondido: Boolean(input.escondido), notas: '', midia: input.midia ? mediaArg(campaignId, input.midia) : '',
       alcance: Math.round(real(numero(input.alcance, ALCANCE_PADRAO), 0, 1000, ALCANCE_PADRAO)), luz: cleanLuzDoToken(input.luz)
     };
+    mudarVisao(base, input.visao);
     if (input.personagem) {
       const doc = readCharacter(campaignId, String(input.personagem));
       if (doc) {
@@ -1335,7 +1381,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       };
       scene.tiles = (Array.isArray(input.tiles) ? input.tiles : []).slice(0, MAX_TILES).map(tile => cleanTile(campaignId, scene, tile));
       scene.paredes = (Array.isArray(input.paredes) ? input.paredes : []).slice(0, MAX_WALLS).map(cleanWall).filter(wall => wall.c.length === 4);
-      scene.luzes = (Array.isArray(input.luzes) ? input.luzes : []).slice(0, MAX_LIGHTS).map(cleanLight);
+      scene.luzes = (Array.isArray(input.luzes) ? input.luzes : []).slice(0, MAX_LIGHTS).map(luz => cleanLight({ ...luz, ...LZ.guardada(luz) }));
       for (const item of (Array.isArray(input.tokens) ? input.tokens : []).slice(0, MAX_TOKENS)) {
         try { scene.tokens.push(comoEstava(buildToken(scene, campaignId, item, { fallback: true }), item)); } catch (error) { if (!error.status) throw error; }
       }
@@ -1347,6 +1393,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       if (anterior && anterior.itens) scene.itens = anterior.itens;
       if (anterior) {
         state.cenas[state.cenas.indexOf(anterior)] = scene;
+        explorado.apagar(campaignId, scene.id);
         if (state.combate && state.combate.cena === scene.id) state.combate = null;
       } else {
         state.cenas.push(scene);
@@ -1356,7 +1403,12 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     'cena.editar': { mestre: true, run({ state, body, campaignId }) {
       const scene = sceneArg(state, body.cena);
       if (body.nome !== undefined) scene.nome = line(body.nome, 60) || scene.nome;
-      if (body.imagem !== undefined) scene.imagem = mediaArg(campaignId, body.imagem);
+      if (body.imagem !== undefined) {
+        const imagem = mediaArg(campaignId, body.imagem);
+        // Outro mapa: o que se viu do antigo não vale (outro tamanho, o mesa-nevoa.js já sabe).
+        if (imagem !== scene.imagem) explorado.esquecer(campaignId, scene.id);
+        scene.imagem = imagem;
+      }
       if (body.largura !== undefined) scene.largura = int(body.largura, 200, 16000, scene.largura);
       if (body.altura !== undefined) scene.altura = int(body.altura, 200, 16000, scene.altura);
       if (body.grade) scene.grade = cleanGrid(body.grade, scene.grade);
@@ -1368,11 +1420,12 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       for (const token of scene.tokens) Object.assign(token, naCena(scene, token.x, token.y));
       return { cena: scene.id, cenas: true };
     } },
-    'cena.apagar': { mestre: true, run({ state, body }) {
+    'cena.apagar': { mestre: true, run({ state, body, campaignId }) {
       const scene = sceneArg(state, body.cena);
       // O que os personagens largaram no chão é deles: apagar a cena sumiria com isso sem ninguém ver.
       const deixados = (scene.itens || []).flatMap(monte => monte.itens.filter(item => item.de));
       if (deixados.length) throw fail(409, `Há ${deixados.length === 1 ? 'um item de personagem' : `${deixados.length} itens de personagens`} no chão desta cena: recolha ou apague antes.`);
+      explorado.apagar(campaignId, scene.id);
       state.cenas = state.cenas.filter(item => item !== scene);
       const wasActive = state.cenaAtiva === scene.id;
       if (wasActive) state.cenaAtiva = state.cenas.length ? state.cenas[0].id : null;
@@ -1393,6 +1446,14 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       if (!scene) connection.vistos = new Map();
       sendEvent(connection, 'cena', { cena: scene ? sceneFor(connection.viewer, scene, campaignId, connection) : null });
       enviarModulos(connection, state);
+      return {};
+    } },
+
+    // O mestre pede o que quem joga com este token já viu da cena, para ver o mapa como ele (a tecla O). Só responde a ele.
+    'visao.como': { mestre: true, local: true, run({ state, viewer, body, connection, campaignId }) {
+      if (!connection) throw fail(409, 'Conexão da mesa não encontrada: recarregue a página.');
+      const { token, scene } = tokenArg(state, viewer, body.token);
+      sendEvent(connection, 'visao.como', { token: token.id, cena: scene.id, explorado: scene.visao && token.dono ? explorado.para(campaignId, scene, token.dono) : null });
       return {};
     } },
 
@@ -1422,23 +1483,30 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       const y = Number(body.y);
       if (!Number.isFinite(x) || !Number.isFinite(y)) throw fail(400, 'Posição inválida.');
       const destino = naCena(scene, x, y);
-      // O jogador não atravessa parede nem porta fechada (o mestre passa por tudo, como no Foundry).
-      if (!isGm(viewer) && atravessa(scene.paredes || [], token, destino)) throw fail(409, 'Uma parede bloqueia o caminho.');
       const origem = { x: token.x, y: token.y };
+      // caminho: as paradas entre a origem e o destino. O jogador não atravessa parede nem porta fechada em nenhum trecho (o
+      // mestre passa por tudo, como no Foundry).
+      const pontos = C.montar(origem, C.limparParadas(body.caminho).map(parada => naCena(scene, parada.x, parada.y)), destino);
+      if (!isGm(viewer) && V.trechoBloqueado(scene.paredes || [], pontos) >= 0) throw fail(409, 'Uma parede bloqueia o caminho.');
+      const movimentos = { [token.id]: pontos };
       token.x = destino.x;
       token.y = destino.y;
-      for (const ocupante of ocupantesDe(scene, token)) Object.assign(ocupante, destino);
-      // Quem agarra arrasta o agarrado no mesmo passo; se a parede fecha o caminho dele, ele vai para onde quem agarra estava.
+      for (const ocupante of ocupantesDe(scene, token)) { Object.assign(ocupante, destino); movimentos[ocupante.id] = pontos; }
+      // Quem agarra arrasta o agarrado no mesmo passo; se a parede fecha o caminho dele, ele vem atrás, até onde quem agarra
+      // estava antes do último trecho.
       const arrastado = token.agarrao && token.agarrao.papel === 'agarrando' && scene.tokens.find(item => item.id === token.agarrao.outro);
       if (arrastado) {
-        const junto = naCena(scene, arrastado.x + destino.x - origem.x, arrastado.y + destino.y - origem.y);
-        Object.assign(arrastado, atravessa(scene.paredes || [], arrastado, junto) ? origem : junto);
+        const dele = { x: arrastado.x, y: arrastado.y };
+        const aoLado = pontos.map(ponto => naCena(scene, dele.x + ponto.x - origem.x, dele.y + ponto.y - origem.y));
+        const caminho = V.trechoBloqueado(scene.paredes || [], aoLado) < 0 ? aoLado : C.montar(dele, pontos.slice(0, -1), pontos[Math.max(0, pontos.length - 2)]);
+        Object.assign(arrastado, caminho[caminho.length - 1]);
+        movimentos[arrastado.id] = caminho;
       }
       // Os metros andados no combate (a Voadora pede 4 m neste turno).
-      combatFlow.registrarPasso(state, scene.id, token, combatFlow.ajuda.distancia(scene, origem, destino));
+      combatFlow.registrarPasso(state, scene.id, token, pontos.slice(1).reduce((soma, ponto, i) => soma + combatFlow.ajuda.distancia(scene, pontos[i], ponto), 0));
       // Na NET: fora do alcance do ponto de acesso, ou com uma parede no meio, cai (desconexão insegura).
       netFlow.conferirAlcance(state, scene, token);
-      return { tokens: true };
+      return { tokens: true, movimentos };
     } },
     // Veículos (M17). Embarcar: { token, veiculo }. O jogador, com o token dele perto (até 2 quadrados da borda); o mestre,
     // de qualquer lugar. Quem está dentro fica no lugar do veículo (o alcance e a visão contam dali) e anda com ele.
@@ -1511,6 +1579,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         if (body.midia !== undefined && token.tipo !== 'pj') token.midia = mediaArg(campaignId, body.midia);
         if (body.notas !== undefined) token.notas = block(body.notas, 2000);
         if (body.alcance !== undefined) token.alcance = Math.round(real(body.alcance, 0, 1000, token.alcance ?? ALCANCE_PADRAO));
+        mudarVisao(token, body.visao);
       }
       return { tokens: true };
     } },
@@ -1544,8 +1613,11 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     } },
     'luz.editar': { mestre: true, run({ state, body }) {
       const { scene, luz } = lightArg(state, body.luz);
-      const nova = cleanLight({ ...luz, ...body });
-      Object.assign(luz, { x: nova.x, y: nova.y, claro: nova.claro, penumbra: nova.penumbra, cor: body.cor === null ? null : nova.cor, alpha: nova.alpha, escondido: nova.escondido });
+      const antes = { ...luz, ...LZ.guardada(luz) };
+      const { x, y, claro, penumbra, cor } = { ...antes, ...body };
+      const { id: _, ...nova } = cleanLight({ ...LZ.camposDaLuz(body, antes), x, y, claro, penumbra, cor, escondido: body.escondido ?? body.escondida ?? luz.escondido });
+      delete luz.alpha;
+      Object.assign(luz, nova);
       return { tokens: true };
     } },
     'luz.apagar': { mestre: true, run({ state, body }) {
@@ -1697,8 +1769,10 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     } },
     // O que cada jogador já explorou fica no navegador dele (como a exploração da névoa do Foundry): o mestre manda
     // todos esquecerem (o resetFog).
-    'visao.esquecer': { mestre: true, run({ state, body }) {
-      return { esquecer: sceneArg(state, body.cena).id };
+    'visao.esquecer': { mestre: true, run({ state, body, campaignId }) {
+      const cena = sceneArg(state, body.cena).id;
+      explorado.esquecer(campaignId, cena);
+      return { esquecer: cena };
     } },
     'porta': { run({ state, viewer, body }) {
       const { scene, parede } = wallArg(state, body.parede);
@@ -2183,7 +2257,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     }
   }
   // Grava já o que estiver esperando (ao desligar o servidor e nos testes).
-  handle.flush = () => Promise.all([...tables.values()].map(flushTable));
+  handle.flush = () => Promise.all([explorado.flush(), ...[...tables.values()].map(flushTable)]);
   // Quantos estão na mesa da wiki de cada campanha, e as campanhas de quem pede com a chave e a conta (a barra da wiki).
   handle.connected = campaignId => presenceOf(campaignId).length;
   handle.campanhasPara = campanhasPara;

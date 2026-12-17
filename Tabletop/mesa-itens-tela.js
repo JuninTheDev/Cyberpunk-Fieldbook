@@ -90,7 +90,14 @@
     }
     ctx.globalAlpha = 1;
   }
-  const camada = coberto => ({ ctx, px }) => { for (const monte of montes) { const lugar = lugarDe(monte); if (lugar.coberto === coberto) desenharMonte(ctx, monte, lugar, px); } };
+  // No "ver como", o mestre não vê o escondido, e tudo fica no chão (debaixo do que a visão do token cobre).
+  const camada = coberto => ({ ctx, px }) => {
+    for (const monte of montes) {
+      if (S.como && monte.escondido) continue;
+      const lugar = lugarDe(monte);
+      if ((lugar.coberto && !S.como) === coberto) desenharMonte(ctx, monte, lugar, px);
+    }
+  };
   M.camada('chao', camada(false));
   M.camada('tokens', camada(true));
   // O clique num monte abre a janela dele; o mestre arrasta para outro lugar.

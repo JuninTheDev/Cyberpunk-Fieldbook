@@ -104,3 +104,34 @@ test('enxergar, ver o token pela quina e atravessar', () => {
   assert.equal(V.atravessa([parede([600, 0, 600, 700], { movimento: 0 })], { x: 100, y: 100 }, { x: 900, y: 100 }), false, 'janela: vê, não passa; cortina: passa');
   assert.equal(V.atravessa([parede([600, 0, 600, 700], { porta: 1, estado: 1 })], { x: 100, y: 100 }, { x: 900, y: 100 }), false, 'porta aberta passa');
 });
+
+test('as paredes perto de uma luz: só as fechadas que tocam o alcance, e a marca muda só com elas', () => {
+  const parede = (c, extra = {}) => ({ c, porta: 0, estado: 0, visao: 20, luz: 20, movimento: 20, ...extra });
+  const porta = parede([100, 0, 100, 50], { porta: 1 });
+  const longe = parede([900, 0, 900, 50], { porta: 1 });
+  const paredes = [porta, longe, parede([0, 300, 80, 300], { luz: 0 }), parede([-500, 90, 500, 90])];
+  const perto = () => V.pertoDe(paredes, { x: 0, y: 0 }, 200, V.LUZ);
+  const antes = perto();
+  assert.deepEqual(antes.perto, [porta, paredes[3]], 'a parede comprida, com as duas pontas fora, também conta');
+  longe.estado = 1;
+  assert.equal(perto().marca, antes.marca, 'a porta longe abriu: nada muda aqui');
+  porta.estado = 1;
+  assert.notEqual(perto().marca, antes.marca);
+  porta.estado = 0;
+  porta.luz = 10;
+  assert.notEqual(perto().marca, antes.marca, 'de inteira para limitada');
+  // O polígono com as de perto é o mesmo que com todas.
+  const opcoes = { tipo: V.LUZ, raio: 200 };
+  assert.deepEqual(V.poligono(perto().perto, { x: 0, y: 0 }, 1000, 1000, { x: 300, y: 300 }, opcoes), V.poligono(paredes, { x: 0, y: 0 }, 1000, 1000, { x: 300, y: 300 }, opcoes));
+});
+
+test('a vista conta cada parede uma vez, mesmo a comprida que passa por muitas células', () => {
+  // Uma limitada comprida e rente ao caminho: cruzada uma vez só, ainda se vê através dela; duas, não.
+  const limitada = y => ({ c: [0, y, 5000, y + 10], porta: 0, estado: 0, visao: 10, luz: 10, movimento: 20 });
+  const muitas = Array.from({ length: 60 }, (_, i) => ({ c: [i * 80, 2000, i * 80 + 10, 2000], porta: 0, estado: 0, visao: 20, luz: 20, movimento: 20 }));
+  const [de, ate] = [{ x: 10, y: 0 }, { x: 4900, y: 20 }];
+  assert.equal(V.enxerga([limitada(5), ...muitas], de, ate), true);
+  assert.equal(V.enxerga([limitada(5), limitada(6), ...muitas], de, ate), false);
+  assert.equal(V.atravessa([limitada(5), ...muitas], de, ate), true);
+  assert.equal(V.atravessa([limitada(5), ...muitas], de, { x: 4900, y: 3 }), false);
+});

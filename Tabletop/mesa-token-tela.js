@@ -1,0 +1,151 @@
+// O desenho de um token no mapa: o corpo (a foto ou as letras, com o anel da cor do dono), o ferimento, a vez, o HP e o
+// nome, legíveis de longe e de perto. O corpo, que quase nunca muda, fica pronto numa tela à parte: a cada quadro só se
+// carimba ele. O que se mexe (a vez, o Mortalmente Ferido) vai por cima.
+(() => {
+  'use strict';
+  const FERIMENTO = { 'Levemente Ferido': ['#f8ef02', 1 / 3], 'Gravemente Ferido': ['#ff8a3d', 2 / 3], 'Mortalmente Ferido': ['#ff3158', 1] };
+  const TAMANHOS = [32, 48, 64, 96, 128, 192, 256, 384, 512];
+  const FOLGA = 1.24;   // a figura vai além do token: a sombra
+  const VOLTA = Math.PI * 2;
+
+  // ctx: a tela da mesa. rotulo: o texto com fundo (mesa.js). calmo(): sem movimento (prefers-reduced-motion).
+  function novo({ ctx, rotulo, calmo }) {
+    const corpos = new Map();
+    function corpo(token, foto, letras, ladoNaTela) {
+      const lado = TAMANHOS.find(t => t >= ladoNaTela) || TAMANHOS[TAMANHOS.length - 1];
+      const chave = `${foto ? token.imagem : letras}|${token.cor}|${token.escondido ? 1 : 0}|${token.morto ? 1 : 0}|${lado}`;
+      let tela = corpos.get(chave);
+      if (tela) return tela;
+      tela = document.createElement('canvas');
+      tela.width = lado;
+      tela.height = lado;
+      const c = tela.getContext('2d');
+      const m = lado / 2;
+      const r = m / FOLGA;
+      const roda = (raio, cor, largura) => { c.beginPath(); c.arc(m, m, raio, 0, VOLTA); c.strokeStyle = cor; c.lineWidth = largura; c.stroke(); };
+      // A sombra no chão, um pouco para baixo.
+      const sombra = c.createRadialGradient(m, m + r * 0.07, r * 0.86, m, m + r * 0.07, m * 0.99);
+      sombra.addColorStop(0, 'rgba(0, 0, 0, .7)');
+      sombra.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      c.fillStyle = sombra;
+      c.fillRect(0, 0, lado, lado);
+      c.save();
+      c.beginPath();
+      c.arc(m, m, r, 0, VOLTA);
+      c.clip();
+      c.fillStyle = '#171c1f';
+      c.fillRect(0, 0, lado, lado);
+      if (foto) {
+        const [fl, fa] = [foto.naturalWidth || foto.videoWidth, foto.naturalHeight || foto.videoHeight];
+        const corte = Math.min(fl, fa);
+        c.imageSmoothingQuality = 'high';
+        if (token.morto) c.filter = 'grayscale(1) brightness(.55)';
+        c.drawImage(foto, (fl - corte) / 2, (fa - corte) / 2, corte, corte, m - r, m - r, r * 2, r * 2);
+        c.filter = 'none';
+      } else {
+        const fundo = c.createRadialGradient(m, m - r * 0.4, r * 0.1, m, m, r);
+        fundo.addColorStop(0, '#2b3438');
+        fundo.addColorStop(1, '#11161a');
+        c.fillStyle = fundo;
+        c.fillRect(0, 0, lado, lado);
+        c.fillStyle = token.cor;
+        c.font = `700 ${r * 0.74}px Oxanium, sans-serif`;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(letras, m, m + r * 0.04);
+      }
+      // A borda de dentro escurece: o retrato assenta no anel.
+      const borda = c.createRadialGradient(m, m, r * 0.72, m, m, r);
+      borda.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      borda.addColorStop(1, 'rgba(0, 0, 0, .55)');
+      c.fillStyle = borda;
+      c.fillRect(0, 0, lado, lado);
+      c.restore();
+      const anel = Math.max(2, r * 0.115);
+      roda(r - anel * 0.2, '#07090a', anel * 1.7);
+      if (token.escondido) c.setLineDash([r * 0.24, r * 0.17]);
+      roda(r - anel * 0.2, token.cor, anel);
+      c.setLineDash([]);
+      if (corpos.size > 240) corpos.delete(corpos.keys().next().value);
+      corpos.set(chave, tela);
+      return tela;
+    }
+
+    // p: { agora, px, g (o quadrado), r (o raio do token), e (px da tela por px do mapa), foto, letras, nome, vez, escolhido,
+    // fantasma, nivel (a luz no lugar dele, 0 a 1), sobre (o mouse em cima), estados: [[texto, fundo]] }.
+    function desenhar(token, x, y, p) {
+      const { agora, px, g, r, fantasma } = p;
+      const roda = (raio, cor, largura, de = 0, ate = VOLTA) => { ctx.beginPath(); ctx.arc(x, y, raio, de, ate); ctx.strokeStyle = cor; ctx.lineWidth = largura; ctx.stroke(); };
+      const parado = calmo();
+      const antes = ctx.globalAlpha;
+      if (token.escondido || fantasma) ctx.globalAlpha = antes * (fantasma ? 0.35 : 0.55);
+      const base = ctx.globalAlpha;
+      const lado = r * 2 * FOLGA;
+      ctx.drawImage(corpo(token, p.foto, p.letras, lado * p.e), x - lado / 2, y - lado / 2, lado, lado);
+      // No escuro o token escurece um pouco com o chão (o próprio e o escolhido, menos: nunca se perdem).
+      const sombra = (1 - Math.min(1, p.nivel ?? 1)) * (token.meu || p.escolhido ? 0.25 : 0.5);
+      if (sombra > 0.02) { ctx.globalAlpha = base * sombra; ctx.beginPath(); ctx.arc(x, y, r, 0, VOLTA); ctx.fillStyle = '#05080f'; ctx.fill(); ctx.globalAlpha = base; }
+      if (!fantasma) {
+        const fora = r + Math.max(g * 0.045, 2.5 * px);
+        // O ferimento: um arco que fecha conforme piora (um terço, dois terços, a volta toda, que pulsa).
+        const ferida = !token.morto && FERIMENTO[token.estado];
+        if (ferida) {
+          const [cor, parte] = ferida;
+          const largura = Math.max(g * 0.05, 3 * px);
+          roda(fora, 'rgba(7, 9, 10, .8)', largura * 1.6, -Math.PI / 2, -Math.PI / 2 + VOLTA * parte);
+          if (parte === 1 && !parado) ctx.globalAlpha = base * (0.68 + 0.32 * Math.sin(agora / 180));
+          roda(fora, cor, largura, -Math.PI / 2, -Math.PI / 2 + VOLTA * parte);
+          ctx.globalAlpha = base;
+        }
+        // A vez no combate: quatro arcos que giram em volta, e uma luz fraca por baixo.
+        if (p.vez) {
+          const giro = parado ? 0 : agora / 1400;
+          const longe = fora + Math.max(g * 0.06, 4 * px);
+          ctx.lineCap = 'round';
+          for (let i = 0; i < 4; i += 1) {
+            const a = giro + i * Math.PI / 2;
+            roda(longe, 'rgba(0, 255, 210, .22)', Math.max(g * 0.11, 8 * px), a, a + 0.95);
+            roda(longe, '#00ffd2', Math.max(g * 0.04, 3 * px), a, a + 0.95);
+          }
+          ctx.lineCap = 'butt';
+        }
+        if (p.escolhido) { roda(r + g * 0.015, 'rgba(7, 9, 10, .7)', Math.max(g * 0.05, 4 * px)); roda(r + g * 0.015, '#f8ef02', Math.max(g * 0.028, 2 * px)); }
+        if (token.morto) {
+          const braco = r * 0.5;
+          for (const [cor, largura] of [['rgba(7, 9, 10, .8)', Math.max(g * 0.11, 5 * px)], ['#ff3158', Math.max(g * 0.065, 3 * px)]]) {
+            ctx.beginPath();
+            ctx.moveTo(x - braco, y - braco); ctx.lineTo(x + braco, y + braco);
+            ctx.moveTo(x + braco, y - braco); ctx.lineTo(x - braco, y + braco);
+            ctx.strokeStyle = cor;
+            ctx.lineWidth = largura;
+            ctx.stroke();
+          }
+        }
+        // Os estados que todos veem, empilhados em cima do token: Suprimido e os da luta (M9b). O agarrão tem um rótulo só,
+        // no meio do par (desenharRotulosDosAgarroes).
+        p.estados.forEach(([texto, fundo], i) => rotulo(texto, x, y - r - (18 + i * 15) * px, px, { tamanho: 9, cor: '#140a04', fundo }));
+      }
+      ctx.globalAlpha = antes;
+      if (fantasma) return;
+      let baixo = y + r + Math.max(g * 0.05, 4 * px);
+      const ferido = FERIMENTO[token.estado];
+      if (ferido || p.vez) baixo += Math.max(g * 0.05, 4 * px);
+      if (token.hp && token.hp.max) {
+        const largura = Math.max(r * 1.7, 26 * px);
+        const fracao = Math.max(0, Math.min(1, token.hp.atual / token.hp.max));
+        const alto = Math.max(g * 0.065, 5 * px);
+        ctx.fillStyle = fracao > 0 ? 'rgba(7, 9, 10, .92)' : 'rgba(112, 12, 34, .95)';
+        ctx.fillRect(x - largura / 2 - 1.5 * px, baixo - 1.5 * px, largura + 3 * px, alto + 3 * px);
+        ctx.fillStyle = fracao > 0.5 ? '#57e389' : fracao > 0 ? '#ff8a3d' : '#ff3158';
+        ctx.fillRect(x - largura / 2, baixo, largura * fracao, alto);
+        ctx.fillStyle = 'rgba(255, 255, 255, .25)';
+        ctx.fillRect(x - largura / 2, baixo, largura * fracao, alto * 0.35);
+        baixo += alto + 4 * px;
+      }
+      // O nome: de longe, com a grade pequena na tela, ele só cobriria os outros; fica o do mouse, o escolhido e o da vez.
+      if (g / px >= 30 || p.sobre || p.escolhido || p.vez) rotulo(p.nome, x, baixo, Math.max(px, g * 0.0115), { tamanho: 12, cor: token.escondido ? '#a9aeaa' : '#f1f0df' });
+    }
+    return { desenhar };
+  }
+  window.mesaTokenTela = { novo };
+})();
