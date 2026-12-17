@@ -248,6 +248,16 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - **Lesão crítica** rola 2d6 na tabela do corpo ou da cabeça.
 - **NPC:** a ficha do livro já traz a base (STAT + perícia), e a rolagem usa a base.
 
+## Gestos, atalhos, condições, listas e diário
+
+- **Vários tokens:** no Mover, arrastar no vazio escolhe os do retângulo; **Shift** + clique soma ou tira. Mover, esconder, apagar e pôr no combate valem para todos. O mapa anda com o botão direito ou o do meio (no toque, com um dedo).
+- **Menu do token:** o botão direito num token (no toque, segurar o dedo) abre a ficha, atacar, combate, esconder, travar, as condições, virar, o tamanho, copiar e apagar, só o que a pessoa pode. O botão direito no vazio: ping, trazer todos, colar, desfazer.
+- **Teclado:** **Delete** apaga (com Desfazer), **Ctrl+C**/**Ctrl+V** copia o NPC para o ponto do mouse ("Guarda-costas 3"), **Ctrl+Z** desfaz (o que a própria pessoa fez no mapa; os itens do chão não voltam nem se copiam), **Tab** passa de token, **Espaço** centraliza no token da vez, **Shift+Espaço** pausa (o mestre), **F** limpa a tela, **?** mostra todos os atalhos. Nada dispara num campo de texto.
+- **Condições:** as da mesa (morto, caído, agarrado…) aparecem sozinhas; o mestre liga as outras (cego, surdo, em chamas, envenenado, sangrando, invisível, drogado, ciberpsicose…) pelo menu. O ícone fica no token, no HUD e na lista do combate. Só mostram: a regra continua com o mestre.
+- **Listas:** o personagem, o NPC e a cena se arrastam para o mapa; os NPCs ficam em grupos que abrem e fecham; cada lista tem busca. As cenas têm miniatura, a ordem que o mestre arrastar e a estrela que as fixa no alto da tela. Uma imagem do computador solta no mapa vira tile ou token.
+- **Diário:** a aba Diário. O mestre escreve entradas em pastas, com páginas de texto ou de imagem; colar de outro lugar entra limpo, e o bloco **Segredo** fica só com ele. **Mostrar a todos** ou **Quem lê…** (todos, alguns, só o mestre, a entrada ou só uma página) abre na tela de quem passa a ler. Arrastar uma entrada para o mapa põe uma nota ligada a ela. O importador do Foundry traz os diários sem repetir.
+- **O que o jogador não recebe:** a entrada ou a página que não lhe foi mostrada, a pasta, o "quem lê", os blocos secretos, o resultado da busca nisso tudo e a ligação da nota com a página que ele não lê; dos tokens escondidos, nada (nem as condições); a trava, só no token dele.
+
 ## Como a mesa do Foundry funciona
 
 Analisei o Foundry 14.369, o mesmo da mesa do servidor, em `%LOCALAPPDATA%\FieldbookTeste\foundry14-app`, com o REA (análise estática dos arquivos instalados, sem rodar o Foundry).
@@ -384,6 +394,9 @@ A mesa faz parte da wiki oficial desde a parte 1 da mesa nova (2026-12, o [FASE-
 | `mesa-luz.js`, `mesa-luz-tela.js` | A luz: a conta (a queda, a cor, o cone, as animações), nos dois lados, e o desenho no navegador (a luz, a vista, a visão no escuro e a penumbra do explorado). |
 | `mesa-explorado.js`, `mesa-nevoa.js` | O explorado: a conta das células, nos dois lados, e o que o servidor guarda de cada conta (`mesa/<campanha>/explorado/<cena>.json`). |
 | `mesa-caminho.js` | O caminho de um token: as paradas, os metros, a faixa do MOVE, o deslizar na tela e o pedaço que cada um vê passar. |
+| `mesa-gestos-servidor.js`, `mesa-condicoes.js` | Os gestos no servidor: vários tokens de uma vez, desfazer, colar, as condições, a trava, a pausa e a lista das cenas; e as condições (os nomes, os ícones), nos dois lados. |
+| `mesa-diario.js` | O diário no servidor: as entradas, quem lê cada uma, o HTML limpo, a busca, a importação do Foundry e a nota ligada. Fica em `mesa/<campanha>/diario.json`. |
+| `mesa-gestos.js`, `mesa-gestos.css`, `mesa-listas.js`, `mesa-diario-pagina.js`, `mesa-diario.css` | Na página: a escolha de vários, o menu do token, os atalhos, a pausa, a tela limpa; as listas com arrastar e busca; e a aba Diário. |
 | `mesa-token-tela.js`, `mesa-ver-como.js` | O desenho do token (o corpo pronto, os anéis, o HP, o nome) e o "ver como" do mestre. |
 | `mesa.html`, `mesa.js`, `mesa.css` | A página da mesa: canvas (mapa ou vídeo, tiles, grade, névoa, visão, portas, tokens), ferramentas, painel (Rolagens com o chat, Combate, Fichas/Personagem, Áudio, Cena) e celular. Vão para os jogadores: nada de segredo aqui. |
 | `importar-foundry.js` | Traz um mundo do Foundry (12 ou 14) pela API da mesa, de um backup ou da pasta Data. |
