@@ -28,7 +28,7 @@ const ANIMACOES = {
   chroma: 'neon', rainbowswirl: 'neon', radialrainbow: 'neon', fairy: 'neon', grid: 'neon', starlight: 'neon'
 };
 // Uma luz (da cena ou do token) com tudo o que a mesa guarda. fator: da unidade da cena para metros. direcao: para onde o
-// cone aponta, em graus no sentido do relógio, com 0 para a direita (como as áreas da mesa). No Foundry, 0 é para baixo.
+// cone aponta, o mesmo número da rotação do Foundry (mesa-luz.js): 0 é para baixo, no sentido do relógio.
 // intensidade: a força da cor (o alpha); na luz sem cor, o quanto ela clareia.
 function luzDe(config, rotacao = 0, fator = 1) {
   const c = config || {};
@@ -38,7 +38,7 @@ function luzDe(config, rotacao = 0, fator = 1) {
   return {
     claro: duasCasas(numero(c.bright) * fator), penumbra: duasCasas(numero(c.dim) * fator), cor: c.color || null,
     intensidade: c.color ? alpha : Math.min(1, Math.max(0, numero(c.luminosity, 0.5))), alpha,
-    angulo: numero(c.angle, 360) || 360, direcao: resto(numero(rotacao) + 90, 360),
+    angulo: numero(c.angle, 360) || 360, direcao: resto(numero(rotacao), 360),
     animacao: velocidade > 0 ? ANIMACOES[animacao.type] || '' : '', velocidade: Math.min(10, Math.max(1, velocidade))
   };
 }
@@ -159,6 +159,7 @@ function converterNivel(cena, e, { mundo, atores = new Map(), diario = new Map()
       notas: conteiner ? notaDoConteiner(ator, doBanco(atores, 'actors.items', ator._id)) : undefined,
       // A visão e a luz do token, em metros. O token com a visão desligada não enxerga no escuro.
       alcance: token.sight ? (token.sight.enabled ? duasCasas(numero(token.sight.range) * fator) : 0) : undefined,
+      ...(token.sight && token.sight.enabled && ['darkvision', 'lightAmplification'].includes(token.sight.visionMode) ? { visao: { modo: 'escuro' } } : {}),
       luz: luz.claro || luz.penumbra ? luz : { claro: 0, penumbra: 0 }
     };
   });

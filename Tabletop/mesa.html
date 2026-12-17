@@ -50,7 +50,9 @@
         <button type="button" data-ferramenta="luzes" class="so-mestre" aria-label="Luzes (L)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></button>
         <button type="button" data-ferramenta="notas" class="so-mestre" aria-label="Notas (J)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h6M9 14h6M9 17h4"/></svg></button>
         <button type="button" data-ferramenta="net" class="so-mestre" aria-label="Pontos de acesso da NET (K)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z"/><path d="M12 7.5v4M8.5 16l3.5-4.5 3.5 4.5"/></svg></button>
+        <button type="button" data-ferramenta="itens" class="so-mestre" aria-label="Itens e baús (G)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v12H4zM4 8l2.5-4h11L20 8M12 8v5M9.5 13h5"/></svg></button>
         <span class="ferramentas-sep" aria-hidden="true"></span>
+        <button type="button" data-acao="ver-como" class="so-mestre" aria-label="Ver como o token escolhido (O)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
         <button type="button" data-acao="centralizar" aria-label="A cena inteira (0)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
         <button type="button" data-acao="meu-token" class="so-jogador" aria-label="O seu token (C)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/></svg></button>
       </nav>
@@ -74,6 +76,10 @@
         <p id="luz-titulo" class="luz-titulo">Clique no mapa para pôr uma luz</p>
         <div class="campo-linha"><label class="campo">Clara (m) <input id="luz-claro" type="number" min="0" max="60" step="0.5" value="3"></label><label class="campo">Penumbra (m) <input id="luz-penumbra" type="number" min="0" max="60" step="0.5" value="7"></label></div>
         <div class="campo-linha"><label class="campo">Cor <input id="luz-cor" type="color" value="#ffb35c"></label><label class="marcar"><input id="luz-sem-cor" type="checkbox"> Sem cor (só ilumina)</label></div>
+        <label class="campo">Intensidade <span class="faixa"><input id="luz-intensidade" type="range" min="0" max="1" step="0.05" value="0.5"><output id="luz-intensidade-valor">50%</output></span></label>
+        <div class="campo-linha"><label class="campo" title="360 é um círculo; menos que isso, um cone">Ângulo (graus) <input id="luz-angulo" type="number" min="1" max="360" step="5" value="360"></label><label class="campo" title="Para onde o cone aponta: 0 é para baixo, 90 para a esquerda, 180 para cima">Direção <input id="luz-direcao" type="number" min="0" max="359" step="15" value="0"></label></div>
+        <div class="campo-linha"><label class="campo">Animação <select id="luz-animacao"><option value="">Parada</option><option value="tremular">Tremular (fogo, vela)</option><option value="pulsar">Pulsar (alarme)</option><option value="neon">Neon falhando</option></select></label></div>
+        <label class="campo">Velocidade <span class="faixa"><input id="luz-velocidade" type="range" min="1" max="10" step="1" value="5"></span></label>
         <div id="luz-escolhida" class="combate-acoes" hidden><label class="marcar"><input id="luz-escondida" type="checkbox"> Escondida dos jogadores</label><button id="luz-apagar" class="botao vazado pequeno perigo" type="button">Apagar</button></div>
       </div>
       <!-- A ferramenta Notas (mestre): a nota escolhida, com o que ela mostra e quem vê. -->
@@ -147,6 +153,10 @@
       <!-- A nota aberta (clique no alfinete, ou o mestre mostrou a todos): o título, a imagem, o texto e a página da wiki. -->
       <section id="nota-janela" class="nota-janela" role="dialog" aria-labelledby="nota-janela-titulo" hidden></section>
       <!-- A ficha de NPC do mestre (Fichas → Novo NPC, Editar ou Copiar). -->
+      <section id="itens-janela" class="nota-janela itens-janela" role="dialog" aria-labelledby="itens-janela-titulo" hidden></section>
+      <datalist id="itens-catalogo"></datalist>
+      <section id="inventario-janela" class="nota-janela inventario-janela" role="dialog" aria-labelledby="inventario-janela-titulo" hidden></section>
+      <div id="itens-perto" class="itens-perto" aria-live="polite" hidden></div>
       <section id="npc-janela" class="nota-janela npc-janela" role="dialog" aria-labelledby="npc-janela-titulo" hidden></section>
       <!-- O retrato do Painel Tático: uma imagem por estado de ferimento (Fichas → Retrato do painel). -->
       <section id="retrato-janela" class="nota-janela retrato-janela" role="dialog" aria-labelledby="retrato-janela-titulo" hidden></section>
@@ -316,12 +326,19 @@
 
   <script src="/system-rules.js"></script>
   <script src="/mesa-visao.js"></script>
+  <script src="/mesa-luz.js"></script>
+  <script src="/mesa-explorado.js"></script>
+  <script src="/mesa-luz-tela.js"></script>
+  <script src="/mesa-caminho.js"></script>
+  <script src="/mesa-token-tela.js"></script>
+  <script src="/mesa-ver-como.js"></script>
   <script src="/mesa-tocador.js"></script>
   <script src="/mesa-painel.js"></script>
   <script src="/mesa-areas.js"></script>
   <script src="/mesa-net.js"></script>
   <script src="/mesa-condicoes.js"></script>
   <script src="/mesa.js"></script>
+  <script src="/mesa-itens-tela.js"></script>
   <script src="/mesa-entrada.js"></script>
   <script src="/mesa-gestos.js"></script>
   <script src="/mesa-listas.js"></script>

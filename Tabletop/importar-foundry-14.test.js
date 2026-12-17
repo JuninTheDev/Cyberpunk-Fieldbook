@@ -47,12 +47,13 @@ test('a cena do 14: o mapa vem do nível, e a margem e o deslocamento da cena va
 
 test('a cena em pés vira a do RED: 5 ft são os 2 m do quadrado, com a luz e a visão junto', () => {
   const { cena: c } = converterUma(cena({ grid: { size: 140, type: 1, distance: 5, units: 'ft' } }), {
-    luzes: [{ x: 0, y: 0, config: { bright: 10, dim: 20 } }], tokens: [{ _id: 't1', x: 0, y: 0, sight: { enabled: true, range: 60 }, light: { bright: 5, dim: 10 } }, { _id: 't2', x: 0, y: 0, sight: { enabled: false, range: 60 } }]
+    luzes: [{ x: 0, y: 0, config: { bright: 10, dim: 20 } }], tokens: [{ _id: 't1', x: 0, y: 0, sight: { enabled: true, range: 60 }, light: { bright: 5, dim: 10 } }, { _id: 't3', x: 0, y: 0, sight: { enabled: true, range: 60, visionMode: 'darkvision' } }, { _id: 't2', x: 0, y: 0, sight: { enabled: false, range: 60 } }]
   });
   assert.deepEqual([c.grade.metros, c.grade.unidade, c.grade.tamanho], [2, 'm', 140]);
   assert.deepEqual([c.luzes[0].claro, c.luzes[0].penumbra], [4, 8]);
   assert.deepEqual([c.tokens[0].alcance, c.tokens[0].luz.claro, c.tokens[0].luz.penumbra], [24, 2, 4]);
-  assert.equal(c.tokens[1].alcance, 0, 'a visão desligada não enxerga no escuro');
+  assert.equal(c.tokens[2].alcance, 0, 'a visão desligada não enxerga no escuro');
+  assert.deepEqual(c.tokens.map(token => token.visao && token.visao.modo), [undefined, 'escuro', undefined], 'a visão no escuro vem junto');
   assert.equal(converterUma(cena({ grid: { size: 110, type: 1, distance: 8, units: 'bit' } })).cena.grade.unidade, 'bit', 'a arquitetura da NET continua em bits');
 });
 
@@ -64,8 +65,8 @@ test('as luzes vêm com a direção, a animação e a força, e a escuridão fic
     { x: X, y: Y, config: { bright: 1, dim: 1, negative: true } }
   ] });
   assert.equal(c.luzes.length, 3);
-  assert.deepEqual(c.luzes[0], { x: 10, y: 20, claro: 2, penumbra: 6, cor: '#ff7300', intensidade: 0.4, alpha: 0.4, angulo: 60, direcao: 135, animacao: 'tremular', velocidade: 7, escondida: false, escondido: false });
-  assert.deepEqual((({ intensidade, animacao, escondida, angulo, direcao }) => ({ intensidade, animacao, escondida, angulo, direcao }))(c.luzes[1]), { intensidade: 0.8, animacao: '', escondida: true, angulo: 360, direcao: 90 }, 'sem cor, a força é a luminosidade; fora da faixa de escuridão, apagada');
+  assert.deepEqual(c.luzes[0], { x: 10, y: 20, claro: 2, penumbra: 6, cor: '#ff7300', intensidade: 0.4, alpha: 0.4, angulo: 60, direcao: 45, animacao: 'tremular', velocidade: 7, escondida: false, escondido: false });
+  assert.deepEqual((({ intensidade, animacao, escondida, angulo, direcao }) => ({ intensidade, animacao, escondida, angulo, direcao }))(c.luzes[1]), { intensidade: 0.8, animacao: '', escondida: true, angulo: 360, direcao: 0 }, 'sem cor, a força é a luminosidade; fora da faixa de escuridão, apagada');
   assert.deepEqual([c.luzes[2].escondida, c.luzes[2].animacao], [true, '']);
   assert.deepEqual(avisos, ['1 fonte de escuridão ficou de fora', '1 luz que depende da escuridão veio apagada']);
 });

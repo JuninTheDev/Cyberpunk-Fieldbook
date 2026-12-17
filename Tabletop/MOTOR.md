@@ -40,9 +40,10 @@ seguida do outro, no mesmo PC:
 
 | | Foundry 14 | A nossa mesa hoje | Quem faz |
 |---|---|---|---|
-| **Luz** | Soma as luzes e multiplica pelo mapa, 23 animações, cone | Mancha de cor chapada por cima do mapa | Parte 3, começada: queda suave, cor, cone, 3 animações |
-| **Explorado** | Guardado no servidor, por pessoa | Só no navegador: some ao trocar de aparelho | Parte 3, começada |
-| **Caminho** | Paradas no meio, e o token anda por elas | Linha reta da origem ao destino | Parte 3, começada |
+| **Luz** | 23 animações | Soma e multiplica como ele, com cor, cone e sombra de borda suave; 3 animações | Parte 3, feita |
+| **Explorado** | Guardado no servidor, por pessoa | Igual | Parte 3, feito |
+| **Caminho** | Paradas no meio, e o token anda por elas | Igual, e a linha muda de cor ao passar do MOVE | Parte 3, feito |
+| **Modos de visão** | Uns dez | Dois: a normal e a no escuro | Parte 3, feito |
 | **Desfazer** | Ctrl+Z em cada camada | Só no ataque | Parte 6, começada |
 | **Vários tokens juntos** | Laço, mover e apagar em grupo | Um por vez | Parte 6, começada |
 | **Escuridão como fonte** | Área de trevas (2 animações) | Não tem | Depois da fase 1 |
@@ -58,16 +59,16 @@ celular comum, a cada 16,7 ms. "Lento" é este PC imitando um 6 vezes mais devag
 
 | O jogador | Neste PC | Lento |
 |---|---|---|
-| Parado | 0,1 ms | 1,4 ms |
-| Zoom e arrasto do mapa | 0,9 ms | 9,4 ms |
-| O token dele andando | 0,6 ms | 7,0 ms |
-| Uma porta abrindo | 2,1 ms | **engasga: 90 a 160 ms no quadro em que abre** |
+| Parado | 0,1 ms | 1,0 ms |
+| Zoom e arrasto do mapa | 0,7 ms | 6,7 ms |
+| O token dele andando | 1,0 ms | 8,6 ms |
+| Uma porta abrindo | 1,0 ms | 8,7 ms (o pior quadro, 25 ms; antes, 75) |
 
+- O mestre, no lento: 6,4 ms no zoom (eram 10,9) e 6,2 ms na porta. Com 4.000 paredes, neste PC, tudo fica abaixo de 2 ms.
 - O canvas 2D basta para esta carga: trocar para WebGL, como o PIXI do Foundry, não se paga agora.
-- **Para a parte 3:**
-  - a porta que abre recalcula as 40 luzes da cena. Só as que têm a porta no alcance mudam: as outras ficam com o polígono
-    de antes. A meta é menos de 33 ms no lento;
-  - o zoom do mestre leva 15 ms por quadro no lento: não desenhar token nem rótulo fora da tela;
-  - no servidor, o `noCaminho` (a vista de cada token) cria um conjunto e uma lista a cada chamada, e é a conta que mais
-    pesa num passo: andar pelas células sem criar nada.
+- **O que deixou leve (a parte 3):**
+  - cada luz guarda a figura dela. A porta que abre só refaz as luzes que a têm no alcance, e no máximo 6 ms por quadro;
+  - o corpo do token e cada rótulo ficam prontos numa tela à parte, e o que está fora da tela não é desenhado;
+  - no servidor, a vista de cada token anda pelas células sem criar nada: 0,3 µs por vista (eram 3), e 100 passos ao mesmo
+    tempo levam 194 ms (eram 296).
 - Não medido: um celular de verdade e um mapa grande de vídeo.

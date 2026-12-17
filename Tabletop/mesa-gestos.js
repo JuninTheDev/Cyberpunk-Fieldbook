@@ -88,10 +88,7 @@
   }
 
   // ---------------- No mapa ----------------
-  // Os anéis dos outros escolhidos (o do principal é do mesa.js) e os ícones das condições, em
-  // volta do alto do token.
-  const tracados = new Map();
-  const tracadoDe = item => { if (!tracados.has(item.id)) tracados.set(item.id, new Path2D(item.d)); return tracados.get(item.id); };
+  // Os anéis dos outros escolhidos (o do principal é do mesa-token-tela.js).
   camada('tokens', ({ ctx, px }) => {
     for (const token of escolhidos()) {
       if (token.id === S.selecionado) continue;
@@ -102,48 +99,9 @@
       ctx.arc(token.vx, token.vy, M.raioDe(token) + 4 * px, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.setLineDash([]);
-    for (const token of S.tokens.values()) {
-      const r = M.raioDe(token);
-      const naTela = (r * 2) / px;
-      const itens = MC.doToken(token).filter(item => item.id !== 'morto');
-      if (!itens.length || naTela < 20) continue;
-      // Em arco, por cima da borda: o meio do token (a foto, as letras) e a barra de HP continuam à vista.
-      const lado = Math.min(Math.max(r * 0.46, 13 * px), 32 * px);
-      const raio = r + lado * 0.12;
-      const passo = 2 * Math.asin(Math.min(1, (lado * 1.06) / (2 * raio)));
-      const cabem = Math.max(2, Math.floor((Math.PI * 1.3) / passo) + 1);
-      const mostra = itens.length > cabem ? itens.slice(0, cabem - 1) : itens;
-      const quantos = Math.min(itens.length, cabem);
-      if (token.escondido) ctx.globalAlpha = 0.6;
-      const lugar = i => { const angulo = -Math.PI / 2 + (i - (quantos - 1) / 2) * passo; return { x: token.vx + Math.cos(angulo) * raio - lado / 2, y: token.vy + Math.sin(angulo) * raio - lado / 2 }; };
-      mostra.forEach((item, i) => {
-        const { x, y } = lugar(i);
-        ctx.fillStyle = 'rgba(11, 13, 15, .88)';
-        ctx.fillRect(x, y, lado, lado);
-        ctx.save();
-        ctx.translate(x + lado * 0.1, y + lado * 0.1);
-        ctx.scale((lado * 0.8) / 24, (lado * 0.8) / 24);
-        ctx.strokeStyle = item.cor;
-        ctx.lineWidth = 2.2;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.stroke(tracadoDe(item));
-        ctx.restore();
-      });
-      if (mostra.length < itens.length) {
-        const { x, y } = lugar(mostra.length);
-        ctx.fillStyle = '#f8ef02';
-        ctx.fillRect(x, y, lado, lado);
-        ctx.fillStyle = '#0b0d0f';
-        ctx.font = `700 ${lado * 0.55}px Oxanium, 'Segoe UI', sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(`+${itens.length - mostra.length}`, x + lado / 2, y + lado / 2);
-      }
-      ctx.globalAlpha = 1;
-    }
   });
+  // As condições no token: o mesa-token-tela.js as desenha junto com ele (o Morto já tem o X).
+  ganchos.condicoes = token => MC.doToken(token).filter(item => item.id !== 'morto');
   camada('topo', ({ ctx, px }) => {
     // Quem anda junto com o token arrastado: o lugar em que vai parar.
     const puxado = S.arrasto && S.selecionados.size > 1 && S.selecionados.has(S.arrasto.token) && S.tokens.get(S.arrasto.token);

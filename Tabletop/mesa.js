@@ -46,6 +46,10 @@
     atividade: new Map(), pings: [], arrasto: null, minhaRegua: null, mouse: null,
     mostrarCursor: store.get('cursor') !== 'nao', sujo: true, dpr: 1, ultimoQuadro: 0, vezAnterior: null,
     previaGrade: null, ataque: null, escolhendoAlvo: false, defesas: [],
+    // Os tokens que acabaram de sair da vista, sumindo devagar: { token, fim }.
+    saindo: [],
+    // Quantos passos meus de cada token o servidor ainda não respondeu.
+    passosNoAr: new Map(),
     visao: null, paredeTipo: 'parede', paredeSel: null, tileSel: null, tilePrevia: null, aparenciaAberta: false, luzSel: null, luzPrevia: null,
     // A ficha de jogo: as fichas que o mestre abriu na aba Fichas, a munição escolhida para recarregar cada arma e a
     // ficha que mudou enquanto alguém digitava nela (redesenha quando o campo perde o foco).
@@ -76,12 +80,17 @@
   //   ao(evento, fn): um evento do servidor (o nome dele) ou da página ('estado', 'cena', 'token', 'fichas', 'selecao',
   //     'aba', 'ferramenta'), depois de o mesa.js tratar o dele;
   //   camada(lugar, fn): desenha no mapa, em px da cena: 'chao' (sobre os tiles), 'tokens' (sobre os tokens) ou 'topo';
+  //   alvo(fn): o que se clica no mapa; fn(ponto) devolve { abrir, mover, soltar } (mover e soltar, se ele arrasta) ou null;
+  //   extras: o HTML que um módulo acrescenta (a linha do inventário, o cartão do chat, o cartão do token);
   //   tecla(combinacao, fn): um atalho ('i', 'ctrl+z', 'shift+d'), fora dos campos; fn devolve false para não segurar.
   const ouvintes = new Map();
   const camadas = { chao: [], tokens: [], topo: [] };
   const teclas = new Map();
   // Onde um módulo entra no meio de um gesto ou de uma lista da página: ganchos.nome = fn (mesa-gestos.js, mesa-listas.js).
   const ganchos = {};
+  const alvos = [];
+  const extras = { cartoes: {} };
+  const alvoEm = ponto => { for (const fn of alvos) { const alvo = fn(ponto); if (alvo) return alvo; } return null; };
   const ao = (evento, fn) => { if (!ouvintes.has(evento)) ouvintes.set(evento, []); ouvintes.get(evento).push(fn); };
   const avisarModulos = (evento, data) => { for (const fn of ouvintes.get(evento) || []) { try { fn(data); } catch (error) { console.error(`Mesa (módulo): ${evento}`, error); } } };
   const desenharCamada = (lugar, agora, px) => { for (const fn of camadas[lugar]) { ctx.save(); try { fn({ ctx, agora, px, cena: S.cena }); } catch (error) { console.error(`Mesa (camada ${lugar})`, error); } ctx.restore(); } };
@@ -89,11 +98,12 @@
 
   // ---------------- Servidor ----------------
   const comCampanha = pathname => `${pathname}?campanha=${encodeURIComponent(S.campanha || '')}`;
-  async function op(tipo, dados = {}) {
+  // quieto: quem chamou mostra o erro do jeito dele.
+  async function op(tipo, dados = {}, { quieto = false } = {}) {
     const response = await fetch(comCampanha('/api/mesa/op'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo, conexao: S.conexao, ...dados }) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      aviso(data.erro || `A mesa recusou (${response.status}).`, 'erro');
+      if (!quieto) aviso(data.erro || `A mesa recusou (${response.status}).`, 'erro');
       throw new Error(data.erro || String(response.status));
     }
     return data;
@@ -132,8 +142,9 @@
     on('estado', data => { ligacao.className = 'ligacao ok'; ligacao.textContent = 'ao vivo'; aplicarEstado(data); });
     on('cena', data => { carregarCena(data.cena); renderTudo(); });
     on('cenas', data => { S.cenas = data.cenas; S.cenaAtiva = data.cenaAtiva; renderTopo(); renderCenaPainel(); });
+    on('visao.como', data => { if (S.cena && data.cena === S.cena.id) verComo(data); });
     on('token', data => { guardarToken(data); renderDepoisDeToken(data.id); });
-    on('token.sumir', data => { S.tokens.delete(data.id); if (S.selecionado === data.id) S.selecionado = null; renderDepoisDeToken(data.id); });
+    on('token.sumir', data => { tirarToken(data); if (S.selecionado === data.id) S.selecionado = null; renderDepoisDeToken(data.id); });
     on('nevoa', data => { if (S.cena && data.cena === S.cena.id) receberNevoa(data.tracos || []); });
     on('paredes', data => {
       if (!S.cena || data.cena !== S.cena.id) return;
@@ -235,12 +246,43 @@
     renderRegistro();
     renderDefesas();
   }
-  function guardarToken(data) {
+  // caminho: por onde ele andou agora (o pedaço que dá para ver daqui).
+  function guardarToken({ caminho, ...data }) {
     const atual = S.tokens.get(data.id);
     // sx, sy: onde o servidor diz que o token está (a visão conta daí, não do lugar que o arrasto ainda não confirmou).
-    const token = { ...data, vx: atual ? atual.vx : data.x, vy: atual ? atual.vy : data.y, sx: data.x, sy: data.y };
+    const token = { ...data, vx: atual ? atual.vx : data.x, vy: atual ? atual.vy : data.y, sx: data.x, sy: data.y, anda: atual ? atual.anda : null, surgiu: atual ? atual.surgiu : performance.now() };
+    // Um passo meu ainda vai a caminho do servidor: este evento é do passo anterior e não puxa o token de volta.
+    if (atual && S.passosNoAr.get(data.id)) Object.assign(token, { x: atual.x, y: atual.y });
     // Arrastando este token agora: a posição na tela continua a do arrasto.
     S.tokens.set(data.id, token);
+    andarAte(token, caminho);
+    redesenhar();
+  }
+  // Leva o token na tela até o lugar dele, pelo caminho (sem ele, em linha reta), a uma velocidade constante. Quem já está a
+  // caminho de lá continua (o próprio movimento, que o servidor confirmou).
+  function andarAte(token, caminho = null) {
+    const fim = CAM.chegada(token);
+    if (token.dentro || (fim.x === token.x && fim.y === token.y)) return;
+    if (window.mesaLuzTela.calmo()) { Object.assign(token, { vx: token.x, vy: token.y, anda: null }); return; }
+    const alvo = { x: token.x, y: token.y };
+    const resto = CAM.resto(token);
+    let pontos = [...resto.slice(0, 1), alvo];
+    if (caminho && caminho.length > 1) {
+      const fimDoResto = resto[resto.length - 1];
+      const emenda = Math.hypot(fimDoResto.x - caminho[0].x, fimDoResto.y - caminho[0].y) < 2;
+      pontos = emenda ? [...resto, ...caminho.slice(1)] : caminho;
+      // Apareceu no meio do caminho (saiu de trás de uma parede): surge ali.
+      if (!emenda) token.surgiu = performance.now();
+    }
+    CAM.comecar(token, pontos, performance.now(), grade().tamanho);
+  }
+  // O token que saiu da vista anda até a borda do que se vê e some devagar.
+  function tirarToken({ id, caminho }) {
+    const token = S.tokens.get(id);
+    S.tokens.delete(id);
+    if (!token || window.mesaLuzTela.calmo()) return;
+    if (caminho && caminho.length > 1) CAM.comecar(token, [...CAM.resto(token).slice(0, 1), ...caminho.slice(1)], performance.now(), grade().tamanho);
+    S.saindo.push({ token, fim: performance.now() + (token.anda ? token.anda.duracao : 0) });
     redesenhar();
   }
   // Só tocam os vídeos desta cena (os de outra, guardados, param).
@@ -259,15 +301,17 @@
     S.tokens = new Map();
     for (const token of (cena && cena.tokens) || []) {
       const atual = mesma && antigos.get(token.id);
-      S.tokens.set(token.id, { ...token, vx: atual ? atual.vx : token.x, vy: atual ? atual.vy : token.y, sx: token.x, sy: token.y });
+      S.tokens.set(token.id, { ...token, vx: atual ? atual.vx : token.x, vy: atual ? atual.vy : token.y, sx: token.x, sy: token.y, anda: atual ? atual.anda : null, surgiu: -Infinity });
     }
     if (!S.tokens.has(S.selecionado)) S.selecionado = null;
+    if (S.como && !(mesma && S.tokens.has(S.como.token))) { S.como = null; setTimeout(() => avisarModulos('visao.como', null), 0); }
     S.arrasto = null;
+    S.saindo = [];
     S.nevoaLocal = [];
     S.fundo = cena && cena.imagem ? midia(cena.imagem, cena.video, true) : null;
     tocarSoDaCena();
     construirNevoa();
-    prepararVisao();
+    prepararVisao(mesma);
     if (!mesma) { S.paredeSel = null; S.tileSel = null; S.luzSel = null; S.notaSel = null; S.pontoSel = null; S.netNo = null; }
     S.tilePrevia = null;
     S.luzPrevia = null;
@@ -338,210 +382,119 @@
   // ---------------- Luz e visão ----------------
   // Com a visão ligada, o jogador vê o que os tokens dele veem (mesa-visao.js, a mesma conta do servidor, que nem manda
   // os tokens fora da vista). Sem a luz global, cada token vê o alcance dele e o que uma luz ilumina. O que ele já viu
-  // fica na penumbra, guardado neste navegador (como a exploração da névoa do Foundry); o mestre manda esquecer.
-  // Para todos: o brilho colorido das luzes e a escuridão da cena, com as luzes abrindo clareiras.
+  // fica na penumbra: quem guarda é o servidor, por conta (mesa-nevoa.js), e o mestre manda esquecer. O desenho da luz, da escuridão e da vista está em mesa-luz-tela.js.
   const VIS = window.mesaVisao;
-  const chaveExplorado = () => `explorado:${S.campanha || ''}:${S.cena ? S.cena.id : ''}:${(S.eu && S.eu.conta) || ''}`;
+  const CAM = window.mesaCaminho;
+  const motorDaLuz = window.mesaLuzTela.novo();
+  let vezesPreparada = 0;
+  // O explorado que ficava neste navegador (até 2026-12) agora é do servidor: sai daqui.
+  try { for (const chave of Object.keys(localStorage)) if (/^mesa:(explorado|visto):/.test(chave)) localStorage.removeItem(chave); } catch { /* sem armazenamento */ }
   const luzDaCena = () => (S.cena && S.cena.luz) || { global: true, escuridao: 0 };
   const metrosEmPx = metros => (Number(metros) || 0) / (grade().metros || 2) * grade().tamanho;
-  function prepararVisao() {
-    const v = { chave: '', chaveLuzes: '', olhos: [], luzes: [], canvas: null, explorado: null, brilho: null, escuro: null, escala: 1, timer: null };
-    clearTimeout(S.visao && S.visao.timer);
-    S.visao = v;
-    const cena = S.cena;
-    if (!cena) return;
-    v.escala = Math.min(0.5, 1024 / Math.max(cena.largura, cena.altura));
-    const tela = () => { const item = document.createElement('canvas'); item.width = Math.max(1, Math.round(cena.largura * v.escala)); item.height = Math.max(1, Math.round(cena.altura * v.escala)); return item; };
-    v.brilho = tela();
-    v.escuro = tela();
-    if (!cena.visao || gm()) return;
-    v.canvas = tela();
-    v.explorado = tela();
-    const salvo = store.get(chaveExplorado());
-    if (salvo) {
-      const imagemSalva = new Image();
-      imagemSalva.onload = () => { if (S.visao !== v) return; v.explorado.getContext('2d').drawImage(imagemSalva, 0, 0, v.explorado.width, v.explorado.height); v.chave = ''; redesenhar(); };
-      imagemSalva.src = salvo;
-    }
-  }
-  // Os olhos: os tokens do jogador, onde o servidor diz que estão, com o alcance da visão em px.
-  const olhos = () => [...S.tokens.values()].filter(token => token.meu).map(token => ({ x: token.sx ?? token.x, y: token.sy ?? token.y, alcance: metrosEmPx(token.alcance ?? 30) }));
-  const ambiente = () => ({ global: luzDaCena().global, luzes: ((S.cena && S.cena.luzes) || []).map(luz => ({ x: luz.x, y: luz.y, raio: Math.max(luz.claro, luz.penumbra) })) });
-  const caminho = (c, pontos) => { c.beginPath(); pontos.forEach((ponto, i) => (i ? c.lineTo(ponto.x, ponto.y) : c.moveTo(ponto.x, ponto.y))); c.closePath(); };
-  // As luzes com o polígono de cada uma (até onde a parede de luz deixa), refeitas quando elas ou as paredes mudam.
-  function atualizarLuzes() {
-    const v = S.visao;
-    const cena = S.cena;
-    const chave = JSON.stringify([cena.luzes || [], luzDaCena(), v.versao || 0]);
-    if (chave === v.chaveLuzes) return false;
-    v.chaveLuzes = chave;
-    v.luzes = (cena.luzes || []).map(luz => {
-      const raio = Math.max(luz.claro, luz.penumbra);
-      return { ...luz, raio, poligono: raio > 0 ? VIS.poligono(cena.paredes || [], luz, cena.largura, cena.altura, margem(), { tipo: VIS.LUZ, raio }) : [] };
-    });
-    // O brilho: a cor de cada luz, forte no claro e sumindo na penumbra (só as que têm cor, como no Foundry).
-    const b = v.brilho.getContext('2d');
-    b.setTransform(1, 0, 0, 1, 0, 0);
-    b.clearRect(0, 0, v.brilho.width, v.brilho.height);
-    b.setTransform(v.escala, 0, 0, v.escala, 0, 0);
-    v.temBrilho = false;
-    for (const luz of v.luzes) {
-      if (!luz.cor || luz.poligono.length < 3) continue;
-      v.temBrilho = true;
-      b.save();
-      caminho(b, luz.poligono);
-      b.clip();
-      const gradiente = b.createRadialGradient(luz.x, luz.y, 0, luz.x, luz.y, luz.raio);
-      gradiente.addColorStop(0, luz.cor);
-      gradiente.addColorStop(Math.min(0.99, luz.claro / luz.raio || 0), luz.cor);
-      gradiente.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      b.globalAlpha = Math.max(0.1, Math.min(1, luz.alpha ?? 0.5));
-      b.fillStyle = gradiente;
-      b.beginPath();
-      b.arc(luz.x, luz.y, luz.raio, 0, Math.PI * 2);
-      b.fill();
-      b.restore();
-    }
-    // A escuridão: a cena toda escura (o mestre vê mais claro), e as luzes abrem a clareira (cheia no claro, metade na
-    // penumbra).
-    const escuridao = luzDaCena().escuridao || 0;
-    const e = v.escuro.getContext('2d');
-    e.setTransform(1, 0, 0, 1, 0, 0);
-    e.clearRect(0, 0, v.escuro.width, v.escuro.height);
-    v.temEscuro = escuridao > 0;
-    if (v.temEscuro) {
-      e.fillStyle = `rgba(4, 6, 7, ${escuridao * (gm() ? 0.55 : 0.85)})`;
-      e.fillRect(0, 0, v.escuro.width, v.escuro.height);
-      e.setTransform(v.escala, 0, 0, v.escala, 0, 0);
-      e.globalCompositeOperation = 'destination-out';
-      for (const luz of v.luzes) {
-        if (luz.poligono.length < 3) continue;
-        e.save();
-        caminho(e, luz.poligono);
-        e.clip();
-        const gradiente = e.createRadialGradient(luz.x, luz.y, 0, luz.x, luz.y, luz.raio);
-        gradiente.addColorStop(0, 'rgba(0, 0, 0, 1)');
-        gradiente.addColorStop(Math.min(0.99, luz.claro / luz.raio || 0), 'rgba(0, 0, 0, 1)');
-        gradiente.addColorStop(1, 'rgba(0, 0, 0, .5)');
-        e.fillStyle = gradiente;
-        e.beginPath();
-        e.arc(luz.x, luz.y, luz.raio, 0, Math.PI * 2);
-        e.fill();
-        e.restore();
-      }
-      e.globalCompositeOperation = 'source-over';
-    }
-    return true;
-  }
-  // O que os olhos veem agora: dentro do polígono de cada olho, tudo (luz global) ou o alcance e as clareiras das luzes.
-  function pintarVisivel(c, cor) {
-    const v = S.visao;
-    const global = luzDaCena().global;
-    c.setTransform(v.escala, 0, 0, v.escala, 0, 0);
-    c.fillStyle = cor;
-    for (const olho of v.olhos) {
-      if (olho.poligono.length < 3) continue;
-      c.save();
-      caminho(c, olho.poligono);
-      c.clip();
-      if (global) {
-        c.fillRect(-margem().x, -margem().y, S.cena.largura + margem().x * 2, S.cena.altura + margem().y * 2);
-      } else {
-        c.beginPath();
-        c.arc(olho.x, olho.y, olho.alcance, 0, Math.PI * 2);
-        c.fill();
-        for (const luz of v.luzes) {
-          if (luz.poligono.length < 3) continue;
-          c.save();
-          caminho(c, luz.poligono);
-          c.clip();
-          c.beginPath();
-          c.arc(luz.x, luz.y, luz.raio, 0, Math.PI * 2);
-          c.fill();
-          c.restore();
-        }
-      }
-      c.restore();
-    }
-    c.setTransform(1, 0, 0, 1, 0, 0);
-  }
-  function atualizarVisao() {
-    const v = S.visao;
-    const cena = S.cena;
-    if (!v || !v.brilho) return;
-    const luzesMudaram = atualizarLuzes();
-    if (!v.canvas) return;
-    const meus = olhos();
-    const chave = JSON.stringify([meus, v.versao || 0, v.chaveLuzes]);
-    if (chave === v.chave && !luzesMudaram) return;
-    v.chave = chave;
-    v.olhos = meus.map(olho => ({ ...olho, poligono: VIS.poligono(cena.paredes || [], olho, cena.largura, cena.altura, margem()) }));
-    if (v.olhos.length) {
-      pintarVisivel(v.explorado.getContext('2d'), '#fff');
-      clearTimeout(v.timer);
-      v.timer = setTimeout(() => store.set(chaveExplorado(), v.explorado.toDataURL('image/png')), 1500);
-    }
-    // A sombra: preto onde nunca viu, penumbra onde já viu, limpo onde vê agora.
-    const c = v.canvas.getContext('2d');
-    c.globalCompositeOperation = 'source-over';
-    c.fillStyle = '#040607';
-    c.fillRect(0, 0, v.canvas.width, v.canvas.height);
-    c.globalCompositeOperation = 'destination-out';
-    c.globalAlpha = 0.45;
-    c.drawImage(v.explorado, 0, 0);
-    c.globalAlpha = 1;
-    pintarVisivel(c, '#000');
-    c.globalCompositeOperation = 'source-over';
-  }
-  function esquecerExplorado() {
-    const v = S.visao;
-    store.set(chaveExplorado(), '');
-    if (!v || !v.explorado) return;
-    v.explorado.getContext('2d').clearRect(0, 0, v.explorado.width, v.explorado.height);
-    v.chave = '';
+  // O mestre vê tudo, menos no "ver como" (mesa-ver-como.js): aí o mapa aparece com os olhos de um token.
+  const verTudo = () => gm() && !S.como;
+  const usaVisao = () => Boolean(S.cena && S.cena.visao && !verTudo());
+  const ehOlho = token => (S.como ? S.como.ids.has(token.id) : token.meu);
+  // data: { token, explorado } do servidor, ou null para voltar a ver tudo.
+  function verComo(data) {
+    const token = data && S.tokens.get(data.token);
+    S.como = token ? { token: token.id, nome: nomeCurto(token.nome), ids: new Set(window.mesaVerComo.olhosDe([...S.tokens.values()], token)), explorado: data.explorado || null } : null;
+    prepararVisao();
+    avisarModulos('visao.como', data);
     redesenhar();
   }
-  // O brilho e a escuridão (todos), por cima do mapa e dos tiles.
-  function desenharLuz() {
-    const v = S.visao;
-    if (!v || !v.brilho) return;
-    atualizarVisao();
-    const cena = S.cena;
-    if (v.temBrilho) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'screen';
-      ctx.drawImage(v.brilho, 0, 0, cena.largura, cena.altura);
-      ctx.restore();
+  // Os tokens e as notas que os olhos escolhidos veem agora (null: sem o "ver como", tudo). A conta só roda quando algo muda.
+  let vistosDe = {};
+  function vistosAgora() {
+    if (!S.como) return null;
+    const { cena } = S;
+    const tokens = [...S.tokens.values()];
+    const chave = JSON.stringify([S.como.token, S.visao.numero, S.visao.versao, tokens.map(token => [token.id, token.x, token.y, token.tamanho, token.escondido]), cena.nevoa && cena.nevoa.ativa && cena.nevoa.tracos.length, ambiente(), notasDaCena().map(nota => [nota.id, nota.x, nota.y, nota.mostrar])]);
+    if (vistosDe.chave !== chave || vistosDe.paredes !== cena.paredes) {
+      vistosDe = { chave, paredes: cena.paredes, ids: window.mesaVerComo.vistos({ VIS, visao: cena.visao, olhos: olhos(), ids: S.como.ids, paredes: cena.paredes || [], ambiente: ambiente(), quadrado: grade().tamanho, nevoaMostra }, { tokens, notas: notasDaCena() }) };
     }
-    if (v.temEscuro) ctx.drawImage(v.escuro, 0, 0, cena.largura, cena.altura);
+    return vistosDe.ids;
   }
-  function desenharVisao(px) {
-    atualizarVisao();
+  function prepararVisao(mesma = false) {
+    vezesPreparada += 1;
+    S.visao = { versao: 0, numero: vezesPreparada };
+    S.luzQuer = 0;
+    if (!mesma) motorDaLuz.esquecer();
+    // O mestre no "ver como" já abriu o explorado quando pediu: a cena que volta igual não o apaga.
+    if (!usaVisao() || (S.como && mesma)) return;
+    motorDaLuz.abrirExplorado(S.como ? S.como.explorado : S.cena.explorado, S.cena.largura, S.cena.altura);
+  }
+  // Os olhos: os tokens do jogador, onde o servidor diz que estão, com o alcance da visão em px.
+  const olhos = () => [...S.tokens.values()].filter(ehOlho).map(token => ({ x: token.sx ?? token.x, y: token.sy ?? token.y, alcance: metrosEmPx(token.alcance ?? 30) }));
+  const luzesDaVista = () => ((S.cena && S.cena.luzes) || []).filter(luz => verTudo() || !luz.escondido);
+  const ambiente = () => ({ global: luzDaCena().global, luzes: luzesDaVista().map(luz => ({ x: luz.x, y: luz.y, raio: Math.max(luz.claro, luz.penumbra), ...(luz.angulo ? { angulo: luz.angulo, direcao: luz.direcao } : {}) })) });
+  // Os olhos para desenhar: onde o token aparece na tela (a vista anda com ele), e não onde ele vai chegar.
+  const olhosNaTela = () => [...S.tokens.values()].filter(ehOlho).map(token => {
+    const parado = (token.sx ?? token.x) !== token.x || (token.sy ?? token.y) !== token.y;
+    return { x: parado ? token.sx : token.vx, y: parado ? token.sy : token.vy, alcance: metrosEmPx(token.alcance ?? 30), escuro: Boolean(token.visao && token.visao.modo === 'escuro') };
+  });
+  // As luzes para desenhar: a que o mestre está arrastando, no lugar do arrasto; a de um token, andando com ele.
+  function luzesNaTela() {
+    const usadas = new Set();
+    return luzesDaVista().map(original => {
+      const luz = original.id ? luzVista(original) : original;
+      let { x, y } = luz;
+      let chave = luz.id || `c:${x},${y}`;
+      let andando = luz !== original;
+      if (luz.token) {
+        const token = [...S.tokens.values()].find(item => item.sx === x && item.sy === y && !usadas.has(`t:${item.id}`));
+        chave = token ? `t:${token.id}` : `t:${x},${y}`;
+        if (token) { andando = token.vx !== x || token.vy !== y; x = token.vx; y = token.vy; }
+      }
+      while (usadas.has(chave)) chave += '+';
+      usadas.add(chave);
+      return { ...luz, x, y, chave, andando, semente: ((original.x * 73 + original.y * 151) % 997) / 997 };
+    });
+  }
+  function desenharLuz(agora) {
     const cena = S.cena;
-    ctx.drawImage(S.visao.canvas, 0, 0, cena.largura, cena.altura);
-    if (!S.visao.olhos.length) {
-      const meio = meioLivre();
-      rotulo('Nenhum token seu nesta cena: você vê só o que já explorou.', meio.x, meio.y, px, { tamanho: 13 });
-    }
+    if (!S.visao) return;
+    S.luzEm = agora;
+    S.luzQuer = motorDaLuz.desenhar({
+      ctx, vista: S.vista, dpr: S.dpr, versao: `${S.visao.numero}:${S.visao.versao}`, luzes: luzesNaTela(), escuridao: luzDaCena().escuridao || 0,
+      global: luzDaCena().global, mestre: verTudo(), olhos: usaVisao() ? olhosNaTela() : null,
+      cena: { largura: cena.largura, altura: cena.altura, margem: margem(), quadrado: grade().tamanho, paredes: cena.paredes || [] }
+    }, agora);
+  }
+  function esquecerExplorado() {
+    if (usaVisao()) motorDaLuz.abrirExplorado(null, S.cena.largura, S.cena.altura);
+    redesenhar();
+  }
+  function desenharAvisoDaVisao(px) {
+    if (!usaVisao() || [...S.tokens.values()].some(ehOlho)) return;
+    const meio = meioLivre();
+    rotulo('Nenhum token seu nesta cena: você vê só o que já explorou.', meio.x, meio.y, px, { tamanho: 13 });
   }
 
   // Portas: o ícone no meio da porta. O jogador vê (e abre) a porta que um token dele vê; o mestre vê todas, também
   // as secretas, e tranca com Shift.
   const meioDe = parede => ({ x: (parede.c[0] + parede.c[2]) / 2, y: (parede.c[1] + parede.c[3]) / 2 });
   const ladoDaPorta = () => Math.max(grade().tamanho * 0.3, 16 / S.vista.escala);
+  let portasVistas = {};
   function portasVisiveis() {
     const cena = S.cena;
     if (!cena) return [];
-    const portas = (cena.paredes || []).filter(parede => parede.porta);
-    if (gm()) return portas;
+    // A porta secreta (2), só o mestre.
+    const portas = (cena.paredes || []).filter(parede => parede.porta && (verTudo() || parede.porta !== 2));
+    if (verTudo()) return portas;
     const meus = olhos();
     const luz = ambiente();
+    // A conta só roda quando algo muda (um olho, uma porta, uma luz, a névoa), e não a cada quadro.
+    const chave = JSON.stringify([S.visao && S.visao.numero, S.visao && S.visao.versao, meus, luz, cena.nevoa && cena.nevoa.ativa && cena.nevoa.tracos.length]);
+    if (portasVistas.chave === chave && portasVistas.de === cena.paredes) return portasVistas.lista;
     // O meio da porta fica na própria porta: ela não tapa a si mesma (encostar não conta).
-    return portas.filter(porta => {
+    const lista = portas.filter(porta => {
       const meio = meioDe(porta);
       if (!nevoaMostra(meio.x, meio.y)) return false;
       return !cena.visao || VIS.pontoVisto(meus, meio, cena.paredes, luz);
     });
+    portasVistas = { chave, de: cena.paredes, lista };
+    return lista;
   }
   function portaEm(ponto) {
     const lado = ladoDaPorta();
@@ -677,7 +630,10 @@
         ctx.setLineDash([6 * px, 5 * px]);
         ctx.lineWidth = 1.5 * px;
         ctx.strokeStyle = 'rgba(248, 239, 2, .8)';
-        for (const raio of [luz.claro, luz.penumbra]) if (raio > 0) { ctx.beginPath(); ctx.arc(luz.x, luz.y, raio, 0, Math.PI * 2); ctx.stroke(); }
+        const cone = VIS.emCone(luz);
+        const meio = ((luz.direcao || 0) + 90) * Math.PI / 180;
+        const meia = (cone ? luz.angulo : 360) * Math.PI / 360;
+        for (const raio of [luz.claro, luz.penumbra]) if (raio > 0) { ctx.beginPath(); if (cone) ctx.moveTo(luz.x, luz.y); ctx.arc(luz.x, luz.y, raio, meio - meia, meio + meia); if (cone) ctx.closePath(); ctx.stroke(); }
         ctx.setLineDash([]);
       }
       ctx.beginPath();
@@ -711,8 +667,16 @@
     $('#luz-sem-cor').checked = !luz.cor;
     if (luz.cor) $('#luz-cor').value = luz.cor;
     $('#luz-escondida').checked = Boolean(luz.escondido);
+    $('#luz-intensidade').value = luz.intensidade ?? 0.5;
+    $('#luz-angulo').value = luz.angulo || 360;
+    $('#luz-direcao').value = luz.direcao || 0;
+    $('#luz-animacao').value = luz.animacao || '';
+    $('#luz-velocidade').value = luz.velocidade || 5;
+    mostrarIntensidade();
   }
-  const luzDoFormulario = () => ({ claro: Number($('#luz-claro').value) || 0, penumbra: Number($('#luz-penumbra').value) || 0, cor: $('#luz-sem-cor').checked ? null : $('#luz-cor').value });
+  const mostrarIntensidade = () => { $('#luz-intensidade-valor').textContent = `${Math.round(Number($('#luz-intensidade').value) * 100)}%`; };
+  const luzDoFormulario = () => ({ claro: Number($('#luz-claro').value) || 0, penumbra: Number($('#luz-penumbra').value) || 0, cor: $('#luz-sem-cor').checked ? null : $('#luz-cor').value,
+    intensidade: Number($('#luz-intensidade').value), angulo: Number($('#luz-angulo').value) || 360, direcao: Number($('#luz-direcao').value) || 0, animacao: $('#luz-animacao').value, velocidade: Number($('#luz-velocidade').value) || 5 });
   function apagarLuzEscolhida() {
     const luz = luzEscolhida();
     if (!luz || !confirm('Apagar esta luz?')) return;
@@ -798,7 +762,7 @@
     if (destaque && d.tipo !== 'livre') rotulo(MA.descrever(d, grade()), d.x, d.y - 34 * px, px, { borda: d.cor, tamanho: 12 });
   }
   function desenharAreas(px) {
-    for (const desenho of desenhosDaCena()) desenharUmaArea(areaVista(desenho), px, desenho.id === S.areaSel);
+    for (const desenho of desenhosDaCena()) if (verTudo() || !desenho.escondido) desenharUmaArea(areaVista(desenho), px, desenho.id === S.areaSel);
     if (S.areaPrevia) desenharUmaArea(S.areaPrevia, px, true);
   }
   // Depois dos tokens: o anel em quem está na área escolhida (ou na que está sendo desenhada).
@@ -816,7 +780,9 @@
 
   function desenharNotas(px) {
     const r = raioDaNota();
+    const vistos = vistosAgora();
     for (const original of notasDaCena()) {
+      if (vistos && !vistos.has(original.id)) continue;
       const nota = notaNaTela(original);
       const soMestre = nota.mostrar === 'mestre';
       const escolhida = gm() && S.ferramenta === 'notas' && S.notaSel === nota.id;
@@ -1019,6 +985,7 @@
     const naFerramenta = gm() && S.ferramenta === 'net';
     for (const original of pontosDaCena()) {
       const ponto = pontoNaTela(original);
+      if (ponto.oculto && !verTudo()) continue;
       if (naFerramenta || S.pontoSobre === ponto.id) desenharAlcance(ponto, px);
       const escolhido = naFerramenta && S.pontoSel === ponto.id;
       const oculto = gm() && ponto.oculto;
@@ -1265,6 +1232,8 @@
     const y0 = pastilha ? pastilha.bottom - tela.top : 0;
     const x1 = painel ? painel.left - tela.left : largura;
     let y1 = rodape && rodape.height ? rodape.top - tela.top : altura;
+    // O painel tático aberto cobre a base do mapa: a cena inteira cabe acima dele.
+    if (S.painelAlto) y1 = Math.min(y1, altura - S.painelAlto);
     // No celular, a folha aberta cobre a parte de baixo: conta o mapa que sobra acima dela.
     if (celular() && $('#painel').classList.contains('aberto')) y1 = Math.min(y1, $('#painel').getBoundingClientRect().top - tela.top);
     // O Painel Tático aberto cobre a base do mapa.
@@ -1400,6 +1369,10 @@
   }
   const podeMover = token => gm() || token.meu || Boolean(token.veiculo && token.veiculo.dirijo);
 
+  // O tempo (ms) de um token aparecer ou sumir.
+  const SURGIR = 220;
+  // O token com tudo o que vai em volta (os anéis, o HP, o nome, os estados).
+  const tokenNaTela = (token, px) => { const folga = raioDe(token) * 1.5 + 80 * px; return naTela(token.vx, token.vy, folga); };
   function desenhar(agora) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -1423,14 +1396,14 @@
     if (pronta(S.fundo)) ctx.drawImage(S.fundo, 0, 0, cena.largura, cena.altura);
     desenharTiles(px);
     desenharCamada('chao', agora, px);
-    desenharLuz();
     desenharGrade(px);
+    desenharLuz(agora);
     if (S.nevoaCanvas) {
-      ctx.globalAlpha = gm() ? 0.55 : 1;
+      ctx.globalAlpha = verTudo() ? 0.55 : 1;
       ctx.drawImage(S.nevoaCanvas, 0, 0, cena.largura, cena.altura);
       ctx.globalAlpha = 1;
     }
-    if (S.visao && S.visao.canvas) desenharVisao(px);
+    desenharAvisoDaVisao(px);
     ctx.strokeStyle = 'rgba(0, 255, 210, .35)';
     ctx.lineWidth = 2 * px;
     ctx.strokeRect(0, 0, cena.largura, cena.altura);
@@ -1439,10 +1412,17 @@
     desenharNotas(px);
     desenharPontos(px);
     desenharAgarroes(px);
-    for (const token of tokensNaOrdem()) {
-      if (S.arrasto && S.arrasto.token === token.id) continue;
+    for (const { token, fim } of S.saindo) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, 1 - (agora - fim) / SURGIR));
       desenharToken(token, token.vx, token.vy, agora, px);
     }
+    const vistos = vistosAgora();
+    for (const token of tokensNaOrdem()) {
+      if ((S.arrasto && S.arrasto.token === token.id) || !tokenNaTela(token, px) || (vistos && !vistos.has(token.id))) continue;
+      ctx.globalAlpha = Math.max(0, Math.min(1, (agora - token.surgiu) / SURGIR));
+      desenharToken(token, token.vx, token.vy, agora, px);
+    }
+    ctx.globalAlpha = 1;
     desenharRotulosDosAgarroes(px);
     desenharTiles(px, true);
     desenharCamada('tokens', agora, px);
@@ -1456,18 +1436,21 @@
     desenharPings(agora, px);
     desenharCursores(agora, px);
     desenharCamada('topo', agora, px);
+    if (S.como) rotulo(`Vendo como ${S.como.nome} · a tecla O volta`, S.vista.x + canvas.width / S.dpr * px / 2, S.vista.y + 58 * px, px, { tamanho: 13, cor: '#0b0d0f', fundo: '#f8ef02' });
   }
   // Tiles: imagens e vídeos postos sobre o mapa (no Foundry, os objetos do cenário e os nós da NET). O escondido só o
   // mestre recebe, e vê pela metade. por cima: os que ficam acima dos tokens (o telhado), quase transparentes com alguém
   // embaixo. Com a névoa ou a visão, o jogador os vê no chão: por cima, eles apareceriam onde ainda está escuro.
   function desenharTiles(px, porCima = false) {
-    const coberto = !gm() && Boolean(S.nevoaCanvas || (S.visao && S.visao.canvas));
+    const coberto = !verTudo() && Boolean(S.nevoaCanvas || S.cena.visao);
     for (const original of S.cena.tiles || []) {
       if (Boolean(original.acima && !coberto) !== porCima) continue;
       const tile = tileVisto(original);
+      if (tile.escondido && !verTudo()) continue;
       const embaixo = porCima && [...S.tokens.values()].some(token => { const p = noTile(tile, { x: token.vx, y: token.vy }); return p.x >= 0 && p.y >= 0 && p.x <= tile.largura && p.y <= tile.altura; });
       const item = midia(tile.imagem, tile.video);
-      if (!pronta(item)) continue;
+      // Fora da tela (a diagonal, por causa do giro): nem desenha.
+      if (!pronta(item) || !naTela(tile.x + tile.largura / 2, tile.y + tile.altura / 2, Math.hypot(tile.largura, tile.altura) / 2)) continue;
       ctx.save();
       ctx.globalAlpha = (tile.alpha ?? 1) * (tile.escondido ? 0.5 : 1) * (embaixo ? 0.3 : 1);
       ctx.translate(tile.x + tile.largura / 2, tile.y + tile.altura / 2);
@@ -1532,146 +1515,151 @@
       rotulo(texto, (token.vx + outro.vx) / 2, topo - (18 + pilha * 15) * px, px, { tamanho: 9, cor: '#140a04', fundo: '#ff3158' });
     }
   }
-  function rotulo(texto, x, y, px, { cor = '#f1f0df', fundo = 'rgba(11, 13, 15, .85)', tamanho = 12, peso = 600, alinhar = 'center', borda = null } = {}) {
-    ctx.font = `${peso} ${tamanho * px}px Oxanium, 'Segoe UI', sans-serif`;
+  // Cada rótulo fica pronto numa tela à parte: medir e escrever o texto a cada quadro era o que mais pesava no zoom. nitidez:
+  // os pontos da tela por px do rótulo.
+  const rotulos = new Map();
+  if (document.fonts) document.fonts.addEventListener('loadingdone', () => { rotulos.clear(); redesenhar(); });
+  function figuraDoRotulo(texto, nitidez, { cor = '#f1f0df', fundo = 'rgba(11, 13, 15, .85)', tamanho = 12, peso = 600, borda = null }) {
+    const chave = `${texto}|${nitidez}|${cor}|${fundo}|${tamanho}|${peso}|${borda}`;
+    let figura = rotulos.get(chave);
+    if (figura) return figura;
+    const tela = document.createElement('canvas');
+    const c = tela.getContext('2d');
+    const fonte = `${peso} ${tamanho}px Oxanium, 'Segoe UI', sans-serif`;
     const linhas = String(texto).split('\n');
-    const largura = Math.max(...linhas.map(linha => ctx.measureText(linha).width));
-    const alto = tamanho * 1.3 * px;
-    const pad = 5 * px;
-    const left = alinhar === 'center' ? x - largura / 2 - pad : x;
-    ctx.fillStyle = fundo;
-    ctx.fillRect(left, y, largura + pad * 2, alto * linhas.length + pad);
-    if (borda) { ctx.fillStyle = borda; ctx.fillRect(left, y, 2 * px, alto * linhas.length + pad); }
-    ctx.fillStyle = cor;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    linhas.forEach((linha, i) => ctx.fillText(linha, left + pad, y + pad / 2 + 1 * px + i * alto));
+    c.font = fonte;
+    const largura = Math.ceil(Math.max(...linhas.map(linha => c.measureText(linha).width)) + 10);
+    const alto = Math.ceil(tamanho * 1.3 * linhas.length + 5);
+    tela.width = Math.ceil(largura * nitidez);
+    tela.height = Math.ceil(alto * nitidez);
+    c.scale(nitidez, nitidez);
+    c.fillStyle = fundo;
+    c.fillRect(0, 0, largura + 1, alto + 1);
+    if (borda) { c.fillStyle = borda; c.fillRect(0, 0, 2, alto + 1); }
+    c.font = fonte;
+    c.fillStyle = cor;
+    c.textAlign = 'left';
+    c.textBaseline = 'top';
+    linhas.forEach((linha, i) => c.fillText(linha, 5, 3.5 + i * tamanho * 1.3));
+    figura = { tela, largura: tela.width / nitidez, alto: tela.height / nitidez };
+    if (rotulos.size > 300) rotulos.delete(rotulos.keys().next().value);
+    rotulos.set(chave, figura);
+    return figura;
   }
+  // O retângulo (o meio e a metade do tamanho) toca o pedaço do mapa que está na tela.
+  const naTela = (x, y, meiaLargura, meiaAltura = meiaLargura) => {
+    const { vista } = S;
+    const largura = canvas.width / S.dpr / vista.escala;
+    const altura = canvas.height / S.dpr / vista.escala;
+    return x + meiaLargura >= vista.x && x - meiaLargura <= vista.x + largura && y + meiaAltura >= vista.y && y - meiaAltura <= vista.y + altura;
+  };
+  function rotulo(texto, x, y, px, { alinhar = 'center', ...jeito } = {}) {
+    if (!naTela(x, y, 420 * px, 90 * px)) return;
+    const { vista } = S;
+    const e = vista.escala * S.dpr;
+    const { tela, largura, alto } = figuraDoRotulo(texto, Math.max(1, Math.ceil(px * e * 2 - 0.01) / 2), jeito);
+    // Encostado num ponto inteiro da tela, o texto não borra.
+    const certo = (valor, inicio) => Math.round((valor - inicio) * e) / e + inicio;
+    ctx.drawImage(tela, certo(alinhar === 'center' ? x - largura * px / 2 : x, vista.x), certo(y, vista.y), largura * px, alto * px);
+  }
+  const desenhista = window.mesaTokenTela.novo({ ctx, rotulo, calmo: window.mesaLuzTela.calmo });
   function desenharToken(token, x, y, agora, px, fantasma = false) {
-    const g = grade().tamanho;
     const r = raioDe(token);
-    ctx.save();
-    if (token.escondido || fantasma) ctx.globalAlpha = fantasma ? 0.35 : 0.55;
-    if (S.combate && S.combate.vez === token.id && !fantasma) {
-      const pulso = (Math.sin(agora / 260) + 1) / 2;
-      ctx.beginPath();
-      ctx.arc(x, y, r + g * (0.07 + 0.05 * pulso), 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(0, 255, 210, ${0.45 + 0.5 * pulso})`;
-      ctx.lineWidth = Math.max(g * 0.05, 2 * px);
-      ctx.stroke();
-    }
-    ctx.shadowColor = 'rgba(0, 0, 0, .6)';
-    ctx.shadowBlur = 10 * px;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = '#1c2123';
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    const foto = imagem(token.imagem);
-    if (foto) {
-      ctx.save();
-      ctx.clip();
-      const lado = Math.min(larguraDe(foto), alturaDe(foto));
-      ctx.drawImage(foto, (larguraDe(foto) - lado) / 2, (alturaDe(foto) - lado) / 2, lado, lado, x - r, y - r, r * 2, r * 2);
-      ctx.restore();
-    } else {
-      ctx.fillStyle = token.cor;
-      ctx.font = `700 ${r * 0.72}px Oxanium, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(initials(token.nome), x, y + r * 0.04);
-    }
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.lineWidth = Math.max(g * 0.055, 2 * px);
-    ctx.strokeStyle = token.cor;
-    if (token.escondido) ctx.setLineDash([g * 0.1, g * 0.07]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    if (S.selecionado === token.id && !fantasma) {
-      ctx.beginPath();
-      ctx.arc(x, y, r + g * 0.09, 0, Math.PI * 2);
-      ctx.lineWidth = Math.max(g * 0.03, 1.5 * px);
-      ctx.strokeStyle = '#f8ef02';
-      ctx.stroke();
-    }
-    // Estado de ferimento de quem não mostra o HP (NPC para os jogadores): um ponto colorido.
-    if (!token.hp && token.estado && token.estado !== 'Sem ferimentos') {
-      ctx.beginPath();
-      ctx.arc(x + r * 0.72, y - r * 0.72, Math.max(r * 0.2, 4 * px), 0, Math.PI * 2);
-      ctx.fillStyle = { 'Levemente Ferido': '#f8ef02', 'Gravemente Ferido': '#ff8a3d', 'Mortalmente Ferido': '#ff3158' }[token.estado];
-      ctx.fill();
-      ctx.lineWidth = 1.5 * px;
-      ctx.strokeStyle = '#0b0d0f';
-      ctx.stroke();
-    }
-    // Mortalmente Ferido: o anel vermelho pulsa. Morto: escurece e ganha o X. Suprimido: a marca embaixo.
-    if (token.estado === 'Mortalmente Ferido' && !token.morto && !fantasma) {
-      const pulso = (Math.sin(agora / 180) + 1) / 2;
-      ctx.beginPath();
-      ctx.arc(x, y, r + g * 0.04, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(255, 49, 88, ${0.4 + 0.6 * pulso})`;
-      ctx.lineWidth = Math.max(g * 0.04, 2 * px);
-      ctx.stroke();
-    }
-    if (token.morto) {
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(5, 7, 8, .62)';
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(x - r * 0.55, y - r * 0.55); ctx.lineTo(x + r * 0.55, y + r * 0.55);
-      ctx.moveTo(x + r * 0.55, y - r * 0.55); ctx.lineTo(x - r * 0.55, y + r * 0.55);
-      ctx.strokeStyle = '#ff3158';
-      ctx.lineWidth = Math.max(g * 0.07, 3 * px);
-      ctx.stroke();
-    }
-    // Os estados que todos veem, empilhados em cima do token: Suprimido e os da luta (M9b). O agarrão tem um rótulo só,
-    // no meio do par (desenharRotulosDosAgarroes).
-    if (!fantasma) estadosDoToken(token).forEach(([texto, fundo], i) => rotulo(texto, x, y - r - (18 + i * 15) * px, px, { tamanho: 9, cor: '#140a04', fundo }));
-    ctx.restore();
-    if (fantasma) return;
-    let base = y + r + 4 * px;
-    if (token.hp && token.hp.max) {
-      const largura = r * 1.7;
-      const fracao = Math.max(0, Math.min(1, token.hp.atual / token.hp.max));
-      const alto = Math.max(g * 0.06, 4 * px);
-      ctx.fillStyle = 'rgba(11, 13, 15, .9)';
-      ctx.fillRect(x - largura / 2 - px, base - px, largura + 2 * px, alto + 2 * px);
-      ctx.fillStyle = fracao > 0.5 ? '#57e389' : fracao > 0 ? '#ff8a3d' : '#ff3158';
-      ctx.fillRect(x - largura / 2, base, largura * fracao, alto);
-      base += alto + 4 * px;
-    }
-    rotulo(nomeCurto(token.nome), x, base, Math.max(px, g * 0.0115), { tamanho: 12, cor: token.escondido ? '#a9aeaa' : '#f1f0df' });
+    const escuridao = luzDaCena().escuridao || 0;
+    desenhista.desenhar(token, x, y, {
+      agora, px, g: grade().tamanho, r, e: S.vista.escala * S.dpr, foto: imagem(token.imagem), letras: initials(token.nome), nome: nomeCurto(token.nome), fantasma,
+      vez: Boolean(S.combate && S.combate.vez === token.id), escolhido: S.selecionado === token.id, estados: estadosDoToken(token), condicoes: ganchos.condicoes ? ganchos.condicoes(token) : null,
+      nivel: escuridao ? motorDaLuz.claridade({ x, y }, escuridao, gm()) : 1, sobre: Boolean(S.mouse) && Math.hypot(S.mouse.x - x, S.mouse.y - y) <= r
+    });
   }
+  // O arrasto: o fantasma na origem, o caminho com as paradas e os metros. A cor é a do movimento do RED: verde até onde o
+  // token anda, amarelo até onde corre, vermelho além disso (ou na parede, que o servidor também recusa).
+  const CORES_DO_PASSO = { anda: '#57e389', corre: '#f8ef02', alem: '#ff3158', livre: '#f1f0df' };
   function desenharArrasto(agora, px) {
     const token = S.tokens.get(S.arrasto.token);
     if (!token) return;
-    const origem = S.arrasto.origem;
-    const alvo = S.arrasto.alvo;
+    const { origem, alvo, paradas, pos } = S.arrasto;
     desenharToken(token, origem.x, origem.y, agora, px, true);
-    // O jogador não passa por parede nem porta fechada (o servidor recusa; aqui a linha já avisa).
-    const bloqueado = !gm() && VIS.atravessa((S.cena && S.cena.paredes) || [], origem, alvo);
-    ctx.beginPath();
-    ctx.moveTo(origem.x, origem.y);
-    ctx.lineTo(alvo.x, alvo.y);
-    ctx.strokeStyle = bloqueado ? 'rgba(255, 49, 88, .9)' : 'rgba(248, 239, 2, .8)';
-    ctx.lineWidth = 3 * px;
-    ctx.setLineDash([10 * px, 6 * px]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    desenharToken(token, S.arrasto.pos.x, S.arrasto.pos.y, agora, px);
-    // Movimento do RED: MOVE × 2 m por Ação de Movimento; correndo, a Ação vira outro movimento (o dobro).
-    const { metros } = medir(origem, alvo);
-    let texto = textoDistancia(origem, alvo);
-    let cor = '#f1f0df';
-    if (token.move && emMetros()) {
-      const andar = token.move * 2;
-      texto += `\nMOVE ${token.move}: anda ${andar} m, corre ${andar * 2} m`;
-      cor = metros <= andar ? '#57e389' : metros <= andar * 2 ? '#f8ef02' : '#ff3158';
+    const pontos = CAM.montar(origem, paradas, alvo);
+    const fechado = gm() ? -1 : VIS.trechoBloqueado((S.cena && S.cena.paredes) || [], pontos);
+    const move = emMetros() ? token.move : 0;
+    const passos = [];
+    let metros = 0;
+    let quadrados = 0;
+    for (let i = 1; i < pontos.length; i += 1) {
+      const a = pontos[i - 1];
+      const b = pontos[i];
+      const trecho = medir(a, b);
+      const n = Math.max(1, trecho.quadrados ?? 12);
+      for (let k = 1; k <= n; k += 1) {
+        const ponto = t => ({ x: a.x + (b.x - a.x) * t / n, y: a.y + (b.y - a.y) * t / n });
+        passos.push({ a: ponto(k - 1), b: ponto(k), cor: fechado >= 0 && i - 1 >= fechado ? CORES_DO_PASSO.alem : CORES_DO_PASSO[CAM.faixa(metros + trecho.metros * k / n, move)] });
+      }
+      metros += trecho.metros;
+      quadrados += trecho.quadrados || 0;
     }
-    if (bloqueado) { texto += '\nUma parede no caminho'; cor = '#ff3158'; }
-    rotulo(texto, S.arrasto.pos.x + raioDe(token) + 8 * px, S.arrasto.pos.y - 20 * px, px, { alinhar: 'left', cor, borda: cor });
+    metros = Math.round(metros * 10) / 10;
+    const cor = passos.length ? passos[passos.length - 1].cor : CORES_DO_PASSO.livre;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (passos.length) {
+      ctx.beginPath();
+      pontos.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.strokeStyle = 'rgba(5, 7, 8, .75)';
+      ctx.lineWidth = 8 * px;
+      ctx.stroke();
+      ctx.lineWidth = 4 * px;
+      for (const passo of passos) { ctx.beginPath(); ctx.moveTo(passo.a.x, passo.a.y); ctx.lineTo(passo.b.x, passo.b.y); ctx.strokeStyle = passo.cor; ctx.stroke(); }
+      for (const passo of passos) { ctx.beginPath(); ctx.arc(passo.b.x, passo.b.y, 3.5 * px, 0, Math.PI * 2); ctx.fillStyle = passo.cor; ctx.fill(); }
+      // Onde ele vai parar: o lugar que ocupa na grade.
+      const lado = (token.tamanho || 1) * grade().tamanho;
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = cor;
+      ctx.fillRect(alvo.x - lado / 2, alvo.y - lado / 2, lado, lado);
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 2 * px;
+      ctx.strokeStyle = cor;
+      ctx.strokeRect(alvo.x - lado / 2, alvo.y - lado / 2, lado, lado);
+    }
+    paradas.forEach((parada, i) => {
+      ctx.beginPath();
+      ctx.arc(parada.x, parada.y, 9 * px, 0, Math.PI * 2);
+      ctx.fillStyle = '#0b0d0f';
+      ctx.fill();
+      ctx.lineWidth = 2 * px;
+      ctx.strokeStyle = '#f8ef02';
+      ctx.stroke();
+      ctx.fillStyle = '#f8ef02';
+      ctx.font = `700 ${10 * px}px Oxanium, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1), parada.x, parada.y + 0.5 * px);
+    });
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
+    desenharToken(token, pos.x, pos.y, agora, px);
+    const unidade = grade().unidade || 'm';
+    let texto = `${grade().tipo === 'nenhuma' ? '' : `${quadrados} ${quadrados === 1 ? 'quadrado' : 'quadrados'} · `}${metros} ${unidade}`;
+    if (move) { const { anda, corre } = CAM.limites(move); texto += `\nMOVE ${move}: anda ${anda} m, corre ${corre} m`; }
+    if (fechado >= 0) texto += '\nUma parede no caminho';
+    rotulo(texto, pos.x + raioDe(token) + 8 * px, pos.y - 20 * px, px, { alinhar: 'left', cor, borda: cor });
+  }
+  // Uma parada no caminho do arrasto (Espaço ou o botão direito); Backspace tira a última.
+  function marcarParada() {
+    if (!S.arrasto) return false;
+    const { paradas, alvo, origem } = S.arrasto;
+    const ultima = paradas[paradas.length - 1] || origem;
+    if (ultima.x === alvo.x && ultima.y === alvo.y) return true;
+    if (paradas.length >= CAM.MAX_PARADAS) { aviso(`Até ${CAM.MAX_PARADAS} paradas no caminho.`); return true; }
+    paradas.push({ x: alvo.x, y: alvo.y });
+    redesenhar();
+    return true;
+  }
+  function tirarParada() {
+    if (!S.arrasto || !S.arrasto.paradas.length) return false;
+    S.arrasto.paradas.pop();
+    redesenhar();
+    return true;
   }
   function desenharRegua(a, b, cor, px, nome = '') {
     ctx.beginPath();
@@ -1735,7 +1723,11 @@
     const dt = Math.min(0.05, (agora - (S.ultimoQuadro || agora)) / 1000);
     S.ultimoQuadro = agora;
     let anima = false;
+    for (const { token } of S.saindo) CAM.passo(token, agora);
+    if (S.saindo.length) { S.saindo = S.saindo.filter(item => agora - item.fim < SURGIR); anima = true; }
     for (const token of tokensNaOrdem()) {
+      if (agora - token.surgiu < SURGIR + 50) anima = true;
+      if (token.anda && !token.dentro) { CAM.passo(token, agora); anima = true; continue; }
       const alvo = posicaoDoToken(token);
       const dx = alvo.x - token.vx;
       const dy = alvo.y - token.vy;
@@ -1753,6 +1745,7 @@
       anima = true;
     }
     if (S.pings.length || S.atividade.size || temVideo()) anima = true;
+    if (S.luzQuer === 1 || (S.luzQuer === 2 && agora - S.luzEm >= 30)) anima = true;
     if (S.combate && S.combate.vez && S.tokens.has(S.combate.vez)) anima = true;
     if ([...S.tokens.values()].some(token => token.estado === 'Mortalmente Ferido' && !token.morto)) anima = true;
     if (S.sujo || anima) { S.sujo = false; desenhar(agora); posicionarHud(); }
@@ -1793,6 +1786,10 @@
   }
 
   canvas.addEventListener('contextmenu', event => event.preventDefault());
+  // O segundo botão, com o primeiro preso no arrasto, não manda pointerdown: só mousedown.
+  canvas.addEventListener('mousedown', event => { if (event.button === 2 && marcarParada()) event.preventDefault(); });
+  for (const combinacao of [' ', 'shift+ ']) teclas.set(combinacao, marcarParada);
+  teclas.set('backspace', tirarParada);
   canvas.addEventListener('pointerdown', event => {
     canvas.setPointerCapture(event.pointerId);
     const tela = posicao(event);
@@ -1925,6 +1922,12 @@
       gesto = { tipo: 'parede', inicio: tela, a, b: a, perto: paredeEm(mundo) };
       return;
     }
+    // Itens: clique num monte abre (e arrastar move); no vazio, o mestre põe um novo ali.
+    if (S.ferramenta === 'itens' && gm()) {
+      const ponto = event.shiftKey ? dentro(mundo) : encaixar(mundo);
+      gesto = { tipo: 'pan-talvez', inicio: tela, vista: { ...S.vista }, alvo: alvoEm(mundo) || { abrir: () => avisarModulos('itens.novo', ponto) } };
+      return;
+    }
     // A porta: clique abre ou fecha; o mestre tranca e destranca com Shift.
     const porta = portaEm(mundo);
     if (porta) {
@@ -1934,16 +1937,17 @@
       return;
     }
     const token = tokenEm(mundo);
+    const alvo = alvoEm(mundo);
     if (token) {
       if (!(ganchos.apertarToken && ganchos.apertarToken(token, event))) selecionar(token.id);
-      gesto = { tipo: 'token-talvez', token: token.id, inicio: tela, pode: podeMover(token), desloc: { x: mundo.x - token.vx, y: mundo.y - token.vy }, origem: { x: token.x, y: token.y } };
+      gesto = { tipo: 'token-talvez', alvo, token: token.id, inicio: tela, pode: podeMover(token), desloc: { x: mundo.x - token.vx, y: mundo.y - token.vy }, origem: { x: token.x, y: token.y } };
     } else {
       // Sem token: o clique (sem arrastar) num ponto de acesso conecta; num alfinete, abre a nota.
       const ponto = pontoEm(mundo);
       const nota = ponto ? null : notaEm(mundo);
-      gesto = { tipo: 'pan-talvez', inicio: tela, vista: { ...S.vista }, nota: nota ? nota.id : null, pontoNet: ponto ? ponto.id : null,
-        // No mouse, arrastar no vazio escolhe os tokens do retângulo (o mapa anda com o botão direito ou o do meio).
-        laco: ganchos.laco && S.ferramenta === 'mover' && event.pointerType !== 'touch' ? mundo : null };
+      gesto = { tipo: 'pan-talvez', inicio: tela, vista: { ...S.vista }, nota: nota ? nota.id : null, pontoNet: ponto ? ponto.id : null, alvo: ponto || nota ? null : alvo,
+        // No mouse, arrastar no vazio de verdade escolhe os tokens do retângulo (o mapa anda com o botão direito ou o do meio).
+        laco: ganchos.laco && !ponto && !nota && !alvo && S.ferramenta === 'mover' && event.pointerType !== 'touch' ? mundo : null };
     }
     // Segurar parado faz um ping (com Shift, o mestre traz todos).
     const shift = event.shiftKey;
@@ -1973,7 +1977,7 @@
       // O ponto de acesso sob o mouse mostra o alcance (no Mover e na ferramenta NET).
       const ponto = S.cena && !sobre && (S.ferramenta === 'mover' || S.ferramenta === 'net') ? pontoEm(mundo) : null;
       if ((ponto ? ponto.id : null) !== S.pontoSobre) { S.pontoSobre = ponto ? ponto.id : null; redesenhar(); }
-      const clicavel = S.cena && (ponto || (S.ferramenta === 'mover' && (portaEm(mundo) || (!sobre && notaEm(mundo)))) || (S.ferramenta === 'notas' && notaEm(mundo)));
+      const clicavel = S.cena && (ponto || (S.ferramenta === 'mover' && (portaEm(mundo) || (!sobre && notaEm(mundo)) || alvoEm(mundo))) || (S.ferramenta === 'notas' && notaEm(mundo)) || (S.ferramenta === 'itens' && alvoEm(mundo)));
       canvas.style.cursor = clicavel ? 'pointer' : sobre && podeMover(sobre) ? 'grab' : '';
       return;
     }
@@ -1981,14 +1985,19 @@
     if (gesto.tipo === 'token-talvez' && gesto.moveu) {
       if (gesto.pode) {
         gesto.tipo = 'token';
-        S.arrasto = { token: gesto.token, origem: gesto.origem, pos: gesto.origem, alvo: gesto.origem };
+        S.arrasto = { token: gesto.token, origem: gesto.origem, pos: gesto.origem, alvo: gesto.origem, paradas: [] };
         canvas.classList.add('arrastando');
       } else {
         gesto = { tipo: 'pan', inicio: gesto.inicio, vista: { ...S.vista }, moveu: true };
       }
     }
-    if (gesto.tipo === 'pan-talvez' && gesto.moveu) gesto.tipo = gesto.laco ? 'laco' : 'pan';
+    if (gesto.tipo === 'pan-talvez' && gesto.moveu) gesto.tipo = gesto.alvo && gesto.alvo.mover ? 'alvo-mover' : gesto.laco ? 'laco' : 'pan';
     if (gesto.tipo === 'laco') { ganchos.laco(gesto.laco, mundo); return; }
+    if (gesto.tipo === 'alvo-mover') {
+      gesto.ponto = event.shiftKey ? dentro(mundo) : encaixar(mundo);
+      gesto.alvo.mover(gesto.ponto);
+      return;
+    }
     if (gesto.tipo === 'luz-nova' && gesto.moveu) gesto = { tipo: 'pan', inicio: gesto.inicio, vista: gesto.vista, moveu: true };
     if (gesto.tipo === 'nota-nova' && gesto.moveu) gesto = { tipo: 'pan', inicio: gesto.inicio, vista: gesto.vista, moveu: true };
     if (gesto.tipo === 'ponto-novo' && gesto.moveu) gesto = { tipo: 'pan', inicio: gesto.inicio, vista: gesto.vista, moveu: true };
@@ -2066,16 +2075,18 @@
     if (gesto.tipo === 'pinca') { if (ponteiros.size < 2) gesto = null; return; }
     const atual = gesto;
     gesto = null;
-    if (atual.tipo === 'token' && S.arrasto) {
+    if (atual.alvo && !atual.moveu && !cancelar && ['token-talvez', 'pan-talvez'].includes(atual.tipo)) atual.alvo.abrir();
+    else if (atual.tipo === 'alvo-mover') atual.alvo.soltar(atual.ponto);
+    else if (atual.tipo === 'token' && S.arrasto) {
       const alvo = S.arrasto.alvo;
-      const solto = S.arrasto.pos;
+      const { pos: solto, paradas } = S.arrasto;
       S.arrasto = null;
       const token = S.tokens.get(atual.token);
       const veiculo = token && !token.veiculo && [...S.tokens.values()].find(item => item.veiculo && item.id !== token.id && item.id !== token.dentro && Math.hypot(solto.x - item.vx, solto.y - item.vy) <= raioDe(item));
       if (cancelar || !token || (ganchos.soltarToken && ganchos.soltarToken(token, alvo))) { /* nada, ou os escolhidos andaram juntos */ }
       else if (veiculo && (gm() || token.meu)) op('veiculo.embarcar', { token: token.id, veiculo: veiculo.id }).catch(() => {});
       else if (token.dentro) op('veiculo.descer', { token: token.id, x: alvo.x, y: alvo.y }).catch(() => {});
-      else moverToken(atual.token, alvo);
+      else moverToken(atual.token, alvo, paradas);
       redesenhar();
     } else if (atual.tipo === 'laco') {
       ganchos.laco(atual.laco, telaParaMundo(posicao(event).x, posicao(event).y), { fim: true, cancelar, somar: event.shiftKey });
@@ -2159,19 +2170,31 @@
     zoomEm(tela.x, tela.y, Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.0015)));
   }, { passive: false });
 
-  function moverToken(id, alvo) {
+  // paradas: os pontos por onde ele passa antes do alvo.
+  function moverToken(id, alvo, paradas = []) {
     const token = S.tokens.get(id);
-    if (!token || (alvo.x === token.x && alvo.y === token.y)) return;
-    if (!gm() && VIS.atravessa((S.cena && S.cena.paredes) || [], token, alvo)) { aviso('Uma parede bloqueia o caminho.', 'erro'); return; }
-    const antes = { x: token.x, y: token.y };
-    // Já mostra no lugar novo; se o servidor recusar, volta.
-    Object.assign(token, { x: alvo.x, y: alvo.y, vx: alvo.x, vy: alvo.y });
+    if (!token || (alvo.x === token.x && alvo.y === token.y && !paradas.length)) return;
+    const pontos = CAM.montar(token, paradas, alvo);
+    if (!gm() && VIS.trechoBloqueado((S.cena && S.cena.paredes) || [], pontos) >= 0) { aviso('Uma parede bloqueia o caminho.', 'erro'); return; }
+    // Já começa a andar; se o servidor recusar, volta.
+    Object.assign(token, { x: alvo.x, y: alvo.y });
+    andarAte(token, pontos);
     if (token.veiculo) for (const ocupante of token.veiculo.ocupantes) { const dentro = S.tokens.get(ocupante); if (dentro) Object.assign(dentro, { x: alvo.x, y: alvo.y }); }
     redesenhar();
-    op('token.mover', { token: id, x: alvo.x, y: alvo.y }).catch(() => {
-      const ainda = S.tokens.get(id);
-      if (ainda) Object.assign(ainda, antes);
-      redesenhar();
+    S.passosNoAr.set(id, (S.passosNoAr.get(id) || 0) + 1);
+    op('token.mover', { token: id, x: alvo.x, y: alvo.y, ...(paradas.length ? { caminho: paradas } : {}) }).then(() => true, () => false).then(aceito => {
+      const faltam = S.passosNoAr.get(id) - 1;
+      if (faltam > 0) { S.passosNoAr.set(id, faltam); return; }
+      S.passosNoAr.delete(id);
+      // Respondido o último passo, vale o lugar que o servidor diz: recusado, o token volta já; aceito, o evento com o lugar
+      // pode chegar um instante depois da resposta.
+      setTimeout(() => {
+        const ainda = S.tokens.get(id);
+        if (!ainda || S.passosNoAr.has(id) || (ainda.x === ainda.sx && ainda.y === ainda.sy)) return;
+        Object.assign(ainda, { x: ainda.sx, y: ainda.sy });
+        andarAte(ainda);
+        redesenhar();
+      }, aceito ? 600 : 0);
     });
   }
 
@@ -2188,6 +2211,7 @@
     if ((tecla === 'l' || tecla === 'L') && gm()) return escolherFerramenta('luzes');
     if ((tecla === 'j' || tecla === 'J') && gm()) return escolherFerramenta('notas');
     if ((tecla === 'k' || tecla === 'K') && gm()) return escolherFerramenta('net');
+    if ((tecla === 'g' || tecla === 'G') && gm()) return escolherFerramenta('itens');
     if (tecla === 'a' || tecla === 'A') return escolherFerramenta('areas');
     if (tecla === '0') return enquadrar();
     if (tecla === 'c' || tecla === 'C') return irAoMeuToken();
@@ -2248,7 +2272,7 @@
   // pede atenção na hora (escolher o alvo no mapa).
   function renderDicas() {
     const dicas = {
-      mover: ['Mover · V', gm() ? 'Arraste tokens; arrastar no vazio escolhe vários (Shift soma). O botão direito arrasta o mapa e, num token, abre o menu. A roda aproxima. Segure o clique para ping (Shift traz todos). Shift solta fora da grade. Clique na porta abre e fecha; Shift tranca. Clique num alfinete abre a nota. Clique num ponto de acesso (NET) conecta o token escolhido.' : 'Arraste o seu token. O mapa anda com o botão direito (no toque, com um dedo). A roda ou a pinça aproxima. O botão direito num token (ou segurar o dedo nele) abre o menu. Segure o clique para ping. As setas movem um quadrado. Clique na porta abre e fecha. Clique num alfinete abre a nota. Clique num ponto de acesso (NET) conecta o seu token.'],
+      mover: ['Mover · V', gm() ? 'Arraste tokens; arrastar no vazio escolhe vários (Shift soma), e o botão direito arrasta o mapa e, num token, abre o menu. No arrasto, Espaço ou o botão direito marca uma parada e Backspace tira. A roda aproxima. Segure o clique para ping (Shift traz todos). Shift solta fora da grade. Clique na porta abre e fecha; Shift tranca. Clique num alfinete abre a nota. Clique num ponto de acesso (NET) conecta o token escolhido.' : 'Arraste o seu token. O mapa anda com o botão direito (no toque, com um dedo); o botão direito num token (ou segurar o dedo nele) abre o menu. No arrasto, Espaço ou o botão direito marca uma parada e Backspace tira. A roda ou a pinça aproxima. Segure o clique para ping. As setas movem um quadrado. Clique na porta abre e fecha. Clique num alfinete abre a nota. Clique num ponto de acesso (NET) conecta o seu token.'],
       regua: ['Régua · R', 'Arraste para medir: quadrados, metros e a DV por alcance. Shift mede fora da grade.'],
       ping: ['Ping · P', `Clique para chamar atenção para um ponto.${gm() ? ' Shift traz todos para ele.' : ''}`],
       nevoa: ['Névoa · N', 'Pinte para revelar; Alt cobre. Revelar tudo e Cobrir tudo ficam na aba Cena.'],
@@ -2258,6 +2282,8 @@
       areas: ['Áreas e desenhos · A', 'Arraste no mapa: o círculo (a explosão), o cone, a linha, o retângulo ou o traço livre. Clique num para escolher (mostra quem está dentro) e arraste para mover. Delete apaga. Todos na cena veem.'],
       notas: ['Notas · J', 'Clique no mapa para pôr uma nota (um handout ou uma página da wiki); clique numa para editar e arraste para mover. Delete apaga. "Quem vê" decide se os jogadores veem o alfinete.'],
       net: ['Pontos de acesso da NET · K', 'Clique no mapa para pôr um ponto de acesso; clique num para escolher (a arquitetura, o alcance, quem pode conectar) e arraste para mover. Delete apaga. No Mover, o jogador clica no ponto para conectar.'],
+      itens: ['Itens e baús · G', 'Clique no mapa para pôr itens, dinheiro ou um recipiente; clique num para ver, trancar, esconder e mudar. Arraste para mover. O jogador pega o que está a 4 m dele.'],
+      'ver-como': ['Ver como · O', 'O mapa aparece com os olhos do token escolhido: a visão, a névoa e o que a pessoa dele já explorou. De novo, volta a ver tudo.'],
       centralizar: ['A cena inteira · 0', 'Enquadra o mapa e os tokens na tela.'],
       'meu-token': ['O seu token · C', 'Leva a tela até o seu token e escolhe ele.']
     };
@@ -2267,7 +2293,7 @@
     }
   }
   function escolherFerramenta(nome) {
-    if (['nevoa', 'paredes', 'tiles', 'luzes', 'notas', 'net'].includes(nome) && !gm()) return;
+    if (['nevoa', 'paredes', 'tiles', 'luzes', 'notas', 'net', 'itens'].includes(nome) && !gm()) return;
     S.ferramenta = nome;
     for (const botao of $$('[data-ferramenta]')) botao.classList.toggle('ativa', botao.dataset.ferramenta === nome);
     canvas.className = nome === 'mover' ? '' : nome;
@@ -2295,11 +2321,12 @@
       for (const outro of $$('#paredes-opcoes [data-tipo]')) outro.classList.toggle('ativo', outro === botao);
     });
   }
+  $('#luz-intensidade').addEventListener('input', mostrarIntensidade);
   $('#luzes-opcoes').addEventListener('change', event => {
     const luz = luzEscolhida();
     if (!luz) return;
     if (event.target.id === 'luz-escondida') op('luz.editar', { luz: luz.id, escondido: event.target.checked }).catch(() => {});
-    else if (['luz-claro', 'luz-penumbra', 'luz-cor', 'luz-sem-cor'].includes(event.target.id)) op('luz.editar', { luz: luz.id, ...luzDoFormulario() }).catch(() => {});
+    else if (event.target.id.startsWith('luz-')) op('luz.editar', { luz: luz.id, ...luzDoFormulario() }).catch(() => {});
     event.target.blur();
   });
   $('#luz-apagar').addEventListener('click', apagarLuzEscolhida);
@@ -2418,6 +2445,7 @@
       if (token.hp && token.hp.atual < 1 && !token.morto) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="estabilizar">Estabilizar</button>');
       if (token.suprimido) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="suprimido">Tirar Suprimido</button>');
       acoes.push(`<button class="botao vazado pequeno" type="button" data-cartao="morto">${token.morto ? 'Não está morto' : 'Marcar morto'}</button>`);
+      if (extras.acoesDoToken) acoes.push(extras.acoesDoToken(token));
       acoes.push('<button class="botao vazado pequeno perigo" type="button" data-cartao="apagar">Tirar da cena</button>');
     }
     if (acoes.length) partes.push(`<div class="cartao-acoes">${acoes.join('')}</div>`);
@@ -2436,7 +2464,8 @@
         <label class="campo cresce">Nome <input data-ap="nome" type="text" maxlength="40" value="${esc(token.nome)}"></label>
         <label class="campo">Tamanho <select data-ap="tamanho">${[1, 2, 3, 4].map(n => `<option value="${n}"${(token.tamanho || 1) === n ? ' selected' : ''}>${n} × ${n}</option>`).join('')}</select></label>
         <label class="campo">Cor <input data-ap="cor" type="color" value="${esc(token.cor)}"></label></div>
-        <div class="campo-linha"><label class="campo">Visão (m) <input data-ap="alcance" type="number" min="0" max="1000" step="1" value="${token.alcance ?? 30}" title="Até onde vê no escuro (sem a luz global)"></label>
+        <div class="campo-linha"><label class="campo">Visão (m) <input data-ap="alcance" type="number" min="0" max="1000" step="1" value="${token.alcance ?? 30}" title="Até onde vê sem luz nenhuma"></label>
+        <label class="campo">No escuro <select data-ap="modo-visao" title="Visão no escuro: o que está no alcance aparece claro, em tom frio"><option value="normal">normal</option><option value="escuro"${token.visao && token.visao.modo === 'escuro' ? ' selected' : ''}>enxerga</option></select></label>
         <label class="campo">Luz clara (m) <input data-ap="luz-claro" type="number" min="0" max="60" step="0.5" value="${(token.luz && token.luz.claro) || 0}"></label>
         <label class="campo">Penumbra (m) <input data-ap="luz-penumbra" type="number" min="0" max="60" step="0.5" value="${(token.luz && token.luz.penumbra) || 0}"></label></div>
         ${token.tipo === 'pj' ? '<p class="nota">A imagem do personagem é o retrato da ficha.</p>' : `<div class="campo-linha"><label class="campo cresce">Imagem <input data-ap="imagem" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>${token.imagem ? '<button class="link" type="button" data-cartao="sem-imagem">tirar a imagem</button>' : ''}</div>`}</details>`);
@@ -2907,6 +2936,7 @@
     if (event.target.matches('[data-cartao-notas]')) op('token.editar', { token: token.id, notas: event.target.value }).catch(() => {});
     const aparencia = event.target.dataset.ap;
     if (aparencia === 'alcance') { op('token.editar', { token: token.id, alcance: Number(event.target.value) || 0 }).catch(() => {}); event.target.blur(); }
+    if (aparencia === 'modo-visao') op('token.editar', { token: token.id, visao: { modo: event.target.value } }).catch(() => {});
     if (aparencia === 'luz-claro' || aparencia === 'luz-penumbra') {
       op('token.editar', { token: token.id, luz: { claro: Number($('#cartao [data-ap="luz-claro"]').value) || 0, penumbra: Number($('#cartao [data-ap="luz-penumbra"]').value) || 0 } }).catch(() => {});
       event.target.blur();
@@ -3303,6 +3333,7 @@
 
   function htmlEntrada(entrada) {
     if (entrada.tipo === 'sistema') return `<li class="sistema" data-id="${esc(entrada.id)}">${esc(hora(entrada.quando))} · ${esc(entrada.texto)}</li>`;
+    if (extras.cartoes[entrada.tipo]) return extras.cartoes[entrada.tipo](entrada);
     if (entrada.tipo === 'luta') return htmlLuta(entrada);
     if (entrada.tipo === 'net') return htmlLuta(entrada, entrada.net || {}, 'luta net');
     if (entrada.tipo === 'chat') {
@@ -3549,7 +3580,8 @@
   function htmlDoInventario(ficha) {
     const mestre = gm();
     const itens = (ficha.jogo && ficha.jogo.itens) || [];
-    if (!itens.length) return '<p class="nota">Nenhum item na ficha.</p>';
+    const topo = extras.topoDoInventario ? extras.topoDoInventario(ficha) : '';
+    if (!itens.length) return `${topo}<p class="nota">Nenhum item na ficha.</p>`;
     const linha = item => {
       const detalhe = item.tipo === 'arma' && item.pente ? `pente ${item.pente.atual}/${item.pente.max}${item.municao ? ` · ${item.municao}` : ''}`
         : item.tipo === 'armadura' && item.sp ? [item.sp.cabeca ? `SP ${item.sp.cabeca} na cabeça` : '', item.sp.corpo ? `SP ${item.sp.corpo} no corpo` : ''].filter(Boolean).join(' · ') : '';
@@ -3557,9 +3589,10 @@
       const qtd = mestre && ['municao', 'item'].includes(item.tipo) ? `<input class="qtd" type="number" min="0" max="99999" value="${item.qtd}" data-qtd="${esc(item.id)}" data-ficha="${esc(ficha.id)}" aria-label="Quantidade: ${esc(item.nome)}">`
         : item.tipo === 'municao' || item.qtd !== 1 ? `<span class="qtd">×${item.qtd}</span>` : '';
       const uso = item.tipo === 'municao' ? '' : `<select data-uso="${esc(item.id)}" data-ficha="${esc(ficha.id)}" aria-label="Uso: ${esc(item.nome)}">${Object.entries(NOME_DO_USO).map(([valor, nome]) => `<option value="${valor}"${item.uso === valor ? ' selected' : ''}>${nome}</option>`).join('')}</select>`;
-      return `<li class="uso-${esc(item.uso || 'municao')}"><span class="info"><b>${esc(item.nome)}</b>${detalhe ? `<small>${esc(detalhe)}</small>` : ''}</span>${qtd}${uso}</li>`;
+      const extra = extras.itemDoInventario ? extras.itemDoInventario(ficha, item) : { botao: '', depois: '' };
+      return `<li class="uso-${esc(item.uso || 'municao')}"><span class="info"><b>${esc(item.nome)}</b>${detalhe ? `<small>${esc(detalhe)}</small>` : ''}</span>${qtd}${uso}${extra.botao}</li>${extra.depois}`;
     };
-    return `${GRUPOS_DO_INVENTARIO.map(([tipo, titulo]) => {
+    return `${topo}${GRUPOS_DO_INVENTARIO.map(([tipo, titulo]) => {
       const lista = itens.filter(item => item.tipo === tipo);
       return lista.length ? `<div class="grupo-npc">${titulo}</div><ul class="inventario">${lista.map(linha).join('')}</ul>` : '';
     }).join('')}<p class="nota">A armadura vestida dá o SP. Guardado fica fora da mesa (em casa, no carro): a arma guardada não aparece no ataque.</p>`;
@@ -3596,7 +3629,7 @@
     const caixa = $('#fichas');
     if (!S.eu) return;
     // Digitando um ajuste ou uma quantidade: não troca a ficha debaixo de quem digita (redesenha ao sair do campo).
-    if (caixa.contains(document.activeElement) && document.activeElement.matches('.ajuste input, .ajuste select, input.qtd, .instalar select')) { S.fichasPendentes = true; return; }
+    if (caixa.contains(document.activeElement) && document.activeElement.matches('.ajuste input, .ajuste select, input.qtd, .instalar select') && document.activeElement.isConnected) { S.fichasPendentes = true; return; }
     S.fichasPendentes = false;
     const foco = document.activeElement && caixa.contains(document.activeElement) ? document.activeElement.id : null;
     if (gm()) {
@@ -4087,6 +4120,8 @@
       el.innerHTML = '';
       el.className = 'pt-vazio';
       document.body.style.setProperty('--painel-alto', '0px');
+      document.body.style.setProperty('--painel-topo', '0px');
+      if (S.painelAlto) { S.painelAlto = 0; if (S.enquadrada) enquadrar(); }
       if (antes) renderHud();
       return;
     }
@@ -4124,8 +4159,15 @@
       const rodape = $('#rodape').getBoundingClientRect();
       if (rodape.height && el.getBoundingClientRect().left < rodape.right + 8) el.style.bottom = `${estilo.base + Math.round(rodape.height) + 8}px`;
     }
+    const topo = estilo.posicao === 'livre' ? 0 : Math.round(canvas.getBoundingClientRect().bottom - el.getBoundingClientRect().top);
     const alto = painelRecolhido() || estilo.posicao === 'livre' ? 0 : Math.round(el.getBoundingClientRect().height) + estilo.base + 8;
     document.body.style.setProperty('--painel-alto', `${alto}px`);
+    // Abriu, fechou ou mudou de tamanho: enquanto ninguém mexeu na vista, a cena continua inteira no que sobra.
+    const mudou = Math.abs((S.painelAlto || 0) - alto) > 4;
+    S.painelAlto = alto;
+    if (mudou && S.enquadrada) { enquadrar(); redesenhar(); }
+    // O topo dele, mesmo recolhido: o que fica por cima, no meio (os itens ao alcance).
+    document.body.style.setProperty('--painel-topo', `${topo}px`);
   }
   window.addEventListener('resize', () => posicionarPainelTatico());
 
@@ -5479,9 +5521,10 @@
   window.Mesa = {
     ganchos, teclas, telaParaMundo, dentro, raioDe, podeMover, fazerPing, encaixarCanto, meioLivre, celular, abrirPainel, abrirCartaoNaBarra, abrirNota, renderFichas, renderNotaOpcoes, iniciais: initials,
     S, $, $$, esc, gm, op, aviso, store, redesenhar, grade, ctx, canvas, config,
-    ao, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
-    abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre
+    ao, extras, alvo: fn => alvos.push(fn), renderFichas, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
+    abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, verComo
   };
+  window.mesaVerComo.ligar(window.Mesa);
   // Os módulos vêm depois deste arquivo: a mesa conecta quando todos carregaram.
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => iniciar());
   else iniciar();

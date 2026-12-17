@@ -218,3 +218,25 @@ test('as cenas: a ordem, as fixadas e a miniatura, que vale até o mapa trocar',
   for (const [tipo, corpo] of [['cenas.ordem', { cenas: ids }], ['cena.fixar', { cena: ids[0] }], ['cena.miniatura', { cena: ids[0], midia: pequena }]]) recusado(await m.op(tipo, corpo, ana.cookie), 403);
   assert.equal((await m.pedir('/api/mesa/estado', { cookie: ana.cookie })).json.cenas, undefined, 'o jogador não recebe a lista');
 });
+
+test('desfazer e colar não mexem nos itens do chão: nada se dobra', async t => {
+  const { m, cena, capanga } = await mesaPronta(t);
+  const chao = async () => (await m.pedir('/api/mesa/estado')).json.itensNoChao.flatMap(monte => monte.itens.map(item => item.id)).sort();
+  certo(await m.op('itens.saquear', { token: capanga }));
+  const antes = await chao();
+  assert.ok(antes.length >= 1);
+  // A cópia de quem já foi saqueado também já foi: as armas não caem duas vezes.
+  const { tokens: [copia] } = certo(await m.op('tokens.colar', { cena, tokens: [{ token: capanga, x: 550, y: 550 }] }));
+  recusado(await m.op('itens.saquear', { token: copia }), 409);
+  certo(await m.op('tokens.apagar', { tokens: [capanga] }));
+  certo(await m.op('mapa.desfazer'));
+  recusado(await m.op('itens.saquear', { token: capanga }), 409);
+  certo(await m.op('mapa.desfazer'));
+  assert.equal(await tokenDe(m, copia), undefined);
+  assert.deepEqual(await chao(), antes, 'o chão continua igual');
+  // O saque não entra na pilha do desfazer do mapa.
+  const pilha = [];
+  for (;;) { const resposta = await m.op('mapa.desfazer'); if (resposta.status !== 200) break; pilha.push(resposta.json.resultado.texto); }
+  assert.ok(pilha.every(texto => !/saque|ite[mn]/i.test(texto)), pilha.join(' | '));
+  assert.deepEqual(await chao(), antes);
+});
