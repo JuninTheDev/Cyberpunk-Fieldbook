@@ -423,6 +423,15 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   // Os olhos de quem olha na cena: os tokens dele, mesmo caído (sem token, com a visão ligada, não vê ninguém), com o
   // alcance da visão em px.
   const olhoDe = (scene, item) => ({ x: item.x, y: item.y, alcance: emPx(scene, item.alcance ?? ALCANCE_PADRAO) });
+  // A visão do token: o alcance sem luz, em metros, e o modo (no 'escuro', o que está no alcance aparece claro, em tom
+  // frio). token.alcance é o nome antigo do alcance, e continua valendo.
+  const modoDaVisao = modo => (modo === 'escuro' ? 'escuro' : 'normal');
+  const visaoDoToken = token => ({ modo: modoDaVisao(token.modoVisao), alcance: token.alcance ?? ALCANCE_PADRAO });
+  function mudarVisao(token, visao) {
+    if (!visao || typeof visao !== 'object') return;
+    if (visao.alcance !== undefined) token.alcance = Math.round(real(visao.alcance, 0, 1000, token.alcance ?? ALCANCE_PADRAO));
+    if (visao.modo !== undefined) { if (modoDaVisao(visao.modo) === 'escuro') token.modoVisao = 'escuro'; else delete token.modoVisao; }
+  }
   const olhosDe = (viewer, scene) => scene.tokens.filter(item => item.dono && item.dono === viewer.conta).map(item => olhoDe(scene, item));
   const luzDaCena = scene => ({ global: !scene.luz || scene.luz.global !== false, escuridao: (scene.luz && scene.luz.escuridao) || 0 });
   // O jeito da luz que vai para a tela: a intensidade (alpha é o nome antigo) e, só quando há, o cone e a animação.
@@ -491,7 +500,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     if (gm || mine) {
       Object.assign(view, {
         move: token.move ?? null, personagem: token.personagem || null, escondido: Boolean(token.escondido),
-        alcance: token.alcance ?? ALCANCE_PADRAO, luz: token.luz || { claro: 0, penumbra: 0 },
+        alcance: token.alcance ?? ALCANCE_PADRAO, visao: visaoDoToken(token), luz: token.luz || { claro: 0, penumbra: 0 },
         sp: token.sp || null, armas: (token.armas || []).map(arma => armaParaVer(arma, campaignId)), lesoes: token.lesoes || [], deathSave: token.deathSave || 0,
         ...(token.sorte ? { sorte: token.sorte } : {}), ...(token.humanidade ? { humanidade: token.humanidade } : {}), ...(token.cromo ? { cromo: token.cromo } : {})
       });
@@ -1037,6 +1046,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       tamanho: int(input.tamanho, 1, 4, 1), escondido: Boolean(input.escondido), notas: '', midia: input.midia ? mediaArg(campaignId, input.midia) : '',
       alcance: Math.round(real(numero(input.alcance, ALCANCE_PADRAO), 0, 1000, ALCANCE_PADRAO)), luz: cleanLuzDoToken(input.luz)
     };
+    mudarVisao(base, input.visao);
     if (input.personagem) {
       const doc = readCharacter(campaignId, String(input.personagem));
       if (doc) {
@@ -1400,6 +1410,14 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       return {};
     } },
 
+    // O mestre pede o que quem joga com este token já viu da cena, para ver o mapa como ele (a tecla O). Só responde a ele.
+    'visao.como': { mestre: true, local: true, run({ state, viewer, body, connection, campaignId }) {
+      if (!connection) throw fail(409, 'Conexão da mesa não encontrada: recarregue a página.');
+      const { token, scene } = tokenArg(state, viewer, body.token);
+      sendEvent(connection, 'visao.como', { token: token.id, cena: scene.id, explorado: scene.visao && token.dono ? explorado.para(campaignId, scene, token.dono) : null });
+      return {};
+    } },
+
     'token.criar': { mestre: true, async run({ state, body, campaignId }) {
       const scene = sceneArg(state, body.cena);
       if (scene.tokens.length >= MAX_TOKENS) throw fail(400, `Até ${MAX_TOKENS} tokens por cena.`);
@@ -1528,6 +1546,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         if (body.midia !== undefined && token.tipo !== 'pj') token.midia = mediaArg(campaignId, body.midia);
         if (body.notas !== undefined) token.notas = block(body.notas, 2000);
         if (body.alcance !== undefined) token.alcance = Math.round(real(body.alcance, 0, 1000, token.alcance ?? ALCANCE_PADRAO));
+        mudarVisao(token, body.visao);
       }
       return { tokens: true };
     } },

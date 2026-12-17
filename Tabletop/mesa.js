@@ -133,6 +133,7 @@
     on('estado', data => { ligacao.className = 'ligacao ok'; ligacao.textContent = 'ao vivo'; aplicarEstado(data); });
     on('cena', data => { carregarCena(data.cena); renderTudo(); });
     on('cenas', data => { S.cenas = data.cenas; S.cenaAtiva = data.cenaAtiva; renderTopo(); renderCenaPainel(); });
+    on('visao.como', data => { if (S.cena && data.cena === S.cena.id) verComo(data); });
     on('token', data => { guardarToken(data); renderDepoisDeToken(data.id); });
     on('token.sumir', data => { tirarToken(data); if (S.selecionado === data.id) S.selecionado = null; renderDepoisDeToken(data.id); });
     on('nevoa', data => { if (S.cena && data.cena === S.cena.id) receberNevoa(data.tracos || []); });
@@ -294,6 +295,7 @@
       S.tokens.set(token.id, { ...token, vx: atual ? atual.vx : token.x, vy: atual ? atual.vy : token.y, sx: token.x, sy: token.y, anda: atual ? atual.anda : null, surgiu: -Infinity });
     }
     if (!S.tokens.has(S.selecionado)) S.selecionado = null;
+    if (S.como && !(mesma && S.tokens.has(S.como.token))) { S.como = null; setTimeout(() => avisarModulos('visao.como', null), 0); }
     S.arrasto = null;
     S.saindo = [];
     S.nevoaLocal = [];
@@ -380,27 +382,52 @@
   try { for (const chave of Object.keys(localStorage)) if (/^mesa:(explorado|visto):/.test(chave)) localStorage.removeItem(chave); } catch { /* sem armazenamento */ }
   const luzDaCena = () => (S.cena && S.cena.luz) || { global: true, escuridao: 0 };
   const metrosEmPx = metros => (Number(metros) || 0) / (grade().metros || 2) * grade().tamanho;
-  const usaVisao = () => Boolean(S.cena && S.cena.visao && !gm());
+  // O mestre vê tudo, menos no "ver como" (mesa-ver-como.js): aí o mapa aparece com os olhos de um token.
+  const verTudo = () => gm() && !S.como;
+  const usaVisao = () => Boolean(S.cena && S.cena.visao && !verTudo());
+  const ehOlho = token => (S.como ? S.como.ids.has(token.id) : token.meu);
+  // data: { token, explorado } do servidor, ou null para voltar a ver tudo.
+  function verComo(data) {
+    const token = data && S.tokens.get(data.token);
+    S.como = token ? { token: token.id, nome: nomeCurto(token.nome), ids: new Set(window.mesaVerComo.olhosDe([...S.tokens.values()], token)), explorado: data.explorado || null } : null;
+    prepararVisao();
+    avisarModulos('visao.como', data);
+    redesenhar();
+  }
+  // Os tokens e as notas que os olhos escolhidos veem agora (null: sem o "ver como", tudo). A conta só roda quando algo muda.
+  let vistosDe = {};
+  function vistosAgora() {
+    if (!S.como) return null;
+    const { cena } = S;
+    const tokens = [...S.tokens.values()];
+    const chave = JSON.stringify([S.como.token, S.visao.numero, S.visao.versao, tokens.map(token => [token.id, token.x, token.y, token.tamanho, token.escondido]), cena.nevoa && cena.nevoa.ativa && cena.nevoa.tracos.length, ambiente(), notasDaCena().map(nota => [nota.id, nota.x, nota.y, nota.mostrar])]);
+    if (vistosDe.chave !== chave || vistosDe.paredes !== cena.paredes) {
+      vistosDe = { chave, paredes: cena.paredes, ids: window.mesaVerComo.vistos({ VIS, visao: cena.visao, olhos: olhos(), ids: S.como.ids, paredes: cena.paredes || [], ambiente: ambiente(), quadrado: grade().tamanho, nevoaMostra }, { tokens, notas: notasDaCena() }) };
+    }
+    return vistosDe.ids;
+  }
   function prepararVisao(mesma = false) {
     vezesPreparada += 1;
     S.visao = { versao: 0, numero: vezesPreparada };
     S.luzQuer = 0;
     if (!mesma) motorDaLuz.esquecer();
-    if (!usaVisao()) return;
-    motorDaLuz.abrirExplorado(S.cena.explorado, S.cena.largura, S.cena.altura);
+    // O mestre no "ver como" já abriu o explorado quando pediu: a cena que volta igual não o apaga.
+    if (!usaVisao() || (S.como && mesma)) return;
+    motorDaLuz.abrirExplorado(S.como ? S.como.explorado : S.cena.explorado, S.cena.largura, S.cena.altura);
   }
   // Os olhos: os tokens do jogador, onde o servidor diz que estão, com o alcance da visão em px.
-  const olhos = () => [...S.tokens.values()].filter(token => token.meu).map(token => ({ x: token.sx ?? token.x, y: token.sy ?? token.y, alcance: metrosEmPx(token.alcance ?? 30) }));
-  const ambiente = () => ({ global: luzDaCena().global, luzes: ((S.cena && S.cena.luzes) || []).map(luz => ({ x: luz.x, y: luz.y, raio: Math.max(luz.claro, luz.penumbra) })) });
+  const olhos = () => [...S.tokens.values()].filter(ehOlho).map(token => ({ x: token.sx ?? token.x, y: token.sy ?? token.y, alcance: metrosEmPx(token.alcance ?? 30) }));
+  const luzesDaVista = () => ((S.cena && S.cena.luzes) || []).filter(luz => verTudo() || !luz.escondido);
+  const ambiente = () => ({ global: luzDaCena().global, luzes: luzesDaVista().map(luz => ({ x: luz.x, y: luz.y, raio: Math.max(luz.claro, luz.penumbra), ...(luz.angulo ? { angulo: luz.angulo, direcao: luz.direcao } : {}) })) });
   // Os olhos para desenhar: onde o token aparece na tela (a vista anda com ele), e não onde ele vai chegar.
-  const olhosNaTela = () => [...S.tokens.values()].filter(token => token.meu).map(token => {
+  const olhosNaTela = () => [...S.tokens.values()].filter(ehOlho).map(token => {
     const parado = (token.sx ?? token.x) !== token.x || (token.sy ?? token.y) !== token.y;
-    return { x: parado ? token.sx : token.vx, y: parado ? token.sy : token.vy, alcance: metrosEmPx(token.alcance ?? 30) };
+    return { x: parado ? token.sx : token.vx, y: parado ? token.sy : token.vy, alcance: metrosEmPx(token.alcance ?? 30), escuro: Boolean(token.visao && token.visao.modo === 'escuro') };
   });
   // As luzes para desenhar: a que o mestre está arrastando, no lugar do arrasto; a de um token, andando com ele.
   function luzesNaTela() {
     const usadas = new Set();
-    return ((S.cena && S.cena.luzes) || []).map(original => {
+    return luzesDaVista().map(original => {
       const luz = original.id ? luzVista(original) : original;
       let { x, y } = luz;
       let chave = luz.id || `c:${x},${y}`;
@@ -421,7 +448,7 @@
     S.luzEm = agora;
     S.luzQuer = motorDaLuz.desenhar({
       ctx, vista: S.vista, dpr: S.dpr, versao: `${S.visao.numero}:${S.visao.versao}`, luzes: luzesNaTela(), escuridao: luzDaCena().escuridao || 0,
-      global: luzDaCena().global, mestre: gm(), olhos: usaVisao() ? olhosNaTela() : null,
+      global: luzDaCena().global, mestre: verTudo(), olhos: usaVisao() ? olhosNaTela() : null,
       cena: { largura: cena.largura, altura: cena.altura, margem: margem(), quadrado: grade().tamanho, paredes: cena.paredes || [] }
     }, agora);
   }
@@ -430,7 +457,7 @@
     redesenhar();
   }
   function desenharAvisoDaVisao(px) {
-    if (!usaVisao() || [...S.tokens.values()].some(token => token.meu)) return;
+    if (!usaVisao() || [...S.tokens.values()].some(ehOlho)) return;
     const meio = meioLivre();
     rotulo('Nenhum token seu nesta cena: você vê só o que já explorou.', meio.x, meio.y, px, { tamanho: 13 });
   }
@@ -443,8 +470,9 @@
   function portasVisiveis() {
     const cena = S.cena;
     if (!cena) return [];
-    const portas = (cena.paredes || []).filter(parede => parede.porta);
-    if (gm()) return portas;
+    // A porta secreta (2), só o mestre.
+    const portas = (cena.paredes || []).filter(parede => parede.porta && (verTudo() || parede.porta !== 2));
+    if (verTudo()) return portas;
     const meus = olhos();
     const luz = ambiente();
     // A conta só roda quando algo muda (um olho, uma porta, uma luz, a névoa), e não a cada quadro.
@@ -725,7 +753,7 @@
     if (destaque && d.tipo !== 'livre') rotulo(MA.descrever(d, grade()), d.x, d.y - 34 * px, px, { borda: d.cor, tamanho: 12 });
   }
   function desenharAreas(px) {
-    for (const desenho of desenhosDaCena()) desenharUmaArea(areaVista(desenho), px, desenho.id === S.areaSel);
+    for (const desenho of desenhosDaCena()) if (verTudo() || !desenho.escondido) desenharUmaArea(areaVista(desenho), px, desenho.id === S.areaSel);
     if (S.areaPrevia) desenharUmaArea(S.areaPrevia, px, true);
   }
   // Depois dos tokens: o anel em quem está na área escolhida (ou na que está sendo desenhada).
@@ -743,7 +771,9 @@
 
   function desenharNotas(px) {
     const r = raioDaNota();
+    const vistos = vistosAgora();
     for (const original of notasDaCena()) {
+      if (vistos && !vistos.has(original.id)) continue;
       const nota = notaNaTela(original);
       const soMestre = nota.mostrar === 'mestre';
       const escolhida = gm() && S.ferramenta === 'notas' && S.notaSel === nota.id;
@@ -946,6 +976,7 @@
     const naFerramenta = gm() && S.ferramenta === 'net';
     for (const original of pontosDaCena()) {
       const ponto = pontoNaTela(original);
+      if (ponto.oculto && !verTudo()) continue;
       if (naFerramenta || S.pontoSobre === ponto.id) desenharAlcance(ponto, px);
       const escolhido = naFerramenta && S.pontoSel === ponto.id;
       const oculto = gm() && ponto.oculto;
@@ -1357,7 +1388,7 @@
     desenharGrade(px);
     desenharLuz(agora);
     if (S.nevoaCanvas) {
-      ctx.globalAlpha = gm() ? 0.55 : 1;
+      ctx.globalAlpha = verTudo() ? 0.55 : 1;
       ctx.drawImage(S.nevoaCanvas, 0, 0, cena.largura, cena.altura);
       ctx.globalAlpha = 1;
     }
@@ -1374,8 +1405,9 @@
       ctx.globalAlpha = Math.max(0, Math.min(1, 1 - (agora - fim) / SURGIR));
       desenharToken(token, token.vx, token.vy, agora, px);
     }
+    const vistos = vistosAgora();
     for (const token of tokensNaOrdem()) {
-      if ((S.arrasto && S.arrasto.token === token.id) || !tokenNaTela(token, px)) continue;
+      if ((S.arrasto && S.arrasto.token === token.id) || !tokenNaTela(token, px) || (vistos && !vistos.has(token.id))) continue;
       ctx.globalAlpha = Math.max(0, Math.min(1, (agora - token.surgiu) / SURGIR));
       desenharToken(token, token.vx, token.vy, agora, px);
     }
@@ -1392,12 +1424,14 @@
     desenharPings(agora, px);
     desenharCursores(agora, px);
     desenharCamada('topo', agora, px);
+    if (S.como) rotulo(`Vendo como ${S.como.nome} · a tecla O volta`, S.vista.x + canvas.width / S.dpr * px / 2, S.vista.y + 58 * px, px, { tamanho: 13, cor: '#0b0d0f', fundo: '#f8ef02' });
   }
   // Tiles: imagens e vídeos postos sobre o mapa (no Foundry, os objetos do cenário e os nós da NET). O escondido só o
   // mestre recebe, e vê pela metade.
   function desenharTiles(px) {
     for (const original of S.cena.tiles || []) {
       const tile = tileVisto(original);
+      if (tile.escondido && !verTudo()) continue;
       const item = midia(tile.imagem, tile.video);
       // Fora da tela (a diagonal, por causa do giro): nem desenha.
       if (!pronta(item) || !naTela(tile.x + tile.largura / 2, tile.y + tile.altura / 2, Math.hypot(tile.largura, tile.altura) / 2)) continue;
@@ -2207,6 +2241,7 @@
       areas: ['Áreas e desenhos · A', 'Arraste no mapa: o círculo (a explosão), o cone, a linha, o retângulo ou o traço livre. Clique num para escolher (mostra quem está dentro) e arraste para mover. Delete apaga. Todos na cena veem.'],
       notas: ['Notas · J', 'Clique no mapa para pôr uma nota (um handout ou uma página da wiki); clique numa para editar e arraste para mover. Delete apaga. "Quem vê" decide se os jogadores veem o alfinete.'],
       net: ['Pontos de acesso da NET · K', 'Clique no mapa para pôr um ponto de acesso; clique num para escolher (a arquitetura, o alcance, quem pode conectar) e arraste para mover. Delete apaga. No Mover, o jogador clica no ponto para conectar.'],
+      'ver-como': ['Ver como · O', 'O mapa aparece com os olhos do token escolhido: a visão, a névoa e o que a pessoa dele já explorou. De novo, volta a ver tudo.'],
       centralizar: ['A cena inteira · 0', 'Enquadra o mapa e os tokens na tela.'],
       'meu-token': ['O seu token · C', 'Leva a tela até o seu token e escolhe ele.']
     };
@@ -2383,7 +2418,8 @@
         <label class="campo cresce">Nome <input data-ap="nome" type="text" maxlength="40" value="${esc(token.nome)}"></label>
         <label class="campo">Tamanho <select data-ap="tamanho">${[1, 2, 3, 4].map(n => `<option value="${n}"${(token.tamanho || 1) === n ? ' selected' : ''}>${n} × ${n}</option>`).join('')}</select></label>
         <label class="campo">Cor <input data-ap="cor" type="color" value="${esc(token.cor)}"></label></div>
-        <div class="campo-linha"><label class="campo">Visão (m) <input data-ap="alcance" type="number" min="0" max="1000" step="1" value="${token.alcance ?? 30}" title="Até onde vê no escuro (sem a luz global)"></label>
+        <div class="campo-linha"><label class="campo">Visão (m) <input data-ap="alcance" type="number" min="0" max="1000" step="1" value="${token.alcance ?? 30}" title="Até onde vê sem luz nenhuma"></label>
+        <label class="campo">No escuro <select data-ap="modo-visao" title="Visão no escuro: o que está no alcance aparece claro, em tom frio"><option value="normal">normal</option><option value="escuro"${token.visao && token.visao.modo === 'escuro' ? ' selected' : ''}>enxerga</option></select></label>
         <label class="campo">Luz clara (m) <input data-ap="luz-claro" type="number" min="0" max="60" step="0.5" value="${(token.luz && token.luz.claro) || 0}"></label>
         <label class="campo">Penumbra (m) <input data-ap="luz-penumbra" type="number" min="0" max="60" step="0.5" value="${(token.luz && token.luz.penumbra) || 0}"></label></div>
         ${token.tipo === 'pj' ? '<p class="nota">A imagem do personagem é o retrato da ficha.</p>' : `<div class="campo-linha"><label class="campo cresce">Imagem <input data-ap="imagem" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>${token.imagem ? '<button class="link" type="button" data-cartao="sem-imagem">tirar a imagem</button>' : ''}</div>`}</details>`);
@@ -2853,6 +2889,7 @@
     if (event.target.matches('[data-cartao-notas]')) op('token.editar', { token: token.id, notas: event.target.value }).catch(() => {});
     const aparencia = event.target.dataset.ap;
     if (aparencia === 'alcance') { op('token.editar', { token: token.id, alcance: Number(event.target.value) || 0 }).catch(() => {}); event.target.blur(); }
+    if (aparencia === 'modo-visao') op('token.editar', { token: token.id, visao: { modo: event.target.value } }).catch(() => {});
     if (aparencia === 'luz-claro' || aparencia === 'luz-penumbra') {
       op('token.editar', { token: token.id, luz: { claro: Number($('#cartao [data-ap="luz-claro"]').value) || 0, penumbra: Number($('#cartao [data-ap="luz-penumbra"]').value) || 0 } }).catch(() => {});
       event.target.blur();
@@ -5422,8 +5459,9 @@
   window.Mesa = {
     S, $, $$, esc, gm, op, aviso, store, redesenhar, grade, ctx, canvas, config,
     ao, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
-    abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre
+    abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, verComo
   };
+  window.mesaVerComo.ligar(window.Mesa);
   // Os módulos vêm depois deste arquivo: a mesa conecta quando todos carregaram.
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => iniciar());
   else iniciar();
