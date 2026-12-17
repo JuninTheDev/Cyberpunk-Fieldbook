@@ -76,5 +76,6 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
   "ver como" (O). Conferida com fotos das 29 cenas, sem erro na tela. Falta: marcar parada no toque, e medir num celular.
 - **Parte 5, os itens:** pronta e juntada (2026-12-17): `mesa-itens.js` (servidor) e `mesa-itens-tela.js`. O item está na
   ficha ou no chão, nunca nos dois. G põe itens e baús (mestre); I abre o inventário da wiki por cima do mapa.
-- **Parte 6, gestos, listas e diário:** em andamento na `kouart/mesa-6-gestos`.
+- **Parte 6, gestos, listas e diário:** pronta e juntada (2026-12-17): vários tokens, desfazer e colar, 14 condições, listas
+  com arrastar e busca, e o diário (o bloco Segredo é cortado no servidor). Falta: a barra das cenas fixadas no celular.
 - **Parte 7, a prova de uma sessão:** falta.
