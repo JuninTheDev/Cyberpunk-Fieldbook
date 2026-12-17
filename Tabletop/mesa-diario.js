@@ -114,7 +114,9 @@ function limparHtml(entrada) {
     saida += `<${nome}>`;
   }
   while (abertas.length) fechar();
-  return saida.trim();
+  // Sobrou só texto: um parágrafo, como no texto sem marcas (limpar de novo não muda nada).
+  const pronta = saida.trim();
+  return pronta && !pronta.includes('<') ? `<p>${pronta}</p>` : pronta;
 }
 // O que o jogador lê: sem os blocos secretos. O texto já passou pelo limparHtml: "section" só existe como bloco secreto.
 function semSegredos(html) {
