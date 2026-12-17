@@ -75,10 +75,15 @@
   //   ao(evento, fn): um evento do servidor (o nome dele) ou da página ('estado', 'cena', 'token', 'fichas', 'selecao',
   //     'aba', 'ferramenta'), depois de o mesa.js tratar o dele;
   //   camada(lugar, fn): desenha no mapa, em px da cena: 'chao' (sobre os tiles), 'tokens' (sobre os tokens) ou 'topo';
+  //   alvo(fn): o que se clica no mapa; fn(ponto) devolve { abrir, mover, soltar } (mover e soltar, se ele arrasta) ou null;
+  //   extras: o HTML que um módulo acrescenta (a linha do inventário, o cartão do chat, o cartão do token);
   //   tecla(combinacao, fn): um atalho ('i', 'ctrl+z', 'shift+d'), fora dos campos; fn devolve false para não segurar.
   const ouvintes = new Map();
   const camadas = { chao: [], tokens: [], topo: [] };
   const teclas = new Map();
+  const alvos = [];
+  const extras = { cartoes: {} };
+  const alvoEm = ponto => { for (const fn of alvos) { const alvo = fn(ponto); if (alvo) return alvo; } return null; };
   const ao = (evento, fn) => { if (!ouvintes.has(evento)) ouvintes.set(evento, []); ouvintes.get(evento).push(fn); };
   const avisarModulos = (evento, data) => { for (const fn of ouvintes.get(evento) || []) { try { fn(data); } catch (error) { console.error(`Mesa (módulo): ${evento}`, error); } } };
   const desenharCamada = (lugar, agora, px) => { for (const fn of camadas[lugar]) { ctx.save(); try { fn({ ctx, agora, px, cena: S.cena }); } catch (error) { console.error(`Mesa (camada ${lugar})`, error); } ctx.restore(); } };
@@ -86,11 +91,12 @@
 
   // ---------------- Servidor ----------------
   const comCampanha = pathname => `${pathname}?campanha=${encodeURIComponent(S.campanha || '')}`;
-  async function op(tipo, dados = {}) {
+  // quieto: quem chamou mostra o erro do jeito dele.
+  async function op(tipo, dados = {}, { quieto = false } = {}) {
     const response = await fetch(comCampanha('/api/mesa/op'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo, conexao: S.conexao, ...dados }) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      aviso(data.erro || `A mesa recusou (${response.status}).`, 'erro');
+      if (!quieto) aviso(data.erro || `A mesa recusou (${response.status}).`, 'erro');
       throw new Error(data.erro || String(response.status));
     }
     return data;
@@ -1921,6 +1927,12 @@
       gesto = { tipo: 'parede', inicio: tela, a, b: a, perto: paredeEm(mundo) };
       return;
     }
+    // Itens: clique num monte abre (e arrastar move); no vazio, o mestre põe um novo ali.
+    if (S.ferramenta === 'itens' && gm()) {
+      const ponto = event.shiftKey ? dentro(mundo) : encaixar(mundo);
+      gesto = { tipo: 'pan-talvez', inicio: tela, vista: { ...S.vista }, alvo: alvoEm(mundo) || { abrir: () => avisarModulos('itens.novo', ponto) } };
+      return;
+    }
     // A porta: clique abre ou fecha; o mestre tranca e destranca com Shift.
     const porta = portaEm(mundo);
     if (porta) {
@@ -1930,14 +1942,15 @@
       return;
     }
     const token = tokenEm(mundo);
+    const alvo = alvoEm(mundo);
     if (token) {
       selecionar(token.id);
-      gesto = { tipo: 'token-talvez', token: token.id, inicio: tela, pode: podeMover(token), desloc: { x: mundo.x - token.vx, y: mundo.y - token.vy }, origem: { x: token.x, y: token.y } };
+      gesto = { tipo: 'token-talvez', alvo, token: token.id, inicio: tela, pode: podeMover(token), desloc: { x: mundo.x - token.vx, y: mundo.y - token.vy }, origem: { x: token.x, y: token.y } };
     } else {
       // Sem token: o clique (sem arrastar) num ponto de acesso conecta; num alfinete, abre a nota.
       const ponto = pontoEm(mundo);
       const nota = ponto ? null : notaEm(mundo);
-      gesto = { tipo: 'pan-talvez', inicio: tela, vista: { ...S.vista }, nota: nota ? nota.id : null, pontoNet: ponto ? ponto.id : null };
+      gesto = { tipo: 'pan-talvez', inicio: tela, vista: { ...S.vista }, nota: nota ? nota.id : null, pontoNet: ponto ? ponto.id : null, alvo: ponto || nota ? null : alvo };
     }
     // Segurar parado faz um ping (com Shift, o mestre traz todos).
     const shift = event.shiftKey;
@@ -1967,7 +1980,7 @@
       // O ponto de acesso sob o mouse mostra o alcance (no Mover e na ferramenta NET).
       const ponto = S.cena && !sobre && (S.ferramenta === 'mover' || S.ferramenta === 'net') ? pontoEm(mundo) : null;
       if ((ponto ? ponto.id : null) !== S.pontoSobre) { S.pontoSobre = ponto ? ponto.id : null; redesenhar(); }
-      const clicavel = S.cena && (ponto || (S.ferramenta === 'mover' && (portaEm(mundo) || (!sobre && notaEm(mundo)))) || (S.ferramenta === 'notas' && notaEm(mundo)));
+      const clicavel = S.cena && (ponto || (S.ferramenta === 'mover' && (portaEm(mundo) || (!sobre && notaEm(mundo)) || alvoEm(mundo))) || (S.ferramenta === 'notas' && notaEm(mundo)) || (S.ferramenta === 'itens' && alvoEm(mundo)));
       canvas.style.cursor = clicavel ? 'pointer' : sobre && podeMover(sobre) ? 'grab' : '';
       return;
     }
@@ -1981,7 +1994,12 @@
         gesto = { tipo: 'pan', inicio: gesto.inicio, vista: { ...S.vista }, moveu: true };
       }
     }
-    if (gesto.tipo === 'pan-talvez' && gesto.moveu) gesto.tipo = 'pan';
+    if (gesto.tipo === 'pan-talvez' && gesto.moveu) gesto.tipo = gesto.alvo && gesto.alvo.mover ? 'alvo-mover' : 'pan';
+    if (gesto.tipo === 'alvo-mover') {
+      gesto.ponto = event.shiftKey ? dentro(mundo) : encaixar(mundo);
+      gesto.alvo.mover(gesto.ponto);
+      return;
+    }
     if (gesto.tipo === 'luz-nova' && gesto.moveu) gesto = { tipo: 'pan', inicio: gesto.inicio, vista: gesto.vista, moveu: true };
     if (gesto.tipo === 'nota-nova' && gesto.moveu) gesto = { tipo: 'pan', inicio: gesto.inicio, vista: gesto.vista, moveu: true };
     if (gesto.tipo === 'ponto-novo' && gesto.moveu) gesto = { tipo: 'pan', inicio: gesto.inicio, vista: gesto.vista, moveu: true };
@@ -2059,7 +2077,9 @@
     if (gesto.tipo === 'pinca') { if (ponteiros.size < 2) gesto = null; return; }
     const atual = gesto;
     gesto = null;
-    if (atual.tipo === 'token' && S.arrasto) {
+    if (atual.alvo && !atual.moveu && !cancelar && ['token-talvez', 'pan-talvez'].includes(atual.tipo)) atual.alvo.abrir();
+    else if (atual.tipo === 'alvo-mover') atual.alvo.soltar(atual.ponto);
+    else if (atual.tipo === 'token' && S.arrasto) {
       const alvo = S.arrasto.alvo;
       const solto = S.arrasto.pos;
       S.arrasto = null;
@@ -2175,6 +2195,7 @@
     if ((tecla === 'l' || tecla === 'L') && gm()) return escolherFerramenta('luzes');
     if ((tecla === 'j' || tecla === 'J') && gm()) return escolherFerramenta('notas');
     if ((tecla === 'k' || tecla === 'K') && gm()) return escolherFerramenta('net');
+    if ((tecla === 'g' || tecla === 'G') && gm()) return escolherFerramenta('itens');
     if (tecla === 'a' || tecla === 'A') return escolherFerramenta('areas');
     if (tecla === '0') return enquadrar();
     if (tecla === 'c' || tecla === 'C') return irAoMeuToken();
@@ -2245,6 +2266,7 @@
       areas: ['Áreas e desenhos · A', 'Arraste no mapa: o círculo (a explosão), o cone, a linha, o retângulo ou o traço livre. Clique num para escolher (mostra quem está dentro) e arraste para mover. Delete apaga. Todos na cena veem.'],
       notas: ['Notas · J', 'Clique no mapa para pôr uma nota (um handout ou uma página da wiki); clique numa para editar e arraste para mover. Delete apaga. "Quem vê" decide se os jogadores veem o alfinete.'],
       net: ['Pontos de acesso da NET · K', 'Clique no mapa para pôr um ponto de acesso; clique num para escolher (a arquitetura, o alcance, quem pode conectar) e arraste para mover. Delete apaga. No Mover, o jogador clica no ponto para conectar.'],
+      itens: ['Itens e baús · G', 'Clique no mapa para pôr itens, dinheiro ou um recipiente; clique num para ver, trancar, esconder e mudar. Arraste para mover. O jogador pega o que está a 4 m dele.'],
       centralizar: ['A cena inteira · 0', 'Enquadra o mapa e os tokens na tela.'],
       'meu-token': ['O seu token · C', 'Leva a tela até o seu token e escolhe ele.']
     };
@@ -2254,7 +2276,7 @@
     }
   }
   function escolherFerramenta(nome) {
-    if (['nevoa', 'paredes', 'tiles', 'luzes', 'notas', 'net'].includes(nome) && !gm()) return;
+    if (['nevoa', 'paredes', 'tiles', 'luzes', 'notas', 'net', 'itens'].includes(nome) && !gm()) return;
     S.ferramenta = nome;
     for (const botao of $$('[data-ferramenta]')) botao.classList.toggle('ativa', botao.dataset.ferramenta === nome);
     canvas.className = nome === 'mover' ? '' : nome;
@@ -2402,6 +2424,7 @@
       if (token.hp && token.hp.atual < 1 && !token.morto) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="estabilizar">Estabilizar</button>');
       if (token.suprimido) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="suprimido">Tirar Suprimido</button>');
       acoes.push(`<button class="botao vazado pequeno" type="button" data-cartao="morto">${token.morto ? 'Não está morto' : 'Marcar morto'}</button>`);
+      if (extras.acoesDoToken) acoes.push(extras.acoesDoToken(token));
       acoes.push('<button class="botao vazado pequeno perigo" type="button" data-cartao="apagar">Tirar da cena</button>');
     }
     if (acoes.length) partes.push(`<div class="cartao-acoes">${acoes.join('')}</div>`);
@@ -3285,6 +3308,7 @@
 
   function htmlEntrada(entrada) {
     if (entrada.tipo === 'sistema') return `<li class="sistema" data-id="${esc(entrada.id)}">${esc(hora(entrada.quando))} · ${esc(entrada.texto)}</li>`;
+    if (extras.cartoes[entrada.tipo]) return extras.cartoes[entrada.tipo](entrada);
     if (entrada.tipo === 'luta') return htmlLuta(entrada);
     if (entrada.tipo === 'net') return htmlLuta(entrada, entrada.net || {}, 'luta net');
     if (entrada.tipo === 'chat') {
@@ -3531,7 +3555,8 @@
   function htmlDoInventario(ficha) {
     const mestre = gm();
     const itens = (ficha.jogo && ficha.jogo.itens) || [];
-    if (!itens.length) return '<p class="nota">Nenhum item na ficha.</p>';
+    const topo = extras.topoDoInventario ? extras.topoDoInventario(ficha) : '';
+    if (!itens.length) return `${topo}<p class="nota">Nenhum item na ficha.</p>`;
     const linha = item => {
       const detalhe = item.tipo === 'arma' && item.pente ? `pente ${item.pente.atual}/${item.pente.max}${item.municao ? ` · ${item.municao}` : ''}`
         : item.tipo === 'armadura' && item.sp ? [item.sp.cabeca ? `SP ${item.sp.cabeca} na cabeça` : '', item.sp.corpo ? `SP ${item.sp.corpo} no corpo` : ''].filter(Boolean).join(' · ') : '';
@@ -3539,9 +3564,10 @@
       const qtd = mestre && ['municao', 'item'].includes(item.tipo) ? `<input class="qtd" type="number" min="0" max="99999" value="${item.qtd}" data-qtd="${esc(item.id)}" data-ficha="${esc(ficha.id)}" aria-label="Quantidade: ${esc(item.nome)}">`
         : item.tipo === 'municao' || item.qtd !== 1 ? `<span class="qtd">×${item.qtd}</span>` : '';
       const uso = item.tipo === 'municao' ? '' : `<select data-uso="${esc(item.id)}" data-ficha="${esc(ficha.id)}" aria-label="Uso: ${esc(item.nome)}">${Object.entries(NOME_DO_USO).map(([valor, nome]) => `<option value="${valor}"${item.uso === valor ? ' selected' : ''}>${nome}</option>`).join('')}</select>`;
-      return `<li class="uso-${esc(item.uso || 'municao')}"><span class="info"><b>${esc(item.nome)}</b>${detalhe ? `<small>${esc(detalhe)}</small>` : ''}</span>${qtd}${uso}</li>`;
+      const extra = extras.itemDoInventario ? extras.itemDoInventario(ficha, item) : { botao: '', depois: '' };
+      return `<li class="uso-${esc(item.uso || 'municao')}"><span class="info"><b>${esc(item.nome)}</b>${detalhe ? `<small>${esc(detalhe)}</small>` : ''}</span>${qtd}${uso}${extra.botao}</li>${extra.depois}`;
     };
-    return `${GRUPOS_DO_INVENTARIO.map(([tipo, titulo]) => {
+    return `${topo}${GRUPOS_DO_INVENTARIO.map(([tipo, titulo]) => {
       const lista = itens.filter(item => item.tipo === tipo);
       return lista.length ? `<div class="grupo-npc">${titulo}</div><ul class="inventario">${lista.map(linha).join('')}</ul>` : '';
     }).join('')}<p class="nota">A armadura vestida dá o SP. Guardado fica fora da mesa (em casa, no carro): a arma guardada não aparece no ataque.</p>`;
@@ -3578,7 +3604,7 @@
     const caixa = $('#fichas');
     if (!S.eu) return;
     // Digitando um ajuste ou uma quantidade: não troca a ficha debaixo de quem digita (redesenha ao sair do campo).
-    if (caixa.contains(document.activeElement) && document.activeElement.matches('.ajuste input, .ajuste select, input.qtd, .instalar select')) { S.fichasPendentes = true; return; }
+    if (caixa.contains(document.activeElement) && document.activeElement.matches('.ajuste input, .ajuste select, input.qtd, .instalar select') && document.activeElement.isConnected) { S.fichasPendentes = true; return; }
     S.fichasPendentes = false;
     const foco = document.activeElement && caixa.contains(document.activeElement) ? document.activeElement.id : null;
     if (gm()) {
@@ -4068,6 +4094,7 @@
       el.innerHTML = '';
       el.className = 'pt-vazio';
       document.body.style.setProperty('--painel-alto', '0px');
+      document.body.style.setProperty('--painel-topo', '0px');
       if (antes) renderHud();
       return;
     }
@@ -4105,8 +4132,11 @@
       const rodape = $('#rodape').getBoundingClientRect();
       if (rodape.height && el.getBoundingClientRect().left < rodape.right + 8) el.style.bottom = `${estilo.base + Math.round(rodape.height) + 8}px`;
     }
+    const topo = estilo.posicao === 'livre' ? 0 : Math.round(canvas.getBoundingClientRect().bottom - el.getBoundingClientRect().top);
     const alto = painelRecolhido() || estilo.posicao === 'livre' ? 0 : Math.round(el.getBoundingClientRect().height) + estilo.base + 8;
     document.body.style.setProperty('--painel-alto', `${alto}px`);
+    // O topo dele, mesmo recolhido: o que fica por cima, no meio (os itens ao alcance).
+    document.body.style.setProperty('--painel-topo', `${topo}px`);
   }
   window.addEventListener('resize', () => posicionarPainelTatico());
 
@@ -5458,7 +5488,7 @@
   }, true);
   window.Mesa = {
     S, $, $$, esc, gm, op, aviso, store, redesenhar, grade, ctx, canvas, config,
-    ao, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
+    ao, extras, alvo: fn => alvos.push(fn), renderFichas, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
     abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre
   };
   // Os módulos vêm depois deste arquivo: a mesa conecta quando todos carregaram.

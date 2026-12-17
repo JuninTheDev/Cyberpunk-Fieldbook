@@ -483,7 +483,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     }
     if (gm) {
       Object.assign(view, { notas: token.notas || '', dono: token.dono || null, ref: token.ref ?? null });
-      if (token.tipo === 'npc') Object.assign(view, { npc: token.npc, stats: token.stats, pericias: token.pericias });
+      if (token.tipo === 'npc') Object.assign(view, { ...(token.saqueado ? { saqueado: true } : {}), npc: token.npc, stats: token.stats, pericias: token.pericias });
     }
     return view;
   }

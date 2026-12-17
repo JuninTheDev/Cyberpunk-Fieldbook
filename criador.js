@@ -2415,7 +2415,8 @@
     if (eyebrow && activeCampaign()) eyebrow.textContent = `${activeCampaign().name} / personagem`;
     const lede = content.querySelector('.lede');
     if (lede) lede.innerHTML = parts.lede;
-    const saved = helpers.storage ? helpers.storage.get('ficha-aba') : null;
+    // ?aba= vem da mesa da wiki, que abre a ficha já no inventário, sem trocar a aba lembrada.
+    const saved = new URLSearchParams(location.search).get('aba') || (helpers.storage ? helpers.storage.get('ficha-aba') : null);
     const current = SHEET_TABS.some(([key]) => key === saved) ? saved : 'resumo';
     const panel = (key, html) => `<div class="cc-sheet-panel" data-cc-panel="${key}" role="tabpanel"${key === current ? '' : ' hidden'}>${html}</div>`;
     root.innerHTML = `<p class="cc-toolbar"><button class="action ghost" type="button" data-cc-edit>Editar</button><button class="action ghost" type="button" data-cc-shop>Loja</button><button class="action ghost" type="button" data-cc-print>Imprimir ou salvar em PDF</button><button class="action ghost" type="button" data-cc-back>Personagens</button></p>
