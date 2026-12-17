@@ -7,6 +7,7 @@
   <title>Mesa · Night City Fieldbook</title>
   <link rel="icon" href="/icones/icone.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/mesa.css">
+  <link rel="stylesheet" href="/mesa-gestos.css">
 </head>
 <body>
   <main class="mesa">
@@ -28,7 +29,7 @@
         <a class="marca" href="/" title="Voltar para a wiki"><span>NIGHT CITY</span> <b>FIELDBOOK</b></a>
         <label class="campo">Campanha <select id="campanha" class="topo-campo" hidden></select><span id="campanha-nome" class="campanha-chip"></span></label>
         <button id="conta" class="botao vazado pequeno" type="button" hidden></button>
-        <p class="nota atalhos"><b>B</b> barra lateral · <b>0</b> a cena inteira · <b>C</b> o seu token · <b>Esc</b> solta</p>
+        <p class="nota atalhos"><b>B</b> barra lateral · <b>0</b> a cena inteira · <b>C</b> o seu token · <b>?</b> todos os atalhos</p>
       </div>
       <!-- Embaixo, à esquerda (como a lista de jogadores do Foundry): a conexão, quem está na mesa e o som. -->
       <div class="rodape" id="rodape">
@@ -319,7 +320,9 @@
   <script src="/mesa-painel.js"></script>
   <script src="/mesa-areas.js"></script>
   <script src="/mesa-net.js"></script>
+  <script src="/mesa-condicoes.js"></script>
   <script src="/mesa.js"></script>
   <script src="/mesa-entrada.js"></script>
+  <script src="/mesa-gestos.js"></script>
 </body>
 </html>
