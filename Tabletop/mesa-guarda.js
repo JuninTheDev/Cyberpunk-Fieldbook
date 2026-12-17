@@ -110,3 +110,5 @@ module.exports = function criarGuarda(pasta) {
     }
   };
 };
+// A escrita de um arquivo só (o temporário e a troca), para quem guarda ao lado da mesa (mesa-nevoa.js).
+module.exports.escrever = escrever;

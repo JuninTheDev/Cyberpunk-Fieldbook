@@ -335,11 +335,12 @@
   // ---------------- Luz e visão ----------------
   // Com a visão ligada, o jogador vê o que os tokens dele veem (mesa-visao.js, a mesma conta do servidor, que nem manda
   // os tokens fora da vista). Sem a luz global, cada token vê o alcance dele e o que uma luz ilumina. O que ele já viu
-  // fica na penumbra; o mestre manda esquecer. O desenho da luz, da escuridão e da vista está em mesa-luz-tela.js.
+  // fica na penumbra: quem guarda é o servidor, por conta (mesa-nevoa.js), e o mestre manda esquecer. O desenho da luz, da escuridão e da vista está em mesa-luz-tela.js.
   const VIS = window.mesaVisao;
   const motorDaLuz = window.mesaLuzTela.novo();
   let vezesPreparada = 0;
-  const chaveExplorado = () => `visto:${S.campanha || ''}:${S.cena ? S.cena.id : ''}:${(S.eu && S.eu.conta) || ''}`;
+  // O explorado que ficava neste navegador (até 2026-12) agora é do servidor: sai daqui.
+  try { for (const chave of Object.keys(localStorage)) if (/^mesa:(explorado|visto):/.test(chave)) localStorage.removeItem(chave); } catch { /* sem armazenamento */ }
   const luzDaCena = () => (S.cena && S.cena.luz) || { global: true, escuridao: 0 };
   const metrosEmPx = metros => (Number(metros) || 0) / (grade().metros || 2) * grade().tamanho;
   const usaVisao = () => Boolean(S.cena && S.cena.visao && !gm());
@@ -349,9 +350,7 @@
     S.luzQuer = 0;
     if (!mesma) motorDaLuz.esquecer();
     if (!usaVisao()) return;
-    let salvo = null;
-    try { salvo = JSON.parse(store.get(chaveExplorado())); } catch { /* nada guardado */ }
-    motorDaLuz.abrirExplorado(salvo, S.cena.largura, S.cena.altura);
+    motorDaLuz.abrirExplorado(S.cena.explorado, S.cena.largura, S.cena.altura);
   }
   // Os olhos: os tokens do jogador, onde o servidor diz que estão, com o alcance da visão em px.
   const olhos = () => [...S.tokens.values()].filter(token => token.meu).map(token => ({ x: token.sx ?? token.x, y: token.sy ?? token.y, alcance: metrosEmPx(token.alcance ?? 30) }));
@@ -388,12 +387,8 @@
       global: luzDaCena().global, mestre: gm(), olhos: usaVisao() ? olhosNaTela() : null,
       cena: { largura: cena.largura, altura: cena.altura, margem: margem(), quadrado: grade().tamanho, paredes: cena.paredes || [] }
     }, agora);
-    if (!usaVisao()) return;
-    const mapa = motorDaLuz.explorado();
-    if (mapa && !S.visao.timer) S.visao.timer = setTimeout(() => { S.visao.timer = null; store.set(chaveExplorado(), JSON.stringify(window.mesaExplorado.empacotar(mapa))); }, 4000);
   }
   function esquecerExplorado() {
-    store.set(chaveExplorado(), '');
     if (usaVisao()) motorDaLuz.abrirExplorado(null, S.cena.largura, S.cena.altura);
     redesenhar();
   }

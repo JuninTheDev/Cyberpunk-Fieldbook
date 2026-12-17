@@ -20,7 +20,7 @@ const PONTOS = 24;
 const PONTOS_NA_CENA_PESADA = 6;
 const CENA_PESADA = 1500;
 
-module.exports = function createExplorado({ dirDaMesa, writeJsonAtomic, olhoDe, ambienteDaConta, sceneById, tableOf }) {
+module.exports = function createExplorado({ dirDaMesa, escrever, olhoDe, ambienteDaConta, sceneById, tableOf }) {
   // Por campanha: as cenas abertas na memória e a fila do que falta calcular.
   const mesas = new Map();
   const mesaDe = campanha => mesas.get(campanha) || mesas.set(campanha, { cenas: new Map(), fila: [], timer: null }).get(campanha);
@@ -57,7 +57,7 @@ module.exports = function createExplorado({ dirDaMesa, writeJsonAtomic, olhoDe, 
     registro.gravando = registro.gravando.then(async () => {
       if (!Object.keys(contas).length) { fs.rmSync(file, { force: true }); return; }
       fs.mkdirSync(path.dirname(file), { recursive: true });
-      await writeJsonAtomic(file, { formato: 1, cena: registro.id, largura: registro.largura, altura: registro.altura, contas });
+      await escrever(file, JSON.stringify({ formato: 1, cena: registro.id, largura: registro.largura, altura: registro.altura, contas }));
     }).catch(error => console.error(`Mesa: não gravou ${file} (${error.message}).`));
     return registro.gravando;
   }
@@ -114,10 +114,11 @@ module.exports = function createExplorado({ dirDaMesa, writeJsonAtomic, olhoDe, 
     const registro = cenaDe(campanha, scene);
     const paredes = assinatura(scene.paredes || []);
     const maximo = (scene.paredes || []).length > CENA_PESADA ? PONTOS_NA_CENA_PESADA : PONTOS;
+    const ambientes = new Map();
     for (const token of scene.tokens) {
       if (!token.dono) continue;
       const olho = olhoDe(scene, token);
-      const ambiente = ambienteDaConta(token.dono, scene);
+      const ambiente = ambientes.get(token.dono) || ambientes.set(token.dono, ambienteDaConta(token.dono, scene)).get(token.dono);
       const caminho = movimentos && movimentos[token.id];
       const chave = JSON.stringify([olho, paredes, ambiente]);
       if (registro.chaves.get(token.id) === chave) continue;
@@ -129,9 +130,9 @@ module.exports = function createExplorado({ dirDaMesa, writeJsonAtomic, olhoDe, 
   }
 
   // ---------------- O que a mesa usa ----------------
-  // O explorado de uma conta numa cena, pronto para mandar, ou null (nada visto, ou a cena sem a visão).
+  // O explorado de uma conta numa cena, pronto para mandar, ou null (nada visto).
   function para(campanha, scene, conta) {
-    if (!conta || !scene.visao) return null;
+    if (!conta) return null;
     conferir(campanha);
     terminar(campanha);
     const mapa = cenaDe(campanha, scene).contas.get(conta);
