@@ -30,6 +30,7 @@ const createCombat = require('./mesa-combate');
 const createLuta = require('./mesa-luta');
 const createNet = require('./mesa-netrun');
 const createAudio = require('./mesa-audio');
+const createItens = require('./mesa-itens');
 const V = require('./mesa-visao');
 const P = require('./mesa-painel');
 // As partes novas do servidor (a fase 1 da mesa nova, 2026-12): cada uma é uma função que recebe o contexto da mesa (as
@@ -37,7 +38,7 @@ const P = require('./mesa-painel');
 const createGestos = require('./mesa-gestos-servidor');
 const createDiario = require('./mesa-diario');
 const MC = require('./mesa-condicoes');
-const MODULOS = [createGestos, createDiario];
+const MODULOS = [createItens, createGestos, createDiario];
 
 const ROUTES = /^\/api\/mesa(\/|$)/;
 // Uma cena importada do Foundry (paredes, tiles, tokens) passa de 64 KB; o resto é bem menor.
@@ -1316,8 +1317,10 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     isGm, canControl, tokenArg, sceneArg, naCena, sceneById, sceneIdOf, tokenFor, buildToken, fogShows, vePonto, olhosDe, ambienteDe,
     readCharacter, readCharacters, sheetOf, combatFields, catalog, writeSheet, writeCharacter, refreshTokensOf, characterArg, gravando, fichas,
     addEntry, systemEntry, authorOf, connections, sendEvent, sendCards, broadcast, save, tableOf, mediaArg, mediaUrl, idFor, wikiData, cleanNpc,
-    ajuda: combatFlow.ajuda, combate: { keepTurn, sortInitiative }, operacoes: () => OPERATIONS, V, R
+    ajuda: combatFlow.ajuda, combate: { keepTurn, sortInitiative }, operacoes: () => OPERATIONS, V, R, gravarJa: campaignId => flushTable(tableOf(campaignId)), ajusteDoDinheiro: (doc, delta, motivo) => characterGame.ajuste(doc, 'dinheiro', { delta, motivo })
   }));
+  // A conexão que mudou de cena sozinha (o mestre olhando outra) recebe o que os módulos mostram nela.
+  const enviarModulos = (connection, state) => { for (const modulo of modulos) if (modulo.enviar) modulo.enviar(connection, state); };
   const diarioDaNota = modulos.map(modulo => modulo.daNota).find(Boolean);
 
   // mestre: só o mestre. local: só mexe na conexão de quem pediu (não grava nem avisa ninguém).
@@ -1356,6 +1359,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       // As notas do mapa. Trocar a cena troca as que vieram do Foundry: as que o mestre fez aqui ficam, e os desenhos também.
       scene.notas = [...((anterior && anterior.notas) || []).filter(nota => !nota.importada), ...(Array.isArray(input.notas) ? input.notas : []).filter(nota => nota && typeof nota === 'object').map(nota => ({ ...cleanNota(campaignId, nota), importada: true }))].slice(0, MAX_NOTES);
       if (anterior && anterior.desenhos) scene.desenhos = anterior.desenhos;
+      if (anterior && anterior.itens) scene.itens = anterior.itens;
       if (anterior) {
         state.cenas[state.cenas.indexOf(anterior)] = scene;
         if (state.combate && state.combate.cena === scene.id) state.combate = null;
@@ -1381,6 +1385,9 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     } },
     'cena.apagar': { mestre: true, run({ state, body }) {
       const scene = sceneArg(state, body.cena);
+      // O que os personagens largaram no chão é deles: apagar a cena sumiria com isso sem ninguém ver.
+      const deixados = (scene.itens || []).flatMap(monte => monte.itens.filter(item => item.de));
+      if (deixados.length) throw fail(409, `Há ${deixados.length === 1 ? 'um item de personagem' : `${deixados.length} itens de personagens`} no chão desta cena: recolha ou apague antes.`);
       state.cenas = state.cenas.filter(item => item !== scene);
       const wasActive = state.cenaAtiva === scene.id;
       if (wasActive) state.cenaAtiva = state.cenas.length ? state.cenas[0].id : null;
@@ -1400,6 +1407,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       const scene = sceneById(state, sceneIdOf(connection, state));
       if (!scene) connection.vistos = new Map();
       sendEvent(connection, 'cena', { cena: scene ? sceneFor(connection.viewer, scene, campaignId, connection) : null });
+      enviarModulos(connection, state);
       return {};
     } },
 
