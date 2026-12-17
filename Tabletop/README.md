@@ -97,10 +97,11 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - **Cena importada do Foundry:** vem com os tiles (o tile escondido só o mestre vê, pela metade) e com as paredes, as portas, as luzes e a luz da cena.
 - **Paredes** (ferramenta W): arraste para desenhar parede, porta, porta secreta ou janela (vê, não passa). A ponta gruda na grade e nas outras paredes; Shift solta.
   - Clique numa parede para trocar o tipo ou apagar (Delete).
-  - **Visão pelas paredes** (aba Cena): cada jogador vê só o que os tokens dele veem. **Esquecer o explorado** apaga a penumbra de todos.
+  - **Visão pelas paredes** (aba Cena): cada jogador vê só o que os tokens dele veem. **Esquecer o explorado** apaga a penumbra de todos. O explorado de cada jogador fica no servidor: aparece igual em outro aparelho.
+  - **Ver como** (o olho na barra, ou a tecla O): o mapa aparece com os olhos do token escolhido (a visão, a névoa e o que a pessoa dele já explorou). De novo, volta a ver tudo.
 - **Portas:** clique no ícone abre e fecha; com Shift, tranca. A porta secreta só você vê.
 - **Luz** (aba Cena): **Luz global** deixa a cena toda clara. Sem ela, cada token vê o alcance da visão dele (30 m, se você não mudar) e o que as luzes iluminam. **Escuridão** escurece a tela de todos; as luzes abrem clareiras.
-  - **Luzes** (ferramenta L): clique no mapa para pôr uma, com a luz clara, a penumbra (em metros) e a cor; clique numa para escolher, arraste para mover, Delete apaga. A escondida só você vê.
+  - **Luzes** (ferramenta L): clique no mapa para pôr uma, com a luz clara, a penumbra (em metros) e a cor; clique numa para escolher, arraste para mover, Delete apaga. A escondida só você vê. O ângulo faz o cone (a direção 0 aponta para baixo e gira no sentido do relógio), e a luz pode tremular, pulsar ou falhar como neon.
 - **Veículos:** a ficha de NPC do tipo Veículo (a moto do Foundry já vem assim) entra na cena com o SDP no lugar do HP, os assentos e 2 quadrados.
   - **Embarcar:** arraste o seu token para cima do veículo (ou **Entrar** no cartão, a até 2 quadrados). Cabe o número de assentos; o mestre embarca de qualquer lugar.
   - **Dentro:** o token fica no lugar do veículo (o alcance, a visão e o combate contam dali), aparece menor por cima dele e anda junto. O primeiro a entrar dirige; **Dirigir** no cartão troca.
@@ -164,7 +165,7 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - **Do Foundry:** a importação traz os atores que não são a ficha da wiki sem mudança: as variantes (a MaxTac, os Tyger Claws), os feitos à mão (Dan, Elias Varga), o Cyberpsycho, o Black ICE Wisp e a moto. Ficam de fora os personagens (Qyan entra pela ficha da wiki), os mooks iguais aos do livro, o contêiner vazio e o modelo de Black ICE do sistema.
   - Também há o token livre: um drone, um carro, uma porta.
 - **Cartão do token** (aba Token): mexa no HP (−5, −1, +1, +5 ou o número), esconda ou mostre, veja as armas do NPC, escreva uma nota (só sua), **Atualizar da ficha** e tire da cena.
-  - **Aparência:** nome, tamanho (1 × 1 a 4 × 4), cor, imagem, alcance da visão e a luz que o token leva. O personagem usa o retrato da ficha.
+  - **Aparência:** nome, tamanho (1 × 1 a 4 × 4), cor, imagem, alcance da visão, se enxerga no escuro (o que está no alcance aparece claro, em tom frio) e a luz que o token leva. O personagem usa o retrato da ficha.
 - **Névoa** (ferramenta N): pinte para revelar; com Alt, cobre. Revelar tudo e Cobrir tudo ficam na aba Cena.
 - **Combate:** a iniciativa (REF + 1d10) sai para todos os tokens não escondidos.
   - Empates rolam de novo.
@@ -195,6 +196,7 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
 **Jogador**
 
 - Vê só a cena aberta e arrasta o próprio token (as setas movem um quadrado).
+  - **Dar a volta:** no arrasto, Espaço ou o botão direito marca uma parada e Backspace tira. A linha muda de cor ao passar do MOVE (andar) e do dobro dele (correr). Nenhum trecho atravessa parede.
 - **Ao arrastar:** a distância aparece contra o MOVE (anda MOVE × 2 m, corre o dobro), em verde, amarelo ou vermelho.
 - **Régua** (R): quadrados, metros e a DV por alcance de pistola, SMG, espingarda, rifle de assalto e sniper (a tabela da wiki).
 - **Áreas e desenhos** (A): o círculo da granada, o cone, a linha, o retângulo e o traço livre; clicar numa mostra quem está dentro. Você mexe só nas suas.
@@ -315,7 +317,7 @@ Está no [ROADMAP.md](ROADMAP.md), em ordem. O mais importante:
 - **Cyberware:** retirar ainda é à mão (a Humanidade e o dinheiro pelo ajuste da ficha). O lado da base é o que o jogador escolheu no pedido.
 - **Luta:** a arma tomada no desarme continua na ficha de quem perdeu, marcada com quem ficou (o mestre decide depois). A mesa não conta as Ações (o golpe no lugar dos 2 ataques, o Levantar-se, o Escudo humano) nem larga a arma do Braço quebrado.
 - **Cobertura:** a mesa não conta o HP da cobertura. O que atravessa cobertura (a carga Tech, o ricochete) aparece como nota no cartão, e o mestre decide.
-- **Luz em cone e modos de visão:** a luz em cone vira círculo, e não há visão no escuro do cyberware (o mestre aumenta o alcance no cartão).
+- **Modos de visão:** só a normal e a no escuro. O mestre escolhe no cartão: o cyberware da ficha ainda não liga sozinho.
 - **Imagem do mapa:** o mapa inteiro vai para os jogadores, e a névoa e a sombra da visão só cobrem na tela, como no Foundry.
 
 ## Arquivos fora desta pasta (mudados para a ficha de jogo)
@@ -370,6 +372,10 @@ A mesa faz parte da wiki oficial desde a parte 1 da mesa nova (2026-12, o [FASE-
 | `mesa-painel.js` | O Painel Tático: o estado do retrato, a imagem de cada estado, o efeito de ferimento, os temas e o estilo, e o código de estilo (o mesmo PT1: do módulo do Foundry). Vai para o servidor e para o navegador. |
 | `mesa-areas.js` | As áreas e os desenhos: quem está dentro do círculo, do cone, da linha e do retângulo, o contorno, o clique no traço livre e a medida em metros. Vai para o navegador e para os testes. |
 | `mesa-visao.js` | A conta da visão e da luz (quem vê o quê, a porta, o passo, o que a luz alcança, o polígono da sombra), com o índice das paredes. Vai para o servidor e para o navegador. |
+| `mesa-luz.js`, `mesa-luz-tela.js` | A luz: a conta (a queda, a cor, o cone, as animações), nos dois lados, e o desenho no navegador (a luz, a vista, a visão no escuro e a penumbra do explorado). |
+| `mesa-explorado.js`, `mesa-nevoa.js` | O explorado: a conta das células, nos dois lados, e o que o servidor guarda de cada conta (`mesa/<campanha>/explorado/<cena>.json`). |
+| `mesa-caminho.js` | O caminho de um token: as paradas, os metros, a faixa do MOVE, o deslizar na tela e o pedaço que cada um vê passar. |
+| `mesa-token-tela.js`, `mesa-ver-como.js` | O desenho do token (o corpo pronto, os anéis, o HP, o nome) e o "ver como" do mestre. |
 | `mesa.html`, `mesa.js`, `mesa.css` | A página da mesa: canvas (mapa ou vídeo, tiles, grade, névoa, visão, portas, tokens), ferramentas, painel (Rolagens com o chat, Combate, Fichas/Personagem, Áudio, Cena) e celular. Vão para os jogadores: nada de segredo aqui. |
 | `importar-foundry.js` | Traz as cenas, as playlists, a biblioteca do yt-jukebox e os atores (as fichas de NPC do mestre) de um mundo do Foundry (de um backup `.tar` ou da pasta Data) pela API da mesa. |
 | `testar.js`, `testar-mesa.bat` | A wiki de verdade (o `server.js`, sem mudar nada nele) com a mesa junto e dados de teste. |

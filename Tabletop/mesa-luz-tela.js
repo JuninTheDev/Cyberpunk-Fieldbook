@@ -164,6 +164,8 @@
         if (zoom && vaga.figura && lado < querLado) falta = true;
         const forma = `${luz.x.toFixed(1)},${luz.y.toFixed(1)},${raio},${luz.claro},${luz.cor || ''},${luz.angulo || 360},${luz.direcao || 0}`;
         if (vaga.versao === versao && vaga.forma === forma && vaga.lado >= lado) continue;
+        // Sem tempo neste quadro (a vista custou caro): nem confere, fica para o próximo.
+        if (!limite && vaga.figura && !luz.andando) { falta = true; continue; }
         const { perto, marca } = VIS.pertoDe(cena.paredes, luz, raio + quadrado * 0.2, VIS.LUZ);
         if (vaga.forma === forma && vaga.marca === marca && vaga.lado >= lado) { vaga.versao = versao; continue; }
         // A luz que anda (a de um token, a que o mestre arrasta) não espera: ficaria para trás.
@@ -250,7 +252,8 @@
       const andou = p.olhos && cuidarDosOlhos(p.olhos, cena, p.versao, agora);
       esperas = andou && performance.now() - comeco >= LIMITE_POR_QUADRO / 2 && esperas < 3 ? esperas + 1 : 0;
       const falta = cuidarDasLuzes(p.luzes, cena, p.versao, agora, e, esperas ? 0 : LIMITE_POR_QUADRO);
-      if (p.olhos) marcarExplorado(p.global); else olhos = null;
+      // O explorado espera as luzes ficarem prontas: marcar a cada uma que entra custava quadros num aparelho lento.
+      if (!p.olhos) olhos = null; else if (!falta || (explorado && explorado.sujo)) marcarExplorado(p.global);
 
       const calma = calmo.matches;
       const animadas = !calma && p.luzes.some(luz => luz.animacao);
