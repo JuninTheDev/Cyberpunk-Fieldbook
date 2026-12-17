@@ -378,7 +378,7 @@ try {
   tablePage = require('./Tabletop/pagina').carregarPagina();
   tableApi = createTableApi({
     dataDir: charactersDataDir, charactersDir: path.join(charactersDataDir, 'personagens'), wikiDir: root,
-    who: characterApi.who, campaigns: characterApi.campaigns, updateCharacter: characterApi.updateCharacter,
+    who: characterApi.who, campaigns: characterApi.campaigns, updateCharacter: characterApi.updateCharacter, fichas: characterApi,
     send, writeJsonAtomic, versao: tablePage.versao, discoMinimoLivre
   });
 } catch (error) {
