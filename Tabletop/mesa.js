@@ -890,6 +890,7 @@
     $('#nota-link').value = nota.link;
     $('#nota-mostrar').value = nota.mostrar;
     $('#nota-cor').value = nota.cor;
+    avisarModulos('lista', 'nota');
   }
   function apagarNotaEscolhida() {
     const nota = notaEscolhida();
@@ -927,6 +928,7 @@
       ${nota.texto ? `<p class="nota-janela-texto">${esc(nota.texto)}</p>` : ''}
       ${nota.link || gm() ? `<div class="nota-janela-acoes">${nota.link ? `<a class="botao vazado pequeno" href="/${esc(nota.link)}" target="_blank" rel="noopener">Abrir na wiki ↗</a>` : ''}${gm() ? `<button class="botao pequeno" type="button" data-nota-mostrar="${esc(nota.id)}">Mostrar a todos</button>` : ''}</div>` : ''}`;
     janela.hidden = false;
+    avisarModulos('nota.aberta', nota);
   }
   function fecharNota() {
     S.notaAberta = null;
@@ -2981,7 +2983,7 @@
     if (lembrar) store.set('barra', aberta ? 'aberta' : 'recolhida');
   }
   window.matchMedia('(max-width: 820px)').addEventListener('change', () => barraAberta(S.barraAberta, { lembrar: false }));
-  const nomeDaAba = nome => (nome === 'fichas' ? (gm() ? 'Fichas' : 'Personagem') : { rolagens: 'Chat', combate: 'Combate', token: 'Token', audio: 'Áudio', cena: 'Cena', net: 'NET' }[nome] || '');
+  const nomeDaAba = nome => (nome === 'fichas' ? (gm() ? 'Fichas' : 'Personagem') : { rolagens: 'Chat', combate: 'Combate', token: 'Token', audio: 'Áudio', cena: 'Cena', net: 'NET', diario: 'Diário' }[nome] || '');
   const abaVisivel = nome => barraVisivel() && $(`.abas [data-aba="${nome}"]`).classList.contains('ativa');
   // A bolinha da aba some quando a aba fica à vista.
   function limparSelos() {
@@ -5519,7 +5521,7 @@
     if (fn && fn(event) !== false) { event.preventDefault(); event.stopImmediatePropagation(); }
   }, true);
   window.Mesa = {
-    ganchos, teclas, telaParaMundo, dentro, raioDe, podeMover, fazerPing, encaixarCanto, meioLivre, celular, abrirPainel, abrirCartaoNaBarra, abrirNota, renderFichas, renderNotaOpcoes, iniciais: initials,
+    ganchos, teclas, telaParaMundo, dentro, raioDe, podeMover, fazerPing, encaixarCanto, meioLivre, celular, abrirPainel, abrirCartaoNaBarra, abrirNota, renderNotaOpcoes, iniciais: initials,
     S, $, $$, esc, gm, op, aviso, store, redesenhar, grade, ctx, canvas, config,
     ao, extras, alvo: fn => alvos.push(fn), renderFichas, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
     abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, verComo

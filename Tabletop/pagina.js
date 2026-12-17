@@ -10,8 +10,8 @@ const path = require('path');
 
 const TIPOS = { '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const ARQUIVOS = [
-  'mesa.html', 'mesa.css', 'mesa-gestos.css',
-  'mesa-condicoes.js', 'mesa-gestos.js', 'mesa-listas.js',
+  'mesa.html', 'mesa.css', 'mesa-gestos.css', 'mesa-diario.css',
+  'mesa-condicoes.js', 'mesa-gestos.js', 'mesa-listas.js', 'mesa-diario-pagina.js',
   'mesa-visao.js', 'mesa-luz.js', 'mesa-explorado.js', 'mesa-luz-tela.js', 'mesa-caminho.js', 'mesa-token-tela.js', 'mesa-ver-como.js', 'mesa-tocador.js', 'mesa-painel.js', 'mesa-areas.js', 'mesa-net.js',
   'mesa.js', 'mesa-itens-tela.js', 'mesa-entrada.js'
 ];
