@@ -40,7 +40,8 @@
     areaSel: null, areaPrevia: null, areaMovida: null, areaArrastando: false,
     area: { forma: 'circulo', cor: '#ff3158', abertura: 90, largura: 2, espessura: 4, escondida: false },
     vista: { x: 0, y: 0, escala: 1 }, alvoVista: null, cenaVista: null,
-    selecionado: null, ferramenta: 'mover', nevoaModo: 'revelar', nevoaRaio: 3,
+    // selecionado: o token principal (o HUD, o cartão, o painel); selecionados: todos os escolhidos (mesa-gestos.js).
+    selecionado: null, selecionados: new Set(), ferramenta: 'mover', nevoaModo: 'revelar', nevoaRaio: 3,
     fundo: null, imagens: new Map(), nevoaCanvas: null, nevoaEscala: 1, nevoaLocal: [],
     atividade: new Map(), pings: [], arrasto: null, minhaRegua: null, mouse: null,
     mostrarCursor: store.get('cursor') !== 'nao', sujo: true, dpr: 1, ultimoQuadro: 0, vezAnterior: null,
@@ -85,6 +86,8 @@
   const ouvintes = new Map();
   const camadas = { chao: [], tokens: [], topo: [] };
   const teclas = new Map();
+  // Onde um módulo entra no meio de um gesto ou de uma lista da página: ganchos.nome = fn (mesa-gestos.js, mesa-listas.js).
+  const ganchos = {};
   const alvos = [];
   const extras = { cartoes: {} };
   const alvoEm = ponto => { for (const fn of alvos) { const alvo = fn(ponto); if (alvo) return alvo; } return null; };
@@ -887,6 +890,7 @@
     $('#nota-link').value = nota.link;
     $('#nota-mostrar').value = nota.mostrar;
     $('#nota-cor').value = nota.cor;
+    avisarModulos('lista', 'nota');
   }
   function apagarNotaEscolhida() {
     const nota = notaEscolhida();
@@ -924,6 +928,7 @@
       ${nota.texto ? `<p class="nota-janela-texto">${esc(nota.texto)}</p>` : ''}
       ${nota.link || gm() ? `<div class="nota-janela-acoes">${nota.link ? `<a class="botao vazado pequeno" href="/${esc(nota.link)}" target="_blank" rel="noopener">Abrir na wiki ↗</a>` : ''}${gm() ? `<button class="botao pequeno" type="button" data-nota-mostrar="${esc(nota.id)}">Mostrar a todos</button>` : ''}</div>` : ''}`;
     janela.hidden = false;
+    avisarModulos('nota.aberta', nota);
   }
   function fecharNota() {
     S.notaAberta = null;
@@ -1481,9 +1486,10 @@
   }
   // Os estados de um token que o mapa escreve em cima dele: [texto, cor do fundo].
   const estadosDoToken = token => [
-    token.suprimido && ['SUPRIMIDO', '#ff8a3d'],
-    token.inconsciente && ['INCONSCIENTE', '#a9aeaa'],
-    token.caido && ['CAÍDO', '#f8ef02'],
+    // Com as condições (mesa-gestos.js), estes três são ícones no token, como as outras.
+    !ganchos.cartao && token.suprimido && ['SUPRIMIDO', '#ff8a3d'],
+    !ganchos.cartao && token.inconsciente && ['INCONSCIENTE', '#a9aeaa'],
+    !ganchos.cartao && token.caido && ['CAÍDO', '#f8ef02'],
     token.naNet && ['NA NET', '#00ffd2']
   ].filter(Boolean);
   // O agarrão no mapa (M9b): uma faixa entre quem agarra e quem é agarrado, por baixo dos dois, e um rótulo só para o par,
@@ -1564,7 +1570,7 @@
     const escuridao = luzDaCena().escuridao || 0;
     desenhista.desenhar(token, x, y, {
       agora, px, g: grade().tamanho, r, e: S.vista.escala * S.dpr, foto: imagem(token.imagem), letras: initials(token.nome), nome: nomeCurto(token.nome), fantasma,
-      vez: Boolean(S.combate && S.combate.vez === token.id), escolhido: S.selecionado === token.id, estados: estadosDoToken(token),
+      vez: Boolean(S.combate && S.combate.vez === token.id), escolhido: S.selecionado === token.id, estados: estadosDoToken(token), condicoes: ganchos.condicoes ? ganchos.condicoes(token) : null,
       nivel: escuridao ? motorDaLuz.claridade({ x, y }, escuridao, gm()) : 1, sobre: Boolean(S.mouse) && Math.hypot(S.mouse.x - x, S.mouse.y - y) <= r
     });
   }
@@ -1808,7 +1814,7 @@
       if (alvo && alvo.id !== S.ataque.token) { S.ataque.alvo = alvo.id; escolherAlvoNoMapa(false); }
       return;
     }
-    if (event.button === 1 || event.button === 2) { gesto = { tipo: 'pan', inicio: tela, vista: { ...S.vista }, moveu: true }; return; }
+    if (event.button === 1 || event.button === 2) { gesto = { tipo: 'pan', inicio: tela, vista: { ...S.vista }, menu: event.button === 2 && S.ferramenta === 'mover' }; return; }
     if (S.ferramenta === 'regua') {
       const a = event.shiftKey ? dentro(mundo) : encaixar(mundo);
       gesto = { tipo: 'regua', inicio: tela };
@@ -1935,17 +1941,19 @@
     const token = tokenEm(mundo);
     const alvo = alvoEm(mundo);
     if (token) {
-      selecionar(token.id);
+      if (!(ganchos.apertarToken && ganchos.apertarToken(token, event))) selecionar(token.id);
       gesto = { tipo: 'token-talvez', alvo, token: token.id, inicio: tela, pode: podeMover(token), desloc: { x: mundo.x - token.vx, y: mundo.y - token.vy }, origem: { x: token.x, y: token.y } };
     } else {
       // Sem token: o clique (sem arrastar) num ponto de acesso conecta; num alfinete, abre a nota.
       const ponto = pontoEm(mundo);
       const nota = ponto ? null : notaEm(mundo);
-      gesto = { tipo: 'pan-talvez', inicio: tela, vista: { ...S.vista }, nota: nota ? nota.id : null, pontoNet: ponto ? ponto.id : null, alvo: ponto || nota ? null : alvo };
+      gesto = { tipo: 'pan-talvez', inicio: tela, vista: { ...S.vista }, nota: nota ? nota.id : null, pontoNet: ponto ? ponto.id : null, alvo: ponto || nota ? null : alvo,
+        // No mouse, arrastar no vazio de verdade escolhe os tokens do retângulo (o mapa anda com o botão direito ou o do meio).
+        laco: ganchos.laco && !ponto && !nota && !alvo && S.ferramenta === 'mover' && event.pointerType !== 'touch' ? mundo : null };
     }
     // Segurar parado faz um ping (com Shift, o mestre traz todos).
     const shift = event.shiftKey;
-    seguraTimer = setTimeout(() => { if (gesto && !gesto.moveu && ponteiros.size === 1) { fazerPing(mundo, shift); gesto = null; } }, 600);
+    seguraTimer = setTimeout(() => { if (gesto && !gesto.moveu && ponteiros.size === 1) { if (!(ganchos.segurar && ganchos.segurar(event, token))) fazerPing(mundo, shift); gesto = null; } }, 600);
   });
   canvas.addEventListener('pointermove', event => {
     const tela = posicao(event);
@@ -1985,7 +1993,8 @@
         gesto = { tipo: 'pan', inicio: gesto.inicio, vista: { ...S.vista }, moveu: true };
       }
     }
-    if (gesto.tipo === 'pan-talvez' && gesto.moveu) gesto.tipo = gesto.alvo && gesto.alvo.mover ? 'alvo-mover' : 'pan';
+    if (gesto.tipo === 'pan-talvez' && gesto.moveu) gesto.tipo = gesto.alvo && gesto.alvo.mover ? 'alvo-mover' : gesto.laco ? 'laco' : 'pan';
+    if (gesto.tipo === 'laco') { ganchos.laco(gesto.laco, mundo); return; }
     if (gesto.tipo === 'alvo-mover') {
       gesto.ponto = event.shiftKey ? dentro(mundo) : encaixar(mundo);
       gesto.alvo.mover(gesto.ponto);
@@ -2076,11 +2085,17 @@
       S.arrasto = null;
       const token = S.tokens.get(atual.token);
       const veiculo = token && !token.veiculo && [...S.tokens.values()].find(item => item.veiculo && item.id !== token.id && item.id !== token.dentro && Math.hypot(solto.x - item.vx, solto.y - item.vy) <= raioDe(item));
-      if (cancelar || !token) { /* nada */ }
+      if (cancelar || !token || (ganchos.soltarToken && ganchos.soltarToken(token, alvo))) { /* nada, ou os escolhidos andaram juntos */ }
       else if (veiculo && (gm() || token.meu)) op('veiculo.embarcar', { token: token.id, veiculo: veiculo.id }).catch(() => {});
       else if (token.dentro) op('veiculo.descer', { token: token.id, x: alvo.x, y: alvo.y }).catch(() => {});
       else moverToken(atual.token, alvo, paradas);
       redesenhar();
+    } else if (atual.tipo === 'laco') {
+      ganchos.laco(atual.laco, telaParaMundo(posicao(event).x, posicao(event).y), { fim: true, cancelar, somar: event.shiftKey });
+    } else if (atual.tipo === 'pan' && atual.menu && !atual.moveu && !cancelar && ganchos.menu) {
+      ganchos.menu(event, telaParaMundo(atual.inicio.x, atual.inicio.y));
+    } else if (atual.tipo === 'token-talvez' && !atual.moveu && !cancelar && ganchos.clicarToken) {
+      ganchos.clicarToken(atual.token);
     } else if (atual.tipo === 'pan-talvez' && !atual.moveu) {
       const nota = atual.nota && notasDaCena().find(item => item.id === atual.nota);
       const ponto = atual.pontoNet && pontosDaCena().find(item => item.id === atual.pontoNet);
@@ -2259,7 +2274,7 @@
   // pede atenção na hora (escolher o alvo no mapa).
   function renderDicas() {
     const dicas = {
-      mover: ['Mover · V', gm() ? 'Arraste tokens e o mapa. No arrasto, Espaço ou o botão direito marca uma parada e Backspace tira. A roda aproxima. Segure o clique para ping (Shift traz todos). Shift solta fora da grade. Clique na porta abre e fecha; Shift tranca. Clique num alfinete abre a nota. Clique num ponto de acesso (NET) conecta o token escolhido.' : 'Arraste o seu token e o mapa. No arrasto, Espaço ou o botão direito marca uma parada e Backspace tira. A roda ou a pinça aproxima. Segure o clique para ping. As setas movem um quadrado. Clique na porta abre e fecha. Clique num alfinete abre a nota. Clique num ponto de acesso (NET) conecta o seu token.'],
+      mover: ['Mover · V', gm() ? 'Arraste tokens; arrastar no vazio escolhe vários (Shift soma), e o botão direito arrasta o mapa e, num token, abre o menu. No arrasto, Espaço ou o botão direito marca uma parada e Backspace tira. A roda aproxima. Segure o clique para ping (Shift traz todos). Shift solta fora da grade. Clique na porta abre e fecha; Shift tranca. Clique num alfinete abre a nota. Clique num ponto de acesso (NET) conecta o token escolhido.' : 'Arraste o seu token. O mapa anda com o botão direito (no toque, com um dedo); o botão direito num token (ou segurar o dedo nele) abre o menu. No arrasto, Espaço ou o botão direito marca uma parada e Backspace tira. A roda ou a pinça aproxima. Segure o clique para ping. As setas movem um quadrado. Clique na porta abre e fecha. Clique num alfinete abre a nota. Clique num ponto de acesso (NET) conecta o seu token.'],
       regua: ['Régua · R', 'Arraste para medir: quadrados, metros e a DV por alcance. Shift mede fora da grade.'],
       ping: ['Ping · P', `Clique para chamar atenção para um ponto.${gm() ? ' Shift traz todos para ele.' : ''}`],
       nevoa: ['Névoa · N', 'Pinte para revelar; Alt cobre. Revelar tudo e Cobrir tudo ficam na aba Cena.'],
@@ -2291,6 +2306,7 @@
     $('#notas-opcoes').hidden = nome !== 'notas';
     $('#net-opcoes').hidden = nome !== 'net';
     $('#areas-opcoes').hidden = nome !== 'areas';
+    avisarModulos('ferramenta', nome);
     if (nome !== 'areas' && S.areaSel) S.areaSel = null;
     if (nome === 'areas') renderAreasOpcoes();
     if (nome !== 'luzes' && S.luzSel) { S.luzSel = null; renderLuzOpcoes(); }
@@ -2355,6 +2371,7 @@
     S.selecionado = id && S.tokens.has(id) ? id : null;
     const token = S.selecionado && S.tokens.get(S.selecionado);
     if (token && (gm() || token.meu)) { const valor = `token:${token.id}`; if ([...$('#rolar-quem').options].some(option => option.value === valor)) { $('#rolar-quem').value = valor; renderPericias(); } }
+    avisarModulos('selecao', S.selecionado);
     renderCartao();
     redesenhar();
   }
@@ -2414,6 +2431,7 @@
       token.inconsciente ? '<span class="tag falha" title="Não age nem esquiva.">Inconsciente</span>' : '', token.caido ? '<span class="tag lesao" title="Levante-se (uma Ação) antes de andar.">Caído</span>' : '',
       token.agarrao ? `<span class="tag lesao" title="−2 em todas as ações para os dois.">${esc(textoDoAgarrao(token))}</span>` : ''].filter(Boolean);
     if (estados.length) partes.push(`<div>${estados.join('')}</div>`);
+    if (ganchos.cartao) partes.push(ganchos.cartao(token));
     if (gm() || token.meu) partes.push(htmlDaFichaDeCombate(token));
     if (gm() || token.meu) partes.push(htmlDaNet(token));
     const acoes = [];
@@ -2508,7 +2526,8 @@
       if (S.combate && !S.combate.ordem.some(item => item.token === token.id)) acoes.push(botao('combate', 'Pôr no combate', 'espadas'));
     }
     acoes.push(botao('abrir', 'Abrir o cartão: armas, munição, ataque e aparência', 'cartao'));
-    hud.innerHTML = `<div class="hud-topo"><b>${esc(token.nome)}</b>${token.estado && token.estado !== 'Sem ferimentos' ? `<small class="estado ${woundClass(token.estado)}">${esc(token.estado)}</small>` : ''}${hp}</div><div class="hud-acoes">${acoes.join('')}</div>`;
+    const doModulo = ganchos.hud ? ganchos.hud(token) : { acoes: '', linha: '' };
+    hud.innerHTML = `<div class="hud-topo"><b>${esc(token.nome)}</b>${token.estado && token.estado !== 'Sem ferimentos' ? `<small class="estado ${woundClass(token.estado)}">${esc(token.estado)}</small>` : ''}${hp}</div><div class="hud-acoes">${acoes.join('')}${doModulo.acoes}</div>${doModulo.linha}`;
     hud.style.setProperty('--cor', token.cor);
     hud.dataset.token = token.id;
     hud.hidden = false;
@@ -2908,7 +2927,7 @@
   canvas.addEventListener('dblclick', event => {
     const caixa = canvas.getBoundingClientRect();
     const token = tokenEm(telaParaMundo(event.clientX - caixa.left, event.clientY - caixa.top));
-    if (token && token.id === S.selecionado) abrirCartaoNaBarra();
+    if (token && token.id === S.selecionado) (ganchos.abrirFicha || abrirCartaoNaBarra)(token);
   });
   // O <details> da aparência fica aberto quando o cartão é refeito (o toggle não sobe: pega na captura).
   $('#cartao').addEventListener('toggle', event => { if (event.target.matches('.aparencia')) S.aparenciaAberta = event.target.open; }, true);
@@ -2964,7 +2983,7 @@
     if (lembrar) store.set('barra', aberta ? 'aberta' : 'recolhida');
   }
   window.matchMedia('(max-width: 820px)').addEventListener('change', () => barraAberta(S.barraAberta, { lembrar: false }));
-  const nomeDaAba = nome => (nome === 'fichas' ? (gm() ? 'Fichas' : 'Personagem') : { rolagens: 'Chat', combate: 'Combate', token: 'Token', audio: 'Áudio', cena: 'Cena', net: 'NET' }[nome] || '');
+  const nomeDaAba = nome => (nome === 'fichas' ? (gm() ? 'Fichas' : 'Personagem') : { rolagens: 'Chat', combate: 'Combate', token: 'Token', audio: 'Áudio', cena: 'Cena', net: 'NET', diario: 'Diário' }[nome] || '');
   const abaVisivel = nome => barraVisivel() && $(`.abas [data-aba="${nome}"]`).classList.contains('ativa');
   // A bolinha da aba some quando a aba fica à vista.
   function limparSelos() {
@@ -2981,6 +3000,7 @@
     for (const aba of $$('.aba')) aba.classList.toggle('ativa', aba.dataset.aba === nome);
     $('#painel-titulo').textContent = nomeDaAba(nome);
     store.set('aba', nome);
+    avisarModulos('aba', nome);
     if (expandir && !S.barraAberta) barraAberta(true);
     limparSelos();
   }
@@ -3481,7 +3501,7 @@
     const linhas = c.ordem.map(item => {
       const foto = item.imagem ? `style="--cor:${esc(item.cor)};background-image:url('${esc(item.imagem)}')"` : `style="--cor:${esc(item.cor)}"`;
       return `<li class="${item.token === c.vez ? 'na-vez' : ''}${item.escondido ? ' oculto' : ''}" style="--cor:${esc(item.cor)}" data-token="${esc(item.token)}">
-        <span class="avatar" ${foto}>${item.imagem ? '' : esc(initials(item.nome))}</span><span class="nome">${esc(item.nome)}${item.meu ? ' <small>(você)</small>' : ''}${item.escondido ? ' <small>(escondido)</small>' : ''}${item.morto ? ' <span class="tag falha">Morto</span>' : item.mortal ? ' <span class="tag falha" title="Mortalmente Ferido">Mortal</span>' : ''}</span>
+        <span class="avatar" ${foto}>${item.imagem ? '' : esc(initials(item.nome))}</span><span class="nome">${esc(item.nome)}${item.meu ? ' <small>(você)</small>' : ''}${item.escondido ? ' <small>(escondido)</small>' : ''}${item.morto ? ' <span class="tag falha">Morto</span>' : item.mortal ? ' <span class="tag falha" title="Mortalmente Ferido">Mortal</span>' : ''}</span>${ganchos.combate ? ganchos.combate(item) : ''}
         ${gm() ? `<input type="number" value="${item.iniciativa}" data-iniciativa aria-label="Iniciativa"><button class="tirar" type="button" data-combate="remover" title="Tirar do combate">×</button>` : `<span class="ini">${item.iniciativa}</span>`}</li>`;
     }).join('');
     caixa.innerHTML = `<div class="combate-topo"><h3>Combate</h3><span class="rodada">Rodada ${c.rodada}</span></div>
@@ -3641,6 +3661,7 @@
           <div class="form-grade"><label class="inteiro">Nome <input id="livre-nome" type="text" maxlength="40" placeholder="Drone, carro, porta…"></label>
           <label>HP <input id="livre-hp" type="number" min="0" max="999" value="0"></label><label>Cor <input id="livre-cor" type="color" value="#a9aeaa"></label></div>
           <button class="botao pequeno" type="button" data-por-livre${S.cena ? '' : ' disabled'}>Pôr na cena</button></div>`;
+      avisarModulos('lista', 'fichas');
       if (foco) { const campo = caixa.querySelector(`#${foco}`); if (campo) { campo.focus(); if (campo.setSelectionRange && campo.type === 'search') campo.setSelectionRange(campo.value.length, campo.value.length); } }
       return;
     }
@@ -5359,6 +5380,7 @@
         <p class="nota">${contarParedes(cena.paredes || [])}. Com a visão ligada, cada jogador vê só o que os tokens dele veem, e o servidor nem manda os outros tokens. O que ele já viu fica na penumbra. Parede e porta fechada param o token do jogador, com a visão ligada ou não.</p>
         <div class="combate-acoes"><button class="botao vazado pequeno" type="button" data-ferramenta-paredes>Desenhar paredes (W)</button><button class="botao vazado pequeno" type="button" data-visao-esquecer${cena.visao ? '' : ' disabled'}>Esquecer o explorado</button></div></div>` : ''}
       <div class="bloco"><h3>Você</h3><label class="marcar"><input id="mostrar-cursor" type="checkbox"${S.mostrarCursor ? ' checked' : ''}> Mostrar meu cursor e minha régua aos jogadores</label></div>`;
+    avisarModulos('lista', 'cenas');
   }
   function contarLuzes(luzes) {
     const doCenario = luzes.filter(luz => luz.id).length;
@@ -5499,6 +5521,7 @@
     if (fn && fn(event) !== false) { event.preventDefault(); event.stopImmediatePropagation(); }
   }, true);
   window.Mesa = {
+    ganchos, teclas, telaParaMundo, dentro, raioDe, podeMover, fazerPing, encaixarCanto, meioLivre, celular, abrirPainel, abrirCartaoNaBarra, abrirNota, renderNotaOpcoes, iniciais: initials,
     S, $, $$, esc, gm, op, aviso, store, redesenhar, grade, ctx, canvas, config,
     ao, extras, alvo: fn => alvos.push(fn), renderFichas, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
     abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, verComo

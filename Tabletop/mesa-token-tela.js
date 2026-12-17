@@ -71,8 +71,40 @@
       return tela;
     }
 
+    // As condições (mesa-condicoes.js): ícones em arco por cima da borda, do alto para os lados; o meio do token (a foto, as
+    // letras) e a barra de HP continuam à vista. Pequeno demais na tela, não desenha (o HUD e o cartão mostram).
+    const tracados = new Map();
+    function desenharCondicoes(x, y, r, px, itens) {
+      if ((r * 2) / px < 20) return;
+      const lado = Math.min(Math.max(r * 0.46, 13 * px), 32 * px);
+      const raio = r + lado * 0.12;
+      const passo = 2 * Math.asin(Math.min(1, (lado * 1.06) / (2 * raio)));
+      const cabem = Math.max(2, Math.floor((Math.PI * 1.3) / passo) + 1);
+      const mostra = itens.length > cabem ? itens.slice(0, cabem - 1) : itens;
+      const quantos = Math.min(itens.length, cabem);
+      const lugar = i => { const angulo = -Math.PI / 2 + (i - (quantos - 1) / 2) * passo; return [x + Math.cos(angulo) * raio - lado / 2, y + Math.sin(angulo) * raio - lado / 2]; };
+      mostra.forEach((item, i) => {
+        const [cx, cy] = lugar(i);
+        if (!tracados.has(item.id)) tracados.set(item.id, new Path2D(item.d));
+        ctx.fillStyle = 'rgba(11, 13, 15, .88)';
+        ctx.fillRect(cx, cy, lado, lado);
+        ctx.save();
+        ctx.translate(cx + lado * 0.1, cy + lado * 0.1);
+        ctx.scale((lado * 0.8) / 24, (lado * 0.8) / 24);
+        Object.assign(ctx, { strokeStyle: item.cor, lineWidth: 2.2, lineCap: 'round', lineJoin: 'round' });
+        ctx.stroke(tracados.get(item.id));
+        ctx.restore();
+      });
+      if (mostra.length === itens.length) return;
+      const [cx, cy] = lugar(mostra.length);
+      ctx.fillStyle = '#f8ef02';
+      ctx.fillRect(cx, cy, lado, lado);
+      Object.assign(ctx, { fillStyle: '#0b0d0f', font: `700 ${lado * 0.55}px Oxanium, 'Segoe UI', sans-serif`, textAlign: 'center', textBaseline: 'middle' });
+      ctx.fillText(`+${itens.length - mostra.length}`, cx + lado / 2, cy + lado / 2);
+    }
+
     // p: { agora, px, g (o quadrado), r (o raio do token), e (px da tela por px do mapa), foto, letras, nome, vez, escolhido,
-    // fantasma, nivel (a luz no lugar dele, 0 a 1), sobre (o mouse em cima), estados: [[texto, fundo]] }.
+    // fantasma, nivel (a luz no lugar dele, 0 a 1), sobre (o mouse em cima), estados: [[texto, fundo]], condicoes: [{ id, cor, d }] }.
     function desenhar(token, x, y, p) {
       const { agora, px, g, r, fantasma } = p;
       const roda = (raio, cor, largura, de = 0, ate = VOLTA) => { ctx.beginPath(); ctx.arc(x, y, raio, de, ate); ctx.strokeStyle = cor; ctx.lineWidth = largura; ctx.stroke(); };
@@ -124,6 +156,7 @@
         // Os estados que todos veem, empilhados em cima do token: Suprimido e os da luta (M9b). O agarrão tem um rótulo só,
         // no meio do par (desenharRotulosDosAgarroes).
         p.estados.forEach(([texto, fundo], i) => rotulo(texto, x, y - r - (18 + i * 15) * px, px, { tamanho: 9, cor: '#140a04', fundo }));
+        if (p.condicoes && p.condicoes.length) desenharCondicoes(x, y, r, px, p.condicoes);
       }
       ctx.globalAlpha = antes;
       if (fantasma) return;

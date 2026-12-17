@@ -375,9 +375,11 @@ function converterDiario(diario, pastas, mundo) {
     const paginas = paginasDaEntrada(diario, entrada._id);
     const base = { origem: { mundo, id: entrada._id }, nome: String(entrada.name || 'Sem nome').slice(0, 120), pasta: caminhoDaPasta(entrada.folder) };
     const abertas = paginas.filter(pagina => todosVeem(entrada, pagina));
-    const visiveis = abertas.flatMap(pagina => paginasDe(pagina, false));
+    // origem: a página do Foundry, para a nota do mapa achar a página certa.
+    const comOrigem = segredos => pagina => paginasDe(pagina, segredos).map(feita => ({ ...feita, origem: pagina._id }));
+    const visiveis = abertas.flatMap(comOrigem(false));
     const fechadas = paginas.filter(pagina => !abertas.includes(pagina) || (pagina.type === 'text' && ABRE_SEGREDO.test(conteudoDe(pagina))));
-    const doMestre = fechadas.flatMap(pagina => paginasDe(pagina, true));
+    const doMestre = fechadas.flatMap(comOrigem(true));
     const soAlguns = Object.entries(entrada.ownership || {}).filter(([quem, nivel]) => quem !== 'default' && nivel === 2).length;
     if (soAlguns && !visiveis.length) avisos.push(`"${base.nome}" era só de ${soAlguns} ${soAlguns === 1 ? 'jogador' : 'jogadores'}: ficou com o mestre`);
     if (visiveis.length) entradas.push({ ...base, paginas: visiveis, mostrar: 'todos' });
