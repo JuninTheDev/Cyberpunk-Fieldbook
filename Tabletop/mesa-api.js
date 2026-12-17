@@ -34,7 +34,10 @@ const V = require('./mesa-visao');
 const P = require('./mesa-painel');
 // As partes novas do servidor (a fase 1 da mesa nova, 2026-12): cada uma é uma função que recebe o contexto da mesa (as
 // ajudas abaixo) e devolve { operations, estado, depois }. Veja "Os módulos" no FASE-1.md.
-const MODULOS = [];
+const createGestos = require('./mesa-gestos-servidor');
+const createDiario = require('./mesa-diario');
+const MC = require('./mesa-condicoes');
+const MODULOS = [createGestos, createDiario];
 
 const ROUTES = /^\/api\/mesa(\/|$)/;
 // Uma cena importada do Foundry (paredes, tiles, tokens) passa de 64 KB; o resto é bem menor.
@@ -451,6 +454,10 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     if (gm || mine || token.tipo === 'pj') view.hp = token.hp;
     if (token.morto) view.morto = true;
     if (token.suprimido) view.suprimido = true;
+    // As condições ligadas à mão (mesa-condicoes.js): quem vê o token vê todas. A trava, só quem mexeria nele.
+    if (token.condicoes && token.condicoes.length) view.condicoes = MC.limpar(token.condicoes);
+    if (token.virado) view.virado = true;
+    if (token.travado && (gm || mine)) view.travado = true;
     // A luta (M9b), que todos veem: caído, inconsciente e o agarrão (o papel, o outro, o escudo humano, o Aperto de ferro).
     if (token.netConexao) view.naNet = true;
     if (token.caido) view.caido = true;
@@ -507,6 +514,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     .map(({ autor, ...desenho }) => ({ ...desenho, meu: isGm(viewer) || (Boolean(autor) && autor === viewer.conta) }));
   const notaVista = (viewer, nota, campaignId) => ({
     id: nota.id, x: nota.x, y: nota.y, titulo: nota.titulo, texto: nota.texto, imagem: mediaUrl(viewer, campaignId, nota.midia), link: nota.link, cor: nota.cor,
+    // A página do diário que a nota abre: só para quem a pode ler.
+    ...diarioDaNota.para(viewer, campaignId, nota.diario),
     ...(isGm(viewer) ? { mostrar: nota.mostrar, midia: nota.midia } : {})
   });
   // Tile escondido (no Foundry, o que o mestre ainda não revelou) só vai para o mestre.
@@ -564,7 +573,10 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     return paredes.filter(parede => parede.porta === 1 || (scene.visao && (bloqueiaVista(parede) || bloqueiaLuz(parede))))
       .map(({ id, c, porta, estado, visao, luz, movimento }) => ({ id, c, porta: porta === 1 ? 1 : 0, estado: porta === 1 ? estado : 0, visao, luz, movimento }));
   }
-  const scenesList = state => state.cenas.map(scene => ({ id: scene.id, nome: scene.nome, tokens: scene.tokens.length, ativa: scene.id === state.cenaAtiva, ...(scene.origem ? { origem: { mundo: scene.origem.mundo, id: scene.origem.id } } : {}) }));
+  const scenesList = (state, campaignId) => state.cenas.map(scene => ({ id: scene.id, nome: scene.nome, tokens: scene.tokens.length, ativa: scene.id === state.cenaAtiva,
+    // A miniatura vale enquanto o mapa for o mesmo; sem ela, o mestre a faz no navegador (mesa-listas.js).
+    ...(scene.fixada ? { fixada: true } : {}), mapa: Boolean(scene.imagem), ...(scene.miniatura && scene.miniatura.de === scene.imagem ? { miniatura: mediaUrl({ papel: 'mestre' }, campaignId, scene.miniatura.midia) } : {}),
+    ...(scene.origem ? { origem: { mundo: scene.origem.mundo, id: scene.origem.id } } : {}) }));
   function combatFor(viewer, state, campaignId) {
     const combat = state.combate;
     if (!combat) return null;
@@ -623,7 +635,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       // O estilo do Painel Tático que o mestre escolheu para a mesa (quem não mudou o próprio vê este).
       estiloDaMesa: state.estiloDaMesa || null,
       ...(gm ? {
-        cenas: scenesList(state), cenaAtiva: state.cenaAtiva,
+        cenas: scenesList(state, connection.campanha), cenaAtiva: state.cenaAtiva,
         personagens: fichas,
         ...npcsFor(state),
         arquiteturas: netFlow.arquiteturasFor(state)
@@ -758,7 +770,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         if (effects.tokens || effects.nevoa || effects.paredes) diffTokens(connection, state);
         else if (effects.net || effects.combate) enviarNet(connection, state);
       }
-      if (effects.cenas && isGm(viewer)) sendEvent(connection, 'cenas', { cenas: scenesList(state), cenaAtiva: state.cenaAtiva });
+      if (effects.cenas && isGm(viewer)) sendEvent(connection, 'cenas', { cenas: scenesList(state, campaignId), cenaAtiva: state.cenaAtiva });
       if (effects.combate || ((effects.tokens || effects.nevoa || effects.paredes || full) && state.combate)) sendEvent(connection, 'combate', combatFor(viewer, state, campaignId));
       if (effects.registro && canSeeEntry(viewer, effects.registro)) sendEvent(connection, 'registro', entryFor(viewer, effects.registro));
       // Um cartão que mudou (o ataque resolvido, o desfeito): troca no lugar; quem não tinha, recebe agora.
@@ -934,7 +946,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       texto: block(input.texto ?? atual.texto ?? '', 4000).trim(),
       midia, link,
       mostrar: MOSTRAR_NOTA.includes(input.mostrar) ? input.mostrar : MOSTRAR_NOTA.includes(atual.mostrar) ? atual.mostrar : 'mestre',
-      cor: COLOR_RE.test(input.cor || '') ? input.cor : atual.cor || '#f8ef02'
+      cor: COLOR_RE.test(input.cor || '') ? input.cor : atual.cor || '#f8ef02',
+      diario: input.diario === undefined ? atual.diario || null : diarioDaNota.arg(campaignId, input.diario)
     };
   }
   // Ficha de NPC da wiki pelo nome (o "base" que o cpr-2077 grava no ator do Foundry, ou o nome do token).
@@ -1017,8 +1030,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const preset = input.npc ? npcPorId(state, String(input.npc)) : (input.npcOrigem && npcPorOrigem(state, input.npcOrigem)) || (input.npcNome ? presetByName(input.npcNome) : null);
     if (input.npc && !preset && !fallback) throw fail(404, 'Ficha de NPC não encontrada.');
     if (preset) {
-      const count = scene.tokens.filter(item => item.npc === preset.id).length;
-      const nome = input.nome ? line(input.nome, 40) : count ? `${preset.nome} ${count + 1}` : preset.nome;
+      const nome = input.nome ? line(input.nome, 40) : createGestos.nomeNumerado(scene.tokens, preset.nome);
       // A armadura da ficha do livro ("SP 7 na cabeça e no corpo"; a do mestre já vem em números) e as armas com a
       // classe (a linha da DV por alcance). NPC não conta bala.
       const armas = preset.armas.map((arma, index) => {
@@ -1296,14 +1308,17 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   // Os módulos: o contexto é o mesmo para todos.
   //   operations: { 'itens.pegar': { mestre, local, run({ state, viewer, body, campaignId, connection, table, color }) } };
   //   estado(connection, state): o que entra no evento "estado" de quem conecta (já filtrado para ele);
-  //   depois(connection, state, effects): depois de cada operação, o que mandar a esta conexão (com o sendEvent).
+  //   depois(connection, state, effects): depois de cada operação, o que mandar a esta conexão (com o sendEvent);
+  //   antes({ state, viewer, body, campaignId }): antes de cada operação: pode recusar (com o fail) e pode devolver uma
+  //   função, que recebe os efeitos quando a operação termina.
   const modulos = MODULOS.map(criar => criar({
     dataDir, charactersDir, wikiDir, campaigns, updateCharacter, random, die, pool, newId, fail, int, real, line, block,
     isGm, canControl, tokenArg, sceneArg, naCena, sceneById, sceneIdOf, tokenFor, buildToken, fogShows, vePonto, olhosDe, ambienteDe,
     readCharacter, readCharacters, sheetOf, combatFields, catalog, writeSheet, writeCharacter, refreshTokensOf, characterArg, gravando, fichas,
     addEntry, systemEntry, authorOf, connections, sendEvent, sendCards, broadcast, save, tableOf, mediaArg, mediaUrl, idFor, wikiData, cleanNpc,
-    ajuda: combatFlow.ajuda, V, R
+    ajuda: combatFlow.ajuda, combate: { keepTurn, sortInitiative }, operacoes: () => OPERATIONS, V, R
   }));
+  const diarioDaNota = modulos.map(modulo => modulo.daNota).find(Boolean);
 
   // mestre: só o mestre. local: só mexe na conexão de quem pediu (não grava nem avisa ninguém).
   const OPERATIONS = {
@@ -1977,8 +1992,10 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     if (operation.mestre && !isGm(viewer)) return json(response, 403, { erro: 'Só o mestre.' });
     const table = tableOf(campaignId);
     const connection = connectionOf(body.conexao, viewer, campaignId);
+    const olhares = modulos.map(modulo => modulo.antes && modulo.antes({ state: table.state, viewer, body, campaignId })).filter(Boolean);
     const effects = await operation.run({ table, state: table.state, viewer, body, campaignId, connection, color: connection ? connection.cor : colorOf(viewer) });
-    if (operation.local) return json(response, 200, { ok: true });
+    if (operation.local) return json(response, 200, { ok: true, ...(effects && effects.resultado !== undefined ? { resultado: effects.resultado } : {}) });
+    for (const olhar of olhares) olhar(effects);
     // O agarrão que não vale mais (quem agarra morreu ou desmaiou, o outro saiu da cena) acaba aqui, depois de cada mudança.
     if (effects.tokens || effects.cena) lutaFlow.conferir(table.state, campaignId);
     table.seq += 1;

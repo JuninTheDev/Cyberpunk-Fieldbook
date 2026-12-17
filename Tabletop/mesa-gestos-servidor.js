@@ -41,7 +41,9 @@ module.exports = function createGestos(ctx) {
     if (state.pausa) throw fail(409, 'O jogo está em pausa.');
     for (const scene of state.cenas) {
       const token = scene.tokens.find(item => item.id === String(id || ''));
-      if (token && token.travado) throw fail(409, `${token.nome} está travado: só o mestre move.`);
+      // Só fala da trava do que a pessoa moveria: a do token dos outros (ou do escondido) não é assunto dela.
+      const dela = token && (canControl(viewer, token) || (token.veiculo && token.veiculo.ocupantes.some(outro => scene.tokens.some(item => item.id === outro && canControl(viewer, item)))));
+      if (dela && token.travado) throw fail(409, `${token.nome} está travado: só o mestre move.`);
     }
   }
 
@@ -264,7 +266,8 @@ module.exports = function createGestos(ctx) {
     if (!feitos) throw fail(409, `Não deu para desfazer (${texto}): mudou de novo depois.`);
     const lista = acao.lista;
     return {
-      ...(lista === 'tokens' ? { tokens: true, cenas: true, combate: combatia } : lista === 'paredes' ? { paredes: scene.id } : lista === 'desenhos' ? { desenhos: scene.id } : { cena: scene.id }),
+      // Só a lista que mudou vai para cada um: as luzes e as notas saem junto com os tokens, para quem as vê.
+      ...(['paredes', 'tiles', 'desenhos'].includes(lista) ? { [lista]: scene.id } : { tokens: true, ...(lista === 'tokens' ? { cenas: true, combate: combatia } : {}) }),
       resultado: { texto: `Desfeito: ${texto}.` }
     };
   }
