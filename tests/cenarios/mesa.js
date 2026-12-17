@@ -101,6 +101,34 @@ module.exports = async ({ edge, r }) => {
       await edge.shot('mesa-jogador');
       return [/Mesa da wiki \/\/ 1 conectado\b/.test(barra) && /^\/mesa\?campanha=[0-9a-f]{12}$/.test(link) && vivo && visto.cena === 'O beco' && visto.papel === 'jogador' && !visto.aviso && visto.pessoas === 2, `${barra} · ${link} · ${JSON.stringify(visto)}`];
     });
+    await r.passo('os itens: o mestre põe uma mala na cena, a jogadora abre, pega tudo, larga uma arma, e a ficha da wiki mostra o mesmo', async () => {
+      const op = (tipo, dados) => api('/api/mesa/op?campanha=morana', 'POST', { tipo, ...dados });
+      const cena = await edge.evaluate('Mesa.S.cena.id');
+      // Um personagem da jogadora, com a criação (o mestre cria com o dono; o de cima não tem dono nem criação, e a ficha viva
+      // só existe para quem passou pela criação).
+      const { personagem: dela } = await api('/api/personagens', 'POST', { nome: 'Kit "Mala"', campanha: 'morana', dono: conta.id, resultado: { stats: { INT: 5, REF: 6, DEX: 6, TECH: 5, COOL: 5, WILL: 5, LUCK: 5, MOVE: 5, BODY: 6, EMP: 5 }, derivados: { hp: 40 }, pericias: [], dinheiro: { saldo: 50 }, itens: [] } });
+      const ficha = await op('token.criar', { cena, personagem: dela.id, x: 250, y: 250 });
+      const mala = await op('itens.criar', { cena, x: 350, y: 250, nome: 'Mala do fixer', recipiente: true, eb: 120, itens: [{ id: 'core_weapons:smg', qtd: 1 }, { id: 'core_gear:agent', qtd: 1 }] });
+      const perto = await ate(`/Mala do fixer/.test(document.querySelector('#itens-perto')?.textContent || '')`);
+      if (!perto) return [false, `sem o aviso: ${JSON.stringify({ ficha, mala, montes: await edge.evaluate('Mesa.S.cena && JSON.stringify([...Mesa.S.tokens.values()].map(token => [token.nome, token.x, token.y, token.meu, token.tipo]))') })}`];
+      await edge.evaluate(`document.querySelector('#itens-perto button').click()`);
+      const dentro = await textoDe('#itens-janela');
+      await edge.shot('itens-mala');
+      await edge.evaluate(`document.querySelector('[data-pegar-tudo]').click()`);
+      const pegou = await ate(`/Vazio/.test(document.querySelector('#itens-janela')?.textContent || '')`);
+      await edge.evaluate(`document.querySelector('[data-itens-fechar]').click(); Mesa.abrirAba('fichas')`);
+      const listou = await ate(`[...document.querySelectorAll('.inventario b')].some(nome => nome.textContent === 'SMG')`);
+      await edge.evaluate(`[...document.querySelectorAll('.inventario li')].find(linha => linha.querySelector('b')?.textContent === 'SMG').querySelector('.itens-mais').click()`);
+      await ate(`!!document.querySelector('[data-item-acao="largar"]')`);
+      await edge.evaluate(`document.querySelector('[data-item-acao="largar"]').click()`);
+      const largou = await ate(`/No chão\\s*SMG/i.test(document.querySelector('#itens-perto')?.textContent || '')`);
+      await edge.shot('itens-largou');
+      await edge.evaluate(`document.querySelector('[data-inventario]').click()`);
+      const naWiki = await ate(`(() => { const pagina = document.querySelector('#inventario-janela iframe')?.contentDocument; return pagina?.querySelector('[data-cc-tab="inventario"]')?.classList.contains('active') && /Agent/.test(pagina.querySelector('[data-cc-part="inventario"]')?.textContent || ''); })()`, 15000);
+      const semArma = await edge.evaluate(`!/SMG/.test(document.querySelector('#inventario-janela iframe').contentDocument.querySelector('[data-cc-part="inventario"]').textContent)`);
+      await edge.shot('itens-inventario');
+      return [Boolean(ficha.resultado && mala.resultado) && perto && /SMG/.test(dentro) && /120eb/.test(dentro) && pegou && listou && largou && naWiki && semArma, `perto ${perto} · ${dentro.slice(0, 60)} · pegou ${pegou} · listou ${listou} · largou ${largou} · na wiki ${naWiki} · sem a arma ${semArma}`];
+    });
     await r.passo('no celular (400x860): a gaveta tem o botão, e a mesa cabe na tela', async () => {
       await tela(400, 860, true);
       await edge.ir(`${doJogador}/`, 800);

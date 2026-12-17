@@ -63,10 +63,18 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
 - **Parte 1:** pronta e juntada (2026-12-16). No servidor, depois de publicar, o usuário roda uma vez
   `sudo bash /srv/fieldbook/wiki/servidor/servicos.sh` (o backup novo, que não copia a mídia da mesa todo dia).
 - **Pendências de conferir ao juntar as outras:**
-  - com a parte 2, `Tabletop/mesa.test.js` e `mesa-ficha.test.js` mandam ficha do Foundry com a chave na wiki: virar a
-    chave para o Foundry antes (`m.virarChave('foundry')`), sem afrouxar o teste;
   - o texto "O mestre leva para o Foundry quando estiver pronto" (o Início do jogador sem personagem) com a chave na wiki;
   - virar a chave no painel recarrega e perde o que estava digitado sem salvar.
 - **O motor (2026-12-16):** comparado com o do Foundry 14 e medido em `MOTOR.md`. Para as outras partes: o servidor manda
   paredes, luzes, tiles e notas por diferença (`paredes.mudou`, `luzes`, `tiles`, `notas`), a cena vai para o arquivo dela
   (`mesa-guarda.js`), e as operações devolvem `{ tokens: true }` (luz, nota) ou `{ tiles: cena }`, e não `{ cena }`.
+- **Parte 2, a ficha viva:** pronta e juntada (2026-12-17). Com a chave na wiki, `doc.mesa` (`dona: 'wiki'`) é a verdade, e a
+  compra cai nela na hora.
+- **Parte 4, o importador:** pronta e juntada (2026-12-17). O mundo real (o backup de 2026-12-14) veio inteiro na mesa de
+  teste: 27 cenas, 4 playlists, 30 fichas de NPC, as luzes com cor, cone e animação.
+- **Parte 3, o mapa:** pronta e juntada (2026-12-17). A luz que ilumina, o explorado no servidor, o caminho com paradas, o
+  "ver como" (O). Conferida com fotos das 29 cenas, sem erro na tela. Falta: marcar parada no toque, e medir num celular.
+- **Parte 5, os itens:** pronta e juntada (2026-12-17): `mesa-itens.js` (servidor) e `mesa-itens-tela.js`. O item está na
+  ficha ou no chão, nunca nos dois. G põe itens e baús (mestre); I abre o inventário da wiki por cima do mapa.
+- **Parte 6, gestos, listas e diário:** em andamento na `kouart/mesa-6-gestos`.
+- **Parte 7, a prova de uma sessão:** falta.
