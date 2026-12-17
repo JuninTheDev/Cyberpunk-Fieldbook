@@ -1229,6 +1229,8 @@
     const y0 = pastilha ? pastilha.bottom - tela.top : 0;
     const x1 = painel ? painel.left - tela.left : largura;
     let y1 = rodape && rodape.height ? rodape.top - tela.top : altura;
+    // O painel tático aberto cobre a base do mapa: a cena inteira cabe acima dele.
+    if (S.painelAlto) y1 = Math.min(y1, altura - S.painelAlto);
     // No celular, a folha aberta cobre a parte de baixo: conta o mapa que sobra acima dela.
     if (celular() && $('#painel').classList.contains('aberto')) y1 = Math.min(y1, $('#painel').getBoundingClientRect().top - tela.top);
     // O Painel Tático aberto cobre a base do mapa.
@@ -4100,6 +4102,7 @@
       el.className = 'pt-vazio';
       document.body.style.setProperty('--painel-alto', '0px');
       document.body.style.setProperty('--painel-topo', '0px');
+      if (S.painelAlto) { S.painelAlto = 0; if (S.enquadrada) enquadrar(); }
       if (antes) renderHud();
       return;
     }
@@ -4140,6 +4143,10 @@
     const topo = estilo.posicao === 'livre' ? 0 : Math.round(canvas.getBoundingClientRect().bottom - el.getBoundingClientRect().top);
     const alto = painelRecolhido() || estilo.posicao === 'livre' ? 0 : Math.round(el.getBoundingClientRect().height) + estilo.base + 8;
     document.body.style.setProperty('--painel-alto', `${alto}px`);
+    // Abriu, fechou ou mudou de tamanho: enquanto ninguém mexeu na vista, a cena continua inteira no que sobra.
+    const mudou = Math.abs((S.painelAlto || 0) - alto) > 4;
+    S.painelAlto = alto;
+    if (mudou && S.enquadrada) { enquadrar(); redesenhar(); }
     // O topo dele, mesmo recolhido: o que fica por cima, no meio (os itens ao alcance).
     document.body.style.setProperty('--painel-topo', `${topo}px`);
   }
