@@ -20,22 +20,31 @@ A mesa entra pela wiki oficial: veja **Como ela está ligada na wiki**, no fim. 
    - A ficha da wiki mostra os mesmos itens que a mesa.
    - São duas cenas: o beco e o diner do Frag Maps, que já estão no Foundry deste computador. O diner tem névoa.
    - No beco ficam dois Guarda-costas e um Netrunner escondido.
-   - Com o backup do Foundry neste computador, entram sozinhos:
-     - as 13 cenas dele (as com paredes já vêm com a visão ligada);
-     - as 5 playlists: Intro, Combate e Fundo, com as músicas, e os dois grupos do yt-jukebox, com 51 vídeos do YouTube;
-     - a cena Intro, que toca a música dela.
-2. **As cenas do Foundry à mão** (outro backup, ou de novo): com o teste ligado, rode noutra janela:
+   - Com um backup completo do Foundry em `%USERPROFILE%\Backups\Night City Fieldbook`, o mundo dele entra sozinho: o mais novo do Foundry 14 (`foundry14-…`) ou, sem ele, o do 12.
+     - A mesa de teste que já existe também recebe, sem perder nada, e só lê de novo quando há um backup mais novo.
+2. **O mundo do Foundry à mão:** com o teste ligado, dois cliques em **`importar-mundo.bat`**, ou noutra janela:
    ```
-   node Tabletop/importar-foundry.js --tar "C:\Users\kouar\Backups\Night City Fieldbook\foundry12-completo-2026-10-12.tar" --mundo edgerunners-storys
+   node Tabletop/importar-foundry.js
    ```
-   - **O que vem:** as 13 cenas, com mapas, vídeos, tiles e tokens (35 arquivos, 215 MB), as playlists, com as 3 músicas, e 16 fichas de NPC (os atores que não são a ficha da wiki sem mudança).
-   - **No teste que já existe:** as cenas e as playlists que já vieram ficam (sem `--substituir`); as fichas de NPC entram. Os tokens que já estão nas cenas não mudam.
+   - **O que vem do 14:**
+     - as cenas, com o mapa, a grade, a margem, os tiles, as paredes, as portas, as luzes, a escuridão, as notas e os tokens. A cena com mais de um nível vira uma por nível;
+     - as arquiteturas da NET e os pontos de acesso;
+     - os atores, como fichas do mestre, com a pasta no grupo. O personagem da wiki não vira ficha: o token dele entra pelo vínculo;
+     - as playlists. Os sons do mapa viram a playlist "Ambiente das cenas";
+     - o diário, quando a mesa tem a aba dele. O que o jogador não podia ler fica só com o mestre.
+   - **Rodar de novo não repete nada**, nem manda de novo o arquivo que já está na mesa. Se cair no meio, rode outra vez.
    - **Opções:**
-     - `--listar` só mostra as cenas e as playlists;
-     - `--cenas "A; B"` escolhe algumas cenas;
-     - `--sem-audio` deixa as playlists de fora;
-     - `--sem-npcs` deixa as fichas de NPC de fora;
-     - `--substituir` troca as cenas, as playlists e as fichas de NPC já importadas.
+     - `--listar` só mostra o que tem, sem ligar na mesa;
+     - `--mundo "a; b"` escolhe os mundos (sem ele, todos os do sistema do Fieldbook), e `--cenas "A; B"`, as cenas;
+     - `--tar ARQUIVO` usa outro backup (`.tar` ou `.tar.gz`), e `--dados PASTA`, a pasta Data de um Foundry;
+     - `--sem-audio`, `--sem-npcs` e `--sem-diario` deixam essas partes de fora;
+     - `--limite-mb N` muda o maior arquivo que vai (95 MB);
+     - `--substituir` troca o que já veio. As notas e os desenhos que o mestre fez na cena ficam; os tokens voltam a ser os do Foundry.
+   - **Para a wiki do servidor:** a senha do mestre vai numa variável, para não ficar no histórico do terminal. Com mais de uma campanha, entra na que está ligada ao mundo, ou na de `--campanha ID`.
+     ```
+     $env:MESA_SENHA = "…"; node Tabletop/importar-foundry.js --mundo protocolo --mesa https://wiki.SEUDOMINIO
+     ```
+   - **Do Foundry 12:** `--tar "…\foundry12-completo-2026-10-12.tar" --mundo edgerunners-storys`.
 3. **Mestre:** neste computador, a wiki fica em `http://localhost:8010` e a mesa em `http://localhost:8010/mesa`.
 4. **Jogador:** abra `http://localhost:8010/mesa` numa **janela anônima** (Ctrl+Shift+N) e clique num dos jogadores de teste. Só no teste, o botão **Testar como jogador** faz o mesmo.
 5. **A ficha da wiki:** mexa no Jax na mesa e abra a ficha dele na wiki (Personagens). Ela mostra o mesmo de lá, em até 30 segundos:
@@ -371,7 +380,8 @@ A mesa faz parte da wiki oficial desde a parte 1 da mesa nova (2026-12, o [FASE-
 | `mesa-areas.js` | As áreas e os desenhos: quem está dentro do círculo, do cone, da linha e do retângulo, o contorno, o clique no traço livre e a medida em metros. Vai para o navegador e para os testes. |
 | `mesa-visao.js` | A conta da visão e da luz (quem vê o quê, a porta, o passo, o que a luz alcança, o polígono da sombra), com o índice das paredes. Vai para o servidor e para o navegador. |
 | `mesa.html`, `mesa.js`, `mesa.css` | A página da mesa: canvas (mapa ou vídeo, tiles, grade, névoa, visão, portas, tokens), ferramentas, painel (Rolagens com o chat, Combate, Fichas/Personagem, Áudio, Cena) e celular. Vão para os jogadores: nada de segredo aqui. |
-| `importar-foundry.js` | Traz as cenas, as playlists, a biblioteca do yt-jukebox e os atores (as fichas de NPC do mestre) de um mundo do Foundry (de um backup `.tar` ou da pasta Data) pela API da mesa. |
+| `importar-foundry.js` | Traz um mundo do Foundry (12 ou 14) pela API da mesa, de um backup ou da pasta Data. |
+| `importar-foundry-14.js`, `importar-foundry-arquivos.js`, `importar-foundry-comum.js` | Os conversores do mundo do 14; a leitura do backup e o envio dos arquivos; e o que o do 12 e o do 14 dividem. |
 | `testar.js`, `testar-mesa.bat` | A wiki de verdade (o `server.js`, sem mudar nada nele) com a mesa junto e dados de teste. |
 | `mesa.test.js`, `mesa-combate.test.js`, `mesa-2077.test.js`, `mesa-ficha.test.js`, `mesa-notas.test.js`, `mesa-npcs.test.js`, `mesa-painel.test.js`, `mesa-areas.test.js`, `mesa-veiculos.test.js`, `mesa-luta.test.js`, `mesa-net.test.js`, `mesa-visao.test.js`, `mesa-audio.test.js`, `importar-foundry.test.js`, `teste-ajuda.js` | 97 testes, com dados rolados de propósito e o título do YouTube sem ir à internet. |
 | `ROADMAP.md` | O caminho até substituir o Foundry. |
