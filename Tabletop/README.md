@@ -256,7 +256,7 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
 - **Condições:** as da mesa (morto, caído, agarrado…) aparecem sozinhas; o mestre liga as outras (cego, surdo, em chamas, envenenado, sangrando, invisível, drogado, ciberpsicose…) pelo menu. O ícone fica no token, no HUD e na lista do combate. Só mostram: a regra continua com o mestre.
 - **Listas:** o personagem, o NPC e a cena se arrastam para o mapa; os NPCs ficam em grupos que abrem e fecham; cada lista tem busca. As cenas têm miniatura, a ordem que o mestre arrastar e a estrela que as fixa no alto da tela. Uma imagem do computador solta no mapa vira tile ou token.
 - **Diário:** a aba Diário. O mestre escreve entradas em pastas, com páginas de texto ou de imagem; colar de outro lugar entra limpo, e o bloco **Segredo** fica só com ele. **Mostrar a todos** ou **Quem lê…** (todos, alguns, só o mestre, a entrada ou só uma página) abre na tela de quem passa a ler. Arrastar uma entrada para o mapa põe uma nota ligada a ela. O importador do Foundry traz os diários sem repetir.
-- **O que o jogador não recebe:** a entrada ou a página que não lhe foi mostrada, a pasta, o "quem lê", os blocos secretos, o resultado da busca nisso tudo e a ligação da nota com a página que ele não lê; dos tokens escondidos, nada (nem as condições); a trava, só no token dele.
+- **O que o jogador não recebe:** a entrada ou a página que não lhe foi mostrada, a pasta, o "quem lê", os blocos secretos, o resultado da busca nisso tudo e a ligação da nota com a página que ele não lê; dos tokens escondidos, nada (nem as condições); a trava, só no token dele. O dano à mão, o Death Save e o estabilizar de um token vão ao chat só de quem o vê: o nome do escondido ou do que está atrás da parede não chega.
 
 ## Como a mesa do Foundry funciona
 
@@ -356,7 +356,7 @@ Não muda nada para quem não usa a mesa: sem `doc.jogo`, tudo funciona como ant
   - o HP, o IP e o dinheiro da lista saem do `personagem-jogo.js`;
   - o IP dado pela wiki soma no da mesa, quando ela já conta;
   - `updateCharacter` exportado, para a mesa gravar pela fila.
-- **`criador.js`:** a ficha mostra o que a mesa da wiki mudou (`sheetModel`, com a linha "Na mesa da wiki" e as mudanças do mestre) e confere a cada 30 segundos, com ou sem Foundry.
+- **`criador.js`:** a ficha mostra o que a mesa da wiki mudou (`sheetModel`, com a linha "Na mesa da wiki" e as mudanças do mestre) e confere a cada 30 segundos, com ou sem Foundry, e quando a ligação dela volta (o servidor reiniciou: o aviso que chegou enquanto ela estava fora não se perde).
 - **`index.html`, `jogadores.html`, `server.js` (`playerFiles`), `sw.js` (o cache passou para `v14`):** carregam o `personagem-jogo.js`.
 
 ## Como ela está ligada na wiki
@@ -372,7 +372,7 @@ A mesa faz parte da wiki oficial desde a parte 1 da mesa nova (2026-12, o [FASE-
 - **Os dados:** `mesa/<campanha>/` na pasta de dados (no servidor, `/srv/fieldbook/dados/mesa/`). O `mesa.json` vai no backup de todo dia; a `midia/`, no pacote `arquivos-<data>.tar`, só quando muda.
 - **Desligar e atualizar:** ao receber o SIGTERM, a wiki grava o que a mesa tem pendente e sai; quem está na mesa volta sozinho. Com jogadores na mesa, a publicação que reinicia a wiki espera eles saírem, no máximo 6 horas (`servidor/atualizar.sh`; `--ja` não espera).
 - **Os tetos** (o servidor tem 1 GB de memória): 8 conexões ao vivo por pessoa (a mais antiga sai, com aviso), 40 imagens por hora de cada jogador, o tamanho de cada tipo de mídia e 300 MB livres no disco.
-- **Os testes:** os desta pasta e o `tests/isolados/mesa-na-wiki.test.js` rodam no `node tests/validar.js`; a tela, no `node tests/rodar.js mesa`.
+- **Os testes:** os desta pasta e o `tests/isolados/mesa-na-wiki.test.js` rodam no `node tests/validar.js`; a tela, no `node tests/rodar.js mesa`; uma sessão inteira (o mestre e dois jogadores, a compra, o combate, a queda do servidor e o que não pode vazar), no `node tests/rodar.js sessao`.
 - **As cenas do Foundry** entram com o `importar-foundry.js`, rodado onde o mundo está.
 
 ## Arquivos
