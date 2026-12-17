@@ -34,6 +34,10 @@
     };
   }
 
+  // A luz como está guardada. As cenas gravadas antes do cone guardaram um ângulo que nada usava, e sem a direção: ali ela
+  // continua um círculo.
+  const guardada = luz => ({ ...camposDaLuz(luz), ...(luz.direcao === undefined ? { angulo: 360 } : {}) });
+
   // ---------------- A queda ----------------
   // O quanto a luz ilumina a t do centro (0) à borda (1). clara: a parte clara do raio (claro ÷ raio). O centro é cheio, a
   // borda da parte clara ainda ilumina bem, e a penumbra some devagar até zero, sem degrau. A luz só de penumbra é mais
@@ -62,12 +66,12 @@
     return Number.isFinite(n) ? [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => v / 255) : [1, 1, 1];
   }
   // A cor que ilumina o mapa: quase branca, com um tom da cor da luz (o mapa continua com as cores dele), e a que tinge o
-  // centro, mais viva, mas que só clareia (nenhum canal escurece o mapa).
+  // centro: mais viva, e fraca na luz quase branca (que estouraria o que já está claro).
   function coresDaLuz(luz) {
     const base = rgb(luz.cor);
     const maior = Math.max(...base, 0.001);
     const viva = base.map(v => v / maior);
-    return { ilumina: viva.map(v => misturar(1, v, luz.cor ? 0.42 : 0)), tinge: viva.map(v => misturar(0.5, 1, luz.cor ? v : 1)) };
+    return { ilumina: viva.map(v => misturar(1, v, luz.cor ? 0.42 : 0)), tinge: luz.cor ? viva.map(v => v * misturar(0.35, 1, 1 - Math.min(...viva))) : [0.3, 0.3, 0.3] };
   }
   // A força de cada luz pela intensidade: ilumina (o mapa aparece) e tinge (o brilho colorido do centro). A de
   // intensidade 0 ainda ilumina um pouco; o brilho some.
@@ -76,7 +80,7 @@
   // ---------------- A escuridão ----------------
   // A cor que multiplica o mapa onde nenhuma luz chega: branca de dia, azul escura de noite. O mestre vê a noite mais
   // clara, para trabalhar.
-  const NOITE = { jogador: [0.075, 0.09, 0.15], mestre: [0.3, 0.335, 0.44] };
+  const NOITE = { jogador: [0.115, 0.135, 0.21], mestre: [0.3, 0.335, 0.44] };
   function ambienteDaCena(escuridao = 0, mestre = false) {
     const d = prender(Number(escuridao) || 0, 0, 1);
     return NOITE[mestre ? 'mestre' : 'jogador'].map(v => misturar(1, v, Math.pow(d, 0.9)));
@@ -122,5 +126,5 @@
     return { nivel: 1, raio: 1 };
   }
 
-  return { ANIMACOES, NOMES_DAS_ANIMACOES, camposDaLuz, queda, paradasDaQueda, raioDa, nivelNoPonto, rgb, coresDaLuz, forcaDaLuz, ambienteDaCena, penumbraDoExplorado, visaoNoEscuro, animar };
+  return { ANIMACOES, NOMES_DAS_ANIMACOES, camposDaLuz, guardada, queda, paradasDaQueda, raioDa, nivelNoPonto, rgb, coresDaLuz, forcaDaLuz, ambienteDaCena, penumbraDoExplorado, visaoNoEscuro, animar };
 });

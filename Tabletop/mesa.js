@@ -264,7 +264,7 @@
     S.fundo = cena && cena.imagem ? midia(cena.imagem, cena.video, true) : null;
     tocarSoDaCena();
     construirNevoa();
-    prepararVisao();
+    prepararVisao(mesma);
     if (!mesma) { S.paredeSel = null; S.tileSel = null; S.luzSel = null; S.notaSel = null; S.pontoSel = null; S.netNo = null; }
     S.tilePrevia = null;
     S.luzPrevia = null;
@@ -335,191 +335,72 @@
   // ---------------- Luz e visão ----------------
   // Com a visão ligada, o jogador vê o que os tokens dele veem (mesa-visao.js, a mesma conta do servidor, que nem manda
   // os tokens fora da vista). Sem a luz global, cada token vê o alcance dele e o que uma luz ilumina. O que ele já viu
-  // fica na penumbra, guardado neste navegador (como a exploração da névoa do Foundry); o mestre manda esquecer.
-  // Para todos: o brilho colorido das luzes e a escuridão da cena, com as luzes abrindo clareiras.
+  // fica na penumbra; o mestre manda esquecer. O desenho da luz, da escuridão e da vista está em mesa-luz-tela.js.
   const VIS = window.mesaVisao;
-  const chaveExplorado = () => `explorado:${S.campanha || ''}:${S.cena ? S.cena.id : ''}:${(S.eu && S.eu.conta) || ''}`;
+  const motorDaLuz = window.mesaLuzTela.novo();
+  let vezesPreparada = 0;
+  const chaveExplorado = () => `visto:${S.campanha || ''}:${S.cena ? S.cena.id : ''}:${(S.eu && S.eu.conta) || ''}`;
   const luzDaCena = () => (S.cena && S.cena.luz) || { global: true, escuridao: 0 };
   const metrosEmPx = metros => (Number(metros) || 0) / (grade().metros || 2) * grade().tamanho;
-  function prepararVisao() {
-    const v = { chave: '', chaveLuzes: '', olhos: [], luzes: [], canvas: null, explorado: null, brilho: null, escuro: null, escala: 1, timer: null };
-    clearTimeout(S.visao && S.visao.timer);
-    S.visao = v;
-    const cena = S.cena;
-    if (!cena) return;
-    v.escala = Math.min(0.5, 1024 / Math.max(cena.largura, cena.altura));
-    const tela = () => { const item = document.createElement('canvas'); item.width = Math.max(1, Math.round(cena.largura * v.escala)); item.height = Math.max(1, Math.round(cena.altura * v.escala)); return item; };
-    v.brilho = tela();
-    v.escuro = tela();
-    if (!cena.visao || gm()) return;
-    v.canvas = tela();
-    v.explorado = tela();
-    const salvo = store.get(chaveExplorado());
-    if (salvo) {
-      const imagemSalva = new Image();
-      imagemSalva.onload = () => { if (S.visao !== v) return; v.explorado.getContext('2d').drawImage(imagemSalva, 0, 0, v.explorado.width, v.explorado.height); v.chave = ''; redesenhar(); };
-      imagemSalva.src = salvo;
-    }
+  const usaVisao = () => Boolean(S.cena && S.cena.visao && !gm());
+  function prepararVisao(mesma = false) {
+    vezesPreparada += 1;
+    S.visao = { versao: 0, numero: vezesPreparada };
+    S.luzQuer = 0;
+    if (!mesma) motorDaLuz.esquecer();
+    if (!usaVisao()) return;
+    let salvo = null;
+    try { salvo = JSON.parse(store.get(chaveExplorado())); } catch { /* nada guardado */ }
+    motorDaLuz.abrirExplorado(salvo, S.cena.largura, S.cena.altura);
   }
   // Os olhos: os tokens do jogador, onde o servidor diz que estão, com o alcance da visão em px.
   const olhos = () => [...S.tokens.values()].filter(token => token.meu).map(token => ({ x: token.sx ?? token.x, y: token.sy ?? token.y, alcance: metrosEmPx(token.alcance ?? 30) }));
   const ambiente = () => ({ global: luzDaCena().global, luzes: ((S.cena && S.cena.luzes) || []).map(luz => ({ x: luz.x, y: luz.y, raio: Math.max(luz.claro, luz.penumbra) })) });
-  const caminho = (c, pontos) => { c.beginPath(); pontos.forEach((ponto, i) => (i ? c.lineTo(ponto.x, ponto.y) : c.moveTo(ponto.x, ponto.y))); c.closePath(); };
-  // As luzes com o polígono de cada uma (até onde a parede de luz deixa), refeitas quando elas ou as paredes mudam.
-  function atualizarLuzes() {
-    const v = S.visao;
-    const cena = S.cena;
-    const chave = JSON.stringify([cena.luzes || [], luzDaCena(), v.versao || 0]);
-    if (chave === v.chaveLuzes) return false;
-    v.chaveLuzes = chave;
-    v.luzes = (cena.luzes || []).map(luz => {
-      const raio = Math.max(luz.claro, luz.penumbra);
-      return { ...luz, raio, poligono: raio > 0 ? VIS.poligono(cena.paredes || [], luz, cena.largura, cena.altura, margem(), { tipo: VIS.LUZ, raio }) : [] };
+  // Os olhos para desenhar: onde o token aparece na tela (a vista anda com ele), e não onde ele vai chegar.
+  const olhosNaTela = () => [...S.tokens.values()].filter(token => token.meu).map(token => {
+    const parado = (token.sx ?? token.x) !== token.x || (token.sy ?? token.y) !== token.y;
+    return { x: parado ? token.sx : token.vx, y: parado ? token.sy : token.vy, alcance: metrosEmPx(token.alcance ?? 30) };
+  });
+  // As luzes para desenhar: a que o mestre está arrastando, no lugar do arrasto; a de um token, andando com ele.
+  function luzesNaTela() {
+    const usadas = new Set();
+    return ((S.cena && S.cena.luzes) || []).map(original => {
+      const luz = original.id ? luzVista(original) : original;
+      let { x, y } = luz;
+      let chave = luz.id || `c:${x},${y}`;
+      let andando = luz !== original;
+      if (luz.token) {
+        const token = [...S.tokens.values()].find(item => item.sx === x && item.sy === y && !usadas.has(`t:${item.id}`));
+        chave = token ? `t:${token.id}` : `t:${x},${y}`;
+        if (token) { andando = token.vx !== x || token.vy !== y; x = token.vx; y = token.vy; }
+      }
+      while (usadas.has(chave)) chave += '+';
+      usadas.add(chave);
+      return { ...luz, x, y, chave, andando, semente: ((original.x * 73 + original.y * 151) % 997) / 997 };
     });
-    // O brilho: a cor de cada luz, forte no claro e sumindo na penumbra (só as que têm cor, como no Foundry).
-    const b = v.brilho.getContext('2d');
-    b.setTransform(1, 0, 0, 1, 0, 0);
-    b.clearRect(0, 0, v.brilho.width, v.brilho.height);
-    b.setTransform(v.escala, 0, 0, v.escala, 0, 0);
-    v.temBrilho = false;
-    for (const luz of v.luzes) {
-      if (!luz.cor || luz.poligono.length < 3) continue;
-      v.temBrilho = true;
-      b.save();
-      caminho(b, luz.poligono);
-      b.clip();
-      const gradiente = b.createRadialGradient(luz.x, luz.y, 0, luz.x, luz.y, luz.raio);
-      gradiente.addColorStop(0, luz.cor);
-      gradiente.addColorStop(Math.min(0.99, luz.claro / luz.raio || 0), luz.cor);
-      gradiente.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      b.globalAlpha = Math.max(0.1, Math.min(1, luz.alpha ?? 0.5));
-      b.fillStyle = gradiente;
-      b.beginPath();
-      b.arc(luz.x, luz.y, luz.raio, 0, Math.PI * 2);
-      b.fill();
-      b.restore();
-    }
-    // A escuridão: a cena toda escura (o mestre vê mais claro), e as luzes abrem a clareira (cheia no claro, metade na
-    // penumbra).
-    const escuridao = luzDaCena().escuridao || 0;
-    const e = v.escuro.getContext('2d');
-    e.setTransform(1, 0, 0, 1, 0, 0);
-    e.clearRect(0, 0, v.escuro.width, v.escuro.height);
-    v.temEscuro = escuridao > 0;
-    if (v.temEscuro) {
-      e.fillStyle = `rgba(4, 6, 7, ${escuridao * (gm() ? 0.55 : 0.85)})`;
-      e.fillRect(0, 0, v.escuro.width, v.escuro.height);
-      e.setTransform(v.escala, 0, 0, v.escala, 0, 0);
-      e.globalCompositeOperation = 'destination-out';
-      for (const luz of v.luzes) {
-        if (luz.poligono.length < 3) continue;
-        e.save();
-        caminho(e, luz.poligono);
-        e.clip();
-        const gradiente = e.createRadialGradient(luz.x, luz.y, 0, luz.x, luz.y, luz.raio);
-        gradiente.addColorStop(0, 'rgba(0, 0, 0, 1)');
-        gradiente.addColorStop(Math.min(0.99, luz.claro / luz.raio || 0), 'rgba(0, 0, 0, 1)');
-        gradiente.addColorStop(1, 'rgba(0, 0, 0, .5)');
-        e.fillStyle = gradiente;
-        e.beginPath();
-        e.arc(luz.x, luz.y, luz.raio, 0, Math.PI * 2);
-        e.fill();
-        e.restore();
-      }
-      e.globalCompositeOperation = 'source-over';
-    }
-    return true;
   }
-  // O que os olhos veem agora: dentro do polígono de cada olho, tudo (luz global) ou o alcance e as clareiras das luzes.
-  function pintarVisivel(c, cor) {
-    const v = S.visao;
-    const global = luzDaCena().global;
-    c.setTransform(v.escala, 0, 0, v.escala, 0, 0);
-    c.fillStyle = cor;
-    for (const olho of v.olhos) {
-      if (olho.poligono.length < 3) continue;
-      c.save();
-      caminho(c, olho.poligono);
-      c.clip();
-      if (global) {
-        c.fillRect(-margem().x, -margem().y, S.cena.largura + margem().x * 2, S.cena.altura + margem().y * 2);
-      } else {
-        c.beginPath();
-        c.arc(olho.x, olho.y, olho.alcance, 0, Math.PI * 2);
-        c.fill();
-        for (const luz of v.luzes) {
-          if (luz.poligono.length < 3) continue;
-          c.save();
-          caminho(c, luz.poligono);
-          c.clip();
-          c.beginPath();
-          c.arc(luz.x, luz.y, luz.raio, 0, Math.PI * 2);
-          c.fill();
-          c.restore();
-        }
-      }
-      c.restore();
-    }
-    c.setTransform(1, 0, 0, 1, 0, 0);
-  }
-  function atualizarVisao() {
-    const v = S.visao;
+  function desenharLuz(agora) {
     const cena = S.cena;
-    if (!v || !v.brilho) return;
-    const luzesMudaram = atualizarLuzes();
-    if (!v.canvas) return;
-    const meus = olhos();
-    const chave = JSON.stringify([meus, v.versao || 0, v.chaveLuzes]);
-    if (chave === v.chave && !luzesMudaram) return;
-    v.chave = chave;
-    v.olhos = meus.map(olho => ({ ...olho, poligono: VIS.poligono(cena.paredes || [], olho, cena.largura, cena.altura, margem()) }));
-    if (v.olhos.length) {
-      pintarVisivel(v.explorado.getContext('2d'), '#fff');
-      clearTimeout(v.timer);
-      v.timer = setTimeout(() => store.set(chaveExplorado(), v.explorado.toDataURL('image/png')), 1500);
-    }
-    // A sombra: preto onde nunca viu, penumbra onde já viu, limpo onde vê agora.
-    const c = v.canvas.getContext('2d');
-    c.globalCompositeOperation = 'source-over';
-    c.fillStyle = '#040607';
-    c.fillRect(0, 0, v.canvas.width, v.canvas.height);
-    c.globalCompositeOperation = 'destination-out';
-    c.globalAlpha = 0.45;
-    c.drawImage(v.explorado, 0, 0);
-    c.globalAlpha = 1;
-    pintarVisivel(c, '#000');
-    c.globalCompositeOperation = 'source-over';
+    if (!S.visao) return;
+    S.luzEm = agora;
+    S.luzQuer = motorDaLuz.desenhar({
+      ctx, vista: S.vista, dpr: S.dpr, versao: `${S.visao.numero}:${S.visao.versao}`, luzes: luzesNaTela(), escuridao: luzDaCena().escuridao || 0,
+      global: luzDaCena().global, mestre: gm(), olhos: usaVisao() ? olhosNaTela() : null,
+      cena: { largura: cena.largura, altura: cena.altura, margem: margem(), quadrado: grade().tamanho, paredes: cena.paredes || [] }
+    }, agora);
+    if (!usaVisao()) return;
+    const mapa = motorDaLuz.explorado();
+    if (mapa && !S.visao.timer) S.visao.timer = setTimeout(() => { S.visao.timer = null; store.set(chaveExplorado(), JSON.stringify(window.mesaExplorado.empacotar(mapa))); }, 4000);
   }
   function esquecerExplorado() {
-    const v = S.visao;
     store.set(chaveExplorado(), '');
-    if (!v || !v.explorado) return;
-    v.explorado.getContext('2d').clearRect(0, 0, v.explorado.width, v.explorado.height);
-    v.chave = '';
+    if (usaVisao()) motorDaLuz.abrirExplorado(null, S.cena.largura, S.cena.altura);
     redesenhar();
   }
-  // O brilho e a escuridão (todos), por cima do mapa e dos tiles.
-  function desenharLuz() {
-    const v = S.visao;
-    if (!v || !v.brilho) return;
-    atualizarVisao();
-    const cena = S.cena;
-    if (v.temBrilho) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'screen';
-      ctx.drawImage(v.brilho, 0, 0, cena.largura, cena.altura);
-      ctx.restore();
-    }
-    if (v.temEscuro) ctx.drawImage(v.escuro, 0, 0, cena.largura, cena.altura);
-  }
-  function desenharVisao(px) {
-    atualizarVisao();
-    const cena = S.cena;
-    ctx.drawImage(S.visao.canvas, 0, 0, cena.largura, cena.altura);
-    if (!S.visao.olhos.length) {
-      const meio = meioLivre();
-      rotulo('Nenhum token seu nesta cena: você vê só o que já explorou.', meio.x, meio.y, px, { tamanho: 13 });
-    }
+  function desenharAvisoDaVisao(px) {
+    if (!usaVisao() || [...S.tokens.values()].some(token => token.meu)) return;
+    const meio = meioLivre();
+    rotulo('Nenhum token seu nesta cena: você vê só o que já explorou.', meio.x, meio.y, px, { tamanho: 13 });
   }
 
   // Portas: o ícone no meio da porta. O jogador vê (e abre) a porta que um token dele vê; o mestre vê todas, também
@@ -674,7 +555,10 @@
         ctx.setLineDash([6 * px, 5 * px]);
         ctx.lineWidth = 1.5 * px;
         ctx.strokeStyle = 'rgba(248, 239, 2, .8)';
-        for (const raio of [luz.claro, luz.penumbra]) if (raio > 0) { ctx.beginPath(); ctx.arc(luz.x, luz.y, raio, 0, Math.PI * 2); ctx.stroke(); }
+        const cone = VIS.emCone(luz);
+        const meio = ((luz.direcao || 0) + 90) * Math.PI / 180;
+        const meia = (cone ? luz.angulo : 360) * Math.PI / 360;
+        for (const raio of [luz.claro, luz.penumbra]) if (raio > 0) { ctx.beginPath(); if (cone) ctx.moveTo(luz.x, luz.y); ctx.arc(luz.x, luz.y, raio, meio - meia, meio + meia); if (cone) ctx.closePath(); ctx.stroke(); }
         ctx.setLineDash([]);
       }
       ctx.beginPath();
@@ -708,8 +592,16 @@
     $('#luz-sem-cor').checked = !luz.cor;
     if (luz.cor) $('#luz-cor').value = luz.cor;
     $('#luz-escondida').checked = Boolean(luz.escondido);
+    $('#luz-intensidade').value = luz.intensidade ?? 0.5;
+    $('#luz-angulo').value = luz.angulo || 360;
+    $('#luz-direcao').value = luz.direcao || 0;
+    $('#luz-animacao').value = luz.animacao || '';
+    $('#luz-velocidade').value = luz.velocidade || 5;
+    mostrarIntensidade();
   }
-  const luzDoFormulario = () => ({ claro: Number($('#luz-claro').value) || 0, penumbra: Number($('#luz-penumbra').value) || 0, cor: $('#luz-sem-cor').checked ? null : $('#luz-cor').value });
+  const mostrarIntensidade = () => { $('#luz-intensidade-valor').textContent = `${Math.round(Number($('#luz-intensidade').value) * 100)}%`; };
+  const luzDoFormulario = () => ({ claro: Number($('#luz-claro').value) || 0, penumbra: Number($('#luz-penumbra').value) || 0, cor: $('#luz-sem-cor').checked ? null : $('#luz-cor').value,
+    intensidade: Number($('#luz-intensidade').value), angulo: Number($('#luz-angulo').value) || 360, direcao: Number($('#luz-direcao').value) || 0, animacao: $('#luz-animacao').value, velocidade: Number($('#luz-velocidade').value) || 5 });
   function apagarLuzEscolhida() {
     const luz = luzEscolhida();
     if (!luz || !confirm('Apagar esta luz?')) return;
@@ -1420,14 +1312,14 @@
     if (pronta(S.fundo)) ctx.drawImage(S.fundo, 0, 0, cena.largura, cena.altura);
     desenharTiles(px);
     desenharCamada('chao', agora, px);
-    desenharLuz();
     desenharGrade(px);
+    desenharLuz(agora);
     if (S.nevoaCanvas) {
       ctx.globalAlpha = gm() ? 0.55 : 1;
       ctx.drawImage(S.nevoaCanvas, 0, 0, cena.largura, cena.altura);
       ctx.globalAlpha = 1;
     }
-    if (S.visao && S.visao.canvas) desenharVisao(px);
+    desenharAvisoDaVisao(px);
     ctx.strokeStyle = 'rgba(0, 255, 210, .35)';
     ctx.lineWidth = 2 * px;
     ctx.strokeRect(0, 0, cena.largura, cena.altura);
@@ -1744,6 +1636,7 @@
       anima = true;
     }
     if (S.pings.length || S.atividade.size || temVideo()) anima = true;
+    if (S.luzQuer === 1 || (S.luzQuer === 2 && agora - S.luzEm >= 30)) anima = true;
     if (S.combate && S.combate.vez && S.tokens.has(S.combate.vez)) anima = true;
     if ([...S.tokens.values()].some(token => token.estado === 'Mortalmente Ferido' && !token.morto)) anima = true;
     if (S.sujo || anima) { S.sujo = false; desenhar(agora); posicionarHud(); }
@@ -2276,11 +2169,12 @@
       for (const outro of $$('#paredes-opcoes [data-tipo]')) outro.classList.toggle('ativo', outro === botao);
     });
   }
+  $('#luz-intensidade').addEventListener('input', mostrarIntensidade);
   $('#luzes-opcoes').addEventListener('change', event => {
     const luz = luzEscolhida();
     if (!luz) return;
     if (event.target.id === 'luz-escondida') op('luz.editar', { luz: luz.id, escondido: event.target.checked }).catch(() => {});
-    else if (['luz-claro', 'luz-penumbra', 'luz-cor', 'luz-sem-cor'].includes(event.target.id)) op('luz.editar', { luz: luz.id, ...luzDoFormulario() }).catch(() => {});
+    else if (event.target.id.startsWith('luz-')) op('luz.editar', { luz: luz.id, ...luzDoFormulario() }).catch(() => {});
     event.target.blur();
   });
   $('#luz-apagar').addEventListener('click', apagarLuzEscolhida);

@@ -1,0 +1,411 @@
+// O desenho da luz e da visão por cima do mapa (a conta está em mesa-luz.js e mesa-visao.js).
+//
+// A luz não cobre o mapa: ela é um mapa de luz (a cor do ambiente mais a soma das luzes) MULTIPLICADO por ele. Onde não
+// há luz, o mapa escurece; onde há, ele aparece com as cores dele. Por cima, o brilho: a cor de cada luz realça o que já
+// está claro (color-dodge) e um pouco dela fica no ar (screen).
+//
+// Para ser rápido:
+//   - cada luz vira uma figura pronta (a queda, o cone e a sombra das paredes), refeita só quando ela muda ou quando uma
+//     parede no alcance dela muda. A animação só muda a força da figura: não refaz polígono;
+//   - as figuras são feitas aos poucos, com um limite de tempo por quadro;
+//   - o mapa de luz é feito em telas menores que a da mesa (as bordas ficam suaves de graça) e só de novo quando algo muda.
+(() => {
+  'use strict';
+  const VIS = window.mesaVisao;
+  const LUZ = window.mesaLuz;
+  const EXP = window.mesaExplorado;
+  const LIMITE_POR_QUADRO = 6;   // ms para fazer figuras de luz em cada quadro
+  const TROCA = 260;             // ms: a porta abre, e a luz e a vista passam de uma para a outra
+  const AMOSTRAS = 8;            // pontos da lâmpada: a sombra de cada um, somada, dá a borda suave
+  const calmo = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  const css = (cor, alfa = 1) => `rgba(${cor.map(v => Math.round(Math.max(0, Math.min(1, v)) * 255)).join(', ')}, ${alfa})`;
+  const nova = () => { const tela = document.createElement('canvas'); return { tela, c: tela.getContext('2d') }; };
+  function medida(item, largura, altura) {
+    if (item.tela.width !== largura || item.tela.height !== altura) { item.tela.width = largura; item.tela.height = altura; }
+    item.c.setTransform(1, 0, 0, 1, 0, 0);
+    item.c.globalAlpha = 1;
+  }
+  function preencher(item, cor) {
+    item.c.setTransform(1, 0, 0, 1, 0, 0);
+    item.c.globalAlpha = 1;
+    item.c.globalCompositeOperation = 'source-over';
+    item.c.fillStyle = cor;
+    item.c.fillRect(0, 0, item.tela.width, item.tela.height);
+  }
+  function caminhoDe(poligonos) {
+    const caminho = new Path2D();
+    for (const pontos of poligonos) {
+      if (pontos.length < 3) continue;
+      pontos.forEach((p, i) => (i ? caminho.lineTo(p.x, p.y) : caminho.moveTo(p.x, p.y)));
+      caminho.closePath();
+    }
+    return caminho;
+  }
+
+  // ---------------- A figura de uma luz ----------------
+  // As paredes que podem tapar esta luz (as que bloqueiam a luz e tocam o quadrado do raio) e a marca delas: com a mesma
+  // marca, a figura de antes serve.
+  function paredesPerto(paredes, luz, raio) {
+    const perto = [];
+    let marca = 17;
+    const juntar = n => { marca = (Math.imul(marca, 31) + Math.round(n * 8)) | 0; };
+    const x0 = luz.x - raio; const x1 = luz.x + raio; const y0 = luz.y - raio; const y1 = luz.y + raio;
+    for (let i = 0; i < paredes.length; i += 1) {
+      const parede = paredes[i];
+      const c = parede.c;
+      if ((c[0] < x0 && c[2] < x0) || (c[0] > x1 && c[2] > x1) || (c[1] < y0 && c[3] < y0) || (c[1] > y1 && c[3] > y1)) continue;
+      if (!VIS.LUZ.bloqueia(parede)) continue;
+      perto.push(parede);
+      juntar(c[0]); juntar(c[1]); juntar(c[2]); juntar(c[3]); juntar(VIS.LUZ.limitada(parede) ? 1 : 2);
+    }
+    return { perto, marca };
+  }
+  const rascunho = nova();
+  // Um degradê em leque com o cone da luz, com a borda suave. Sem o leque (navegador antigo), a fatia seca.
+  function cortarCone(c, luz, raio) {
+    const meio = ((luz.direcao || 0) + 90) * Math.PI / 180;
+    const meia = luz.angulo / 720;
+    c.globalCompositeOperation = 'destination-in';
+    if (c.createConicGradient) {
+      const borda = Math.min(0.025, meia * 0.3);
+      const leque = c.createConicGradient(meio - Math.PI, luz.x, luz.y);
+      leque.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      leque.addColorStop(Math.max(0, 0.5 - meia - borda * 0.3), 'rgba(0, 0, 0, 0)');
+      leque.addColorStop(0.5 - meia + borda, '#000');
+      leque.addColorStop(0.5 + meia - borda, '#000');
+      leque.addColorStop(Math.min(1, 0.5 + meia + borda * 0.3), 'rgba(0, 0, 0, 0)');
+      leque.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      c.fillStyle = leque;
+      c.fillRect(luz.x - raio, luz.y - raio, raio * 2, raio * 2);
+    } else {
+      c.fillStyle = '#000';
+      c.beginPath();
+      c.moveTo(luz.x, luz.y);
+      c.arc(luz.x, luz.y, raio * 1.5, meio - meia * Math.PI * 2, meio + meia * Math.PI * 2);
+      c.closePath();
+      c.fill();
+    }
+  }
+  // figura: { ilumina, brilho } (duas telas), o lugar e o raio dela no mapa. ponto: o tamanho da lâmpada (px do mapa).
+  function fazerFigura(figura, luz, perto, { largura, altura, margem, lado, ponto, amostras }) {
+    const raio = LUZ.raioDa(luz);
+    const clara = raio ? luz.claro / raio : 0;
+    const semLimite = { x: margem.x + raio, y: margem.y + raio };
+    medida(rascunho, lado, lado);
+    const r = rascunho.c;
+    r.globalCompositeOperation = 'source-over';
+    r.clearRect(0, 0, lado, lado);
+    const e = lado / (raio * 2);
+    r.setTransform(e, 0, 0, e, (raio - luz.x) * e, (raio - luz.y) * e);
+    r.globalCompositeOperation = 'lighter';
+    r.fillStyle = '#fff';
+    const quantas = perto.length ? amostras : 1;
+    r.globalAlpha = 1 / quantas;
+    for (let i = 0; i < quantas; i += 1) {
+      const a = i * 2.39996;
+      const d = quantas > 1 ? ponto * Math.sqrt((i + 0.35) / quantas) : 0;
+      let p = { x: luz.x + Math.cos(a) * d, y: luz.y + Math.sin(a) * d };
+      // O pedaço da lâmpada que cairia do outro lado de uma parede não existe: vale o centro.
+      if (d && perto.some(parede => VIS.cruza(luz, p, { x: parede.c[0], y: parede.c[1] }, { x: parede.c[2], y: parede.c[3] }))) p = luz;
+      const pontos = VIS.poligono(perto, p, largura, altura, semLimite, { tipo: VIS.LUZ, raio: raio + ponto });
+      if (!i) figura.pontos = pontos;
+      r.fill(caminhoDe([pontos]));
+    }
+    r.globalAlpha = 1;
+    if (VIS.emCone(luz)) cortarCone(r, luz, raio);
+    const { ilumina, tinge } = LUZ.coresDaLuz(luz);
+    const pintar = (item, tamanho, cor, potencia) => {
+      medida(item, tamanho, tamanho);
+      const c = item.c;
+      c.globalCompositeOperation = 'source-over';
+      c.clearRect(0, 0, tamanho, tamanho);
+      c.drawImage(rascunho.tela, 0, 0, tamanho, tamanho);
+      c.globalCompositeOperation = 'source-in';
+      const meio = tamanho / 2;
+      const degrade = c.createRadialGradient(meio, meio, 0, meio, meio, meio);
+      for (const [t, nivel] of LUZ.paradasDaQueda(clara, 20)) degrade.addColorStop(t, css(cor, Math.round(Math.pow(nivel, potencia) * 1000) / 1000));
+      c.fillStyle = degrade;
+      c.fillRect(0, 0, tamanho, tamanho);
+    };
+    pintar(figura.ilumina, lado, ilumina, 1);
+    pintar(figura.brilho, Math.max(32, lado >> 1), tinge, 1.7);
+    Object.assign(figura, { x: luz.x, y: luz.y, raio, angulo: luz.angulo, direcao: luz.direcao, celulas: null });
+  }
+
+  // ---------------- O motor ----------------
+  function novo() {
+    const L = nova();      // o mapa de luz
+    const G = nova();      // o brilho
+    const M = nova();      // o que se vê agora (a máscara dos olhos), com a borda suave
+    const M2 = nova();
+    const vagas = new Map();
+    const sobras = [];     // figuras que ninguém usa, para reaproveitar as telas
+    let olhos = null;      // { chave, caminhos, antes, desde }
+    let chaveDoQuadro = '';
+    let obras = 0;         // conta cada mudança de figura: entra na chave do quadro
+    let explorado = null;  // { mapa (mesa-explorado.js), tela, sujo, marcado }
+    const figuraNova = () => sobras.pop() || { ilumina: nova(), brilho: nova() };
+    const soltar = figura => { if (figura && sobras.length < 12) sobras.push(figura); };
+
+    // As figuras das luzes: refaz as que mudaram, dentro do limite de tempo. Devolve se ainda falta alguma.
+    function cuidarDasLuzes(luzes, cena, versao, agora, e) {
+      const comeco = performance.now();
+      const quadrado = cena.quadrado;
+      let falta = false;
+      let feitas = 0;
+      const vistas = new Set();
+      for (const luz of luzes) {
+        const raio = LUZ.raioDa(luz);
+        if (!(raio > 0)) continue;
+        vistas.add(luz.chave);
+        let vaga = vagas.get(luz.chave);
+        if (!vaga) { vaga = { figura: null, antes: null, desde: agora, marca: null, versao: null, forma: '' }; vagas.set(luz.chave, vaga); }
+        // O tamanho da figura: o que a tela mostra dela, em passos (o zoom não refaz a cada quadro).
+        const querLado = Math.min(luzes.length > 60 ? 256 : 512, Math.max(64, 2 ** Math.ceil(Math.log2(raio * 2 * Math.min(e, 1) * 0.55))));
+        const lado = vaga.figura && vaga.forma ? Math.max(vaga.lado, luz.andando ? 0 : querLado) : querLado;
+        const forma = `${luz.x.toFixed(1)},${luz.y.toFixed(1)},${raio},${luz.claro},${luz.cor || ''},${luz.angulo || 360},${luz.direcao || 0}`;
+        if (vaga.versao === versao && vaga.forma === forma && vaga.lado >= lado) continue;
+        if (feitas && performance.now() - comeco > LIMITE_POR_QUADRO) { falta = true; continue; }
+        const { perto, marca } = paredesPerto(cena.paredes, luz, raio + quadrado * 0.2);
+        if (vaga.forma === forma && vaga.marca === marca && vaga.lado >= lado) { vaga.versao = versao; continue; }
+        feitas += 1;
+        const figura = figuraNova();
+        fazerFigura(figura, luz, perto, { ...cena, lado, ponto: Math.min(quadrado * 0.16, raio * 0.08), amostras: luz.andando ? 3 : AMOSTRAS });
+        obras += 1;
+        // A porta mudou (a luz é a mesma): uma figura passa para a outra. A luz que anda troca na hora.
+        soltar(vaga.antes);
+        const passar = vaga.figura && vaga.forma === forma && vaga.marca !== marca && !calmo.matches;
+        if (passar) { vaga.antes = vaga.figura; vaga.desde = agora; } else { soltar(vaga.figura); if (vaga.figura) vaga.desde = -1e9; else vaga.desde = agora; vaga.antes = null; }
+        Object.assign(vaga, { figura, marca, versao, forma, lado });
+      }
+      for (const [chave, vaga] of vagas) if (!vistas.has(chave)) { soltar(vaga.figura); soltar(vaga.antes); vagas.delete(chave); obras += 1; }
+      return falta;
+    }
+
+    // O que os olhos veem: o polígono de cada um, refeito quando um olho anda ou uma parede muda.
+    function cuidarDosOlhos(lista, cena, versao, agora) {
+      const chave = `${versao}|${lista.map(o => `${o.x.toFixed(1)},${o.y.toFixed(1)},${Math.round(o.alcance)},${o.escuro ? 1 : 0}`).join(';')}`;
+      if (olhos && olhos.chave === chave) return false;
+      const partes = lista.map(olho => {
+        const antes = olhos && olhos.versao === versao && olhos.partes.find(p => p.x === olho.x && p.y === olho.y);
+        const pontos = antes ? antes.pontos : VIS.poligono(cena.paredes, olho, cena.largura, cena.altura, cena.margem);
+        return { ...olho, pontos, caminho: caminhoDe([pontos]) };
+      });
+      // A porta (a versão das paredes) ou um salto: a vista de antes some e a nova aparece. Andando, troca na hora.
+      const salto = olhos && (olhos.versao !== versao || olhos.partes.length !== partes.length || partes.some((p, i) => Math.hypot(p.x - olhos.partes[i].x, p.y - olhos.partes[i].y) > cena.quadrado * 0.9));
+      olhos = { chave, versao, partes, todos: caminhoDe(partes.map(p => p.pontos)), antes: salto && !calmo.matches ? { partes: olhos.partes, todos: olhos.todos } : null, desde: agora };
+      obras += 1;
+      return true;
+    }
+
+    // ---------------- O explorado ----------------
+    // Marca o que os olhos veem agora (com o que as luzes alcançam, sem a luz global) e refaz a tela dele. Só para
+    // desenhar: quem guarda o de cada conta é o servidor.
+    function marcarExplorado(global) {
+      if (!explorado || !olhos) return;
+      const chave = `${olhos.chave}|${global}|${global ? '' : obras}`;
+      if (explorado.marcado === chave && !explorado.sujo) return;
+      explorado.marcado = chave;
+      const { mapa } = explorado;
+      let claras = null;
+      if (!global) {
+        claras = new Uint8Array(mapa.vistas.length);
+        for (const { figura } of vagas.values()) {
+          if (!figura || !figura.pontos) continue;
+          if (!figura.celulas) {
+            const celulas = [];
+            EXP.percorrer(mapa, figura.pontos, (i, coluna, linha) => {
+              const p = { x: (coluna + 0.5) * mapa.celula, y: (linha + 0.5) * mapa.celula };
+              if ((p.x - figura.x) ** 2 + (p.y - figura.y) ** 2 <= figura.raio ** 2 && VIS.noCone(figura, p)) celulas.push(i);
+            });
+            figura.celulas = celulas;
+          }
+          for (const i of figura.celulas) claras[i] = 1;
+        }
+      }
+      let novas = 0;
+      for (const olho of olhos.partes) novas += EXP.marcar(mapa, olho, olho.pontos, claras);
+      if (!novas && !explorado.sujo) return;
+      explorado.sujo = false;
+      explorado.versao += 1;
+      const { colunas, linhas, vistas } = mapa;
+      medida(explorado.tela, colunas, linhas);
+      const imagem = explorado.tela.c.createImageData(colunas, linhas);
+      for (let i = 0; i < vistas.length; i += 1) if (vistas[i]) { imagem.data[i * 4] = 255; imagem.data[i * 4 + 1] = 255; imagem.data[i * 4 + 2] = 255; imagem.data[i * 4 + 3] = 255; }
+      explorado.tela.c.putImageData(imagem, 0, 0);
+    }
+
+    // Desenha a luz (e a vista) por cima do que já está em ctx. p: { ctx, vista: { x, y, escala }, dpr, cena: { largura,
+    // altura, margem, quadrado, paredes }, versao (das paredes), luzes: [{ chave, x, y, claro, penumbra, cor, intensidade,
+    // angulo, direcao, animacao, velocidade, semente, andando }], escuridao, global, mestre, olhos: [{ x, y, alcance,
+    // escuro }] (null: sem a visão, quem olha vê o mapa todo) }. Devolve quando quer o próximo
+    // quadro: 0 (não quer), 1 (já) ou 2 (a animação: uns 30 por segundo).
+    function desenhar(p, agora) {
+      const { ctx, vista, dpr, cena } = p;
+      const tela = ctx.canvas;
+      const e = vista.escala * dpr;
+      const falta = cuidarDasLuzes(p.luzes, cena, p.versao, agora, e);
+      if (p.olhos) { cuidarDosOlhos(p.olhos, cena, p.versao, agora); marcarExplorado(p.global); } else olhos = null;
+
+      const calma = calmo.matches;
+      const animadas = !calma && p.luzes.some(luz => luz.animacao);
+      let passando = false;
+      const passo = (desde, quanto = TROCA) => { const t = calma ? 1 : Math.min(1, (agora - desde) / quanto); if (t < 1) passando = true; return t * t * (3 - 2 * t); };
+      for (const vaga of vagas.values()) if (vaga.figura) vaga.t = passo(vaga.desde);
+      for (const vaga of vagas.values()) if (vaga.antes && vaga.t >= 1) { soltar(vaga.antes); vaga.antes = null; }
+      const tOlhos = olhos && olhos.antes ? passo(olhos.desde) : 1;
+      if (olhos && tOlhos >= 1) olhos.antes = null;
+
+      const tique = animadas ? Math.floor(agora / 33) : 0;
+      const chave = [vista.x, vista.y, e, tela.width, tela.height, obras, tique, p.escuridao, p.global, p.mestre, explorado ? explorado.versao : 0, p.luzes.map(luz => luz.intensidade).join(), passando ? agora : 0, falta].join('|');
+      // Fora da tela, a luz não entra na conta.
+      const x1 = vista.x + tela.width / e;
+      const y1 = vista.y + tela.height / e;
+      if (chave !== chaveDoQuadro) { chaveDoQuadro = chave; montar(p, agora, e, tOlhos, x1, y1, calma); }
+
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.beginPath();
+      ctx.rect(-vista.x * e, -vista.y * e, cena.largura * e, cena.altura * e);
+      ctx.clip();
+      ctx.imageSmoothingEnabled = true;
+      const [lw, lh] = [tela.width, tela.height];
+      if (p.escuridao > 0 || p.olhos) { ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(L.tela, 0, 0, lw, lh); }
+      if (p.luzes.length) { ctx.globalCompositeOperation = 'color-dodge'; ctx.drawImage(G.tela, 0, 0, lw, lh);
+        // O ar em volta da luz: um pouco da cor aparece até no chão preto.
+        ctx.globalCompositeOperation = 'screen';
+        ctx.globalAlpha = 0.14 + 0.26 * Math.min(1, p.escuridao || 0);
+        ctx.drawImage(G.tela, 0, 0, lw, lh);
+      }
+      ctx.restore();
+      return falta || passando ? 1 : animadas ? 2 : 0;
+    }
+
+    function montar(p, agora, e, tOlhos, x1, y1, calma) {
+      const { vista, dpr, cena } = p;
+      const { width: lw, height: lh } = p.ctx.canvas;
+      const fator = dpr > 1.5 ? 1 / 3 : 1 / 2;
+      const ajustar = (item, f) => { medida(item, Math.max(1, Math.ceil(lw * f)), Math.max(1, Math.ceil(lh * f))); return item.tela.width / lw; };
+      const noMapa = (item, f, dx = 0, dy = 0) => item.c.setTransform(e * f, 0, 0, e * f, -vista.x * e * f + dx, -vista.y * e * f + dy);
+      const fl = ajustar(L, fator);
+      const fg = ajustar(G, fator / 2);
+      const escuro = Math.max(0, Math.min(1, p.escuridao || 0));
+      const ambiente = LUZ.ambienteDaCena(escuro, p.mestre);
+
+      // O que se vê agora, com a borda suave: a máscara numa tela pequena, somada com ela mesma em quatro posições.
+      if (olhos) {
+        const fm = ajustar(M2, fator / 2);
+        ajustar(M, fator / 2);
+        preencher(M2, '#000');
+        noMapa(M2, fm);
+        M2.c.fillStyle = '#fff';
+        M2.c.globalCompositeOperation = 'lighter';
+        if (olhos.antes) { M2.c.globalAlpha = 1 - tOlhos; M2.c.fill(olhos.antes.todos); }
+        M2.c.globalAlpha = olhos.antes ? tOlhos : 1;
+        M2.c.fill(olhos.todos);
+        preencher(M, '#000');
+        M.c.globalCompositeOperation = 'lighter';
+        M.c.globalAlpha = 0.25;
+        for (const [dx, dy] of [[-0.9, -0.4], [0.4, -0.9], [0.9, 0.4], [-0.4, 0.9]]) M.c.drawImage(M2.tela, dx, dy);
+      }
+      const soOndeSeVe = item => {
+        if (!olhos) return;
+        item.c.setTransform(1, 0, 0, 1, 0, 0);
+        item.c.globalAlpha = 1;
+        item.c.globalCompositeOperation = 'multiply';
+        item.c.imageSmoothingEnabled = true;
+        item.c.drawImage(M.tela, 0, 0, item.tela.width, item.tela.height);
+      };
+
+      // O mapa de luz: o ambiente (com a visão e sem a luz global, só no alcance de cada olho) mais a soma das luzes.
+      if (olhos && !p.global) {
+        preencher(L, '#000');
+        noMapa(L, fl);
+        L.c.globalCompositeOperation = 'lighten';
+        const alcances = (partes, alfa, cor) => {
+          for (const olho of partes) {
+            if (!(olho.alcance > 0)) continue;
+            const raio = Math.min(olho.alcance, (cena.largura + cena.altura) * 4);
+            const degrade = L.c.createRadialGradient(olho.x, olho.y, 0, olho.x, olho.y, raio);
+            degrade.addColorStop(0, css(cor)); degrade.addColorStop(0.84, css(cor)); degrade.addColorStop(1, '#000');
+            L.c.globalAlpha = alfa;
+            L.c.fillStyle = degrade;
+            L.c.beginPath();
+            L.c.arc(olho.x, olho.y, raio, 0, Math.PI * 2);
+            L.c.fill();
+          }
+        };
+        if (olhos.antes) alcances(olhos.antes.partes, 1 - tOlhos, ambiente);
+        alcances(olhos.partes, 1, ambiente);
+      } else {
+        preencher(L, css(ambiente));
+      }
+      // A visão no escuro: o que está no alcance do olho aparece em tom frio, mesmo sem luz.
+      const noEscuro = olhos ? olhos.partes.filter(olho => olho.escuro && olho.alcance > 0) : [];
+      if (noEscuro.length && (escuro > 0 || !p.global)) {
+        const { forca, cor } = LUZ.visaoNoEscuro(escuro);
+        noMapa(L, fl);
+        L.c.globalCompositeOperation = 'lighten';
+        for (const olho of noEscuro) {
+          const degrade = L.c.createRadialGradient(olho.x, olho.y, 0, olho.x, olho.y, olho.alcance);
+          const tom = cor.map(v => v * forca);
+          degrade.addColorStop(0, css(tom)); degrade.addColorStop(0.7, css(tom)); degrade.addColorStop(1, '#000');
+          L.c.globalAlpha = 1;
+          L.c.fillStyle = degrade;
+          L.c.fill(olho.caminho);
+        }
+      }
+      preencher(G, '#000');
+      for (const luz of p.luzes) {
+        const vaga = vagas.get(luz.chave);
+        if (!vaga || !vaga.figura) continue;
+        const { nivel, raio: estica } = calma || !luz.animacao ? { nivel: 1, raio: 1 } : LUZ.animar(luz, agora, luz.semente);
+        const forca = LUZ.forcaDaLuz(luz.intensidade);
+        // De dia, o brilho é mais leve: a luz acesa ao sol quase não aparece.
+        const brilho = forca.tinge * (0.2 + 0.28 * escuro) * nivel;
+        for (const [figura, alfa] of [[vaga.antes, 1 - vaga.t], [vaga.figura, vaga.t]]) {
+          if (!figura || alfa <= 0.004) continue;
+          const { x, y, raio } = figura;
+          if (x + raio < vista.x || y + raio < vista.y || x - raio > x1 || y - raio > y1) continue;
+          const por = (item, f, figuraDela, r, quanto) => {
+            item.c.globalCompositeOperation = 'lighter';
+            noMapa(item, f);
+            // Mais de 1: soma duas vezes.
+            for (let resto = quanto; resto > 0.004; resto -= 1) { item.c.globalAlpha = Math.min(1, resto); item.c.drawImage(figuraDela.tela, x - r, y - r, r * 2, r * 2); }
+          };
+          por(L, fl, figura.ilumina, raio, forca.ilumina * nivel * alfa);
+          por(G, fg, figura.brilho, raio * estica, brilho * alfa);
+        }
+      }
+      soOndeSeVe(L);
+      soOndeSeVe(G);
+      // O que já foi explorado e não se vê agora: a penumbra.
+      if (olhos && explorado) {
+        ajustar(M2, fator / 2);
+        preencher(M2, '#000');
+        noMapa(M2, M2.tela.width / lw);
+        M2.c.imageSmoothingEnabled = true;
+        M2.c.drawImage(explorado.tela.tela, 0, 0, explorado.mapa.colunas * explorado.mapa.celula, explorado.mapa.linhas * explorado.mapa.celula);
+        M2.c.setTransform(1, 0, 0, 1, 0, 0);
+        M2.c.globalCompositeOperation = 'multiply';
+        M2.c.fillStyle = css(LUZ.penumbraDoExplorado(escuro));
+        M2.c.fillRect(0, 0, M2.tela.width, M2.tela.height);
+        L.c.setTransform(1, 0, 0, 1, 0, 0);
+        L.c.globalAlpha = 1;
+        L.c.globalCompositeOperation = 'lighten';
+        L.c.drawImage(M2.tela, 0, 0, L.tela.width, L.tela.height);
+      }
+    }
+
+    return {
+      desenhar,
+      // O que esta conta já viu da cena, como o servidor guardou (null: nada ainda). O que já estava na tela, fica.
+      abrirExplorado(guardado, largura, altura) { explorado = { mapa: EXP.abrir(guardado, largura, altura), tela: nova(), sujo: true, marcado: '', versao: (explorado ? explorado.versao : 0) + 1 }; },
+      explorado: () => explorado && explorado.mapa,
+      // Outra cena: nada da anterior passa para ela.
+      esquecer() { for (const vaga of vagas.values()) { soltar(vaga.figura); soltar(vaga.antes); } vagas.clear(); olhos = null; explorado = null; chaveDoQuadro = ''; }
+    };
+  }
+
+  window.mesaLuzTela = { novo, calmo: () => calmo.matches };
+})();

@@ -119,6 +119,8 @@ label { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; lett
 .luzes-opcoes input[type="number"] { width: 80px; }
 .luzes-opcoes input[type="color"], .aparencia input[type="color"] { width: 44px; height: 30px; padding: 2px; }
 .faixa { display: flex; align-items: center; gap: 8px; }
+.luzes-opcoes .faixa { flex: 1; }
+.luzes-opcoes .faixa input { min-width: 0; }
 .faixa input { flex: 1; }
 .arquivo { position: relative; overflow: hidden; text-align: center; cursor: pointer; }
 .arquivo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
