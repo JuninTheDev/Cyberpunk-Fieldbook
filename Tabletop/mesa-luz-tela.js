@@ -52,23 +52,6 @@
   }
 
   // ---------------- A figura de uma luz ----------------
-  // As paredes que podem tapar esta luz (as que bloqueiam a luz e tocam o quadrado do raio) e a marca delas: com a mesma
-  // marca, a figura de antes serve.
-  function paredesPerto(paredes, luz, raio) {
-    const perto = [];
-    let marca = 17;
-    const juntar = n => { marca = (Math.imul(marca, 31) + Math.round(n * 8)) | 0; };
-    const x0 = luz.x - raio; const x1 = luz.x + raio; const y0 = luz.y - raio; const y1 = luz.y + raio;
-    for (let i = 0; i < paredes.length; i += 1) {
-      const parede = paredes[i];
-      const c = parede.c;
-      if ((c[0] < x0 && c[2] < x0) || (c[0] > x1 && c[2] > x1) || (c[1] < y0 && c[3] < y0) || (c[1] > y1 && c[3] > y1)) continue;
-      if (!VIS.LUZ.bloqueia(parede)) continue;
-      perto.push(parede);
-      juntar(c[0]); juntar(c[1]); juntar(c[2]); juntar(c[3]); juntar(VIS.LUZ.limitada(parede) ? 1 : 2);
-    }
-    return { perto, marca };
-  }
   const rascunho = nova();
   // Um degradê em leque com o cone da luz, com a borda suave. Sem o leque (navegador antigo), a fatia seca.
   function cortarCone(c, luz, raio) {
@@ -181,7 +164,7 @@
         if (zoom && vaga.figura && lado < querLado) falta = true;
         const forma = `${luz.x.toFixed(1)},${luz.y.toFixed(1)},${raio},${luz.claro},${luz.cor || ''},${luz.angulo || 360},${luz.direcao || 0}`;
         if (vaga.versao === versao && vaga.forma === forma && vaga.lado >= lado) continue;
-        const { perto, marca } = paredesPerto(cena.paredes, luz, raio + quadrado * 0.2);
+        const { perto, marca } = VIS.pertoDe(cena.paredes, luz, raio + quadrado * 0.2, VIS.LUZ);
         if (vaga.forma === forma && vaga.marca === marca && vaga.lado >= lado) { vaga.versao = versao; continue; }
         // A luz que anda (a de um token, a que o mestre arrasta) não espera: ficaria para trás.
         if (!(luz.andando && vaga.figura) && (feitas || !limite) && performance.now() - comeco >= limite) { falta = true; continue; }

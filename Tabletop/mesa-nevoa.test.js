@@ -26,6 +26,14 @@ test('a grade do explorado: marca o que o olho vê, com a parede, o alcance e a 
   assert.deepEqual([viu(escuro, 250, 450), viu(escuro, 100, 880), viu(escuro, 100, 200), viu(escuro, 440, 500), viu(escuro, 600, 500)], [true, true, false, false, false]);
   const cone = E.iluminadas(escuro, V, [], [{ x: 1000, y: 500, raio: 200, angulo: 90, direcao: 0 }], 2000, 1000);
   assert.deepEqual([viu({ ...escuro, vistas: cone }, 1000, 600), viu({ ...escuro, vistas: cone }, 1000, 400)], [true, false], 'a luz em cone');
+  // As células de cada luz ficam guardadas: só a luz que mudou, ou que tem a porta no alcance, é refeita.
+  const guardadas = new Map();
+  const porta = { c: [700, 400, 700, 600], porta: 1, estado: 0, visao: 20, luz: 20, movimento: 20 };
+  const claras = quais => { const vistas = E.iluminadas(escuro, V, [porta], quais, 2000, 1000, guardadas); return (x, y) => viu({ ...escuro, vistas }, x, y); };
+  const duas = [{ x: 600, y: 500, raio: 200 }, { x: 1500, y: 500, raio: 200 }];
+  assert.deepEqual([claras(duas)(600, 500), claras(duas)(1500, 500), claras(duas)(750, 500), guardadas.size], [true, true, false, 2]);
+  porta.estado = 1;
+  assert.deepEqual([claras(duas)(750, 500), guardadas.size], [true, 3], 'a porta aberta deixa a luz passar, e só ela foi refeita');
   // Guardar e abrir.
   const pacote = JSON.parse(JSON.stringify(E.empacotar(escuro)));
   assert.deepEqual(E.abrir(pacote, 2000, 1000).vistas, escuro.vistas);

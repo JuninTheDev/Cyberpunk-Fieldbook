@@ -44,14 +44,24 @@
     }
   }
   // As células que alguma luz alcança (o polígono dela, o raio e o cone). luzes: [{ x, y, raio, angulo, direcao }].
-  function iluminadas(mapa, V, paredes, luzes, largura, altura) {
+  // guardadas: um Map com as células de cada luz, para não refazer as que não mudaram (a luz e as paredes perto dela).
+  function iluminadas(mapa, V, paredes, luzes, largura, altura, guardadas = new Map()) {
     const claras = new Uint8Array(mapa.vistas.length);
     for (const luz of luzes) {
       if (!(luz.raio > 0)) continue;
-      percorrer(mapa, V.poligono(paredes, luz, largura, altura, undefined, { tipo: V.LUZ, raio: luz.raio }), (i, coluna, linha) => {
-        const p = { x: (coluna + 0.5) * mapa.celula, y: (linha + 0.5) * mapa.celula };
-        if ((p.x - luz.x) ** 2 + (p.y - luz.y) ** 2 <= luz.raio ** 2 && V.noCone(luz, p)) claras[i] = 1;
-      });
+      const { perto, marca } = V.pertoDe(paredes, luz, luz.raio, V.LUZ);
+      const chave = `${luz.x}|${luz.y}|${luz.raio}|${luz.angulo || 360}|${luz.direcao || 0}|${marca}`;
+      let celulas = guardadas.get(chave);
+      if (!celulas) {
+        celulas = [];
+        percorrer(mapa, V.poligono(perto, luz, largura, altura, undefined, { tipo: V.LUZ, raio: luz.raio }), (i, coluna, linha) => {
+          const p = { x: (coluna + 0.5) * mapa.celula, y: (linha + 0.5) * mapa.celula };
+          if ((p.x - luz.x) ** 2 + (p.y - luz.y) ** 2 <= luz.raio ** 2 && V.noCone(luz, p)) celulas.push(i);
+        });
+        if (guardadas.size > 400) guardadas.delete(guardadas.keys().next().value);
+        guardadas.set(chave, celulas);
+      }
+      for (const i of celulas) claras[i] = 1;
     }
     return claras;
   }

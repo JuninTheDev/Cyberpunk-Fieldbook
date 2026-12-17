@@ -15,6 +15,7 @@ const CENA = /^[a-f0-9]{12}$/;
 // Quanto esperar para gravar depois da última mudança, e o máximo sem gravar enquanto ela não para.
 const SOSSEGO = 3000;
 const TETO = 20_000;
+const FOLGA = 30;
 // Os pontos do caminho que contam: um por quadrado, até este tanto (menos quando a cena tem paredes demais).
 const PONTOS = 24;
 const PONTOS_NA_CENA_PESADA = 6;
@@ -33,7 +34,7 @@ module.exports = function createExplorado({ dirDaMesa, escrever, olhoDe, ambient
     if (registro && registro.largura === scene.largura && registro.altura === scene.altura) return registro;
     const mudouDeTamanho = Boolean(registro);
     if (registro) clearTimeout(registro.timer);
-    registro = { id: scene.id, largura: scene.largura, altura: scene.altura, contas: new Map(), chaves: new Map(), timer: null, desde: 0, sujo: mudouDeTamanho, gravando: Promise.resolve() };
+    registro = { id: scene.id, largura: scene.largura, altura: scene.altura, contas: new Map(), chaves: new Map(), luzes: new Map(), timer: null, desde: 0, sujo: mudouDeTamanho, gravando: Promise.resolve() };
     if (!mudouDeTamanho && CENA.test(scene.id)) {
       let lido = null;
       try { lido = JSON.parse(fs.readFileSync(arquivoDa(campanha, scene.id), 'utf8')); } catch { /* ninguém explorou ainda */ }
@@ -85,7 +86,7 @@ module.exports = function createExplorado({ dirDaMesa, escrever, olhoDe, ambient
       // As células iluminadas valem para todos os pontos do mesmo caminho (a luz do próprio token anda com ele).
       const chave = JSON.stringify([ambiente.luzes, item.paredes]);
       if (registro.claras && registro.claras.chave === chave && registro.claras.de === paredes) claras = registro.claras.celulas;
-      else { claras = E.iluminadas(mapa, V, paredes, ambiente.luzes, scene.largura, scene.altura); registro.claras = { chave, de: paredes, celulas: claras }; }
+      else { claras = E.iluminadas(mapa, V, paredes, ambiente.luzes, scene.largura, scene.altura, registro.luzes); registro.claras = { chave, de: paredes, celulas: claras }; }
     }
     if (E.marcar(mapa, item.olho, V.poligono(paredes, item.olho, scene.largura, scene.altura), claras)) agendar(campanha, registro);
   }
@@ -94,12 +95,12 @@ module.exports = function createExplorado({ dirDaMesa, escrever, olhoDe, ambient
     mesa.timer = null;
     const item = mesa.fila.shift();
     if (item) calcular(campanha, item);
-    if (mesa.fila.length && !mesa.timer) mesa.timer = setImmediate(() => andarNaFila(campanha));
+    if (mesa.fila.length && !mesa.timer) mesa.timer = setTimeout(() => andarNaFila(campanha), 1);
   }
   // Calcula agora tudo o que falta (antes de mandar a cena a alguém e antes de gravar ao desligar).
   function terminar(campanha) {
     const mesa = mesaDe(campanha);
-    if (mesa.timer) { clearImmediate(mesa.timer); mesa.timer = null; }
+    if (mesa.timer) { clearTimeout(mesa.timer); mesa.timer = null; }
     while (mesa.fila.length) calcular(campanha, mesa.fila.shift());
   }
   // As portas e as paredes em números: mudou uma, o que se vê mudou.
@@ -128,7 +129,8 @@ module.exports = function createExplorado({ dirDaMesa, escrever, olhoDe, ambient
       const pontos = andou ? C.amostras(caminho, scene.grade.tamanho, maximo).slice(1) : [olho];
       for (const ponto of pontos) mesa.fila.push({ cena: scene.id, conta: token.dono, olho: { ...olho, x: ponto.x, y: ponto.y }, paredes });
     }
-    if (mesa.fila.length && !mesa.timer) mesa.timer = setImmediate(() => andarNaFila(campanha));
+    // Um instante de folga: a conta não disputa com a próxima operação de quem está jogando.
+    if (mesa.fila.length && !mesa.timer) mesa.timer = setTimeout(() => andarNaFila(campanha), FOLGA);
   }
 
   // ---------------- O que a mesa usa ----------------
