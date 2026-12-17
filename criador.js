@@ -2487,6 +2487,9 @@
       if (window.EventSource) {
         events = new EventSource(`api/personagens/${encodeURIComponent(id)}/eventos`);
         events.addEventListener('mesa', async () => { if (!(await refresh()) && token === renderToken) drawInventory(root, doc, id); });
+        // A ligação que volta (o servidor reiniciou): o aviso que chegou enquanto ela estava fora se perdeu, e a ficha
+        // confere de novo. Na primeira vez nada mudou, e ela fica como está.
+        events.addEventListener('open', () => { refresh(); });
         // Uma troca deste personagem mudou (o C127): o outro lado mexeu, aceitou ou recusou, ou a mesa fez a troca.
         events.addEventListener('troca', () => { if (token === renderToken) drawTrades(root, doc, id, papel); });
       }

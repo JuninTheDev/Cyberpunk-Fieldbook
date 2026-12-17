@@ -41,7 +41,7 @@ ainda depende do Foundry para os personagens que jogam.
 | **4. O importador do 14** | As cenas, paredes, luzes, tokens, atores, diário e playlists do mundo atual do Foundry 14 | `importar-foundry*.js` |
 | **5. Os itens na mesa** (depois da 2) | A grade do inventário na mesa, largar e pegar no chão, o contêiner, dar a quem está perto, mostrar no chat | `mesa-itens*.js` |
 | **6. Os gestos e os diretórios** | Vários tokens juntos, copiar, colar, desfazer, as condições, o menu do token, arrastar da lista para o mapa, o diário | os gestos, os atalhos, o HUD e a barra no `mesa.js`, arquivos novos `mesa-gestos*.js`, `mesa-diario*.js` |
-| **7. A prova** (no fim) | Uma sessão de ponta a ponta com o mestre e dois jogadores, o que vaza, o peso no servidor de 1 GB | `tests/cenarios/mesa.js` |
+| **7. A prova** (no fim) | Uma sessão de ponta a ponta com o mestre e dois jogadores, o que vaza, o peso no servidor de 1 GB | `tests/cenarios/sessao.js` |
 
 O `mesa.js`, o `mesa.css`, o `mesa.html` e o `mesa-api.js` são divididos: cada parte põe o código novo em arquivo próprio e
 muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
@@ -78,4 +78,11 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
   ficha ou no chão, nunca nos dois. G põe itens e baús (mestre); I abre o inventário da wiki por cima do mapa.
 - **Parte 6, gestos, listas e diário:** pronta e juntada (2026-12-17): vários tokens, desfazer e colar, 14 condições, listas
   com arrastar e busca, e o diário (o bloco Segredo é cortado no servidor). Falta: a barra das cenas fixadas no celular.
-- **Parte 7, a prova de uma sessão:** falta.
+- **Parte 7, a prova de uma sessão:** pronta (2026-12-17), na branch `kouart/mesa-7-prova`: `tests/cenarios/sessao.js`, com o
+  mestre e dois jogadores ao mesmo tempo, cada um no seu navegador.
+  - Os critérios 4, 6 e 7 passam: a compra aparece na mesa e na ficha da wiki em 0,2 s; o combate inteiro fica igual nas
+    duas; com o servidor derrubado e de volta, as páginas religam sozinhas, com tudo no lugar.
+  - Nada do que o jogador não pode ver chegou a ele (conferido em tudo o que chega pelo `/api/mesa/eventos`).
+  - Dois defeitos consertados: o dano à mão, o Death Save e o estabilizar contavam no chat o nome do token escondido ou
+    atrás da parede (`mesa-combate.js`); a ficha da wiki perdia o que mudava enquanto a ligação dela voltava (`criador.js`).
+  - O servidor ficou perto de 90 MB, com pico de 103 MB, com as três pessoas na mesa.
