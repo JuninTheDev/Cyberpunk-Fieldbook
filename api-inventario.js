@@ -11,9 +11,13 @@
 // Antes da importação (o C113, parte 2), não há fila: o personagem no criador tem a grade da criação
 // (foundry-sistema/scripts/grade-da-criacao.mjs, com o catálogo do sistema), e o que o dono ou o mestre mexe fica salvo no
 // personagem (doc.inventarioCriacao, por uid); a importação leva o lugar de cada item.
+//
+// Com a mesa da campanha na wiki (a mesa nova, parte 2), também não há fila: a ficha é da wiki (ficha-viva.js), e o
+// api-personagens.js aplica a operação na hora. Aqui só sai o estado dela (view) e a prova da Loja (trial).
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { viva } = require('./ficha-viva.js');
 
 const DIA = 24 * 60 * 60 * 1000;
 const regrasDaGrade = path.join(__dirname, 'foundry-sistema', 'scripts', 'compartilhado', 'regras-grade.mjs');
@@ -55,7 +59,7 @@ module.exports.createInventory = function createInventory({ charactersDir, write
     .filter(linha => linha && linha.regra && typeof linha.regra === 'object')
     .map(linha => ({ ...linha.regra, id: String(linha.id ?? ''), name: String(linha.nome ?? ''), qtd: qtyOf(linha.qtd), grade: linha.grade || null }));
   const bodyOf = mesa => Number(mesa && mesa.stats && mesa.stats.BODY) || 0;
-  const onTable = doc => Boolean(doc.mesa && Number(doc.mesa.geracao) === 14 && Array.isArray(doc.mesa.lugares) && doc.mesa.lugares.length && itemsOf(doc.mesa).length);
+  const onTable = doc => viva(doc) || Boolean(doc.mesa && Number(doc.mesa.geracao) === 14 && Array.isArray(doc.mesa.lugares) && doc.mesa.lugares.length && itemsOf(doc.mesa).length);
 
   // A grade da criação: a regra e o catálogo do sistema (770 KB), carregados no primeiro pedido.
   let creation = null;
@@ -93,6 +97,11 @@ module.exports.createInventory = function createInventory({ charactersDir, write
       return { seq, ops: [], criacao: true, ...grid };
     }
     if (!onTable(doc)) return { seq, ops: shown, projetado: null };
+    // A ficha da wiki: nada espera. desfazer: o último movimento, que ainda dá para voltar.
+    if (viva(doc)) {
+      const ultimo = doc.mesa.desfazer;
+      return { seq, ops: [], projetado: itemsOf(doc.mesa), lugares: Array.isArray(doc.mesa.lugares) ? doc.mesa.lugares : [], mesaAberta: false, naHora: true, desfazer: ultimo ? { id: ultimo.op, autor: ultimo.autor, quando: ultimo.quando } : null };
+    }
     const r = await loadRules();
     // A mesa aberta vai junto (o C136): a página confere a sombra do arraste com as mesmas travas do pedido.
     return { seq, ops: shown, projetado: r.projetar(itemsOf(doc.mesa), pendingOf(shown), doc.mesa.lugares, { body: bodyOf(doc.mesa) }), mesaAberta: await mesaAberta(doc) };
@@ -199,6 +208,21 @@ module.exports.createInventory = function createInventory({ charactersDir, write
     });
   }
 
+  // A campanha passou a mesa para a wiki: as pendentes são aplicadas na ficha agora, na ordem, ou recusadas com o motivo.
+  // aplicar(op) devolve { erro } quando não dá.
+  function resolvePending(id, aplicar) {
+    return lockOn(fileOf(id), async () => {
+      const data = read(id);
+      const esperando = pendingOf(data.ops);
+      if (!esperando.length) return;
+      for (const op of esperando) {
+        const { erro } = aplicar({ autor: op.autor, ...cleanRequest(op) });
+        Object.assign(op, { estado: erro ? 'recusada' : 'aplicada', decidido: new Date().toISOString(), ...(erro ? { motivo: texto(erro, 300) } : {}) });
+      }
+      await writeJsonAtomic(fileOf(id), { seq: data.seq, ops: recent(data.ops, Date.now()) });
+    });
+  }
+
   // As pendentes de todos os personagens: [{ id, ops }], na ordem do seq.
   function allPending() {
     let files = [];
@@ -243,6 +267,6 @@ module.exports.createInventory = function createInventory({ charactersDir, write
     }
   }
 
-  return { view, add, trial, decide, cancel, allPending, notify, openStream, onTable, loadCreation, checkCreationMove };
+  return { view, add, trial, decide, cancel, resolvePending, allPending, notify, openStream, onTable, loadCreation, checkCreationMove };
 };
 module.exports.cleanRequest = cleanRequest;

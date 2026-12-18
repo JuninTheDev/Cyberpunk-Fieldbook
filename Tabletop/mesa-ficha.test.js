@@ -8,7 +8,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 const G = require('../personagem-jogo');
 const K = require('./mesa-2077');
-const { sleep, montar } = require('./teste-ajuda');
+const { sleep, montar, linhaDe } = require('./teste-ajuda');
 
 const wiki = path.join(__dirname, '..');
 const sandbox = {};
@@ -231,7 +231,7 @@ test('mesa: o mestre muda o dinheiro e a Humanidade; o dono vê no registro, o o
   const lista = (await a.m.pedir('/api/personagens', { cookie: a.ana.cookie })).json.personagens;
   assert.equal(lista.find(item => item.id === a.ana.personagem.id).numeros.eb, 1750);
   const naWiki = (await a.m.pedir(`/api/personagens/${a.ana.personagem.id}`, { cookie: a.ana.cookie })).json.personagem;
-  assert.deepEqual([naWiki.jogo.dinheiro, naWiki.jogo.humanidade, naWiki.jogo.extrato.length], [1750, 28, 2]);
+  assert.deepEqual([naWiki.mesa.dinheiro, naWiki.mesa.humanidade.atual, naWiki.mesa.extrato.length], [1750, 28, 2]);
   // O IP que o mestre dá pela wiki soma no da mesa, que já conta.
   assert.equal((await a.m.op('personagem.ajustar', { personagem: a.ana.personagem.id, campo: 'ip', delta: 5 })).status, 200);
   assert.equal((await a.m.pedir(`/api/personagens/${a.ana.personagem.id}/ip`, { method: 'POST', body: { qtd: 3, motivo: 'sessão 2' } })).status, 200);
@@ -249,7 +249,9 @@ test('mesa: o dono veste a armadura e guarda a arma; o token muda o SP, a penali
   const ficha = await a.minha(a.ana.cookie);
   assert.deepEqual([ficha.stats.REF, ficha.pericias.find(item => item.nome === 'Handgun').base, ficha.jogo.penalidade], [6, 12, 2], 'a penalidade da armadura média');
   assert.equal(ficha.jogo.itens.find(item => item.id === 'al').uso, 'carregando');
-  assert.equal((await a.m.op('item.uso', { personagem: a.ana.personagem.id, item: 'p', uso: 'guardado' }, a.ana.cookie)).status, 200);
+  // A SMG da criação foi para o coldre (a grade não tem arma guardada sem lugar); guardadas, as duas saem da mesa.
+  assert.deepEqual((await a.token(a.jax, a.ana.cookie)).armas.map(arma => arma.id), ['p', 'e', 's']);
+  for (const item of ['s', 'p']) assert.equal((await a.m.op('item.uso', { personagem: a.ana.personagem.id, item, uso: 'guardado' }, a.ana.cookie)).status, 200);
   assert.deepEqual((await a.token(a.jax, a.ana.cookie)).armas.map(arma => arma.id), ['e'], 'a pistola guardada sai da mesa');
   const ataque = await a.m.op('ataque', { atacante: a.jax, arma: 'p', modo: 'tiro', alvo: a.capanga }, a.ana.cookie);
   assert.equal(ataque.status, 400, 'não ataca com arma guardada');
@@ -318,8 +320,9 @@ test('loja na mesa da wiki: em jogo, a criação trava, o pedido aprovado entra 
   const cena = (await m.op('cena.criar', { nome: 'Beco', largura: 2000, altura: 1500, grade: { tamanho: 100 } })).json.resultado.cena;
   const jax = (await m.op('token.criar', { cena, personagem: id, x: 150, y: 150 })).json.resultado.token;
   const emJogo = (await m.pedir(`/api/personagens/${id}`, { cookie: ana.cookie })).json.personagem;
-  assert.ok(emJogo.jogo && emJogo.jogo.quando, 'doc.jogo marca a entrada em jogo');
-  assert.deepEqual(Object.keys(emJogo.jogo), ['quando'], 'sem número nenhum');
+  assert.equal(emJogo.mesa && emJogo.mesa.dona, 'wiki', 'a ficha viva marca a entrada em jogo');
+  assert.deepEqual([emJogo.mesa.dinheiro, emJogo.mesa.hp, emJogo.mesa.ip, emJogo.mesa.extrato], [1250, { atual: 45, max: 45 }, 0, []], 'com os números da criação');
+  assert.equal(emJogo.jogo, undefined, 'e uma verdade só');
   // A criação trava para a jogadora (o nome continua aberto).
   const salvo = await m.pedir(`/api/personagens/${id}`, { method: 'PUT', cookie: ana.cookie, body: { ...emJogo, nome: 'Jax de novo', stats: { ...emJogo.stats, REF: 10 } } });
   assert.equal(salvo.status, 200, salvo.text);
@@ -351,7 +354,8 @@ test('loja na mesa da wiki: em jogo, a criação trava, o pedido aprovado entra 
   assert.deepEqual([recusado.json.pedido.status, /Dinheiro insuficiente/.test(recusado.json.pedido.erro)], ['aprovado', true]);
   assert.equal((await m.pedir('/api/personagens', { cookie: ana.cookie })).json.personagens.find(item => item.id === id).numeros.eb, 1250 - total);
 
-  // Ligado ao Foundry: quem entrega é ele (a wiki só aprova).
+  // Com a mesa no Foundry: quem entrega é ele (a wiki só aprova).
+  await m.virarChave('foundry');
   assert.equal((await m.pedir(`/api/personagens/${id}/foundry`, { method: 'PUT', body: { ator: 'abc', nomeAtor: 'Jax' } })).status, 200);
   const noFoundry = await pedir(ana.cookie, [{ id: 'core_gear:binoculars', qtd: 1 }]);
   const aprovadoNoFoundry = await m.pedir(`/api/personagens/${id}/pedidos/${noFoundry.json.pedido.id}/aprovar`, { method: 'POST', body: {} });
@@ -476,7 +480,7 @@ test('mesa: o mestre instala o cyberware da loja pelo painel; o dono vê os dado
   assert.ok(!ouvidoBruno.eventos.some(item => item.evento === 'registro' && item.data.rolagem && item.data.rolagem.tipo === 'instalacao'), 'o outro jogador não vê');
   // Na wiki: a peça instalada e a Humanidade ficam gravadas na ficha.
   const naWiki = (await a.m.pedir(`/api/personagens/${id}`, { cookie: a.ana.cookie })).json.personagem;
-  assert.deepEqual([naWiki.jogo.humanidade, naWiki.jogo.humanidadeMax, naWiki.jogo.compras.find(linha => linha.uid === braco).instalado], [36 - perda, 38, true]);
+  assert.deepEqual([naWiki.mesa.humanidade.atual, naWiki.mesa.humanidade.max, linhaDe(naWiki, braco).instalado], [36 - perda, 38, true]);
   assert.equal((await a.m.op('cyber.instalar', { personagem: id, item: knucks, lugar: 'clinic', cobrar: false, perda: 'fixa' })).status, 200);
   assert.equal((await a.minha(a.ana.cookie)).jogo.humanidade.max, 36);
 });

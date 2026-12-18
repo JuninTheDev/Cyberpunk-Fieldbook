@@ -24,7 +24,10 @@
     if (id === doc.role) doc.lifepath.role = answers;
     else if (roleState(doc, id)) roleState(doc, id).lifepath = answers;
   }
-  const shownRoles = doc => Array.isArray(doc.roles) ? doc.roles : doc.mesa && doc.foundry ? R.listaMesa(doc) : rolesOf(doc);
+  // A ficha viva (ficha-viva.js): com a mesa da campanha na wiki, a ficha da mesa (doc.mesa) é da wiki.
+  const daWiki = doc => Boolean(doc.mesa && doc.mesa.dona === 'wiki');
+  const temFichaDaMesa = doc => Boolean(doc.mesa && (doc.foundry || daWiki(doc)));
+  const shownRoles = doc => Array.isArray(doc.roles) ? doc.roles : temFichaDaMesa(doc) ? R.listaMesa(doc) : rolesOf(doc);
   const rolesLabel = (doc, list = shownRoles(doc)) => list.map(role => `${R.nome(role.id) || role.nome || role.id} Rank ${role.rank}`).join(' / ') || 'sem Role';
   const quickhacksAt = rank => Object.values(window.systemNet?.data?.quickhacks || {}).flat().filter(hack => (hack.raw?.rank || 1) <= rank);
   const methodById = id => C.methods.find(method => method.id === id);
@@ -617,6 +620,12 @@
   const foundryBadge = item => (FOUNDRY_BADGES[item.estadoFoundry] ? ` · <b class="${item.estadoFoundry === 'importado' ? 'cc-ok' : 'cc-wait'}">${FOUNDRY_BADGES[item.estadoFoundry]}</b>` : '');
   const GM_FOUNDRY_HELP = '<p class="note-status"><b>Mestre:</b> no Foundry, aba Atores → <b>Importar da wiki</b>. Para um ator que já veio da wiki, <b>Atualizar da wiki</b> no topo da ficha dele. Com o módulo atualizado (<code>atualizar-modulo.bat</code>), o Foundry avisa sozinho quando alguém envia.</p>';
   function foundryBox(doc, papel) {
+    // Com a mesa da campanha na wiki, ninguém importa nada: o mestre põe em jogo.
+    if (doc.mesaNaWiki) {
+      const texto = daWiki(doc) ? '<p class="cc-ok">Em jogo na mesa da wiki. A ficha muda na hora: as compras, a grade, as trocas e o que acontece na mesa.</p>'
+        : `<p>Quando a ficha estiver pronta, avise o mestre: o personagem entra em jogo quando ele põe o token numa cena. Daí em diante, STATs, perícias e equipamento mudam na mesa.</p>${papel === 'mestre' ? '<p><button class="action" type="button" data-cc-jogar>Pôr em jogo agora</button></p>' : ''}`;
+      return box('Na mesa da wiki', `${texto}<p class="cc-msg" data-cc-send-msg role="status"></p>`, ' data-cc-foundry');
+    }
     const state = doc.estadoFoundry || 'novo';
     const sent = doc.envio ? when(doc.envio.quando) : '';
     const since = doc.foundry ? new Date(doc.foundry.importado).toLocaleDateString('pt-BR') : '';
@@ -637,6 +646,17 @@
     const perTable = tables.length ? `<ul class="cc-foundries">${tables.map(([n, link]) => `<li>Foundry ${n}: ${link.removido ? `<span class="cc-wait">o ator <b>${esc(link.nomeAtor || link.ator)}</b> foi apagado em ${when(link.removido)}; importe de novo no Foundry ${n}.</span>` : `ator <b>${esc(link.nomeAtor || link.ator)}</b>, desde ${new Date(link.importado).toLocaleDateString('pt-BR')}.`}</li>`).join('')}</ul>` : '';
     const rolesNotice = rolesOf(doc).length > 1 ? '<div class="callout"><b>Este personagem tem duas Roles.</b> A importação das duas está disponível no Foundry 12. O Foundry 14 ainda aceita uma Role por personagem; use o Foundry 12 para esta ficha.</div>' : '';
     return box('Levar para o Foundry', `${rolesNotice}${text}${perTable}<p class="cc-msg" data-cc-send-msg role="status"></p>${papel === 'mestre' ? GM_FOUNDRY_HELP : ''}`, ' data-cc-foundry');
+  }
+  // O mestre põe em jogo (a campanha com a mesa na wiki): a página recarrega com a ficha da mesa.
+  async function putInPlay(doc, scope, before) {
+    const button = scope.querySelector('[data-cc-jogar]');
+    if (button) button.disabled = true;
+    if (before) await before();
+    const answer = await api(`api/personagens/${doc.id}/jogar`, { method: 'POST', body: {} });
+    if (answer.status === 200) return void window.location.reload();
+    if (button) button.disabled = false;
+    const msg = scope.querySelector('[data-cc-send-msg]');
+    if (msg) { msg.textContent = answer.data.erro || 'Não consegui.'; msg.classList.add('cc-bad'); }
   }
   // Envia e redesenha o quadro. `before` salva o que estiver pendente (no criador).
   async function sendToGm(doc, papel, scope, before) {
@@ -1048,7 +1068,7 @@
     const game = window.characterGame;
     const hp = game ? game.hp(doc) : null;
     if (hp) Object.assign(model, { hp, gravemente: Math.ceil(hp.max / 2) });
-    const jogo = game && game.jogoValido(doc);
+    const jogo = game && (daWiki(doc) ? { quando: doc.mesa.recebido } : game.jogoValido(doc));
     if (jogo) withTableGame(doc, model, jogo);
     return model;
   }
@@ -1102,7 +1122,7 @@
     }
   }
   function sheetModelBase(doc) {
-    if (doc.mesa && doc.foundry) return tableModel(doc);
+    if (temFichaDaMesa(doc)) return tableModel(doc);
     const stats = computeStats(doc);
     const derived = C.derived(stats);
     const hum = humanity(doc, stats);
@@ -1192,7 +1212,7 @@
   // CORE, ou instalada com o lado e sem base).
   function cyberParts(doc) {
     const out = { bases: [], corpo: [], soltos: [], esperando: [], outros: [], naturais: [] };
-    if (doc.mesa && doc.foundry) {
+    if (temFichaDaMesa(doc)) {
       const items = (doc.mesa.itens || []).filter(item => item.tipo === 'cyberware');
       const piece = item => {
         const entry = catalogItemOf(item);
@@ -1469,7 +1489,7 @@
     const psychosis = cyberpsychosis(fromTable ? { max: hum.max, perda: hum.max - hum.atual, atual: hum.atual, emp: Math.floor(hum.atual / 10) } : hum);
     // A barra fica amarela com a Humanidade até 30 e vermelha, pulsando, até 10 (a ficha ainda sem EMP não conta).
     const humState = !hum.max ? '' : hum.atual <= 10 ? ' critico' : hum.atual <= 30 ? ' alerta' : '';
-    const source = mesa
+    const source = daWiki(doc) ? 'Na mesa da wiki: o que está instalado agora. O mestre instala pela mesa, que cobra e rola a Humanidade.' : mesa
       ? `Na mesa: o que o Foundry mandou${model.quando ? ` em ${when(model.quando)}` : ''}. O mestre instala e tira pela ficha do Foundry.`
       : wikiTable ? `Na mesa da wiki${model.jogo.quando ? ` (mudou em ${when(model.jogo.quando)})` : ''}: a criação e o que a loja entregou. O mestre instala pela mesa, que cobra e rola a Humanidade.`
       : 'Da criação: é assim que vai para o Foundry. A base de cada opção muda na Montagem, no passo 5 do criador.';
@@ -1615,7 +1635,7 @@
   const temModDeAtaque = pedido => Boolean(BENCH) && (pedido.itens || []).some(linha => benchMods().some(mod => `mods-armas:${mod.id}` === linha.id && BENCH.ehDeAtaque(mod)));
   function benchModels(doc) {
     if (!BENCH) return [];
-    if (doc.mesa && doc.foundry) {
+    if (temFichaDaMesa(doc)) {
       // O Foundry 14 manda a bancada de toda arma que tem uma (não a Briga nem as Artes Marciais); a ficha do 12 não manda.
       const v14 = Number(doc.mesa.geracao) === 14;
       const lines = (doc.mesa.itens || []).filter(item => item && item.tipo === 'weapon' && (!v14 || item.bancada));
@@ -1790,7 +1810,7 @@
     const hurt = model.hp.atual < model.hp.max;
     const roleEntries = mesa ? R.listaMesa(doc) : R.resultados(doc, C).map(entry => ({ ...entry, habilidades: entry.habilidades.map(item => [item.nome, item.rank]) }));
     const source = model.jogo
-      ? `<p class="cc-source cc-ok">Na mesa da wiki${mesa ? ', por cima da ficha do Foundry' : ''}: atualizada em ${when(model.jogo.quando)}. Os números agora mudam lá.</p>`
+      ? `<p class="cc-source cc-ok">Na mesa da wiki${mesa && !daWiki(doc) ? ', por cima da ficha do Foundry' : ''}: atualizada em ${when(model.jogo.quando)}. Os números agora mudam lá.</p>`
       : mesa
         ? `<p class="cc-source cc-ok">Na mesa: a ficha do Foundry${model.quando ? `, atualizada em ${when(model.quando)}` : ''}. Os números agora mudam lá.</p>`
         : `<p class="cc-source">Ficha da criação.${doc.foundry ? ' O Foundry ainda não mandou a ficha da mesa.' : ' Quando o personagem entrar na mesa da wiki, esta ficha mostra os números de lá.'}</p>`;
@@ -1995,7 +2015,7 @@
         : 'A grade aparece aqui quando a ficha estiver pronta: termine o criador.';
       return box('Inventário', `<p class="note-status">${why}</p>`, ' data-toc="Inventário"');
     }
-    const status = `Como está na mesa do Foundry${doc.mesa.recebido ? `, atualizada em ${when(doc.mesa.recebido)}` : ''}.${grade.emCombate ? ' <b class="cc-bad">Em combate na mesa.</b>' : ''}${grade.organizar ? ` <b class="cc-bad">${grade.organizar} para organizar.</b>` : ''}`;
+    const status = `Como está na mesa${daWiki(doc) ? '' : ' do Foundry'}${doc.mesa.recebido ? `, atualizada em ${when(doc.mesa.recebido)}` : ''}.${grade.emCombate ? ' <b class="cc-bad">Em combate na mesa.</b>' : ''}${grade.organizar ? ` <b class="cc-bad">${grade.organizar} para organizar.</b>` : ''}`;
     return box('Inventário', `<p class="note-status" data-cc-grade-status>${status}</p><p class="note-status cc-grade-selo" data-cc-grade-selo></p><div class="cc-grade-prontidao" data-cc-prontidao>${readiness(withTableData(grade.itens, doc.mesa), grade.lugares)}</div>${groupTabs(grade.lugares, grade.itens)}<div class="cc-inventario" data-cc-grade data-grupo="${gradeGroup}">${gradeUi.htmlDaGrade(gradeUi.modeloDaGrade(grade.lugares, withTableData(grade.itens, doc.mesa)), { editavel: false, organizar: grade.organizar, titulo: true })}</div><div data-cc-grade-ajuda-lugar></div>${GRADE_PAINEL}<ul class="cc-grade-recusas" data-cc-grade-recusas></ul>`, ' data-toc="Inventário"');
   }
 
@@ -2013,10 +2033,11 @@
     if (!holder || !gradeUi || !regrasGrade) return;
     const [answer, estado] = await Promise.all([api(`api/personagens/${id}/inventario/ops`), api('api/estado')]);
     if (!holder.isConnected || answer.status !== 200 || !answer.data.projetado) return;
-    const { ops = [], projetado, criacao = false } = answer.data;
+    // naHora: a ficha é da wiki, e cada mudança vale no mesmo pedido (nada espera); desfazer: o último movimento.
+    const { ops = [], projetado, criacao = false, naHora = false, desfazer: ultimoFeito = null } = answer.data;
     if (!criacao && !doc.mesa) return;
     // Antes da importação, os lugares e o BODY vêm com a grade da criação; na mesa, da ficha da mesa.
-    const lugares = criacao ? answer.data.lugares : doc.mesa.lugares;
+    const lugares = criacao || naHora ? answer.data.lugares : doc.mesa.lugares;
     const body = criacao ? Number(answer.data.body) || 0 : Number((doc.mesa.stats || {}).BODY) || 0;
     const pendentes = ops.filter(op => op.estado === 'pendente');
     const travas = criacao ? {} : { emCombate: doc.mesa.emCombate === true, mesaAberta: answer.data.mesaAberta === true };
@@ -2074,13 +2095,13 @@
     // As abas dos lugares acompanham os lugares (o veículo novo, a mochila).
     const tabs = root.querySelector('.cc-grade-abas');
     if (tabs) tabs.outerHTML = groupTabs(lugares, projetado.filter(item => item.grade), body);
-    const grade = (doc.mesa && gradeUi.gradeDaMesa(doc.mesa)) || {};
+    const grade = naHora ? { emCombate: travas.emCombate } : (doc.mesa && gradeUi.gradeDaMesa(doc.mesa)) || {};
     const status = root.querySelector('[data-cc-grade-status]');
     if (status && criacao) status.innerHTML = 'Antes da importação: arrume como o personagem chega na mesa.';
     else if (status) status.innerHTML = grade.emCombate ? '<b class="cc-bad">Em combate na mesa.</b>' : '';
     // O selo: a mesa aberta ou fechada (quando a wiki sabe) e o que espera a mesa.
     const mesa = estado.status === 200 ? estado.data.mesa : null;
-    const selo = criacao ? '' : [mesa && mesa.aberta ? '<b class="cc-ok">Na mesa agora</b>: o mestre aplica em instantes.' : mesa ? '<b>A mesa está fechada</b>: o que você mexer entra quando o mundo abrir.' : '', pendentes.length ? `<b class="cc-wait" data-cc-grade-pendentes>Pendente (${pendentes.length})</b> <button class="action cc-ghost" type="button" data-cc-grade-desfazer="${esc(pendentes.at(-1).id)}">↶ Desfazer o último pedido</button>` : ''].filter(Boolean).join(' · ');
+    const selo = criacao ? '' : naHora ? (ultimoFeito ? `<button class="action cc-ghost" type="button" data-cc-grade-desfazer="${esc(ultimoFeito.id)}">↶ Desfazer o último movimento</button>` : '') : [mesa && mesa.aberta ? '<b class="cc-ok">Na mesa agora</b>: o mestre aplica em instantes.' : mesa ? '<b>A mesa está fechada</b>: o que você mexer entra quando o mundo abrir.' : '', pendentes.length ? `<b class="cc-wait" data-cc-grade-pendentes>Pendente (${pendentes.length})</b> <button class="action cc-ghost" type="button" data-cc-grade-desfazer="${esc(pendentes.at(-1).id)}">↶ Desfazer o último pedido</button>` : ''].filter(Boolean).join(' · ');
     const seloEl = root.querySelector('[data-cc-grade-selo]');
     if (seloEl) seloEl.innerHTML = selo;
     const desfazer = seloEl && seloEl.querySelector('[data-cc-grade-desfazer]');
@@ -2156,7 +2177,7 @@
     }
     if (troca.estado === 'pronta') return 'Os dois aceitaram. A troca acontece quando o mestre abrir a mesa no Foundry 14 (ele confere no Balcão).';
     if (troca.estado === 'executando') return 'O Foundry está fazendo a troca.';
-    if (troca.estado === 'concluida') return `Feita na mesa${troca.recibo ? ` (recibo ${troca.recibo})` : ''}: os itens e os eurodólares já estão nas fichas.`;
+    if (troca.estado === 'concluida') return `Feita${troca.recibo ? ' na mesa' : ''}${troca.recibo ? ` (recibo ${troca.recibo})` : ''}: os itens e os eurodólares já estão nas fichas.`;
     return troca.motivo || 'A troca não fechou.';
   }
   // O cartão de uma troca: as duas ofertas ("Você dá" e "Você recebe"; para o mestre, "Fulano dá"), quem aceitou, a frase e
@@ -2236,13 +2257,15 @@
     const aviso = holder.querySelector('[data-cc-trocas-aviso]');
     if (lista.status !== 200) { aviso.innerHTML = `<p class="cc-msg cc-bad">${esc(lista.data.erro || 'Não consegui ler as trocas.')}</p>`; return; }
     const trocas = (lista.data.trocas || []).slice().sort((x, y) => String(y.atualizada).localeCompare(String(x.atualizada)));
-    const aberta = Boolean(estado.status === 200 && estado.data.mesa && estado.data.mesa.aberta);
+    const aberta = !doc.mesaNaWiki && Boolean(estado.status === 200 && estado.data.mesa && estado.data.mesa.aberta);
     const naMesa = !jogador || Boolean(colegas && colegas.status === 200 && colegas.data.naMesa);
     const amigos = jogador && colegas && colegas.status === 200 ? colegas.data.colegas || [] : [];
     holder.ccTrocas = { trocas, colegas: amigos };
     const avisos = [];
     if (jogador && !regrasTroca) avisos.push('Não consegui carregar a regra da troca: recarregue a página.');
     if (aberta) avisos.push('A mesa está aberta: troque pelo Foundry 14 (o botão Trocar, na ficha do personagem). A troca pela wiki é entre as sessões.');
+    else if (jogador && !naMesa && doc.mesaNaWiki) avisos.push(`A troca começa depois que o mestre puser ${doc.nome || 'este personagem'} em jogo.`);
+    else if (jogador && !amigos.length && doc.mesaNaWiki) avisos.push('Nenhum colega da campanha está em jogo ainda.');
     else if (jogador && !naMesa) avisos.push(`A troca pela wiki começa depois que o mestre importar ${doc.nome || 'este personagem'} no Foundry 14.`);
     else if (jogador && !amigos.length) avisos.push('Nenhum colega da campanha está na mesa do Foundry 14 ainda.');
     aviso.innerHTML = avisos.map(texto => `<p class="callout cc-troca-aviso">${esc(texto)}</p>`).join('');
@@ -2326,7 +2349,7 @@
     }
     if (!answer) return true;
     if (answer.status !== 200) tradeSay(holder, answer.data.erro || 'Não consegui.', true);
-    else if (acao === 'aceitar') tradeSay(holder, answer.data.troca.estado === 'pronta' ? 'Os dois aceitaram: a troca espera o mestre abrir a mesa.' : 'Você aceitou esta versão.');
+    else if (acao === 'aceitar') tradeSay(holder, answer.data.troca.estado === 'concluida' ? 'Troca feita: os itens já estão nas fichas.' : answer.data.troca.estado === 'pronta' ? 'Os dois aceitaram: a troca espera o mestre abrir a mesa.' : 'Você aceitou esta versão.');
     else tradeSay(holder, 'A troca terminou.');
     await drawTrades(root, doc, id, papel);
     return true;
@@ -2392,7 +2415,8 @@
     if (eyebrow && activeCampaign()) eyebrow.textContent = `${activeCampaign().name} / personagem`;
     const lede = content.querySelector('.lede');
     if (lede) lede.innerHTML = parts.lede;
-    const saved = helpers.storage ? helpers.storage.get('ficha-aba') : null;
+    // ?aba= vem da mesa da wiki, que abre a ficha já no inventário, sem trocar a aba lembrada.
+    const saved = new URLSearchParams(location.search).get('aba') || (helpers.storage ? helpers.storage.get('ficha-aba') : null);
     const current = SHEET_TABS.some(([key]) => key === saved) ? saved : 'resumo';
     const panel = (key, html) => `<div class="cc-sheet-panel" data-cc-panel="${key}" role="tabpanel"${key === current ? '' : ' hidden'}>${html}</div>`;
     root.innerHTML = `<p class="cc-toolbar"><button class="action ghost" type="button" data-cc-edit>Editar</button><button class="action ghost" type="button" data-cc-shop>Loja</button><button class="action ghost" type="button" data-cc-print>Imprimir ou salvar em PDF</button><button class="action ghost" type="button" data-cc-back>Personagens</button></p>
@@ -2463,6 +2487,9 @@
       if (window.EventSource) {
         events = new EventSource(`api/personagens/${encodeURIComponent(id)}/eventos`);
         events.addEventListener('mesa', async () => { if (!(await refresh()) && token === renderToken) drawInventory(root, doc, id); });
+        // A ligação que volta (o servidor reiniciou): o aviso que chegou enquanto ela estava fora se perdeu, e a ficha
+        // confere de novo. Na primeira vez nada mudou, e ela fica como está.
+        events.addEventListener('open', () => { refresh(); });
         // Uma troca deste personagem mudou (o C127): o outro lado mexeu, aceitou ou recusou, ou a mesa fez a troca.
         events.addEventListener('troca', () => { if (token === renderToken) drawTrades(root, doc, id, papel); });
       }
@@ -2491,6 +2518,7 @@
       if (benchClick(event, root, doc, cat => helpers.openPage('loja', { section: id, cat }))) return;
       if (event.target.closest('[data-cc-print]')) return window.print();
       if (event.target.closest('[data-cc-send]')) return sendToGm(doc, papel, root);
+      if (event.target.closest('[data-cc-jogar]')) return putInPlay(doc, root);
       const restore = event.target.closest('[data-cc-restore]');
       if (restore) {
         const sure = await window.wikiPopup.confirm({ title: 'Restaurar versão', html: `<p>Voltar <b>${esc(doc.nome || 'este personagem')}</b> para a versão <b>v${esc(restore.dataset.ccRestoreV)}</b>?</p><p class="note-status">A versão de agora vai para o histórico (dá para voltar). Quem estiver com o criador aberto precisa recarregar.</p>`, ok: 'Restaurar' });
@@ -3064,7 +3092,7 @@
     // Quem entrega: o Foundry (o personagem está nele) ou a wiki (só na mesa da wiki: o dinheiro e os itens são os da
     // ficha de jogo, doc.jogo).
     const naWiki = !doc.mesa && Boolean(doc.jogo);
-    const quemEntrega = naWiki ? 'a wiki' : 'o Foundry';
+    const quemEntrega = naWiki || daWiki(doc) ? 'a wiki' : 'o Foundry';
     let tableRows = [];
     const onSheet = new Map();
     // Itens da ficha (com uid da wiki) como "linhas" da montagem, para conferir onde cada coisa encaixa, e quantos de
@@ -3094,7 +3122,7 @@
     const paint = () => {
       const total = cart.reduce((sum, line) => sum + cartCost(line), 0);
       const moneyNow = doc.mesa ? Number(doc.mesa.dinheiro) || 0 : naWiki && window.characterGame ? window.characterGame.valores(doc).dinheiro : null;
-      shopState.saldo = moneyNow === null ? null : moneyNow - committedMoney(doc, naWiki) - total;
+      shopState.saldo = moneyNow === null ? null : moneyNow - committedMoney(doc, naWiki || daWiki(doc)) - total;
       // O Night Market (o C72): a modificação Cara fora da vitrine aberta não aparece para o jogador; o mestre vê tudo.
       const { visible, shown, filters } = shopFilter(gm || !SV ? shop.itens : shop.itens.filter(item => !SV.foraDaVitrine(item, shopRules, shopNow())));
       const nightBadge = item => (!SV ? ''
@@ -3106,7 +3134,7 @@
       const money = doc.mesa ? Number(doc.mesa.dinheiro) || 0 : naWiki && window.characterGame ? window.characterGame.valores(doc).dinheiro : null;
       // O livre desconta os pedidos já enviados (pendentes e aprovados a caminho): dois pedidos de 800 com 1.000eb não
       // passam os dois.
-      const committed = committedMoney(doc, naWiki);
+      const committed = committedMoney(doc, naWiki || daWiki(doc));
       const free = money === null ? null : money - committed;
       // O presente do mestre (o C118) não cobra: o saldo depois dele é o mesmo, e o botão diz que é presente.
       const gift = gm && Boolean(target.dataset.presente);
@@ -3279,7 +3307,7 @@
       if (answer.status !== 200) return message(answer.data.erro || 'Não consegui.', true);
       const fresh = await api(`api/personagens/${doc.id}`);
       // Na mesa da wiki, aprovar já entrega: o dinheiro e os itens mudam junto.
-      if (fresh.status === 200) { doc.pedidos = fresh.data.personagem.pedidos; doc.jogo = fresh.data.personagem.jogo ?? doc.jogo; recalcular(); }
+      if (fresh.status === 200) { doc.pedidos = fresh.data.personagem.pedidos; doc.jogo = fresh.data.personagem.jogo ?? doc.jogo; if (daWiki(fresh.data.personagem)) doc.mesa = fresh.data.personagem.mesa; recalcular(); }
       draw();
       // O que o próprio jogador fez (aceitar a contraproposta, cancelar) não volta como aviso na próxima visita.
       seen(doc, path.split('/')[0]);
@@ -3347,7 +3375,7 @@
         // O presente entregue na mesa da wiki (o C100): o dinheiro e os itens mudam junto, como no Aprovar.
         if (answer.data.pedido.status === 'entregue') {
           const fresh = await api(`api/personagens/${doc.id}`);
-          if (fresh.status === 200) { doc.pedidos = fresh.data.personagem.pedidos; doc.jogo = fresh.data.personagem.jogo ?? doc.jogo; recalcular(); }
+          if (fresh.status === 200) { doc.pedidos = fresh.data.personagem.pedidos; doc.jogo = fresh.data.personagem.jogo ?? doc.jogo; if (daWiki(fresh.data.personagem)) doc.mesa = fresh.data.personagem.mesa; recalcular(); }
         }
         shopState.painel = 'pedidos';
         draw();
@@ -3694,12 +3722,12 @@
     // Em jogo (importado no Foundry ou já na mesa da wiki), a mesa manda: o que é regra fica só para ver. Continuam
     // abertos nome, apelido, retrato, aparência, notas e Lifepath (o servidor garante o mesmo; só o mestre muda o resto).
     const noFoundry = Boolean(doc.foundry && doc.foundry.importado);
-    const locked = noFoundry || Boolean(doc.jogo);
+    const locked = noFoundry || Boolean(doc.jogo) || daWiki(doc);
     const lockBox = html => (locked ? `<fieldset disabled class="cc-locked">${html}</fieldset>` : html);
 
     root.innerHTML = `<div class="cc-steps" role="tablist">${steps.map((name, index) => `<button type="button" class="map-filter" data-step="${index + 1}">${index + 1}. ${name}</button>`).join('')}</div>
       <p class="cc-save" id="cc-save" role="status"></p><div id="cc-recover"></div>
-      ${locked ? `<div class="callout cc-locked-note"><b>Este personagem já está ${noFoundry ? 'no Foundry' : 'em jogo, na mesa da wiki'}.</b> STATs, perícias, Role, equipamento e moradia agora mudam ${noFoundry ? 'lá' : 'na mesa'}, pelo mestre; a ficha mostra a mesa, e as compras são pela loja da campanha. Aqui você ainda muda o nome, o retrato, a aparência, as notas e o Lifepath.</div>` : ''}
+      ${locked ? `<div class="callout cc-locked-note"><b>Este personagem já está ${noFoundry && !daWiki(doc) ? 'no Foundry' : 'em jogo, na mesa da wiki'}.</b> STATs, perícias, Role, equipamento e moradia agora mudam ${noFoundry && !daWiki(doc) ? 'lá' : 'na mesa'}, pelo mestre; a ficha mostra a mesa, e as compras são pela loja da campanha. Aqui você ainda muda o nome, o retrato, a aparência, as notas e o Lifepath.</div>` : ''}
       <div class="cc-layout"><div class="cc-main"><div id="cc-help"></div><div id="cc-step"></div>
       <p class="cc-toolbar"><button class="action" type="button" data-nav="-1">Voltar</button><button class="action" type="button" data-nav="1">Próximo</button><button class="action" type="button" data-cc-sheet>Ver a ficha</button></p></div>
       <div class="cc-summary" role="complementary" aria-label="Resumo do personagem"><details id="cc-summary"></details></div></div>`;
@@ -3750,7 +3778,7 @@
       const html = [drawIdentity, drawStats, drawSkills, drawLifepath, drawGear, drawHousing, drawReview][step - 1]();
       stepEl.innerHTML = [2, 3, 5].includes(step) ? lockBox(html) : html;
       wireCyber(stepEl);
-      if (step === 5 && doc.metodo === 'pacote') renderShop(stepEl.querySelector('#cc-shop'), doc, { onChange: changed, readOnly: Boolean(doc.foundry) });
+      if (step === 5 && doc.metodo === 'pacote') renderShop(stepEl.querySelector('#cc-shop'), doc, { onChange: changed, readOnly: Boolean(doc.foundry) || daWiki(doc) });
       if (helpEl.dataset.step !== String(step)) { helpEl.dataset.step = String(step); drawHelp(); }
       if (helpers.linkGlossary) helpers.linkGlossary(stepEl);
       markSteps();
@@ -4124,6 +4152,7 @@
       const nav = target.closest('[data-nav]');
       if (nav) return go(step + Number(nav.dataset.nav));
       if (target.closest('[data-cc-send]')) return sendToGm(doc, papel, stepEl, () => saver.now());
+      if (target.closest('[data-cc-jogar]')) return putInPlay(doc, stepEl, () => saver.now());
       if (target.closest('[data-cc-sheet]')) { await saver.now(); return helpers.openPage('ficha', { section: doc.id }); }
       if (target.closest('[data-cc-shop]')) { await saver.now(); return helpers.openPage('loja', { section: doc.id }); }
       const role = target.closest('[data-role]');
@@ -4378,7 +4407,7 @@
     if (C.roleAliases[doc.role]) doc.role = C.roleAliases[doc.role];
     // Em jogo (no Foundry ou na mesa da wiki): a loja da campanha (pedidos que o mestre aprova). Vem antes do método de
     // criação: o dinheiro aqui é o da mesa, e o personagem importado sem método (feito no Foundry) também faz pedidos.
-    if ((doc.foundry && doc.foundry.importado) || doc.jogo) {
+    if ((doc.foundry && doc.foundry.importado) || doc.jogo || daWiki(doc)) {
       setHead('Loja', `Loja da campanha // pedidos para o mestre${doc.nome ? ` // ${doc.nome}` : ''}`);
       renderCampaignShop(shopEl, doc, { gm });
       return;
@@ -4390,7 +4419,7 @@
     }
     setHead('Loja', `Loja inicial // criação do personagem${doc.nome ? ` // ${doc.nome}` : ''}`);
     const saver = createSaver(doc, root.querySelector('#cc-save'), helpers.storage);
-    renderShop(shopEl, doc, { onChange: () => saver.changed(), readOnly: Boolean(doc.foundry), gm });
+    renderShop(shopEl, doc, { onChange: () => saver.changed(), readOnly: Boolean(doc.foundry) || daWiki(doc), gm });
   }
 
   // A visão do mestre: os pedidos da campanha, as regras da loja inicial (fora do redesenho do catálogo, para o que ele

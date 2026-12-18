@@ -15,11 +15,12 @@ const path = require('path');
 const { createCampaigns } = require('./api-campanhas');
 const { createAccountStores } = require('./api-contas');
 const { createNetwire } = require('./api-netwire');
-const { createInventory } = require('./api-inventario');
+const { createInventory, cleanRequest } = require('./api-inventario');
 const { createTrades } = require('./api-trocas');
 const characterRoles = require('./personagem-roles');
 const characterCyberware = require('./personagem-cyberware');
 const characterGame = require('./personagem-jogo');
+const livingSheet = require('./ficha-viva');
 // O loja-vitrine.js fica na memória: mudar ele reinicia a wiki no servidor (o servidor/atualizar.sh, desde a fase 6b da
 // reestruturação de UX; antes, a vitrine nova só valia no reinício seguinte).
 const shopShowcase = require('./loja-vitrine');
@@ -251,7 +252,9 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
   // O inventário mexido na wiki, na fila para o Foundry 14 (o C111, api-inventario.js).
   // A mesa aberta para o personagem (o C114, a trava do esconderijo): o Foundry com o mundo aberto, e o mundo é da campanha
   // dele (ou de nenhuma: na dúvida, trava).
+  // Com a mesa da campanha na wiki, o Foundry não conta.
   const mesaAberta = async doc => {
+    if (campaigns.mesaNaWiki(campaignOf(doc))) return false;
     const mesa = await tableStatus().catch(() => null);
     if (!mesa || !mesa.aberta) return false;
     const campanha = campaigns.byWorld(mesa.mundo);
@@ -314,7 +317,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
   // a API calcula na resposta e não vão para o arquivo.
   // A campanha (e o histórico de mudanças de campanha) só o mestre muda, pela rota /campanha.
   // jogo: o estado de jogo que a mesa da wiki grava (personagem-jogo.js); só ela muda, pela fila (updateCharacter).
-  const SERVER_FIELDS = ['id', 'dono', 'versao', 'criado', 'atualizado', 'foundry', 'foundry12', 'foundry14', 'envio', 'retrato', 'retratoOriginal', 'retratoRecorte', 'ip', 'mesa', 'jogo', 'pedidos', 'campanha', 'transferencias', 'anotacoes', 'estadoFoundry', 'donoNome', 'publico', 'roles', 'inventarioCriacao'];
+  const SERVER_FIELDS = ['id', 'dono', 'versao', 'criado', 'atualizado', 'foundry', 'foundry12', 'foundry14', 'envio', 'retrato', 'retratoOriginal', 'retratoRecorte', 'ip', 'mesa', 'jogo', 'pedidos', 'campanha', 'transferencias', 'anotacoes', 'estadoFoundry', 'donoNome', 'publico', 'roles', 'inventarioCriacao', 'mesaNaWiki'];
   // O que o jogador não muda mais pela wiki depois que o personagem foi importado no Foundry.
   const LOCKED_AFTER_IMPORT = ['role', 'rankRole', 'roleSecundaria', 'especializacao', 'metodo', 'stats', 'sorteio', 'pericias', 'tipos', 'extras', 'lingua', 'casa', 'kitNet', 'quickhacks', 'escolhas', 'itens',
     'habilidades', 'oficina', 'montagem', 'moradia', 'estiloVida', 'traumaTeam', 'estiloModa'];
@@ -400,17 +403,24 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
   const importedSomewhere = doc => linksOf(doc).length > 0;
   // Em jogo: importado no Foundry ou já na mesa da wiki (doc.jogo: o token entrou numa cena). Daí em diante a criação
   // trava para o jogador, e as compras são por pedido. Quem entrega o pedido: o Foundry, se o personagem está nele;
-  // senão, a própria wiki, ao aprovar.
-  const inPlay = doc => importedSomewhere(doc) || Boolean(doc.jogo);
-  const deliversInWiki = doc => !importedSomewhere(doc) && Boolean(doc.jogo);
+  // senão, a própria wiki, ao aprovar. Na campanha com a mesa na wiki, quem tem a ficha viva (ficha-viva.js) está em jogo, e
+  // a wiki entrega sempre.
+  const inPlay = doc => importedSomewhere(doc) || Boolean(doc.jogo) || livingSheet.viva(doc) || Boolean(doc.mesa && doc.mesa.adotada);
+  const wikiOwns = doc => campaigns.mesaNaWiki(campaignOf(doc));
+  const deliversInWiki = doc => !importedSomewhere(doc) && Boolean(doc.jogo) && !(doc.mesa && doc.mesa.adotada);
   // A entrega na mesa da wiki, ao aprovar (o mestre, ou o presente dele, que já nasce aprovado): sem dinheiro, fica
-  // aprovado com o motivo (como quando o Foundry não consegue), e o mestre tenta de novo depois.
+  // aprovado com o motivo (como quando o Foundry não consegue), e o mestre tenta de novo depois. livingRules: as regras da
+  // ficha viva (ficha-viva.js), que o write carrega antes de qualquer mudança numa ficha da wiki.
+  let livingRules = null;
+  const loadLiving = async () => (livingRules = await livingSheet.carregar());
   function deliverInWiki(doc, pedido, now) {
-    if (!deliversInWiki(doc)) return;
-    const feito = characterGame.entrega(doc, pedido, now);
+    const V = livingSheet.viva(doc) ? livingRules : null;
+    if (!V && wikiOwns(doc)) { pedido.erro = 'O personagem ainda não tem a ficha pronta: abra no criador e deixe salvar.'; return; }
+    if (!V && !deliversInWiki(doc)) return;
+    const feito = V ? V.entregar(doc, pedido, now) : characterGame.entrega(doc, pedido, now);
     if (feito.erro) pedido.erro = feito.erro;
     else {
-      doc.jogo = characterGame.comJogo(doc, feito.mudancas, now);
+      if (!V) doc.jogo = characterGame.comJogo(doc, feito.mudancas, now);
       Object.assign(pedido, { status: 'entregue', entregue: now, avisos: feito.avisos, erro: '' });
     }
   }
@@ -418,7 +428,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
   const withLinks = doc => ({ ...doc,
     // Expõe o contrato novo também para arquivos antigos, sem regravar a ficha ou mudar seu hash de importação.
     ...(doc.resultado && !Array.isArray(doc.resultado.roles) ? { resultado: { ...doc.resultado, roles: doc.resultado.role ? [doc.resultado.role] : characterRoles.resultados(doc, creationRules) } } : {}),
-    foundry: linkOf(doc), foundry12: doc.foundry || null, foundry14: doc.foundry14 || null, estadoFoundry: foundryState(doc) });
+    foundry: linkOf(doc), foundry12: doc.foundry || null, foundry14: doc.foundry14 || null, estadoFoundry: foundryState(doc), mesaNaWiki: wikiOwns(doc) });
   // Avanço: o total gasto não pode passar do total de Pontos de Melhoria que o mestre deu.
   const ipGranted = doc => ((doc.ip && doc.ip.ganhos) || []).reduce((sum, entry) => sum + (Number(entry.qtd) || 0), 0);
   const ipSpent = doc => (Array.isArray(doc.avanco) ? doc.avanco : []).reduce((sum, entry) => sum + Math.max(0, Number(entry.custo) || 0), 0);
@@ -463,6 +473,115 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
     if (!/^[\dTZ-]+-v\d+$/.test(String(version || ''))) return null;
     try { return JSON.parse(fs.readFileSync(path.join(historyDir(id), `${version}.json`), 'utf8')); } catch { return null; }
   };
+  // ---------------- A ficha viva: a wiki dona da ficha (a mesa nova, parte 2; ficha-viva.js) ----------------
+  // Numa campanha com a mesa na wiki, o personagem em jogo tem a ficha em doc.mesa com dona: 'wiki', e toda mudança grava
+  // nela na hora. Quem entra na chave (ou entra em jogo) é adotado uma vez; quem sai dela é solto, e a ficha volta a ser a
+  // que o Foundry manda. Antes das duas coisas, a cópia de como estava vai para personagens/antes-da-mesa/.
+  const copiesDir = path.join(charactersDir, 'antes-da-mesa');
+  function keepCopy(doc, now) {
+    fs.mkdirSync(copiesDir, { recursive: true });
+    fs.writeFileSync(path.join(copiesDir, `${doc.id}-${now.replace(/[:.]/g, '-')}.json`), JSON.stringify(doc));
+    snapshot(doc, true);
+  }
+  const hasSheet = doc => Boolean(doc.resultado || (doc.mesa && (Array.isArray(doc.mesa.itens) || (doc.mesa.hp && Number(doc.mesa.hp.max)))));
+  // jogar: o mestre põe em jogo agora (o token numa cena, ou a rota /jogar).
+  const ownerChanges = (doc, jogar = false) => (wikiOwns(doc) ? !livingSheet.viva(doc) && (jogar || inPlay(doc)) && hasSheet(doc) : livingSheet.viva(doc));
+  // Quem ouve as gravações (a mesa, pelo aoMudar): fn({ id, campanha }) depois de cada uma. A ficha aberta de quem tem a
+  // ficha viva também recebe o aviso.
+  const changeListeners = new Set();
+  function changed(doc) {
+    if (livingSheet.viva(doc)) notifySheet(doc.id, doc.mesa.recebido);
+    const aviso = { id: doc.id, campanha: campaignOf(doc) };
+    for (const fn of changeListeners) try { fn(aviso); } catch (error) { console.error('O aviso de mudança do personagem:', error.message); }
+  }
+  // Dentro da fila do personagem: adota ou solta, se a chave da campanha pede, e grava. Devolve as regras da ficha viva,
+  // ou null quando a ficha não é da wiki.
+  async function settleOwner(doc, jogar = false) {
+    if (!ownerChanges(doc, jogar)) return livingSheet.viva(doc) ? loadLiving() : null;
+    const V = await loadLiving();
+    const now = new Date().toISOString();
+    const novo = structuredClone(doc);
+    try {
+      if (livingSheet.viva(novo)) V.soltar(novo);
+      else {
+        if (!V.adotar(novo, { agora: now })) return null;
+        // O que esperava o Foundry entra agora: os pedidos aprovados (o que ele já entregou, só falta marcar) e a fila da grade.
+        for (const pedido of (novo.pedidos || []).filter(item => item.status === 'aprovado')) {
+          if (novo.mesa.itens.some(linha => String(linha.uid || '').startsWith(`pedido:${pedido.id}:`))) Object.assign(pedido, { status: 'entregue', entregue: now, erro: '' });
+          else deliverInWiki(novo, pedido, now);
+        }
+        const reservados = trades.reserved(novo.id);
+        await inventory.resolvePending(novo.id, op => V.operar(novo, op, { autor: op.autor, agora: now, reservados }));
+      }
+    } catch (error) {
+      // A ficha que a conta não entende fica como estava: o personagem não pode travar por causa dela.
+      console.error(`A ficha viva de ${doc.id}:`, error);
+      return null;
+    }
+    keepCopy(doc, now);
+    for (const campo of Object.keys(doc)) delete doc[campo];
+    Object.assign(doc, novo);
+    await writeJsonAtomic(fileOf(doc.id), doc);
+    changed(doc);
+    return livingSheet.viva(doc) ? V : null;
+  }
+  // Toda mudança num personagem passa por aqui: lê o arquivo de novo logo antes de gravar, em fila por personagem. Assim, o
+  // que outro pedido gravou enquanto este chegava (a ficha do Foundry, um pedido aprovado, uma anotação) não se perde.
+  // change(doc, V) muda o doc (V: as regras da ficha viva, quando a ficha é da wiki); devolver { status, data } desiste, e
+  // { doc } grava outro no lugar.
+  const write = (id, change, { jogar = false } = {}) => lockOn(fileOf(id), async () => {
+    const doc = readCharacter(id);
+    if (!doc) return { status: 404, data: { erro: 'Personagem não encontrado.' } };
+    const V = await settleOwner(doc, jogar);
+    const result = change(doc, V);
+    if (result && result.status) return result;
+    const novo = result && result.doc ? result.doc : doc;
+    if (V && livingSheet.viva(novo)) V.acertar(novo.mesa);
+    await writeJsonAtomic(fileOf(id), novo);
+    changed(novo);
+    return { doc: novo };
+  });
+  // Dois personagens de uma vez, tudo ou nada (a troca, passar um item): as duas filas na ordem do id, sempre a mesma, para
+  // dois pedidos cruzados não se prenderem. change(a, b, V) devolve { a, b } (os documentos novos) ou { status, data }.
+  async function writeTwo(idA, idB, change) {
+    if (idA === idB) return { status: 400, data: { erro: 'Escolha dois personagens diferentes.' } };
+    const [first, second] = [idA, idB].sort();
+    return lockOn(fileOf(first), () => lockOn(fileOf(second), async () => {
+      const docs = [readCharacter(idA), readCharacter(idB)];
+      if (docs.some(doc => !doc)) return { status: 404, data: { erro: 'Personagem não encontrado.' } };
+      const rules = [await settleOwner(docs[0]), await settleOwner(docs[1])];
+      const semFicha = docs.find((doc, i) => !rules[i]);
+      if (semFicha) return { status: 409, data: { erro: `${semFicha.nome || 'Este personagem'} ainda não está em jogo na mesa da wiki.` } };
+      const antes = JSON.stringify(docs[0]);
+      const result = change(docs[0], docs[1], rules[0]);
+      if (result.status) return result;
+      await writeJsonAtomic(fileOf(idA), result.a);
+      // O segundo arquivo que não grava desfaz o primeiro: ninguém fica com o item em dobro nem sem ele.
+      try { await writeJsonAtomic(fileOf(idB), result.b); } catch (error) { await writeJsonAtomic(fileOf(idA), JSON.parse(antes)); throw error; }
+      changed(result.a);
+      changed(result.b);
+      return result;
+    }));
+  }
+  // Adota (ou solta) agora quem a chave pede: um personagem, ou todos os da campanha.
+  const settle = id => lockOn(fileOf(id), async () => { const doc = readCharacter(id); if (doc) await settleOwner(doc); });
+  async function settleCampaign(campaign) {
+    for (const doc of allCharacters()) if (campaignOf(doc) === campaign && ownerChanges(doc)) await settle(doc.id);
+    if (!campaigns.mesaNaWiki(campaign)) return;
+    // A troca aceita pelos dois que esperava o Foundry acontece agora.
+    for (const troca of await trades.pending(campaign)) await trades.finish(troca.id, executeTrade);
+  }
+  // A troca aceita pelos dois, com a ficha dos dois na wiki: no mesmo pedido, tudo ou nada.
+  const executeTrade = async troca => {
+    const done = await writeTwo(troca.lados.a.ator, troca.lados.b.ator, (a, b, V) => {
+      const feita = V.trocar(a, b, { a: troca.lados.a.oferta, b: troca.lados.b.oferta });
+      return feita.erro ? { status: 409, data: { erro: (feita.motivos || [feita.erro]).join(' ') } } : feita;
+    });
+    return done.status ? { erro: done.data.erro } : {};
+  };
+  // O Foundry não grava numa campanha com a mesa na wiki: a resposta de todas as rotas dele que escrevem na ficha.
+  const foundryRefused = doc => (wikiOwns(doc) ? { status: 409, data: { erro: `A mesa desta campanha é na wiki: a ficha de ${doc.nome || 'este personagem'} é dela, e o Foundry não grava mais nela. Para voltar ao Foundry, o mestre muda a mesa da campanha no painel Campanhas.`, mesaNaWiki: true } } : null);
+
   // A lista para o mestre (a mais nova primeiro), com o que cada versão tem de diferente da de agora.
   const COMPARED_OUT = ['resultado', 'passo', 'pendencias'];
   function listHistory(current) {
@@ -824,7 +943,13 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
       }
       if (part) return json(response, 404, { erro: 'Rota não encontrada.' });
       if (method === 'GET') return json(response, 200, { campanha: gmCard(campaign) });
-      if (method === 'PUT') return json(response, 200, { campanha: gmCard(await campaigns.update(id, await readJson(request))) });
+      if (method === 'PUT') {
+        const antes = campaigns.mesaNaWiki(id);
+        const atual = await campaigns.update(id, await readJson(request));
+        // A chave da mesa mudou: quem está em jogo ganha (ou solta) a ficha viva agora.
+        if (campaigns.mesaNaWiki(id) !== antes) await settleCampaign(id);
+        return json(response, 200, { campanha: gmCard(atual) });
+      }
       if (method === 'DELETE') {
         const card = gmCard(campaign);
         if (campaigns.list().length < 2) return json(response, 400, { erro: 'Esta é a única campanha.' });
@@ -937,6 +1062,13 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         if (!de || !meus.has(de.id)) return reply(403, { erro: 'Proponha do seu personagem.' });
         if (!para || !access(identity, para) || para.dono === identity.conta.id) return reply(404, { erro: 'Escolha o personagem de um colega da campanha.' });
         if (campaignOf(para) !== campaignOf(de)) return reply(409, { erro: 'Os dois personagens precisam ser da mesma campanha.' });
+        if (wikiOwns(de)) {
+          await settle(de.id);
+          await settle(para.id);
+          Object.assign(de, readCharacter(de.id));
+          Object.assign(para, readCharacter(para.id));
+          for (const doc of [de, para]) if (!livingSheet.viva(doc)) return reply(409, { erro: `${doc.nome || 'Este personagem'} ainda não está em jogo: a troca vem depois que o mestre o põe na mesa.` });
+        }
         for (const doc of [de, para]) if (!inventory.onTable(doc)) return reply(409, { erro: `${doc.nome || 'Este personagem'} ainda não está na mesa do Foundry 14: a troca pela wiki vem depois da importação.` });
         const done = await trades.propose({ de, para, campanha: campaignOf(de), oferta: input.oferta, recado: input.recado, criador: identity.conta.nome, aberta: await mesaAberta(de) });
         if (done.status === 201) notifyTrade([de.id, para.id]);
@@ -948,6 +1080,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         if (method !== 'GET' || action) return reply(405, { erro: 'Use GET.' });
         const doc = validId(String(query.get('personagem') || '')) ? readCharacter(String(query.get('personagem'))) : null;
         if (!doc || (!mestre && !meus.has(doc.id))) return reply(404, { erro: 'Personagem não encontrado.' });
+        if (wikiOwns(doc)) { await settleCampaign(campaignOf(doc)); Object.assign(doc, readCharacter(doc.id)); }
         const colegas = allCharacters()
           .filter(outro => outro.id !== doc.id && outro.dono !== doc.dono && campaignOf(outro) === campaignOf(doc) && inventory.onTable(outro))
           .map(outro => ({ id: outro.id, nome: outro.nome || 'Sem nome' }))
@@ -983,12 +1116,13 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
       if (action === 'aceitar') {
         if (!lado) return reply(403, { erro: 'Só quem está na troca aceita.' });
         const docs = { a: readCharacter(troca.lados.a.ator), b: readCharacter(troca.lados.b.ator) };
-        done = await trades.accept({ id: troca.id, lado, versao: input.versao, docs, aberta: await mesaAberta(docs[lado] || {}) });
+        done = await trades.accept({ id: troca.id, lado, versao: input.versao, docs, aberta: await mesaAberta(docs[lado] || {}), executar: campaigns.mesaNaWiki(troca.campanha) ? executeTrade : null });
       } else if (action === 'cancelar') {
         const aberta = troca.estado === 'pronta' && await mesaAberta(readCharacter(troca.lados.a.ator) || {});
         done = await trades.cancel({ id: troca.id, lado, quem: lado ? troca.lados[lado].nome : '', motivo: input.motivo, aberta });
       } else if (action === 'feita' || action === 'recusada') {
         if (!mestre) return reply(403, { erro: 'Só o Foundry do mestre responde.' });
+        if (campaigns.mesaNaWiki(troca.campanha)) return reply(409, { erro: 'A mesa desta campanha é na wiki: a troca acontece aqui, e o Foundry não responde por ela.', mesaNaWiki: true });
         done = await trades.decide(troca.id, action, { motivo: input.motivo, recibo: input.recibo });
       } else return reply(404, { erro: 'Rota desconhecida.' });
       if (done.status === 200) notifyTrade([troca.lados.a.ator, troca.lados.b.ator]);
@@ -1027,6 +1161,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
           const doc = { ...cleanCharacter(input), id: newId(), dono, campanha, versao: 1, criado: now, atualizado: now, foundry: null };
           fs.mkdirSync(charactersDir, { recursive: true });
           await writeJsonAtomic(fileOf(doc.id), doc);
+          changed(doc);
           return reply(201, { personagem: forViewer(identity, doc) });
         }
         return reply(405, { erro: 'Método não permitido.' });
@@ -1035,23 +1170,16 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
       const [id, extra] = pathname.slice('/api/personagens/'.length).split('/');
       if (identity.papel === 'visitante') return hidden();
       if (!validId(id)) return reply(404, { erro: 'Personagem não encontrado.' });
-      const stored = readCharacter(id);
+      let stored = readCharacter(id);
       if (!stored) return reply(404, { erro: 'Personagem não encontrado.' });
       const level = access(identity, stored);
       if (!level) return hidden();
+      // A chave da campanha mudou (ou ele veio de outra): a ficha troca de dona antes de qualquer coisa.
+      if (ownerChanges(stored)) { await settle(id); stored = readCharacter(id) || stored; }
       const gmOnly = () => reply(403, { erro: 'Só o mestre.' });
 
-      // Toda mudança num personagem passa por update(): lê o arquivo de novo logo antes de gravar e grava sem esperar
-      // nada no meio, em fila por personagem. Assim, o que outro pedido gravou enquanto este chegava (a ficha do Foundry,
-      // um pedido aprovado, uma anotação) não se perde. change(doc) muda o doc; devolver { status, data } desiste.
-      const update = change => lockOn(fileOf(id), async () => {
-        const doc = readCharacter(id);
-        if (!doc) return { status: 404, data: { erro: 'Personagem não encontrado.' } };
-        const result = change(doc);
-        if (result && result.status) return result;
-        await writeJsonAtomic(fileOf(id), result && result.doc ? result.doc : doc);
-        return { doc: result && result.doc ? result.doc : doc };
-      });
+      // Toda mudança passa pelo write (lá em cima): a fila por personagem, com o arquivo relido.
+      const update = (change, options) => write(id, change, options);
       const answer = (done, ok) => (done.status ? reply(done.status, done.data) : ok(done.doc));
 
       // Volta do Foundry: o importador grava o ator e o que já entregou. Não muda a versão (não atrapalha quem está editando).
@@ -1065,6 +1193,8 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         // O aviso de ator apagado não é importação: a campanha do mundo não importa aqui.
         if (input.removido) delete input.campanha;
         const done = await update(doc => {
+          const refused = foundryRefused(doc);
+          if (refused) return refused;
           // O mundo de outra campanha (o antigo, depois de um crossover) não grava mais neste personagem.
           if (input.campanha && realId(input.campanha) !== campaignOf(doc)) return { status: 409, data: { erro: `${doc.nome || 'Este personagem'} agora é de outra campanha na wiki: importe no mundo dela.`, campanha: campaignOf(doc) } };
           const now = new Date().toISOString();
@@ -1108,6 +1238,14 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         // Uma ficha mandada numa mudança anterior não vale para esta: o mundo antigo manda de novo.
         fs.rmSync(transferFile(id), { force: true });
         return reply(200, { personagem: summary(done.doc, readAccounts()), donoEntrou: joined.nome || null });
+      }
+      // Pôr em jogo, na campanha com a mesa na wiki (o mestre aprova que ele jogue, sem esperar o token numa cena): a ficha da
+      // criação vira a ficha viva.
+      if (extra === 'jogar') {
+        if (method !== 'POST') return reply(405, { erro: 'Use POST.' });
+        if (identity.papel !== 'mestre') return gmOnly();
+        const done = await putInPlay(id);
+        return answer(done, doc => reply(200, { personagem: summary(doc, accounts) }));
       }
       // Pedidos da campanha (com o personagem em jogo): o jogador pede itens do catálogo e o mestre aprova ou recusa.
       // Quem entrega: o Foundry do mestre (cria os itens, desconta o dinheiro e marca como entregue), se o personagem
@@ -1217,7 +1355,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
           if (!pedido) return { status: 404, data: { erro: 'Pedido não encontrado.' } };
           // A entrega (ou o erro dela) vale só do ator ligado: o mundo antigo não entrega mais depois da migração.
           if (action === 'entregue' || action === 'erro') {
-            const stale = staleActor(doc, input.ator);
+            const stale = foundryRefused(doc) || staleActor(doc, input.ator);
             if (stale) return stale;
           }
           const now = new Date().toISOString();
@@ -1277,8 +1415,9 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         const done = await update(doc => {
           // Depois de um crossover, o mundo antigo para de mandar a ficha (a da mesa nova é que vale).
           if (input.campanha && realId(input.campanha) !== campaignOf(doc)) return { status: 409, data: { erro: `${doc.nome || 'Este personagem'} agora é de outra campanha na wiki.`, campanha: campaignOf(doc) } };
-          // Depois de importar de novo (num mundo novo ou noutro ator), só o ator ligado manda a ficha.
-          const stale = staleActor(doc, input.ator);
+          // Depois de importar de novo (num mundo novo ou noutro ator), só o ator ligado manda a ficha. Com a mesa da campanha
+          // na wiki, nenhum.
+          const stale = foundryRefused(doc) || staleActor(doc, input.ator);
           if (stale) return stale;
           delete input.campanha;
           // Clientes antigos enviam só a Role ativa. Atualize essa entrada sem apagar as outras já conhecidas
@@ -1337,6 +1476,18 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
               if (!done.status) notifySheet(id, new Date().toISOString());
               return answer(done, doc => reply(200, { criacao: true, item: input.item, grade: doc.inventarioCriacao[String(input.item)] }));
             }
+            // A ficha da wiki: aplica agora, com a mesma conferência, e a resposta já traz o estado novo. Nada fica na fila.
+            if (livingSheet.viva(atual)) {
+              let op = null;
+              const done = await update((doc, V) => {
+                if (!V) return { status: 409, data: { erro: 'A mesa da campanha voltou para o Foundry: abra a ficha de novo.' } };
+                const feito = V.operar(doc, cleanRequest(input), { autor: identity.papel === 'mestre' ? 'mestre' : identity.conta.nome, reservados: trades.reserved(id) });
+                if (feito.erro) return { status: 409, data: { erro: feito.erro } };
+                op = feito.op;
+                return null;
+              });
+              return done.status ? reply(done.status, done.data) : reply(201, { op, ...(await inventory.view(id, done.doc)) });
+            }
             const done = await inventory.add(id, readCharacter(id) || stored, input, identity.papel === 'mestre' ? 'mestre' : identity.conta.nome);
             if (done.status === 201) { inventory.notify(campaignOf(stored), id); notifySheet(id, done.data.op.quando); }
             return reply(done.status, done.data);
@@ -1345,6 +1496,16 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
           if (action === 'cancelada' && !more.length) {
             if (method !== 'POST') return reply(405, { erro: 'Use POST.' });
             if (!canEdit(identity, stored)) return reply(403, { erro: 'Este personagem é de outro jogador.' });
+            if (livingSheet.viva(stored)) {
+              let op = null;
+              const done = await update((doc, V) => {
+                const feito = V ? V.desfazer(doc, opId) : { erro: 'Esse movimento não volta mais.' };
+                if (feito.erro) return { status: 409, data: { erro: feito.erro } };
+                op = feito.op;
+                return null;
+              });
+              return done.status ? reply(done.status, done.data) : reply(200, { op, ...(await inventory.view(id, done.doc)) });
+            }
             const done = await inventory.cancel(id, opId);
             if (done.status === 200) notifySheet(id, new Date().toISOString());
             return reply(done.status, done.data);
@@ -1354,7 +1515,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
           // Quem aplica responde: o mestre, ou o dono (o C114, sem o mestre).
           if (!canEdit(identity, stored)) return reply(403, { erro: 'Este personagem é de outro jogador.' });
           const input = cleanValue(await readJson(request).catch(() => ({})));
-          const stale = staleActor(readCharacter(id) || stored, input.ator);
+          const stale = foundryRefused(stored) || staleActor(readCharacter(id) || stored, input.ator);
           if (stale) return reply(stale.status, stale.data);
           const done = await inventory.decide(id, opId, action, input.motivo);
           if (done.status === 200) notifySheet(id, new Date().toISOString());
@@ -1368,7 +1529,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
         const input = cleanValue(await readJson(request));
         const done = await update(doc => {
           if (input.campanha && realId(input.campanha) !== campaignOf(doc)) return { status: 409, data: { erro: `${doc.nome || 'Este personagem'} agora é de outra campanha na wiki.`, campanha: campaignOf(doc) } };
-          const stale = staleActor(doc, input.ator);
+          const stale = foundryRefused(doc) || staleActor(doc, input.ator);
           if (stale) return stale;
           const mesa = doc.mesa;
           const quando = typeof input.quando === 'string' ? input.quando : '';
@@ -1483,6 +1644,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
           if (granted.reduce((sum, entry) => sum + entry.qtd, 0) < ipSpent(doc)) return { status: 400, data: { erro: 'Não dá para tirar mais do que sobra: o jogador já gastou esses pontos.' } };
           doc.ip = { ganhos: granted };
           // A mesa da wiki já conta o IP (doc.jogo): soma lá também.
+          if (livingSheet.viva(doc)) characterGame.gravar(doc, { ip: Math.max(0, (Number(doc.mesa.ip) || 0) + amount) });
           const game = characterGame.jogoValido(doc);
           if (game && game.ip !== undefined && game.ip !== null) doc.jogo = characterGame.comJogo(doc, { ip: Math.max(0, (Number(game.ip) || 0) + amount) });
           doc.versao += 1; // o avanço muda o que o jogador pode fazer: quem estiver com a ficha aberta recarrega
@@ -1560,11 +1722,21 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
           fs.mkdirSync(trash, { recursive: true });
           if (fs.existsSync(fileOf(id))) fs.renameSync(fileOf(id), path.join(trash, `${id}-${Date.now()}.json`));
         });
+        changed({ id, campanha: stored.campanha });
         return reply(200, { ok: true });
       }
       return reply(405, { erro: 'Método não permitido.' });
     }
     return false;
+  }
+
+  // Põe em jogo na mesa da wiki (a ficha da criação vira a ficha viva). O que já está em jogo fica como está.
+  async function putInPlay(id) {
+    const doc = readCharacter(id);
+    if (!doc) return { status: 404, data: { erro: 'Personagem não encontrado.' } };
+    if (!wikiOwns(doc)) return { status: 409, data: { erro: 'A mesa desta campanha é no Foundry: o personagem entra em jogo quando o Foundry o importa.' } };
+    if (!hasSheet(doc)) return { status: 409, data: { erro: `${doc.nome || 'Este personagem'} ainda não tem a ficha pronta: abra no criador e deixe salvar.` } };
+    return write(id, () => null, { jogar: true });
   }
 
   // Devolve true se a rota é desta API (respondida), false para o server.js seguir.
@@ -1582,18 +1754,70 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
   handle.campaigns = campaigns;
   handle.campaignCard = campaignCard;
   // A mesa da wiki (Tabletop/mesa-api.js) grava no personagem pela mesma fila por arquivo (o HP da mesa, em doc.jogo):
-  // change(doc) muda o documento; { status, data } desiste.
-  handle.updateCharacter = (id, change) => {
-    if (!validId(String(id))) return Promise.resolve({ status: 404, data: { erro: 'Personagem não encontrado.' } });
-    return lockOn(fileOf(id), async () => {
-      const doc = readCharacter(id);
-      if (!doc) return { status: 404, data: { erro: 'Personagem não encontrado.' } };
-      const result = change(doc);
-      if (result && result.status) return result;
-      await writeJsonAtomic(fileOf(id), doc);
-      return { doc };
-    });
+  // change(doc) muda o documento; { status, data } desiste. Com a mesa da campanha na wiki, o doc já chega com a ficha viva
+  // (jogar: põe em jogo quem ainda só tem a criação).
+  const missing = () => Promise.resolve({ status: 404, data: { erro: 'Personagem não encontrado.' } });
+  const known = id => validId(String(id));
+  handle.updateCharacter = (id, change, options) => (known(id) ? write(id, change, options) : missing());
+  // Avisa depois de cada gravação de personagem (a compra, a grade, a troca, o ajuste, o retrato...): fn({ id, campanha }).
+  // Devolve a função que para de ouvir.
+  handle.aoMudar = fn => { changeListeners.add(fn); return () => changeListeners.delete(fn); };
+  handle.mesaNaWiki = campaign => campaigns.mesaNaWiki(campaign);
+  // Adota quem falta na campanha (a mesa chama ao abrir).
+  handle.acertarCampanha = campaign => settleCampaign(campaign);
+  handle.porEmJogo = id => (known(id) ? putInPlay(id) : missing());
+  // A mesa diz que o personagem está (ou saiu de) num combate: com true, a wiki não muda o uso dos itens nem troca.
+  handle.emCombate = (id, sim) => {
+    const doc = known(id) ? readCharacter(id) : null;
+    if (!doc) return missing();
+    if (!livingSheet.viva(doc) || Boolean(doc.mesa.emCombate) === Boolean(sim)) return Promise.resolve({ doc });
+    return write(id, (atual, V) => { if (V) atual.mesa.emCombate = Boolean(sim); return null; });
   };
+  // Os itens na mesa (a parte 5): tirar, pôr, passar e usar, pela fila. O pacote é o do ficha-viva.js (o item com tudo o
+  // que vai com ele). Erro: { status, data: { erro } }, com a frase em português.
+  const notInPlay = doc => ({ status: 409, data: { erro: `${doc.nome || 'Este personagem'} ainda não está em jogo na mesa da wiki.` } });
+  const refuse = erro => ({ status: 409, data: { erro } });
+  const plainId = id => String(id || '').replace(/^foundry:/, '');
+  const inTrade = (doc, item) => { const linha = doc.mesa.itens.find(outra => outra.id === plainId(item)); return trades.reserved(doc.id).has(plainId(item)) ? refuse(`${(linha && linha.nome) || 'Este item'} está numa troca na wiki: ele fica como está até a troca acabar.`) : null; };
+  // Uma mudança na ficha viva que também devolve alguma coisa: fazer(doc, V) devolve { erro } ou o que sai junto do doc.
+  async function onSheet(id, fazer) {
+    if (!known(id)) return missing();
+    let saiu = null;
+    const done = await write(id, (doc, V) => {
+      if (!V) return notInPlay(doc);
+      saiu = fazer(doc, V);
+      return saiu.status ? saiu : saiu.erro ? refuse(saiu.erro) : null;
+    });
+    return done.status ? done : { ...saiu, doc: done.doc };
+  }
+  handle.itens = {
+    tirar: (id, item, { qtd, comBalas = false } = {}) => onSheet(id, (doc, V) => inTrade(doc, item) || V.tirar(doc, item, { qtd, comBalas })),
+    por: (id, pacote, { para = null, soSeCouber = false } = {}) => onSheet(id, (doc, V) => { const posto = V.porPacote(doc, pacote, { para, soSeCouber }); return posto.erro ? posto : { item: posto }; }),
+    usar: (id, item, uso) => onSheet(id, doc => {
+      const trocou = characterGame.comUso(doc, shopCatalog(), `foundry:${plainId(item)}`, uso);
+      if (trocou.erro) return trocou;
+      characterGame.gravar(doc, trocou.mudancas);
+      return { item: { id: plainId(item), uso } };
+    }),
+    async passar(de, para, { itens = [], eb = 0, comBalas = false } = {}) {
+      if (!known(de) || !known(para)) return missing();
+      const done = await writeTwo(de, para, (a, b, V) => {
+        for (const item of itens) { const preso = inTrade(a, item.id); if (preso) return preso; }
+        const feita = V.trocar(a, b, { a: { itens: itens.map(item => ({ ...item, id: plainId(item.id), quantidade: item.quantidade ?? item.qtd ?? a.mesa.itens.find(linha => linha.id === plainId(item.id))?.qtd ?? 1 })), eb }, b: { itens: [], eb: 0 } }, { motivo: 'Entrega na mesa', comBalas });
+        return feita.erro ? refuse(feita.erro) : feita;
+      });
+      return done.status ? done : { de: done.a, para: done.b, itens: done.chegaram.b };
+    },
+    async doCatalogo(id, { qtd = 1 } = {}) {
+      const feito = (await livingSheet.carregar()).pacoteDoCatalogo(id, { qtd });
+      return feito.erro ? refuse(feito.erro) : feito;
+    }
+  };
+  // A loja como o personagem-jogo.js a lê.
+  function shopCatalog() {
+    const itens = catalog();
+    return { item: id => itens.get(id) || null, porNome: nome => [...itens.values()].find(item => item.nome === nome || item.en === nome) || null };
+  }
   return handle;
 };
 const ROUTES = /^\/api\/(eu|entrar|sair|sair-de-todos|contas|personagens|loja|campanhas|visao|night-city|agenda|netwire|inventario|trocas)(\/|$)/;

@@ -6,10 +6,12 @@
 # - server.js, a API e o que ela carrega (campanha-base.js, wiki-nomes.js e, desde o inventário em grade, os scripts do
 #   sistema do Foundry 14 que ela importa e o catálogo dele: a fila do C111 e a grade da criação do C113; e a lista do que
 #   os jogadores podem baixar, o arquivos-publicos.js, desde a reestruturação de UX de 2026-12; e os módulos que a API
-#   carrega, desde a fase 6b dela: o loja-vitrine.js, o narrar.js, os personagem-*.js e o system-criacao.js): reinicia a
-#   wiki (2 segundos fora do ar).
+#   carrega, desde a fase 6b dela: o loja-vitrine.js, o narrar.js, os personagem-*.js e o system-criacao.js; e a mesa da
+#   wiki, a página e o servidor dela, em Tabletop/): reinicia a wiki (2 segundos fora do ar).
 #   Antes, confere a sintaxe; depois, que a wiki respondeu. Se não, volta para a versão de antes e não tenta de novo a
 #   mesma (a marca .commit-recusado): a wiki não fica fora do ar por uma publicação quebrada. A próxima publicação tenta.
+#   Com jogadores na mesa da wiki, a publicação que reinicia espera (a marca .wiki-pendente, com a hora em que começou a
+#   esperar; a barra do mestre mostra) até eles saírem, no máximo 6 horas. Para não esperar: atualizar.sh --ja.
 # - Módulos do Foundry (foundry-2077/ e os outros foundry-*/, e o que o build do cpr-2077 lê da wiki: as fichas de NPC,
 #   as regras system-*.js, as arquiteturas e a base da campanha): gera e instala de novo assim que a mesa estiver vazia.
 # - O sistema do Foundry 14 (foundry-sistema/, e o documento das arquiteturas da campanha, que entra num compêndio dele):
@@ -25,6 +27,12 @@ RECUSADO=$DADOS/.commit-recusado
 porta=$(sed -n 's/^PORT=//p' /etc/fieldbook.env 2>/dev/null || true)
 SAUDE=${FIELDBOOK_SAUDE:-http://127.0.0.1:${porta:-8000}/api/estado}
 ESPERA=${FIELDBOOK_ESPERA:-30}
+# Quantos estão na mesa da wiki (só de dentro do servidor), a marca da espera e até quantos segundos se espera por eles.
+PESSOAS=${FIELDBOOK_PESSOAS:-http://127.0.0.1:${porta:-8000}/api/mesa/pessoas}
+PENDENTE=$DADOS/.wiki-pendente
+ESPERA_MESA=21600
+# O que o servidor carrega na memória: mudar um destes reinicia a wiki.
+REINICIA='^(server\.js|api-[^/]+\.js|revertidos\.js|campanha-base\.js|wiki-nomes\.js|arquivos-publicos\.js|loja-vitrine\.js|narrar\.js|personagem-[^/]+\.js|system-criacao\.js|Tabletop/[^/.]+\.(js|html|css)|foundry-sistema/scripts/.+\.mjs|foundry-sistema/dados/catalogo\.json)$'
 # Como o usuário da mesa: quem roda já é ele (o serviço); à mão, com sudo, o runuser troca.
 como_mesa() { if [ "$(id -u)" -eq 0 ]; then runuser -u mesa -- env HOME="$(getent passwd mesa | cut -d: -f6)" "$@"; else "$@"; fi; }
 git_mesa() { como_mesa git -C "$WIKI" "$@"; }
@@ -34,8 +42,8 @@ registrar() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 # Os arquivos que o servidor carrega com erro de sintaxe (vazio: nenhum).
 com_erro() {
   local ruins=() arquivo
-  for arquivo in server.js revertidos.js campanha-base.js wiki-nomes.js arquivos-publicos.js loja-vitrine.js narrar.js system-criacao.js foundry-sistema/scripts/compartilhado/regras-grade.mjs foundry-sistema/scripts/grade-da-criacao.mjs $(cd "$WIKI" && ls api-*.js personagem-*.js 2>/dev/null); do
-    [ -f "$WIKI/$arquivo" ] || continue
+  for arquivo in server.js revertidos.js campanha-base.js wiki-nomes.js arquivos-publicos.js loja-vitrine.js narrar.js system-criacao.js foundry-sistema/scripts/compartilhado/regras-grade.mjs foundry-sistema/scripts/grade-da-criacao.mjs $(cd "$WIKI" && ls api-*.js personagem-*.js Tabletop/mesa*.js Tabletop/pagina.js 2>/dev/null); do
+    [ -f "$WIKI/$arquivo" ] && [[ $arquivo != *.test.js ]] || continue
     como_mesa node --check "$WIKI/$arquivo" >/dev/null 2>&1 || ruins+=("$arquivo")
   done
   echo "${ruins[*]:-}"
@@ -55,16 +63,33 @@ voltar() {
   printf '%s\n' "$depois" > "$RECUSADO"
   registrar "ERRO: $1. Voltou para $(git_mesa log -1 --format='%h') e não tenta de novo a $(git_mesa rev-parse --short "$depois"): publique um conserto"
 }
+# Espera os jogadores saírem da mesa da wiki? Só a publicação que reinicia, e até $ESPERA_MESA segundos. Sem resposta da
+# wiki (fora do ar, ou a versão de antes da mesa), não espera.
+esperar_a_mesa() {
+  local gente desde agora
+  grep -qE "$REINICIA" <<<"$(git_mesa diff --name-only "$antes" "$depois")" || return 1
+  gente=$(curl -fsS --max-time 3 "$PESSOAS" 2>/dev/null | sed -n 's/.*"jogadores": *\([0-9][0-9]*\).*/\1/p' || true)
+  [ "${gente:-0}" -gt 0 ] || return 1
+  agora=$(date +%s)
+  desde=$(cat "$PENDENTE" 2>/dev/null || true)
+  if ! [[ $desde =~ ^[0-9]+$ ]]; then
+    desde=$agora
+    printf '%s\n' "$agora" > "$PENDENTE"
+    registrar "há jogadores na mesa da wiki ($gente): a versão $(git_mesa rev-parse --short "$depois") espera eles saírem (até $((ESPERA_MESA / 3600)) h)"
+  fi
+  [ $((agora - desde)) -lt "$ESPERA_MESA" ]
+}
 
 git_mesa fetch -q origin
 antes=$(git_mesa rev-parse HEAD)
 depois=$(git_mesa rev-parse '@{u}')
-if [ "$antes" != "$depois" ] && [ "$depois" != "$(cat "$RECUSADO" 2>/dev/null || true)" ]; then
+if [ "$antes" != "$depois" ] && [ "$depois" != "$(cat "$RECUSADO" 2>/dev/null || true)" ] && { [ "${1:-}" = --ja ] || ! esperar_a_mesa; }; then
+  rm -f "$PENDENTE"
   mudou=$(git_mesa diff --name-only "$antes" "$depois")
   # O servidor nunca edita a pasta: o GitHub manda (até o loja-catalogo.js que o build do módulo regrava).
   git_mesa reset -q --hard "$depois"
   registrar "no ar: $(git_mesa log -1 --format='%h %s')"
-  if grep -qE '^(server\.js|api-[^/]+\.js|revertidos\.js|campanha-base\.js|wiki-nomes\.js|arquivos-publicos\.js|loja-vitrine\.js|narrar\.js|personagem-[^/]+\.js|system-criacao\.js|foundry-sistema/scripts/.+\.mjs|foundry-sistema/dados/catalogo\.json)$' <<<"$mudou"; then
+  if grep -qE "$REINICIA" <<<"$mudou"; then
     ruins=$(com_erro)
     if [ -n "$ruins" ]; then
       voltar "erro de sintaxe em $ruins (a wiki não reiniciou)"

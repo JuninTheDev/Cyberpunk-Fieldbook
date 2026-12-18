@@ -1,0 +1,92 @@
+# A mesa nova, fase 1: jogar uma sessão inteira sem o Foundry
+
+**O pedido (2026-12-16):** recriar o Foundry dentro da wiki. Uma mesa do mesmo tipo (cenas, visão, névoa, tokens, itens,
+combate), mas ligada à wiki: o que se compra na wiki cai na ficha e na mesa na hora, sem o Foundry nem o sistema abertos.
+A fase 1 tem de chegar a um nível em que já dê para jogar. Isto retoma a `Tabletop/`, descontinuada em 2026-10-25.
+
+**O ponto de partida:** a `Tabletop/` tem cenas, paredes, portas, visão, luz, combate, luta, áudio, NPCs, veículos e a NET
+(até a fase 2 do M13), com 102 testes que passam com a wiki de hoje. Ela nunca entrou na wiki oficial (o M4), e a ficha
+ainda depende do Foundry para os personagens que jogam.
+
+## As decisões
+
+1. **Continuar a `Tabletop/`**, e não recomeçar. O Foundry é a referência de comportamento; o código dele não se copia.
+2. **Uma chave por campanha:** `campanha.mesa` é `'foundry'` (o padrão) ou `'wiki'` (`campaigns.mesaNaWiki(id)`). Nada
+   muda numa campanha até o mestre virar a chave, e dá para voltar.
+3. **Na mesa da wiki, a wiki é a dona da ficha.** A ficha viva fica no formato que todas as telas já leem: o `doc.mesa` da
+   geração 14 (os itens com a `regra` e a `grade`, os `lugares`, o dinheiro, o HP…), marcado `dona: 'wiki'`. Quem já veio do
+   Foundry 14 continua de onde estava; quem só tem a criação ganha a ficha montada pelo catálogo do sistema.
+4. **Na hora:** a compra aprovada, o presente, o item mexido na grade e a troca aceita gravam na ficha viva no mesmo
+   pedido, sem fila. A mesa aberta recebe por aviso, sem esperar a conferência de 4 segundos.
+5. **O servidor decide o que cada pessoa recebe.** Nada que o jogador não pode ver sai do servidor: o token atrás da
+   parede, o HP do NPC, o item escondido, a nota do mestre.
+
+## Os encaixes
+
+- **`Tabletop/pagina.js`:** a lista única dos arquivos da página. Arquivo novo: entra na lista e ganha a tag no `mesa.html`.
+- **Os módulos da página:** um arquivo por parte, carregado depois do `mesa.js`, ligado por `window.Mesa`: `ao(evento, fn)`,
+  `camada('chao' | 'tokens' | 'topo', fn)`, `tecla(combinacao, fn)`, `op`, `S`… (a lista está no fim do `mesa.js`).
+- **Os módulos do servidor:** uma função em `MODULOS` (no `mesa-api.js`) que recebe o contexto da mesa e devolve
+  `{ operations, estado(connection, state), depois(connection, state, effects) }`.
+- **`characterApi.aoMudar(fn)`** (parte 2): chama `fn({ id, campanha })` depois de cada gravação de personagem. A mesa usa
+  para atualizar os tokens e as fichas na hora.
+
+## As partes
+
+| Parte | O que entrega | Arquivos que são dela |
+|---|---|---|
+| **1. Entrar na wiki** | A rota `/mesa` no `server.js`, o botão nas duas wikis, a chave no painel de Campanhas, o jogador só entra com a chave ligada, gravar ao desligar, o backup, os testes na suíte | `server.js`, `arquivos-publicos.js`, `sw.js`, `campanhas-painel.js`, `index.html`, `jogadores.html`, a barra no `wiki-app.js`, `servidor/`, `tests/` |
+| **2. A ficha viva** | A wiki dona da ficha: adotar, entregar, mexer na grade, trocar e ajustar na hora; o Foundry recusado; o aviso à mesa | `api-personagens.js`, `api-inventario.js`, `api-trocas.js`, `api-campanhas.js`, `personagem-jogo.js`, o que ligar no `criador.js` |
+| **3. O mapa** | A luz e a sombra no nível do Foundry, o token que anda, o explorado guardado no servidor, as luzes em cone e animadas, a visão no escuro | `mesa-visao.js`, o desenho no `mesa.js`, arquivos novos `mesa-luz*.js` |
+| **4. O importador do 14** | As cenas, paredes, luzes, tokens, atores, diário e playlists do mundo atual do Foundry 14 | `importar-foundry*.js` |
+| **5. Os itens na mesa** (depois da 2) | A grade do inventário na mesa, largar e pegar no chão, o contêiner, dar a quem está perto, mostrar no chat | `mesa-itens*.js` |
+| **6. Os gestos e os diretórios** | Vários tokens juntos, copiar, colar, desfazer, as condições, o menu do token, arrastar da lista para o mapa, o diário | os gestos, os atalhos, o HUD e a barra no `mesa.js`, arquivos novos `mesa-gestos*.js`, `mesa-diario*.js` |
+| **7. A prova** (no fim) | Uma sessão de ponta a ponta com o mestre e dois jogadores, o que vaza, o peso no servidor de 1 GB | `tests/cenarios/sessao.js` |
+
+O `mesa.js`, o `mesa.css`, o `mesa.html` e o `mesa-api.js` são divididos: cada parte põe o código novo em arquivo próprio e
+muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
+
+## A fase 1 está pronta quando
+
+1. O mestre vira a chave de uma campanha e abre `/mesa` pela barra da wiki; os jogadores dela entram pelo mesmo botão.
+2. As cenas do mundo do Foundry 14 estão lá, com paredes, portas, luzes e tokens.
+3. Cada jogador vê só o que o token dele vê; a porta que abre mostra o outro lado; o que já viu fica na penumbra, em
+   qualquer aparelho.
+4. O jogador compra na loja da wiki com a mesa aberta noutra aba: aprovado, o item e o dinheiro mudam na ficha, na grade e
+   na mesa em até 2 segundos, sem nenhum Foundry ligado. Com a mesa fechada, também.
+5. Dá para largar, pegar, dar e equipar um item pela mesa, e a wiki mostra o mesmo.
+6. Um combate do começo ao fim, com dano, armadura, munição e Death Save, aparece igual na ficha da wiki.
+7. O servidor reinicia no meio da sessão, e todos voltam sozinhos de onde estavam.
+
+## O andamento
+
+- **Parte 1:** pronta e juntada (2026-12-16). No servidor, depois de publicar, o usuário roda uma vez
+  `sudo bash /srv/fieldbook/wiki/servidor/servicos.sh` (o backup novo, que não copia a mídia da mesa todo dia).
+- **Pendências de conferir ao juntar as outras:**
+  - o texto "O mestre leva para o Foundry quando estiver pronto" (o Início do jogador sem personagem) com a chave na wiki;
+  - virar a chave no painel recarrega e perde o que estava digitado sem salvar.
+- **O motor (2026-12-16):** comparado com o do Foundry 14 e medido em `MOTOR.md`. Para as outras partes: o servidor manda
+  paredes, luzes, tiles e notas por diferença (`paredes.mudou`, `luzes`, `tiles`, `notas`), a cena vai para o arquivo dela
+  (`mesa-guarda.js`), e as operações devolvem `{ tokens: true }` (luz, nota) ou `{ tiles: cena }`, e não `{ cena }`.
+- **Parte 2, a ficha viva:** pronta e juntada (2026-12-17). Com a chave na wiki, `doc.mesa` (`dona: 'wiki'`) é a verdade, e a
+  compra cai nela na hora.
+- **Parte 4, o importador:** pronta e juntada (2026-12-17). O mundo real (o backup de 2026-12-14) veio inteiro na mesa de
+  teste: 27 cenas, 4 playlists, 30 fichas de NPC, as luzes com cor, cone e animação.
+- **Parte 3, o mapa:** pronta e juntada (2026-12-17). A luz que ilumina, o explorado no servidor, o caminho com paradas, o
+  "ver como" (O). Conferida com fotos das 29 cenas, sem erro na tela. Falta: marcar parada no toque, e medir num celular.
+- **Parte 5, os itens:** pronta e juntada (2026-12-17): `mesa-itens.js` (servidor) e `mesa-itens-tela.js`. O item está na
+  ficha ou no chão, nunca nos dois. G põe itens e baús (mestre); I abre o inventário da wiki por cima do mapa.
+- **Parte 6, gestos, listas e diário:** pronta e juntada (2026-12-17): vários tokens, desfazer e colar, 14 condições, listas
+  com arrastar e busca, e o diário (o bloco Segredo é cortado no servidor). Falta: a barra das cenas fixadas no celular.
+- **Parte 7, a prova de uma sessão:** pronta e juntada (2026-12-17): `tests/cenarios/sessao.js`, com o
+  mestre e dois jogadores ao mesmo tempo, cada um no seu navegador.
+  - Os critérios 4, 6 e 7 passam: a compra aparece na mesa e na ficha da wiki em 0,2 s; o combate inteiro fica igual nas
+    duas; com o servidor derrubado e de volta, as páginas religam sozinhas, com tudo no lugar.
+  - Nada do que o jogador não pode ver chegou a ele (conferido em tudo o que chega pelo `/api/mesa/eventos`).
+  - Dois defeitos consertados: o dano à mão, o Death Save e o estabilizar contavam no chat o nome do token escondido ou
+    atrás da parede (`mesa-combate.js`); a ficha da wiki perdia o que mudava enquanto a ligação dela voltava (`criador.js`).
+  - O servidor ficou perto de 90 MB, com pico de 103 MB, com as três pessoas na mesa.
+- **Os portões com tudo junto (2026-12-18):** G1, G2, G3 (1077/1077), o G4 (v14 409/409) e os scripts do servidor passam.
+  Das 39 provas da wiki, 35 passam; as 4 que falham falham igual no master, sem a mesa: `ensaio` (a munição e a
+  Humanidade da ficha contra a do Foundry 14), `inventario` (o C158 no celular), `fluxo` (falta o
+  `foundry-2077/.cache`, fora do git) e `sistema` (os PDFs, fora do git).

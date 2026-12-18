@@ -148,8 +148,9 @@ module.exports.createTrades = function createTrades({ charactersDir, writeJsonAt
   }
 
   // Aceitar a versão de agora (a que a pessoa viu). Com os dois, a troca fica pronta: as duas ofertas são conferidas de
-  // novo com as fichas da mesa de agora.
-  async function accept({ id, lado, versao, docs, aberta }) {
+  // novo com as fichas da mesa de agora. executar (a campanha com a mesa na wiki): a troca acontece neste mesmo pedido, nos
+  // dois personagens, tudo ou nada; se não der, ela continua aberta, e o motivo volta.
+  async function accept({ id, lado, versao, docs, aberta, executar = null }) {
     const r = await loadRules();
     if (aberta) return { status: 409, data: { erro: MESA_ABERTA } };
     return lockOn(file, async () => {
@@ -171,10 +172,27 @@ module.exports.createTrades = function createTrades({ charactersDir, writeJsonAt
         if (r.LADOS.every(l => !nova.lados[l].oferta.itens.length && !nova.lados[l].oferta.eb)) return { status: 409, data: { erro: 'Nada muda de mão: ponha um item ou eurodólares antes de aceitar.' } };
         nova = { ...nova, estado: 'pronta' };
         for (const l of r.LADOS) nova.lados[l].fechou = nova.versao;
+        if (executar) {
+          const { erro } = await executar(nova);
+          if (erro) return { status: 409, data: { erro, troca: view(troca, lado) } };
+          nova = { ...nova, estado: 'concluida', motivo: '' };
+        }
       }
       nova = stamp(nova, now);
       await save(trocas.map(t => (t.id === id ? nova : t)));
       return { status: 200, data: { troca: view(nova, lado) } };
+    });
+  }
+
+  // A pronta que esperava o Foundry, quando a mesa da campanha passa para a wiki: acontece agora, ou cancela com o motivo.
+  async function finish(id, executar) {
+    return lockOn(file, async () => {
+      const trocas = await read();
+      const troca = trocas.find(t => t.id === id);
+      if (!troca || troca.estado !== 'pronta') return;
+      const { erro } = await executar(troca);
+      const nova = stamp({ ...troca, estado: erro ? 'cancelada' : 'concluida', motivo: erro ? texto(erro, 300) : '' }, Date.now());
+      await save(trocas.map(t => (t.id === id ? nova : t)));
     });
   }
 
@@ -232,5 +250,5 @@ module.exports.createTrades = function createTrades({ charactersDir, writeJsonAt
   const sideOf = (troca, personagens) => ['a', 'b'].find(l => personagens.has(troca.lados[l].ator)) || null;
   const find = async id => (await read()).find(troca => troca.id === id) || null;
 
-  return { list, propose, change, accept, cancel, pending, decide, reserved, view, sideOf, find, MESA_ABERTA, PRONTA_NA_MESA };
+  return { list, propose, change, accept, finish, cancel, pending, decide, reserved, view, sideOf, find, MESA_ABERTA, PRONTA_NA_MESA };
 };

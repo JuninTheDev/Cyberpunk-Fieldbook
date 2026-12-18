@@ -1,10 +1,10 @@
-# Mesa da wiki (versão de teste)
+# Mesa da wiki
 
 Um tabuleiro ao vivo dentro da wiki, por campanha. Tem cenas com mapa (imagem ou vídeo) e grade, tiles, tokens dos personagens e das fichas de NPC, névoa, visão pelas paredes com portas, luz e escuridão, régua com a DV por alcance, ping, rolagens do RED, iniciativa, combate (o Fluxo de Combate), chat e áudio (playlists com música e YouTube). O desenho segue o da mesa do Foundry, com as regras e os dados da wiki. A diferença principal: **o servidor decide o que cada pessoa recebe**.
 
 **A meta é substituir o Foundry completamente** (decisão de 2026-10-20). O que falta, em ordem, está no [ROADMAP.md](ROADMAP.md).
 
-Esta pasta é a versão de teste. Ela sobe a wiki de verdade com a mesa junto, com dados de teste, sem mexer nos dados da wiki. O que muda para entrar no projeto está em **Para pôr na wiki**, no fim.
+A mesa entra pela wiki oficial: veja **Como ela está ligada na wiki**, no fim. O `testar.js` sobe a mesma wiki com dados de teste, sem mexer nos dados de verdade.
 
 ## Como testar
 
@@ -20,22 +20,31 @@ Esta pasta é a versão de teste. Ela sobe a wiki de verdade com a mesa junto, c
    - A ficha da wiki mostra os mesmos itens que a mesa.
    - São duas cenas: o beco e o diner do Frag Maps, que já estão no Foundry deste computador. O diner tem névoa.
    - No beco ficam dois Guarda-costas e um Netrunner escondido.
-   - Com o backup do Foundry neste computador, entram sozinhos:
-     - as 13 cenas dele (as com paredes já vêm com a visão ligada);
-     - as 5 playlists: Intro, Combate e Fundo, com as músicas, e os dois grupos do yt-jukebox, com 51 vídeos do YouTube;
-     - a cena Intro, que toca a música dela.
-2. **As cenas do Foundry à mão** (outro backup, ou de novo): com o teste ligado, rode noutra janela:
+   - Com um backup completo do Foundry em `%USERPROFILE%\Backups\Night City Fieldbook`, o mundo dele entra sozinho: o mais novo do Foundry 14 (`foundry14-…`) ou, sem ele, o do 12.
+     - A mesa de teste que já existe também recebe, sem perder nada, e só lê de novo quando há um backup mais novo.
+2. **O mundo do Foundry à mão:** com o teste ligado, dois cliques em **`importar-mundo.bat`**, ou noutra janela:
    ```
-   node Tabletop/importar-foundry.js --tar "C:\Users\kouar\Backups\Night City Fieldbook\foundry12-completo-2026-10-12.tar" --mundo edgerunners-storys
+   node Tabletop/importar-foundry.js
    ```
-   - **O que vem:** as 13 cenas, com mapas, vídeos, tiles e tokens (35 arquivos, 215 MB), as playlists, com as 3 músicas, e 16 fichas de NPC (os atores que não são a ficha da wiki sem mudança).
-   - **No teste que já existe:** as cenas e as playlists que já vieram ficam (sem `--substituir`); as fichas de NPC entram. Os tokens que já estão nas cenas não mudam.
+   - **O que vem do 14:**
+     - as cenas, com o mapa, a grade, a margem, os tiles, as paredes, as portas, as luzes, a escuridão, as notas e os tokens. A cena com mais de um nível vira uma por nível;
+     - as arquiteturas da NET e os pontos de acesso;
+     - os atores, como fichas do mestre, com a pasta no grupo. O personagem da wiki não vira ficha: o token dele entra pelo vínculo;
+     - as playlists. Os sons do mapa viram a playlist "Ambiente das cenas";
+     - o diário, quando a mesa tem a aba dele. O que o jogador não podia ler fica só com o mestre.
+   - **Rodar de novo não repete nada**, nem manda de novo o arquivo que já está na mesa. Se cair no meio, rode outra vez.
    - **Opções:**
-     - `--listar` só mostra as cenas e as playlists;
-     - `--cenas "A; B"` escolhe algumas cenas;
-     - `--sem-audio` deixa as playlists de fora;
-     - `--sem-npcs` deixa as fichas de NPC de fora;
-     - `--substituir` troca as cenas, as playlists e as fichas de NPC já importadas.
+     - `--listar` só mostra o que tem, sem ligar na mesa;
+     - `--mundo "a; b"` escolhe os mundos (sem ele, todos os do sistema do Fieldbook), e `--cenas "A; B"`, as cenas;
+     - `--tar ARQUIVO` usa outro backup (`.tar` ou `.tar.gz`), e `--dados PASTA`, a pasta Data de um Foundry;
+     - `--sem-audio`, `--sem-npcs` e `--sem-diario` deixam essas partes de fora;
+     - `--limite-mb N` muda o maior arquivo que vai (95 MB);
+     - `--substituir` troca o que já veio. As notas e os desenhos que o mestre fez na cena ficam; os tokens voltam a ser os do Foundry.
+   - **Para a wiki do servidor:** a senha do mestre vai numa variável, para não ficar no histórico do terminal. Com mais de uma campanha, entra na que está ligada ao mundo, ou na de `--campanha ID`.
+     ```
+     $env:MESA_SENHA = "…"; node Tabletop/importar-foundry.js --mundo protocolo --mesa https://wiki.SEUDOMINIO
+     ```
+   - **Do Foundry 12:** `--tar "…\foundry12-completo-2026-10-12.tar" --mundo edgerunners-storys`.
 3. **Mestre:** neste computador, a wiki fica em `http://localhost:8010` e a mesa em `http://localhost:8010/mesa`.
 4. **Jogador:** abra `http://localhost:8010/mesa` numa **janela anônima** (Ctrl+Shift+N) e clique num dos jogadores de teste. Só no teste, o botão **Testar como jogador** faz o mesmo.
 5. **A ficha da wiki:** mexa no Jax na mesa e abra a ficha dele na wiki (Personagens). Ela mostra o mesmo de lá, em até 30 segundos:
@@ -97,10 +106,11 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - **Cena importada do Foundry:** vem com os tiles (o tile escondido só o mestre vê, pela metade) e com as paredes, as portas, as luzes e a luz da cena.
 - **Paredes** (ferramenta W): arraste para desenhar parede, porta, porta secreta ou janela (vê, não passa). A ponta gruda na grade e nas outras paredes; Shift solta.
   - Clique numa parede para trocar o tipo ou apagar (Delete).
-  - **Visão pelas paredes** (aba Cena): cada jogador vê só o que os tokens dele veem. **Esquecer o explorado** apaga a penumbra de todos.
+  - **Visão pelas paredes** (aba Cena): cada jogador vê só o que os tokens dele veem. **Esquecer o explorado** apaga a penumbra de todos. O explorado de cada jogador fica no servidor: aparece igual em outro aparelho.
+  - **Ver como** (o olho na barra, ou a tecla O): o mapa aparece com os olhos do token escolhido (a visão, a névoa e o que a pessoa dele já explorou). De novo, volta a ver tudo.
 - **Portas:** clique no ícone abre e fecha; com Shift, tranca. A porta secreta só você vê.
 - **Luz** (aba Cena): **Luz global** deixa a cena toda clara. Sem ela, cada token vê o alcance da visão dele (30 m, se você não mudar) e o que as luzes iluminam. **Escuridão** escurece a tela de todos; as luzes abrem clareiras.
-  - **Luzes** (ferramenta L): clique no mapa para pôr uma, com a luz clara, a penumbra (em metros) e a cor; clique numa para escolher, arraste para mover, Delete apaga. A escondida só você vê.
+  - **Luzes** (ferramenta L): clique no mapa para pôr uma, com a luz clara, a penumbra (em metros) e a cor; clique numa para escolher, arraste para mover, Delete apaga. A escondida só você vê. O ângulo faz o cone (a direção 0 aponta para baixo e gira no sentido do relógio), e a luz pode tremular, pulsar ou falhar como neon.
 - **Veículos:** a ficha de NPC do tipo Veículo (a moto do Foundry já vem assim) entra na cena com o SDP no lugar do HP, os assentos e 2 quadrados.
   - **Embarcar:** arraste o seu token para cima do veículo (ou **Entrar** no cartão, a até 2 quadrados). Cabe o número de assentos; o mestre embarca de qualquer lugar.
   - **Dentro:** o token fica no lugar do veículo (o alcance, a visão e o combate contam dali), aparece menor por cima dele e anda junto. O primeiro a entrar dirige; **Dirigir** no cartão troca.
@@ -164,7 +174,7 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - **Do Foundry:** a importação traz os atores que não são a ficha da wiki sem mudança: as variantes (a MaxTac, os Tyger Claws), os feitos à mão (Dan, Elias Varga), o Cyberpsycho, o Black ICE Wisp e a moto. Ficam de fora os personagens (Qyan entra pela ficha da wiki), os mooks iguais aos do livro, o contêiner vazio e o modelo de Black ICE do sistema.
   - Também há o token livre: um drone, um carro, uma porta.
 - **Cartão do token** (aba Token): mexa no HP (−5, −1, +1, +5 ou o número), esconda ou mostre, veja as armas do NPC, escreva uma nota (só sua), **Atualizar da ficha** e tire da cena.
-  - **Aparência:** nome, tamanho (1 × 1 a 4 × 4), cor, imagem, alcance da visão e a luz que o token leva. O personagem usa o retrato da ficha.
+  - **Aparência:** nome, tamanho (1 × 1 a 4 × 4), cor, imagem, alcance da visão, se enxerga no escuro (o que está no alcance aparece claro, em tom frio) e a luz que o token leva. O personagem usa o retrato da ficha.
 - **Névoa** (ferramenta N): pinte para revelar; com Alt, cobre. Revelar tudo e Cobrir tudo ficam na aba Cena.
 - **Combate:** a iniciativa (REF + 1d10) sai para todos os tokens não escondidos.
   - Empates rolam de novo.
@@ -195,6 +205,7 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
 **Jogador**
 
 - Vê só a cena aberta e arrasta o próprio token (as setas movem um quadrado).
+  - **Dar a volta:** no arrasto, Espaço ou o botão direito marca uma parada e Backspace tira. A linha muda de cor ao passar do MOVE (andar) e do dobro dele (correr). Nenhum trecho atravessa parede.
 - **Ao arrastar:** a distância aparece contra o MOVE (anda MOVE × 2 m, corre o dobro), em verde, amarelo ou vermelho.
 - **Régua** (R): quadrados, metros e a DV por alcance de pistola, SMG, espingarda, rifle de assalto e sniper (a tabela da wiki).
 - **Áreas e desenhos** (A): o círculo da granada, o cone, a linha, o retângulo e o traço livre; clicar numa mostra quem está dentro. Você mexe só nas suas.
@@ -236,6 +247,16 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - dois 6 nos dados de dano avisam a lesão crítica (+5 direto no HP);
   - **Lesão crítica** rola 2d6 na tabela do corpo ou da cabeça.
 - **NPC:** a ficha do livro já traz a base (STAT + perícia), e a rolagem usa a base.
+
+## Gestos, atalhos, condições, listas e diário
+
+- **Vários tokens:** no Mover, arrastar no vazio escolhe os do retângulo; **Shift** + clique soma ou tira. Mover, esconder, apagar e pôr no combate valem para todos. O mapa anda com o botão direito ou o do meio (no toque, com um dedo).
+- **Menu do token:** o botão direito num token (no toque, segurar o dedo) abre a ficha, atacar, combate, esconder, travar, as condições, virar, o tamanho, copiar e apagar, só o que a pessoa pode. O botão direito no vazio: ping, trazer todos, colar, desfazer.
+- **Teclado:** **Delete** apaga (com Desfazer), **Ctrl+C**/**Ctrl+V** copia o NPC para o ponto do mouse ("Guarda-costas 3"), **Ctrl+Z** desfaz (o que a própria pessoa fez no mapa; os itens do chão não voltam nem se copiam), **Tab** passa de token, **Espaço** centraliza no token da vez, **Shift+Espaço** pausa (o mestre), **F** limpa a tela, **?** mostra todos os atalhos. Nada dispara num campo de texto.
+- **Condições:** as da mesa (morto, caído, agarrado…) aparecem sozinhas; o mestre liga as outras (cego, surdo, em chamas, envenenado, sangrando, invisível, drogado, ciberpsicose…) pelo menu. O ícone fica no token, no HUD e na lista do combate. Só mostram: a regra continua com o mestre.
+- **Listas:** o personagem, o NPC e a cena se arrastam para o mapa; os NPCs ficam em grupos que abrem e fecham; cada lista tem busca. As cenas têm miniatura, a ordem que o mestre arrastar e a estrela que as fixa no alto da tela. Uma imagem do computador solta no mapa vira tile ou token.
+- **Diário:** a aba Diário. O mestre escreve entradas em pastas, com páginas de texto ou de imagem; colar de outro lugar entra limpo, e o bloco **Segredo** fica só com ele. **Mostrar a todos** ou **Quem lê…** (todos, alguns, só o mestre, a entrada ou só uma página) abre na tela de quem passa a ler. Arrastar uma entrada para o mapa põe uma nota ligada a ela. O importador do Foundry traz os diários sem repetir.
+- **O que o jogador não recebe:** a entrada ou a página que não lhe foi mostrada, a pasta, o "quem lê", os blocos secretos, o resultado da busca nisso tudo e a ligação da nota com a página que ele não lê; dos tokens escondidos, nada (nem as condições); a trava, só no token dele. O dano à mão, o Death Save e o estabilizar de um token vão ao chat só de quem o vê: o nome do escondido ou do que está atrás da parede não chega.
 
 ## Como a mesa do Foundry funciona
 
@@ -315,7 +336,7 @@ Está no [ROADMAP.md](ROADMAP.md), em ordem. O mais importante:
 - **Cyberware:** retirar ainda é à mão (a Humanidade e o dinheiro pelo ajuste da ficha). O lado da base é o que o jogador escolheu no pedido.
 - **Luta:** a arma tomada no desarme continua na ficha de quem perdeu, marcada com quem ficou (o mestre decide depois). A mesa não conta as Ações (o golpe no lugar dos 2 ataques, o Levantar-se, o Escudo humano) nem larga a arma do Braço quebrado.
 - **Cobertura:** a mesa não conta o HP da cobertura. O que atravessa cobertura (a carga Tech, o ricochete) aparece como nota no cartão, e o mestre decide.
-- **Luz em cone e modos de visão:** a luz em cone vira círculo, e não há visão no escuro do cyberware (o mestre aumenta o alcance no cartão).
+- **Modos de visão:** só a normal e a no escuro. O mestre escolhe no cartão: o cyberware da ficha ainda não liga sozinho.
 - **Imagem do mapa:** o mapa inteiro vai para os jogadores, e a névoa e a sombra da visão só cobrem na tela, como no Foundry.
 
 ## Arquivos fora desta pasta (mudados para a ficha de jogo)
@@ -335,34 +356,31 @@ Não muda nada para quem não usa a mesa: sem `doc.jogo`, tudo funciona como ant
   - o HP, o IP e o dinheiro da lista saem do `personagem-jogo.js`;
   - o IP dado pela wiki soma no da mesa, quando ela já conta;
   - `updateCharacter` exportado, para a mesa gravar pela fila.
-- **`criador.js`:** a ficha mostra o que a mesa da wiki mudou (`sheetModel`, com a linha "Na mesa da wiki" e as mudanças do mestre) e confere a cada 30 segundos, com ou sem Foundry.
+- **`criador.js`:** a ficha mostra o que a mesa da wiki mudou (`sheetModel`, com a linha "Na mesa da wiki" e as mudanças do mestre) e confere a cada 30 segundos, com ou sem Foundry, e quando a ligação dela volta (o servidor reiniciou: o aviso que chegou enquanto ela estava fora não se perde).
 - **`index.html`, `jogadores.html`, `server.js` (`playerFiles`), `sw.js` (o cache passou para `v14`):** carregam o `personagem-jogo.js`.
 
-## Para pôr na wiki
+## Como ela está ligada na wiki
 
-O M4 do roadmap. Quando você aprovar o teste:
+A mesa faz parte da wiki oficial desde a parte 1 da mesa nova (2026-12, o [FASE-1.md](FASE-1.md)).
 
-1. **`server.js`:**
-   - criar a mesa com `require('./Tabletop/mesa-api')({ dataDir, charactersDir: path.join(charactersDataDir, 'personagens'), wikiDir: root, who: characterApi.who, campaigns: characterApi.campaigns, updateCharacter: characterApi.updateCharacter, send, writeJsonAtomic })`;
-   - ligar a rota `ROUTES` antes da `characterApiRoutes`;
-   - pôr `/mesa` → `mesa.html` e acrescentar `mesa.html`, `mesa.js`, `mesa-visao.js`, `mesa-tocador.js`, `mesa-painel.js`, `mesa-areas.js`, `mesa-net.js` e `mesa.css` em `playerFiles` (eles não têm segredo);
-   - o YouTube: a página carrega `https://www.youtube.com/iframe_api` e o player de `youtube-nocookie.com`. Se a wiki ganhar uma Content-Security-Policy, ela precisa deixar esses dois (hoje não há nenhuma);
-   - não carregar o `mesa-config.js`: ele só existe no teste;
-   - entregar a página da mesa carregada na memória quando o servidor liga, e passar a `versao` (como o `testar.js`): página nova com servidor velho dá "Operação desconhecida".
-2. **Barra lateral:** o quadro **Mesa** ganha **Mesa da wiki**, com quantos estão nela (`mesa.connected(campanha)`).
-3. **`sw.js`:** já não guarda nada de `/api/mesa/`. O `/api/mesa/eventos` é uma conexão aberta e passa direto.
-4. **`api-personagens.js`:** exportar `idFor` e `realId`. A mesa usa a mesma conta do id público, que hoje está repetida em `mesa-api.js`.
-5. **Testes:** levar o `mesa.test.js` para `tests/isolados/` e ligar no `tests/validar.js`.
-6. **Servidor:**
-   - os dados ficam em `/srv/fieldbook/dados/mesa/` (215 MB só com as 13 cenas). Confira se o `backup.sh` leva essa pasta e se cabe no disco;
-   - o Caddy repassa Server-Sent Events sem configuração nova;
-   - as cenas entram com o `importar-foundry.js --dados /srv/foundry14/data/Data --mundo protocolo --mesa https://wiki.SEUDOMINIO --senha …`, rodado no servidor (ele usa o classic-level do Foundry de lá).
+- **Entrar:** pela barra lateral da wiki, em **Entrar na mesa** (`/mesa?campanha=<id>`).
+  - **O mestre** entra sempre. Com a campanha no Foundry, o botão é **Preparar a mesa da wiki**, e a mesa mostra "só o mestre entra".
+  - **O jogador** entra quando o mestre vira a chave: página **Campanhas**, em **Mesa**, **Wiki**. Antes disso, a página explica que a mesa ainda é no Foundry, e entra sozinha quando a chave vira.
+  - Quem não entrou na wiki vê a tela do código.
+- **O servidor:** o `server.js` cria a mesa com a mesma instância da API dos personagens. Se ela não carregar, a wiki liga sem ela, e `/api/mesa` responde 503.
+- **A página:** sai da memória, com a versão da página e do servidor juntos (`pagina.js`). Arquivo novo entra na lista dele.
+- **Os dados:** `mesa/<campanha>/` na pasta de dados (no servidor, `/srv/fieldbook/dados/mesa/`). O `mesa.json` vai no backup de todo dia; a `midia/`, no pacote `arquivos-<data>.tar`, só quando muda.
+- **Desligar e atualizar:** ao receber o SIGTERM, a wiki grava o que a mesa tem pendente e sai; quem está na mesa volta sozinho. Com jogadores na mesa, a publicação que reinicia a wiki espera eles saírem, no máximo 6 horas (`servidor/atualizar.sh`; `--ja` não espera).
+- **Os tetos** (o servidor tem 1 GB de memória): 8 conexões ao vivo por pessoa (a mais antiga sai, com aviso), 40 imagens por hora de cada jogador, o tamanho de cada tipo de mídia e 300 MB livres no disco.
+- **Os testes:** os desta pasta e o `tests/isolados/mesa-na-wiki.test.js` rodam no `node tests/validar.js`; a tela, no `node tests/rodar.js mesa`; uma sessão inteira (o mestre e dois jogadores, a compra, o combate, a queda do servidor e o que não pode vazar), no `node tests/rodar.js sessao`.
+- **As cenas do Foundry** entram com o `importar-foundry.js`, rodado onde o mundo está.
 
 ## Arquivos
 
 | Arquivo | Para que serve |
 |---|---|
 | `mesa-api.js` | O servidor da mesa: operações, permissões, o filtro de cada pessoa, os eventos ao vivo, as rolagens, o chat, as paredes, a mídia (imagem, vídeo, SVG; com Range) e a ficha de jogo dos personagens (o HP, o ajuste do mestre, o uso dos itens, as fichas ao vivo). |
+| `pagina.js`, `mesa-entrada.js` | A lista dos arquivos da página, com a versão; e quem entra, no navegador: a chave da campanha, o aviso de que a mesa é no Foundry e a aba que saiu. |
 | `mesa-combate.js`, `mesa-regras.js` | O combate: o caminho (quem ataca, quem defende, o que vai para a ficha, o registro do turno) e as regras puras do RED e do Mission Kit (DV, armadura, autofogo, cartucho, Death Save, Power, Smart, Tech, o agarrão, o arremesso e as Artes Marciais). |
 | `mesa-luta.js` | A luta: agarrar, escapar, soltar, estrangular, derrubar, o escudo humano, levantar-se e os movimentos das Artes Marciais contra a DV. |
 | `mesa-net.js` | A NET, as regras puras: a arquitetura (os andares, os ramos, o pai, o Pathfinder), as tabelas do CORE e a geração, o Black ICE, os demônios e os programas (os números da wiki), o editor (mover, criar) e os exemplos. Vai para o servidor e para o navegador. |
@@ -373,8 +391,16 @@ O M4 do roadmap. Quando você aprovar o teste:
 | `mesa-painel.js` | O Painel Tático: o estado do retrato, a imagem de cada estado, o efeito de ferimento, os temas e o estilo, e o código de estilo (o mesmo PT1: do módulo do Foundry). Vai para o servidor e para o navegador. |
 | `mesa-areas.js` | As áreas e os desenhos: quem está dentro do círculo, do cone, da linha e do retângulo, o contorno, o clique no traço livre e a medida em metros. Vai para o navegador e para os testes. |
 | `mesa-visao.js` | A conta da visão e da luz (quem vê o quê, a porta, o passo, o que a luz alcança, o polígono da sombra), com o índice das paredes. Vai para o servidor e para o navegador. |
+| `mesa-luz.js`, `mesa-luz-tela.js` | A luz: a conta (a queda, a cor, o cone, as animações), nos dois lados, e o desenho no navegador (a luz, a vista, a visão no escuro e a penumbra do explorado). |
+| `mesa-explorado.js`, `mesa-nevoa.js` | O explorado: a conta das células, nos dois lados, e o que o servidor guarda de cada conta (`mesa/<campanha>/explorado/<cena>.json`). |
+| `mesa-caminho.js` | O caminho de um token: as paradas, os metros, a faixa do MOVE, o deslizar na tela e o pedaço que cada um vê passar. |
+| `mesa-gestos-servidor.js`, `mesa-condicoes.js` | Os gestos no servidor: vários tokens de uma vez, desfazer, colar, as condições, a trava, a pausa e a lista das cenas; e as condições (os nomes, os ícones), nos dois lados. |
+| `mesa-diario.js` | O diário no servidor: as entradas, quem lê cada uma, o HTML limpo, a busca, a importação do Foundry e a nota ligada. Fica em `mesa/<campanha>/diario.json`. |
+| `mesa-gestos.js`, `mesa-gestos.css`, `mesa-listas.js`, `mesa-diario-pagina.js`, `mesa-diario.css` | Na página: a escolha de vários, o menu do token, os atalhos, a pausa, a tela limpa; as listas com arrastar e busca; e a aba Diário. |
+| `mesa-token-tela.js`, `mesa-ver-como.js` | O desenho do token (o corpo pronto, os anéis, o HP, o nome) e o "ver como" do mestre. |
 | `mesa.html`, `mesa.js`, `mesa.css` | A página da mesa: canvas (mapa ou vídeo, tiles, grade, névoa, visão, portas, tokens), ferramentas, painel (Rolagens com o chat, Combate, Fichas/Personagem, Áudio, Cena) e celular. Vão para os jogadores: nada de segredo aqui. |
-| `importar-foundry.js` | Traz as cenas, as playlists, a biblioteca do yt-jukebox e os atores (as fichas de NPC do mestre) de um mundo do Foundry (de um backup `.tar` ou da pasta Data) pela API da mesa. |
+| `importar-foundry.js` | Traz um mundo do Foundry (12 ou 14) pela API da mesa, de um backup ou da pasta Data. |
+| `importar-foundry-14.js`, `importar-foundry-arquivos.js`, `importar-foundry-comum.js` | Os conversores do mundo do 14; a leitura do backup e o envio dos arquivos; e o que o do 12 e o do 14 dividem. |
 | `testar.js`, `testar-mesa.bat` | A wiki de verdade (o `server.js`, sem mudar nada nele) com a mesa junto e dados de teste. |
 | `mesa.test.js`, `mesa-combate.test.js`, `mesa-2077.test.js`, `mesa-ficha.test.js`, `mesa-notas.test.js`, `mesa-npcs.test.js`, `mesa-painel.test.js`, `mesa-areas.test.js`, `mesa-veiculos.test.js`, `mesa-luta.test.js`, `mesa-net.test.js`, `mesa-visao.test.js`, `mesa-audio.test.js`, `importar-foundry.test.js`, `teste-ajuda.js` | 97 testes, com dados rolados de propósito e o título do YouTube sem ir à internet. |
 | `ROADMAP.md` | O caminho até substituir o Foundry. |

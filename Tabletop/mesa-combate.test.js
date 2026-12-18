@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
 const R = require('./mesa-regras');
-const { sleep, montar } = require('./teste-ajuda');
+const { sleep, montar, linhaDe } = require('./teste-ajuda');
 
 global.window = global;
 require(path.join(__dirname, '..', 'system-rules.js'));
@@ -101,7 +101,7 @@ test('tiro: o NPC com REF abaixo de 8 aguenta contra a DV; dano na armadura, abl
   assert.equal((await a.ultima()).ataque.alvos[0].dano.hp.depois, 30, 'o mestre vê o HP');
   // A ficha do personagem guarda a bala gasta.
   const doc = (await a.m.pedir(`/api/personagens/${a.ana.personagem.id}`, { cookie: a.ana.cookie })).json.personagem;
-  assert.equal(doc.jogo.armas.u1.pente, 7);
+  assert.equal(linhaDe(doc, 'u1').pente.atual, 7);
 });
 
 test('defesa às cegas: só quem controla o alvo é perguntado, e sem o total', async t => {
@@ -143,7 +143,7 @@ test('sem resposta no prazo, o alvo aguenta', async t => {
   assert.equal(cartao.pendente, false);
   assert.deepEqual([cartao.ataque.alvos[0].escolha, cartao.ataque.alvos[0].acertou], ['aguentar', true]);
   assert.deepEqual((await a.token(a.jax, a.ana.cookie)).hp, { atual: 44, max: 45 });
-  assert.equal((await a.m.pedir(`/api/personagens/${a.ana.personagem.id}`, { cookie: a.ana.cookie })).json.personagem.jogo.hp.atual, 44, 'o dano foi para a ficha');
+  assert.equal((await a.m.pedir(`/api/personagens/${a.ana.personagem.id}`, { cookie: a.ana.cookie })).json.personagem.mesa.hp.atual, 44, 'o dano foi para a ficha');
 });
 
 test('tiro mirado na cabeça: −8, o dano que passa ×2 e lesão crítica com dois 6', async t => {
@@ -178,7 +178,7 @@ test('autofogo: 10 balas, dano 2d6 × quanto passou (até ×3), e recarregar', a
   // A caixa tinha 50: 30 foram para o pente na montagem, e a recarga põe as 20 que sobraram.
   const recarga = await a.m.op('arma.recarregar', { token: a.jax, arma: 'u2' }, a.ana.cookie);
   assert.equal(recarga.status, 200, recarga.text);
-  assert.deepEqual(recarga.json.resultado, { arma: 'SMG', municao: 'Munição de pistola média', entrou: 20, sobra: 0 });
+  assert.deepEqual(recarga.json.resultado, { arma: 'SMG', municao: 'Munição de pistola média · básica', entrou: 20, sobra: 0 });
   assert.equal((await a.token(a.jax, a.ana.cookie)).armas.find(arma => arma.id === 'u2').pente.atual, 20);
   const vazia = await a.m.op('arma.recarregar', { token: a.jax, arma: 'u2' }, a.ana.cookie);
   assert.equal(vazia.status, 400);
@@ -260,7 +260,7 @@ test('Sorte soma no ataque e sai da ficha; fogo supressivo deixa Suprimido quem 
   const cartao = await a.ultima();
   assert.ok(cartao.ataque.rolagem.partes.some(parte => parte.rotulo === 'Sorte' && parte.valor === 2));
   assert.deepEqual((await a.token(a.jax, a.ana.cookie)).sorte, { atual: 3, max: 5 });
-  assert.equal((await a.m.pedir(`/api/personagens/${a.ana.personagem.id}`, { cookie: a.ana.cookie })).json.personagem.jogo.sorte, 3);
+  assert.equal((await a.m.pedir(`/api/personagens/${a.ana.personagem.id}`, { cookie: a.ana.cookie })).json.personagem.mesa.sorte.atual, 3);
   // Supressivo (REF 8 + Disparo Automático 4 + 5 = 17): a Nyx (WILL 0, 9) perde; o Guarda-costas (Concentração 6, 10 + 3) resiste.
   a.m.fila.push(5, 9, 10, 3);
   const supressivo = await a.m.op('ataque', { atacante: a.jax, arma: 'u2', modo: 'supressivo' }, a.ana.cookie);
@@ -268,4 +268,55 @@ test('Sorte soma no ataque e sai da ficha; fogo supressivo deixa Suprimido quem 
   assert.equal((await a.token(a.nyx, a.bruno.cookie)).suprimido, true);
   assert.equal((await a.token(a.capanga, a.ana.cookie)).suprimido, undefined);
   assert.equal((await a.token(a.jax, a.ana.cookie)).armas.find(arma => arma.id === 'u2').pente.atual, 20, 'fogo supressivo gasta 10 balas');
+});
+
+test('o dano à mão, o Death Save e o estabilizar contam só a quem vê o token: o nome do escondido e o de trás da parede não vazam', async t => {
+  const a = await arena(t);
+  // O Caio joga na campanha, mas não tem token na cena.
+  const caio = await a.m.jogador('Caio', { nome: 'Caio "Sem Token"', role: 'fixer', stats: { REF: 5 }, resultado: { stats: { REF: 5 }, derivados: { hp: 30 }, pericias: [] } });
+  const oculto = (await a.m.op('token.criar', { cena: a.cena, npc: 'mooks:0', nome: 'Atirador Oculto', x: 950, y: 950, escondido: true })).json.resultado.token;
+  const vigia = (await a.m.op('token.criar', { cena: a.cena, npc: 'mooks:0', nome: 'Vigia do Cofre', x: 1450, y: 150 })).json.resultado.token;
+  const contado = entrada => `${entrada.tipo}: ${entrada.quem || entrada.texto}`;
+  const registroDe = async cookie => (await a.m.pedir('/api/mesa/estado', { cookie })).json.registro.map(contado);
+  const sobre = (linhas, nome) => linhas.filter(linha => linha.includes(nome));
+  const ouvido = await a.m.ouvir(a.bruno.cookie);
+  ouvido.limpar();
+  // Sem a visão e sem a névoa, o que está à vista todos leem, até quem não tem token na cena nem está na mesa agora; o
+  // escondido, ninguém.
+  await a.m.op('dano.aplicar', { token: a.capanga, valor: 1 });
+  await a.m.op('dano.aplicar', { token: oculto, valor: 1 });
+  assert.equal(sobre(await registroDe(caio.cookie), 'Guarda-costas').length, 1, 'sem a visão, o Caio lê o dano no capanga');
+  // Com a névoa (sem a visão), quem está na mesa sem token vê o que a névoa mostra: o capanga sim, o Vigia (coberto) não.
+  await a.m.op('nevoa.ligar', { cena: a.cena, ativa: true });
+  await a.m.op('nevoa.traco', { cena: a.cena, modo: 'revelar', r: 300, pontos: [{ x: 950, y: 150 }] });
+  const doCaio = await a.m.ouvir(caio.cookie);
+  doCaio.limpar();
+  for (const token of [a.capanga, vigia, oculto]) assert.equal((await a.m.op('dano.aplicar', { token, valor: 1 })).status, 200);
+  assert.ok(await doCaio.esperar(item => item.evento === 'registro' && String(item.data.quem).includes('Guarda-costas')), 'com a névoa, o Caio na mesa lê o dano no capanga');
+  // Com a visão, uma parede de cima a baixo em x = 1200: o Vigia, do outro lado, ninguém do grupo vê (a névoa sai depois:
+  // sem as duas, ele estaria à vista).
+  await a.m.op('parede.criar', { cena: a.cena, paredes: [{ c: [1200, 0, 1200, 2000] }] });
+  await a.m.op('cena.editar', { cena: a.cena, visao: true });
+  await a.m.op('nevoa.ligar', { cena: a.cena, ativa: false });
+  for (const token of [oculto, vigia, a.capanga]) {
+    assert.equal((await a.m.op('dano.aplicar', { token, valor: 3 })).status, 200);
+    await a.m.op('token.editar', { token, hp: { atual: 0, max: 35 } });
+    a.m.fila.push(3);
+    assert.equal((await a.m.op('deathsave', { token })).status, 200);
+    assert.equal((await a.m.op('estabilizar', { token })).status, 200);
+  }
+  const doMestre = await registroDe();
+  for (const nome of ['Atirador Oculto', 'Vigia do Cofre']) {
+    const danos = nome === 'Atirador Oculto' ? 3 : 2;
+    assert.deepEqual(sobre(doMestre, nome), [...Array(danos).fill(`dano: ${nome}`), `deathsave: ${nome}`, `sistema: ${nome} foi estabilizado (1 HP).`], 'o mestre vê tudo');
+  }
+  // A Ana não está na mesa agora: lê pelo token dela na cena.
+  for (const cookie of [a.ana.cookie, a.bruno.cookie, caio.cookie]) {
+    const dele = await registroDe(cookie);
+    assert.deepEqual(dele.filter(linha => /Atirador Oculto|Vigia do Cofre/.test(linha)), [], 'quem não vê o token não sabe nem o nome');
+    assert.equal(sobre(dele, 'Guarda-costas').length, cookie === caio.cookie ? 2 : 5, 'o capanga à vista: o dano, o Death Save e o estabilizar chegam (ao Caio, sem olhos com a visão, só os de antes)');
+  }
+  await sleep(100);
+  assert.ok(!ouvido.eventos.some(item => /Atirador Oculto|Vigia do Cofre/.test(JSON.stringify(item.data))), 'ao vivo, nada do escondido nem do de trás da parede');
+  assert.ok(!doCaio.eventos.some(item => /Atirador Oculto|Vigia do Cofre/.test(JSON.stringify(item.data))), 'nem para quem não tem token');
 });

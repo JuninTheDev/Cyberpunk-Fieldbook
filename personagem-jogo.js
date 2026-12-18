@@ -7,6 +7,9 @@
 // recente dos dois, pela hora do servidor (doc.jogo.quando contra doc.mesa.recebido). Quando o Foundry é o mais
 // recente, nada de doc.jogo vale; quando a mesa grava de novo, ela parte do que vale agora (não ressuscita o antigo).
 // Os máximos são sempre os da ficha: a do Foundry, se ele já mandou; senão, a da criação (doc.resultado).
+//
+// Numa campanha com a mesa na wiki, a ficha é uma só: a ficha viva (doc.mesa com dona: 'wiki', o ficha-viva.js). Não há
+// doc.jogo: a mesa grava direto nela, pelo gravar daqui, e todos leem dela.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -18,9 +21,11 @@
   // Um número gravado (null, vazio e ausente não contam: Number(null) seria 0).
   const definido = valor => valor !== null && valor !== undefined && valor !== '' && Number.isFinite(Number(valor));
   const fichaDoFoundry = doc => (doc && doc.mesa && (Array.isArray(doc.mesa.itens) || (doc.mesa.hp && Number(doc.mesa.hp.max))) ? doc.mesa : null);
-  // doc.jogo vale? (a mesa da wiki mexeu depois da última ficha do Foundry)
+  // A ficha é da wiki? (a ficha viva, o ficha-viva.js)
+  const viva = doc => Boolean(doc && doc.mesa && typeof doc.mesa === 'object' && doc.mesa.dona === 'wiki');
+  // doc.jogo vale? (a mesa da wiki mexeu depois da última ficha do Foundry; na ficha viva, ele não existe)
   const jogoValido = doc => {
-    if (!doc || !doc.jogo || typeof doc.jogo !== 'object') return null;
+    if (!doc || viva(doc) || !doc.jogo || typeof doc.jogo !== 'object') return null;
     const mesa = fichaDoFoundry(doc);
     return !mesa || instante(doc.jogo.quando) >= instante(mesa.recebido) ? doc.jogo : null;
   };
@@ -72,17 +77,32 @@
   const tipoDoCatalogo = cat => (cat.arma ? 'arma' : cat.municao ? 'municao' : cat.armadura ? 'armadura' : cat.acessorio ? '' : cat.deck ? 'deck'
     : cat.programa || cat.hardware || cat.cyber ? '' : cat.roupa ? 'roupa' : 'item');
   const LOCAIS = ['cabeca', 'corpo'];
+  // Na ficha viva, cada armadura tem o SP dela (o de agora na linha, o máximo na regra) e a munição só serve se está com o
+  // personagem: nem no esconderijo, nem no porta-malas, nem por organizar (o C135).
+  const spMaximo = entrada => Object.fromEntries(LOCAIS.map(local => [local, Math.max(numero(entrada[local]), numero((((entrada.regra || {}).system || {}).sp || {})[local] && entrada.regra.system.sp[local].max))]));
+  const longe = lugar => ['esconderijo', 'organizar'].includes(lugar) || /^(veiculo|mochila):/.test(String(lugar || ''));
+  const USO_NO_FOUNDRY = { equipado: 'equipped', carregando: 'carried', guardado: 'owned' };
+  const semPrefixo = id => String(id || '').replace(/^foundry:/, '');
+  // O cyberware que fica no corpo; o resto precisa de uma base do mesmo tipo instalada.
+  const NO_CORPO = ['cyberwareInternal', 'cyberwareExternal', 'fashionware', 'borgware'];
+  // O que a peça pede para instalar (o chipware, nada).
+  const cirurgiaDe = cyber => (LUGARES.includes(cyber.instalacao) ? cyber.instalacao : ['notApplicable', 'none'].includes(cyber.instalacao) ? '' : 'mall');
+
+  // O nome do item da ficha viva: o da wiki (a ficha guarda o do sistema, em inglês), ou o que o dono deu a ele.
+  const nomeNaFichaViva = (entrada, cat) => (cat && cat.nome && entrada.nome === cat.en ? cat.nome : String(entrada.nome || ''));
 
   // A ficha de jogo inteira. catalogo: { item(id), porNome(nome) } da loja (loja-catalogo.js), para as armas, a munição
   // e as armaduras da criação e para a classe das armas que vieram do Foundry.
   function ficha(doc, catalogo = {}) {
     const mesa = fichaDoFoundry(doc);
+    const daWiki = viva(doc);
     const criado = (doc && doc.resultado) || {};
     const jogo = jogoValido(doc) || {};
     const stats = {};
     for (const [chave, valor] of Object.entries((mesa && mesa.stats) || criado.stats || (doc && doc.stats) || {})) stats[chave.toUpperCase()] = numero(valor);
     const item = id => (catalogo.item ? catalogo.item(id) : null);
     const porNome = nome => (nome && catalogo.porNome ? catalogo.porNome(nome) : null);
+    const nomeDe = (entrada, cat) => (daWiki ? nomeNaFichaViva(entrada, cat) : String(entrada.nome || ''));
 
     // O inventário. Os ids são os da mesa: o uid da criação ou foundry:<id do item>. aceita: as variedades de munição de
     // cada arma (o catálogo diz; sem ele, só a de mesmo nome da carregada).
@@ -92,16 +112,20 @@
       for (const entrada of mesa.itens) {
         const tipo = entrada && TIPO_DO_FOUNDRY[entrada.tipo];
         if (!tipo) continue;
-        const cat = porNome(entrada.nome);
-        const linha = { id: `foundry:${entrada.id}`, nome: String(entrada.nome || ''), tipo, qtd: Math.max(0, numero(entrada.qtd ?? 1)), uso: tipo === 'municao' ? '' : USO_DO_FOUNDRY[entrada.uso] || 'carregando', catalogo: cat ? cat.id : '' };
+        const cat = (daWiki && item(entrada.catalogo)) || porNome(entrada.nome);
+        const linha = { id: `foundry:${entrada.id}`, nome: nomeDe(entrada, cat), tipo, qtd: Math.max(0, numero(entrada.qtd ?? 1)), uso: tipo === 'municao' ? '' : USO_DO_FOUNDRY[entrada.uso] || 'carregando', catalogo: cat ? cat.id : '' };
         if (tipo === 'municao') linha.variedade = (cat && cat.municao && cat.municao.variedade) || '';
         // Do Foundry vem o SP de agora de cada armadura (o máximo não vem: fica o mesmo).
         if (tipo === 'armadura' && ('cabeca' in entrada || 'corpo' in entrada)) linha.sp = { cabeca: numero(entrada.cabeca), corpo: numero(entrada.corpo) };
+        if (tipo === 'armadura' && daWiki) linha.spMax = spMaximo(entrada);
+        if (daWiki && tipo === 'municao' && longe((entrada.grade || {}).lugar)) linha.longe = true;
         if (tipo === 'arma') {
-          const carregada = (entrada.dentroIds || []).map(id => mesa.itens.find(outra => outra && outra.id === id && outra.tipo === 'ammo')).find(Boolean);
+          const carregada = daWiki ? mesa.itens.find(outra => outra && entrada.carregada && outra.id === entrada.carregada && outra.tipo === 'ammo')
+            : (entrada.dentroIds || []).map(id => mesa.itens.find(outra => outra && outra.id === id && outra.tipo === 'ammo')).find(Boolean);
           linha.arma = { id: linha.id, nome: linha.nome, classe: (cat && cat.arma && cat.arma.tipo) || '', dano: String(entrada.dano || ''), cdt: Number(entrada.cdt) || 1,
             pericia: entrada.pericia || '', distancia: Boolean(entrada.distancia), pente: entrada.pente && Number(entrada.pente.max) ? { atual: Number(entrada.pente.atual) || 0, max: Number(entrada.pente.max) } : null,
-            municao: entrada.municao || '', municaoId: carregada ? `foundry:${carregada.id}` : '' };
+            municao: daWiki && carregada ? nomeDe(carregada, item(carregada.catalogo)) : entrada.municao || '', municaoId: carregada ? `foundry:${carregada.id}` : '' };
+          if (daWiki && Number(entrada.maos)) linha.arma.maos = Number(entrada.maos);
           if (cat && cat.arma && Array.isArray(cat.arma.municao)) aceita.set(linha.id, cat.arma.municao);
         }
         itens.push(linha);
@@ -146,7 +170,8 @@
     // O que a mesa guarda de cada arma: a munição no pente (e qual), a carga da arma Tech, o ferrolho por manejar, a
     // coronha recolhida e a arma que saiu da mão (arremessada ou tomada no desarme: largada, e com quem ficou). E a
     // munição que o personagem tem e serve nela (para recarregar).
-    const salvas = (jogo.armas && typeof jogo.armas === 'object') ? jogo.armas : {};
+    const salvas = daWiki ? Object.fromEntries(mesa.itens.filter(linha => linha && linha.jogo && typeof linha.jogo === 'object').map(linha => [`foundry:${linha.id}`, linha.jogo]))
+      : (jogo.armas && typeof jogo.armas === 'object') ? jogo.armas : {};
     for (const { arma } of itens.filter(entrada => entrada.arma)) {
       const salva = salvas[arma.id];
       if (salva && typeof salva === 'object') {
@@ -168,7 +193,7 @@
         // A munição que o catálogo não conhece (renomeada no Foundry) serve na arma em que já está.
         const serve = aceita.get(arma.id);
         const carregada = entrada => entrada.id === arma.municaoId || (Boolean(arma.municao) && entrada.nome === arma.municao);
-        arma.municoes = itens.filter(entrada => entrada.tipo === 'municao' && (serve && entrada.variedade ? serve.includes(entrada.variedade) : carregada(entrada)))
+        arma.municoes = itens.filter(entrada => entrada.tipo === 'municao' && !entrada.longe && (serve && entrada.variedade ? serve.includes(entrada.variedade) : carregada(entrada)))
           .map(entrada => ({ id: entrada.id, nome: entrada.nome, qtd: entrada.qtd }));
       }
     }
@@ -181,8 +206,8 @@
       for (const entrada of mesa.itens) {
         if (!entrada || !['program', 'itemUpgrade'].includes(entrada.tipo)) continue;
         const deck = mesa.itens.find(outra => outra && outra.tipo === 'cyberdeck' && (outra.dentroIds || []).includes(entrada.id));
-        const cat = porNome(entrada.nome);
-        noDeck.push({ id: `foundry:${entrada.id}`, nome: String(entrada.nome || ''), tipo: entrada.tipo === 'program' ? 'programa' : 'hardware', catalogo: cat ? cat.id : '', qtd: 1, em: deck ? `foundry:${deck.id}` : '' });
+        const cat = (daWiki && item(entrada.catalogo)) || porNome(entrada.nome);
+        noDeck.push({ id: `foundry:${entrada.id}`, nome: nomeDe(entrada, cat), tipo: entrada.tipo === 'program' ? 'programa' : 'hardware', catalogo: cat ? cat.id : '', qtd: 1, em: deck ? `foundry:${deck.id}` : '' });
       }
     } else {
       const montagem = (doc && doc.montagem) || {};
@@ -202,7 +227,7 @@
       for (const pedido of pedidos) if (!pedido.em && pedido.escolha !== '-') decks.some(deck => caber(pedido, deck));
       for (const { escolha, tamanho, ...resto } of pedidos) noDeck.push(resto);
     }
-    const programasDoJogo = jogo.programas && typeof jogo.programas === 'object' ? jogo.programas : {};
+    const programasDoJogo = daWiki ? salvas : jogo.programas && typeof jogo.programas === 'object' ? jogo.programas : {};
     for (const entrada of noDeck) {
       const salvo = programasDoJogo[entrada.id];
       if (entrada.tipo !== 'programa' || !salvo || typeof salvo !== 'object') continue;
@@ -219,13 +244,15 @@
     let base = { cabeca: 0, corpo: 0 };
     const vestidas = itens.filter(entrada => entrada.tipo === 'armadura' && entrada.uso === 'equipado' && entrada.sp);
     if (mesa && mesa.sp && !itens.some(entrada => entrada.tipo === 'armadura' && entrada.sp)) base = { cabeca: numero(mesa.sp.cabeca), corpo: numero(mesa.sp.corpo) };
-    else for (const entrada of vestidas) base = { cabeca: Math.max(base.cabeca, entrada.sp.cabeca), corpo: Math.max(base.corpo, entrada.sp.corpo) };
-    const spAgora = jogo.sp && typeof jogo.sp === 'object' ? jogo.sp : {};
+    else for (const entrada of vestidas) { const max = entrada.spMax || entrada.sp; base = { cabeca: Math.max(base.cabeca, max.cabeca), corpo: Math.max(base.corpo, max.corpo) }; }
+    // Na ficha viva, o SP de agora é o da maior armadura vestida em cada local.
+    const spAgora = daWiki ? Object.fromEntries(LOCAIS.map(local => [local, vestidas.length ? Math.max(...vestidas.map(entrada => entrada.sp[local])) : base[local]]))
+      : jogo.sp && typeof jogo.sp === 'object' ? jogo.sp : {};
     const sp = Object.fromEntries(LOCAIS.map(local => [local, { atual: definido(spAgora[local]) ? Math.max(0, Math.min(base[local], Number(spAgora[local]))) : base[local], max: base[local] }]));
-    // A penalidade da armadura pesada (RED p. 97): a maior das vestidas, em REF, DEX e MOVE. Só na ficha da criação: a
-    // do Foundry já vem com os STATs dele.
-    const penalidade = mesa ? 0 : Math.max(0, ...vestidas.map(entrada => numero(((item(entrada.catalogo) || {}).armadura || {}).penalidade)));
-    if (penalidade) for (const chave of ['REF', 'DEX', 'MOVE']) if (chave in stats) stats[chave] = Math.max(0, stats[chave] - penalidade);
+    // A penalidade da armadura pesada (RED p. 97): a maior das vestidas, em REF, DEX e MOVE. Na ficha viva, os STATs já
+    // vêm com ela, e aqui ela só aparece; a do Foundry também já vem com os STATs dele, sem dizer quanto foi.
+    const penalidade = mesa && !daWiki ? 0 : Math.max(0, ...vestidas.map(entrada => numero(((item(entrada.catalogo) || {}).armadura || {}).penalidade)));
+    if (penalidade && !daWiki) for (const chave of ['REF', 'DEX', 'MOVE']) if (chave in stats) stats[chave] = Math.max(0, stats[chave] - penalidade);
 
     const sorteMax = (mesa && mesa.sorte && numero(mesa.sorte.max)) || stats.LUCK || 0;
     const sorteBase = mesa && mesa.sorte ? numero(mesa.sorte.atual) : sorteMax;
@@ -234,8 +261,8 @@
     const fonte = (mesa && mesa.humanidade) || criado.humanidade || (stats.EMP ? { atual: stats.EMP * 10, max: stats.EMP * 10 } : null);
     const humanidade = fonte ? { atual: definido(jogo.humanidade) ? Number(jogo.humanidade) : numero(fonte.atual), max: definido(jogo.humanidadeMax) ? Number(jogo.humanidadeMax) : numero(fonte.max) } : null;
     // O cyberware que a loja entregou na mesa da wiki: para instalar ou instalado (onde, e a perda de Humanidade).
-    const cyber = mesa ? [] : comprasDe(jogo).map(linha => ({ linha, cat: item(linha.id) })).filter(({ cat }) => cat && cat.cyber).map(({ linha, cat }) => ({
-      id: linha.uid, nome: linha.nome || cat.nome, tipo: cat.cyber.tipo || '', local: linha.local || '', instalacao: LUGARES.includes(cat.cyber.instalacao) ? cat.cyber.instalacao : ['notApplicable', 'none'].includes(cat.cyber.instalacao) ? '' : 'mall',
+    const cyber = daWiki ? cyberDaFichaViva(mesa, catalogo) : mesa ? [] : comprasDe(jogo).map(linha => ({ linha, cat: item(linha.id) })).filter(({ cat }) => cat && cat.cyber).map(({ linha, cat }) => ({
+      id: linha.uid, nome: linha.nome || cat.nome, tipo: cat.cyber.tipo || '', local: linha.local || '', instalacao: cirurgiaDe(cat.cyber),
       hl: numero(cat.cyber.hl), rolagem: String(cat.cyber.rolagem || '0'), borg: cat.cyber.tipo === 'borgware', instalado: Boolean(linha.instalado), lugar: linha.lugar || '', perda: numero(linha.perda)
     }));
     if (humanidade && (!mesa || definido(jogo.humanidade))) stats.EMP = Math.max(0, Math.floor(humanidade.atual / 10));
@@ -248,8 +275,20 @@
       extrato: Array.isArray(jogo.extrato) ? jogo.extrato.slice(-30) : [],
       lesoes: Array.isArray(jogo.lesoes) ? jogo.lesoes.map(String) : ((mesa && Array.isArray(mesa.lesoes)) ? mesa.lesoes.map(String) : []),
       deathSave: Number(jogo.deathSave) || 0,
-      morto: Boolean(jogo.morto)
+      morto: Boolean(jogo.morto),
+      ...(daWiki ? { extrato: (mesa.extrato || []).slice(-30), deathSave: Number(mesa.deathSave) || 0, morto: Boolean(mesa.morto) } : {})
     };
+  }
+  // O cyberware da ficha viva que a mesa mostra: o que espera o mestre instalar e o que ele instalou pela mesa (onde, e a
+  // perda de Humanidade). O que já veio instalado está na aba Cyberware da ficha.
+  function cyberDaFichaViva(mesa, catalogo) {
+    return mesa.itens.filter(linha => linha && linha.tipo === 'cyberware' && (!linha.instalado || linha.cirurgia)).map(linha => {
+      const cat = (catalogo.item && catalogo.item(linha.catalogo)) || (catalogo.porNome && catalogo.porNome(linha.nome)) || {};
+      const cyber = cat.cyber || {};
+      const tipo = cyber.tipo || (linha.cyber || {}).tipo || '';
+      return { id: `foundry:${linha.id}`, nome: nomeNaFichaViva(linha, cat), tipo, local: linha.local || linha.localPlanejado || '', instalacao: cirurgiaDe(cyber),
+        hl: linha.semHumanidade ? 0 : numero(cyber.hl), rolagem: linha.semHumanidade ? '0' : String(cyber.rolagem || '0'), borg: tipo === 'borgware', instalado: Boolean(linha.instalado), lugar: (linha.cirurgia || {}).lugar || '', perda: numero((linha.cirurgia || {}).perda) };
+    });
   }
 
   // O que a mesa grava em doc.jogo: parte do que vale agora e troca só os campos mudados. hp é o atual (número).
@@ -265,6 +304,62 @@
     }
     return novo;
   }
+  // Grava na ficha viva o que a mesa mudou: cada campo no lugar dele em doc.mesa (o SP na armadura vestida, o pente na
+  // arma, o uso na linha do item). Muda o doc no lugar; a grade e os STATs, quem acerta depois é o ficha-viva.js (o
+  // api-personagens.js chama em toda gravação). Sem a ficha viva, é o doc.jogo de sempre.
+  function gravar(doc, mudancas, quando = new Date().toISOString()) {
+    if (!viva(doc)) { doc.jogo = comJogo(doc, mudancas, quando); return doc; }
+    const mesa = doc.mesa;
+    const m = mudancas || {};
+    const linhaDe = id => mesa.itens.find(linha => linha && String(linha.id) === semPrefixo(id));
+    if (m.hp !== undefined) { const atual = Number(typeof m.hp === 'object' && m.hp ? m.hp.atual : m.hp); if (Number.isFinite(atual)) mesa.hp = { ...mesa.hp, atual: Math.min(Math.round(atual), numero(mesa.hp && mesa.hp.max)) }; }
+    if (definido(m.sorte)) mesa.sorte = { ...mesa.sorte, atual: Math.max(0, Math.min(numero(mesa.sorte && mesa.sorte.max), Number(m.sorte))) };
+    if (definido(m.humanidadeMax)) mesa.humanidade = { ...mesa.humanidade, max: Number(m.humanidadeMax) };
+    if (definido(m.humanidade)) mesa.humanidade = { ...mesa.humanidade, atual: Number(m.humanidade) };
+    for (const campo of ['dinheiro', 'ip', 'reputacao', 'deathSave']) if (definido(m[campo])) mesa[campo] = Number(m[campo]);
+    if (m.morto !== undefined) mesa.morto = Boolean(m.morto);
+    if (Array.isArray(m.lesoes)) mesa.lesoes = m.lesoes.map(String);
+    if (Array.isArray(m.extrato)) mesa.extrato = m.extrato.slice(-30);
+    for (const [id, valor] of Object.entries(m.armas || {})) {
+      const linha = linhaDe(id);
+      if (!linha || !valor || typeof valor !== 'object') continue;
+      const { pente, municao, ...resto } = valor;
+      if (definido(pente) && linha.pente) linha.pente = { ...linha.pente, atual: Math.max(0, Math.min(numero(linha.pente.max), Number(pente))) };
+      if (typeof municao === 'string') { const caixa = municao && linhaDe(municao); Object.assign(linha, caixa ? { carregada: String(caixa.id), municao: String(caixa.nome || '') } : { carregada: '', municao: '' }); }
+      if (Object.keys(resto).length) linha.jogo = { ...linha.jogo, ...resto };
+    }
+    for (const [id, valor] of Object.entries(m.programas || {})) { const linha = linhaDe(id); if (linha && valor && typeof valor === 'object') linha.jogo = { ...linha.jogo, ...valor }; }
+    for (const [id, valor] of Object.entries(m.itens || {})) {
+      const linha = linhaDe(id);
+      if (!linha || !valor || typeof valor !== 'object') continue;
+      if (USO_NO_FOUNDRY[valor.uso] && linha.tipo !== 'ammo') linha.uso = USO_NO_FOUNDRY[valor.uso];
+      if (definido(valor.qtd)) linha.qtd = Math.max(0, Math.round(Number(valor.qtd)));
+      for (const local of LOCAIS) if (valor.sp && definido(valor.sp[local])) linha[local] = Math.max(0, Math.min(spMaximo(linha)[local], Number(valor.sp[local])));
+    }
+    // O SP da mesa é o da armadura vestida: gastar tira das que passam dele; consertar volta na maior.
+    for (const local of LOCAIS) {
+      if (!m.sp || !definido(m.sp[local])) continue;
+      const vestidas = mesa.itens.filter(linha => linha && linha.tipo === 'armor' && linha.uso === 'equipped' && spMaximo(linha)[local] > 0).sort((a, b) => spMaximo(b)[local] - spMaximo(a)[local]);
+      const novo = Math.max(0, Number(m.sp[local]));
+      for (const linha of vestidas) linha[local] = Math.min(numero(linha[local]), novo);
+      if (vestidas[0]) vestidas[0][local] = Math.min(spMaximo(vestidas[0])[local], novo);
+    }
+    // O cyberware instalado pela mesa: sem a base escolhida, entra na primeira do tipo dele com slot livre.
+    for (const [id, valor] of Object.entries(m.cyber || {})) {
+      const linha = linhaDe(id);
+      if (!linha || !valor || !valor.instalado) continue;
+      Object.assign(linha, { instalado: true, cirurgia: { lugar: valor.lugar || '', perda: numero(valor.perda), quando: valor.quando || quando } });
+      const tipo = (linha.cyber || {}).tipo;
+      if (!linha.base && !linha.instaladoEm && tipo && !NO_CORPO.includes(tipo)) {
+        const usados = base => mesa.itens.filter(outra => outra.instaladoEm === base.id).reduce((soma, outra) => soma + numero((outra.cyber || {}).tamanho ?? 1), 0);
+        const base = mesa.itens.find(outra => outra.tipo === 'cyberware' && outra.base && outra.instalado && (outra.cyber || {}).tipo === tipo && usados(outra) + numero(linha.cyber.tamanho ?? 1) <= numero(outra.cyber.slots));
+        if (base) linha.instaladoEm = base.id;
+      }
+      if (linha.localPlanejado) { linha.local = linha.localPlanejado; delete linha.localPlanejado; }
+    }
+    Object.assign(mesa, { quando, recebido: quando });
+    return doc;
+  }
   // O HP mudou na mesa (o atalho de antes).
   const comHp = (doc, atual, quando) => comJogo(doc, { hp: atual }, quando);
 
@@ -277,14 +372,15 @@
     const alvo = atual.itens.find(entrada => entrada.id === id);
     if (!alvo || !COM_USO.has(alvo.tipo)) return { erro: 'Esse item não está na ficha.' };
     const itens = { [id]: { uso } };
-    const cobre = (entrada, local) => Boolean(entrada.sp && entrada.sp[local] > 0);
+    const cobre = (entrada, local) => Boolean(entrada.sp && (entrada.spMax || entrada.sp)[local] > 0);
     if (uso === 'equipado') {
       for (const outra of atual.itens) {
         if (outra.id === id || outra.uso !== 'equipado') continue;
         if ((alvo.tipo === 'deck' && outra.tipo === 'deck') || (alvo.tipo === 'armadura' && outra.tipo === 'armadura' && LOCAIS.some(local => cobre(alvo, local) && cobre(outra, local)))) itens[outra.id] = { uso: 'carregando' };
       }
     }
-    if (alvo.tipo !== 'armadura') return { mudancas: { itens } };
+    // Na ficha viva, cada armadura guarda o SP dela na própria linha: só o uso muda.
+    if (alvo.tipo !== 'armadura' || viva(doc)) return { mudancas: { itens } };
     const jogo = jogoValido(doc) || {};
     const guardado = entrada => ((jogo.itens || {})[entrada.id] || {}).sp || {};
     const vestida = (lista, local) => lista.filter(entrada => entrada.tipo === 'armadura' && entrada.uso === 'equipado' && cobre(entrada, local)).sort((a, b) => b.sp[local] - a.sp[local])[0] || null;
@@ -342,7 +438,7 @@
     const depois = Math.max(min, Math.min(max, pedido));
     if (depois === antes) return { erro: 'Nada mudou.' };
     const linha = { quando, campo, antes, depois, ...(String(motivo).trim() ? { motivo: String(motivo).trim().slice(0, 200) } : {}) };
-    const extrato = [...((jogoValido(doc) || {}).extrato || []), linha].slice(-30);
+    const extrato = [...((viva(doc) ? doc.mesa : jogoValido(doc) || {}).extrato || []), linha].slice(-30);
     return { mudancas: { [campo]: depois, extrato }, antes, depois };
   }
 
@@ -393,9 +489,10 @@
     if (cirurgia && LUGARES.indexOf(lugar) < LUGARES.indexOf(peca.instalacao)) return { erro: `${peca.nome} só se instala ${minimo.onde}${peca.instalacao === 'hospital' ? '' : ' ou melhor'} (DV${minimo.dv}).` };
     if (!PERDAS.includes(perda)) return { erro: 'Perda de Humanidade: rolar, fixa ou nenhuma.' };
     if (!atual.humanidade) return { erro: 'Esta ficha não tem Humanidade nem EMP.' };
-    const jogo = jogoValido(doc) || {};
-    const linhas = comprasDe(jogo);
-    const linha = linhas.find(entrada => entrada.uid === id);
+    const daWiki = viva(doc);
+    const jogo = daWiki ? doc.mesa : jogoValido(doc) || {};
+    const linhas = daWiki ? [] : comprasDe(jogo);
+    const linha = daWiki ? { em: (pai => pai && `foundry:${pai}`)((doc.mesa.itens.find(entrada => `foundry:${entrada.id}` === id) || {}).instaladoEm) } : linhas.find(entrada => entrada.uid === id);
     const base = linha.em && atual.cyber.find(entrada => entrada.id === linha.em);
     if (base && !base.instalado) return { erro: `Instale antes ${base.nome}: ${peca.nome} vai dentro dela.` };
     const custo = cobrar && cirurgia ? LUGAR[lugar].custo : 0;
@@ -422,11 +519,11 @@
     if (depois.atual !== antes.atual) extrato.push({ quando, campo: 'humanidade', antes: antes.atual, depois: depois.atual, motivo: `${peca.nome}: ${perda === 'fixa' ? 'perda fixa' : peca.rolagem}`.slice(0, 200) });
     const compras = linhas.map(entrada => (entrada.uid === id ? { ...entrada, instalado: true, lugar, perda: total, instaladoEm: quando } : entrada));
     return {
-      mudancas: { compras, humanidade: depois.atual, humanidadeMax: depois.max, ...(custo ? { dinheiro: dinheiro - custo } : {}), extrato: extrato.slice(-30) },
+      mudancas: { ...(daWiki ? { cyber: { [id]: { instalado: true, lugar, perda: total, quando } } } : { compras }), humanidade: depois.atual, humanidadeMax: depois.max, ...(custo ? { dinheiro: dinheiro - custo } : {}), extrato: extrato.slice(-30) },
       nome: peca.nome, onde, dv: cirurgia ? LUGAR[lugar].dv : null, custo, modo: perda, formula: peca.rolagem, dados, perda: total, antes, depois,
       avisos: depois.atual <= 0 ? ['Humanidade 0 ou menos: ciberpsicose. O personagem passa para o mestre.'] : []
     };
   }
 
-  return { hp, ficha, valores, comJogo, comHp, comUso, recarga, ajuste, entrega, instalacao, jogoValido, USOS, LUGARES, LUGAR, PERDAS };
+  return { hp, ficha, valores, viva, gravar, comJogo, comHp, comUso, recarga, ajuste, entrega, instalacao, jogoValido, USOS, LUGARES, LUGAR, PERDAS };
 });

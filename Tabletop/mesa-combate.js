@@ -267,7 +267,8 @@ module.exports = function createCombat(ctx) {
     clearTimeout(timers.get(registro.id));
     registro.prazo = new Date(Date.now() + prazo).toISOString();
     timers.set(registro.id, setTimeout(() => {
-      for (const alvo of registro.alvos) if (!alvo.escolha) defender(campaignId, registro, alvo, R.escolhaPadrao(alvo.opcoes));
+      // Fora de um pedido, um erro daqui derrubaria a wiki.
+      try { for (const alvo of registro.alvos) if (!alvo.escolha) defender(campaignId, registro, alvo, R.escolhaPadrao(alvo.opcoes)); } catch (error) { return console.error('Mesa: defesa', error); }
       concluir(campaignId, registro).catch(error => console.error('Mesa: ataque', error));
     }, Math.max(50, prazo)));
     timers.get(registro.id).unref();
@@ -510,6 +511,14 @@ module.exports = function createCombat(ctx) {
     if (!arma) throw fail(400, 'Arma não encontrada na ficha.');
     return { token, arma };
   }
+  // O registro sobre um token (o dano à mão, o Death Save, o estabilizar) vai só a quem vê o token: o nome do escondido ou
+  // do que está atrás da parede não vaza pelo chat. Quem pode estar olhando: as contas na mesa agora e as donas de token na
+  // cena (quem abre a página depois lê o registro).
+  function soQuemVe(campaignId, scene, token) {
+    if (!scene.visao && !(scene.nevoa && scene.nevoa.ativa) && !token.escondido) return {};
+    const contas = new Set([...[...connections.values()].map(outra => outra.viewer.conta), ...scene.tokens.map(item => item.dono)].filter(Boolean));
+    return { para: [...contas].filter(conta => tokenFor({ papel: 'jogador', conta }, scene, token, campaignId)) };
+  }
 
   const operations = {
     // { atacante, arma (id ou 'briga'), modo, alvo, local (mirado), mod, sorte, alvo2 (a Kappa), doisCanos (a Palica) }
@@ -708,7 +717,7 @@ module.exports = function createCombat(ctx) {
 
     // Dano sem ataque (queda, fogo, um tiro resolvido à mão): { token, expressao ou valor, local, metade, semArmadura }.
     'dano.aplicar': { mestre: true, async run({ state, viewer, body, campaignId, color }) {
-      const { token } = tokenArg(state, viewer, body.token);
+      const { scene, token } = tokenArg(state, viewer, body.token);
       let dados;
       let total;
       if (body.expressao) {
@@ -726,13 +735,13 @@ module.exports = function createCombat(ctx) {
       const dano = aplicarDano(token, { dados, total, local: body.local, metadeDoSp: Boolean(body.metade) });
       if (body.semArmadura) token.sp = salvo;
       await writeSheet(campaignId, token, mudancasDoRetrato(token));
-      const entrada = addEntry(state, { tipo: 'dano', autor: ctx.authorOf(viewer, color), quem: token.nome, alvoTipo: token.tipo, alvoDono: token.dono || null, dano, desfazer: [{ token: token.id, antes }] });
+      const entrada = addEntry(state, { tipo: 'dano', autor: ctx.authorOf(viewer, color), quem: token.nome, alvoTipo: token.tipo, alvoDono: token.dono || null, dano, desfazer: [{ token: token.id, antes }], ...soQuemVe(campaignId, scene, token) });
       return { tokens: true, registro: entrada };
     } },
 
     // Death Save: 1d10 + penalidade menor que o BODY; 10 natural falha. Quem controla o token (ou o mestre) rola.
     deathsave: { async run({ state, viewer, body, campaignId, color }) {
-      const { token } = tokenArg(state, viewer, body.token);
+      const { scene, token } = tokenArg(state, viewer, body.token);
       if (!canControl(viewer, token)) throw fail(403, 'Esse token não é seu.');
       if (token.morto) throw fail(400, `${token.nome} já morreu.`);
       if (!token.hp || token.hp.atual >= 1) throw fail(400, `${token.nome} não está Mortalmente Ferido.`);
@@ -746,17 +755,17 @@ module.exports = function createCombat(ctx) {
       else token.morto = true;
       if (state.combate && state.combate.deathSave === token.id) state.combate.deathSave = null;
       await writeSheet(campaignId, token, mudancasDoRetrato(token));
-      const entrada = addEntry(state, { tipo: 'deathsave', autor: ctx.authorOf(viewer, color), quem: token.nome, deathSave: { dado, penalidade, body: body_, vive }, desfazer: [{ token: token.id, antes }] });
+      const entrada = addEntry(state, { tipo: 'deathsave', autor: ctx.authorOf(viewer, color), quem: token.nome, deathSave: { dado, penalidade, body: body_, vive }, desfazer: [{ token: token.id, antes }], ...soQuemVe(campaignId, scene, token) });
       return { tokens: true, combate: true, registro: entrada };
     } },
     // Estabilizado (o teste de Primeiros Socorros ou Medicina passou): volta a 1 HP e o Death Save zera.
     estabilizar: { mestre: true, async run({ state, viewer, body, campaignId }) {
-      const { token } = tokenArg(state, viewer, body.token);
+      const { scene, token } = tokenArg(state, viewer, body.token);
       if (!token.hp) throw fail(400, 'Este token não tem HP.');
       token.hp = { ...token.hp, atual: Math.max(1, token.hp.atual) };
       token.deathSave = 0;
       await writeSheet(campaignId, token, mudancasDoRetrato(token));
-      return { tokens: true, registro: ctx.systemEntry(state, `${token.nome} foi estabilizado (1 HP).`) };
+      return { tokens: true, registro: Object.assign(ctx.systemEntry(state, `${token.nome} foi estabilizado (1 HP).`), soQuemVe(campaignId, scene, token)) };
     } },
     // O mestre marca ou tira: morto, suprimido, caído, inconsciente.
     'token.estado': { mestre: true, async run({ state, viewer, body, campaignId }) {

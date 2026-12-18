@@ -201,6 +201,7 @@ Feche o Foundry do PC e dê dois cliques em **`servidor\enviar-para-servidor.bat
   - Dê dois cliques em **`servidor\baixar-backup.bat`**. Ele traz o mais recente para `C:\Users\kouar\Backups\Night City Fieldbook` (fora do OneDrive) e guarda os 8 últimos.
   - Ele traz também o pacote dos arquivos soltos do Foundry (`arquivos-<data>.tar`) e guarda os 2 últimos.
     - O pacote leva os mapas, vídeos, músicas e retratos da pasta Data, a pasta `modules/Mapas` e as imagens que ficaram dentro do sistema CORE.
+    - Leva também a mídia da mesa da wiki (`dados/mesa/<campanha>/midia/`); as cenas dela vão no backup diário.
     - O servidor só faz um pacote novo quando um desses arquivos muda.
   - **Para não precisar lembrar:** no terminal da pasta da wiki, rode `servidor\baixar-backup.bat -Agendar` uma vez.
     - O Windows passa a baixar sozinho todo domingo ao meio-dia, ou na primeira vez que o PC ligar depois disso. O registro fica em `registro.txt`, na mesma pasta.
@@ -287,7 +288,7 @@ O Foundry 14 fica em `/srv/foundry14`, com o Node 24 em `/opt/node24`, a mesma p
 | Script | Para que serve |
 |---|---|
 | `instalar.sh` | Monta ou refaz o servidor. |
-| `atualizar.sh` | Roda a cada minuto e puxa o GitHub, como o usuário `mesa` (o sudo libera só reiniciar a wiki e parar e ligar os Foundry). Mudou o `server.js` ou a API: confere a sintaxe antes e, depois, que a wiki respondeu; se não, volta para a versão de antes e não tenta de novo a mesma. |
+| `atualizar.sh` | Roda a cada minuto e puxa o GitHub, como o usuário `mesa` (o sudo libera só reiniciar a wiki e parar e ligar os Foundry). Mudou o `server.js` ou a API: confere a sintaxe antes e, depois, que a wiki respondeu; se não, volta para a versão de antes e não tenta de novo a mesma. Com jogadores na mesa da wiki, essa publicação espera eles saírem, no máximo 6 horas (à mão, `atualizar.sh --ja` não espera). |
 | `servicos.sh` | Os serviços (a wiki no Node 24), o sudo da atualização, a swap, a rotação do registro e a cópia do backup em `/usr/local/sbin`. O `instalar.sh` chama no fim. |
 | `atualizar-modulo.sh` | Gera o módulo cpr-2077 e instala os outros (`foundry-*/instalar.mjs`); sozinho, só com a mesa vazia. |
 | `atualizar-sistema.sh` | Instala no Foundry 14 o sistema do master (`foundry-sistema/`); sozinho, só com a mesa do 14 vazia. |

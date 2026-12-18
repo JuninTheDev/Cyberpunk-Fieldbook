@@ -2605,12 +2605,21 @@
     checkHealth();
     setInterval(checkHealth, 5 * 60 * 1000);
 
-    // Barra lateral: a mesa do Foundry (aberta, quem está conectado e o link), entrar ou sair como mestre
-    // e, para o mestre, a versão no ar. Tudo vem de config.statusUrl (api/estado).
+    // Barra lateral: a mesa da campanha do menu (a do Foundry ou a da wiki, pela chave no painel Campanhas), entrar ou
+    // sair como mestre e, para o mestre, a versão no ar. Tudo vem de config.statusUrl (api/estado).
     let installPrompt = null;
     let lastState = null;
     // A troca de mesa pedida pelo mestre ({ foundry, at }), até a mesa nova responder (ou 3 minutos).
     let tableSwitch = null;
+    // A mesa da wiki da campanha do menu: { id, ligada, pessoas, url }. ligada: os jogadores entram por ela (a chave);
+    // desligada, só o mestre, para preparar. null para quem não joga na campanha ou se a mesa não ligou no servidor.
+    const WIKI_TABLE_TAB = 'mesa-da-wiki'; // a mesma aba, se já estiver aberta
+    const tableTitle = count => `Mesa da wiki // ${count ? `${count} ${count > 1 ? 'conectados' : 'conectado'}` : 'ninguém ainda'}`;
+    function wikiTable(state = lastState) {
+      const item = ((state && state.mesaDaWiki) || []).find(entry => entry.id === (activeCampaign() || {}).id);
+      return item ? { ...item, url: `/mesa?campanha=${encodeURIComponent(item.id)}` } : null;
+    }
+    document.addEventListener('wiki:campanha', () => { if (lastState) drawStatus(lastState); });
     // O quadro da barra lateral é a mesa (e, para o mestre, a saúde do servidor). Quem está usando a wiki, a versão no
     // ar, o backup, "Instalar no celular" e entrar ou sair ficam no menu da conta (conta.js), que ouve "wiki:estado".
     function drawStatus(state) {
@@ -2626,8 +2635,13 @@
         document.querySelector('aside')?.append(box);
       }
       const mesa = state.mesa;
+      const ofWiki = wikiTable(state);
       let table = '';
-      if (mesa && mesa.url) {
+      if (ofWiki && ofWiki.ligada) {
+        const text = tableTitle(ofWiki.pessoas);
+        table = `<div class="table-status table-on" title="${escapeHtml(text)}"><span class="table-dot" aria-hidden="true"></span><span class="table-text">${escapeHtml(text)}</span></div>
+          <a class="action table-link" href="${escapeHtml(ofWiki.url)}" target="${WIKI_TABLE_TAB}">Entrar na mesa</a>`;
+      } else if (mesa && mesa.url) {
         // Com mais de uma campanha, a mesa aberta diz de qual é (o servidor só conta a quem joga nela).
         const [kind, text] = !mesa.online ? ['off', 'Mesa fora do ar']
           : mesa.aberta ? ['on', `Mesa aberta${mesa.campanha && campaigns.length > 1 ? `: ${mesa.campanha.nome}` : ''}${mesa.usuarios ? ` // ${mesa.usuarios} ${mesa.usuarios > 1 ? 'conectados' : 'conectado'}` : ''}`]
@@ -2639,6 +2653,8 @@
         table = `<div class="table-status table-${kind}" title="${escapeHtml(text)}"><span class="table-dot" aria-hidden="true"></span><span class="table-text">${escapeHtml(text)}</span></div>
           ${switcher}${mesa.online ? `<a class="action table-link" href="${escapeHtml(mesa.url)}" target="_blank" rel="noopener">Entrar na mesa</a>` : ''}`;
       }
+      // A campanha no Foundry: o mestre abre a mesa da wiki para preparar as cenas, antes de virar a chave.
+      if (ofWiki && !ofWiki.ligada && state.mestre) table += `<a class="table-prepare" href="${escapeHtml(ofWiki.url)}" target="${WIKI_TABLE_TAB}" title="Só você entra: os jogadores desta campanha ainda jogam no Foundry">Preparar a mesa da wiki</a>`;
       // Saúde do servidor (só para o mestre, no servidor online): em vermelho com backup de mais de 2 dias, disco quase cheio
       // ou a última cópia fora do servidor (o baixar-backup.bat do PC ou o Baixar backup) de mais de 8 dias.
       const health = state.servidor;
@@ -2648,7 +2664,7 @@
         const free = health.disco && health.disco.total ? health.disco.livre / health.disco.total : 1;
         const fora = health.copiaFora ? (Date.now() - new Date(health.copiaFora)) / 86400000 : Infinity;
         const when = iso => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-        const summary = [health.backup ? `backup ${when(health.backup.data)}` : 'sem backup ainda', health.disco ? `${Math.round(free * 100)}% do disco livre` : '', health.copiaFora ? `cópia fora há ${Math.floor(fora)} dia${Math.floor(fora) === 1 ? '' : 's'}` : 'sem cópia fora do servidor', health.moduloPendente ? 'módulo esperando a mesa vazia' : '', health.sistemaPendente ? 'sistema do Foundry 14 esperando a mesa vazia' : '', health.csp ? `${health.csp} aviso${health.csp === 1 ? '' : 's'} da CSP (csp-avisos.log)` : ''].filter(Boolean).join(' · ');
+        const summary = [health.backup ? `backup ${when(health.backup.data)}` : 'sem backup ainda', health.disco ? `${Math.round(free * 100)}% do disco livre` : '', health.copiaFora ? `cópia fora há ${Math.floor(fora)} dia${Math.floor(fora) === 1 ? '' : 's'}` : 'sem cópia fora do servidor', health.moduloPendente ? 'módulo esperando a mesa vazia' : '', health.sistemaPendente ? 'sistema do Foundry 14 esperando a mesa vazia' : '', health.wikiPendente ? 'wiki nova esperando os jogadores saírem da mesa' : '', health.csp ? `${health.csp} aviso${health.csp === 1 ? '' : 's'} da CSP (csp-avisos.log)` : ''].filter(Boolean).join(' · ');
         server = `<details class="side-server${days > 2 || free < 0.1 || fora > 8 ? ' side-server-bad' : ''}"><summary>Servidor: ${escapeHtml(summary)}</summary>${health.backup ? `<p>${escapeHtml(health.backup.nome)}, ${(health.backup.tamanho / 1048576).toFixed(1)} MB</p>` : ''}${health.registro.length ? `<ul>${health.registro.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : '<p>Nenhuma publicação ainda.</p>'}</details>`;
       }
       box.innerHTML = `${table}${server}`;
@@ -2789,7 +2805,7 @@
     // switchCampaign: troca a campanha ativa (pergunta antes, se a página pedir). setBadges: selos de novidade no menu.
     // status: o último /api/estado. hasPage: a página existe nesta wiki (a do mestre tem páginas que a dos jogadores não tem).
     // loadMarkdownDoc(id): o texto do .md de uma página, com o mesmo cache da busca (o "Citado em" da base da campanha).
-    window.wikiApp = { openPage, updatePages, escapeHtml, renderMarkdown, loadMarkdownDoc, setupMap: setupCampaignMap, setupNotes, currentPage: () => currentPage, activeCampaign, campaigns: () => campaigns, switchCampaign, setBadges, prefs, theme, shell, reading, hasPage: id => Boolean(pageContent[id]), status: () => lastState, install, toggleSidebar, recentPages, clockState, rollTable, rollDice, showRoll, linkGlossary, sessionTime, downloadSession };
+    window.wikiApp = { openPage, updatePages, escapeHtml, renderMarkdown, loadMarkdownDoc, setupMap: setupCampaignMap, setupNotes, currentPage: () => currentPage, activeCampaign, campaigns: () => campaigns, switchCampaign, setBadges, prefs, theme, shell, reading, hasPage: id => Boolean(pageContent[id]), status: () => lastState, wikiTable, install, toggleSidebar, recentPages, clockState, rollTable, rollDice, showRoll, linkGlossary, sessionTime, downloadSession };
     // Quem depende da wiki montada (o menu da conta) começa aqui.
     document.dispatchEvent(new Event('wiki:pronta'));
 })();

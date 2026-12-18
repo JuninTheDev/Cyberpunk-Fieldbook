@@ -80,7 +80,9 @@ fs.appendFileSync(${JSON.stringify(pasta('instalacoes.log'))}, [process.env.FOUN
     ...process.env, PATH: `${pasta('bin')}${path.delimiter}${process.env.PATH}`, FIELDBOOK_WIKI: p(pasta('wiki')), FIELDBOOK_DADOS: p(pasta('dados')),
     FOUNDRY14_DADOS: p(pasta('foundry14/data')), FOUNDRY_STATUS: `file:///${p(pasta('status.json')).replace(/^\//, '')}`, GIT_CONFIG_PARAMETERS: "'core.autocrlf=false'",
     // A wiki respondendo depois de reiniciar: o saude.json existe (o teste da volta o apaga). Um segundo de espera.
-    FIELDBOOK_SAUDE: `file:///${p(pasta('saude.json')).replace(/^\//, '')}`, FIELDBOOK_ESPERA: '1'
+    FIELDBOOK_SAUDE: `file:///${p(pasta('saude.json')).replace(/^\//, '')}`, FIELDBOOK_ESPERA: '1',
+    // Quantos estão na mesa da wiki: o pessoas.json, quando existe (sem ele, é a wiki que não responde).
+    FIELDBOOK_PESSOAS: `file:///${p(pasta('pessoas.json')).replace(/^\//, '')}`
   };
   fs.writeFileSync(pasta('saude.json'), '{}');
   const rodar = (script, ...args) => spawnSync(BASH, [p(path.join(pasta('wiki'), 'servidor', script)), ...args], { env, encoding: 'utf8' });
@@ -291,6 +293,14 @@ test('a wiki reinicia quando muda o que o servidor carrega: o server.js, a API, 
   assert.equal(mudar('system-criacao.js'), 13);
   assert.equal(mudar('criador.js'), 13);
   assert.equal(s.ler('dados/atualizacoes.log').match(/wiki reiniciada/g).length, 13);
+  // A mesa da wiki: o servidor dela e a página, que sai da memória com a versão. Um teste dela, não.
+  assert.equal(mudar('Tabletop/mesa-api.js'), 14);
+  assert.equal(mudar('Tabletop/pagina.js'), 15);
+  escrever(s.pasta('dev/Tabletop/mesa.css'), 'body {}\n');
+  s.publicar('Muda o estilo da mesa');
+  certo(s.rodar('atualizar.sh'));
+  assert.equal(reinicios(), 16);
+  assert.equal(mudar('Tabletop/mesa.test.js'), 16);
 });
 
 test('a fase 2 da auditoria: o server.js com erro de sintaxe não reinicia a wiki; o atualizar.sh volta para a versão de antes e não tenta de novo a mesma', { skip: !BASH && 'sem o bash', timeout: 120000 }, t => {
@@ -326,6 +336,54 @@ test('a fase 2 da auditoria: o server.js com erro de sintaxe não reinicia a wik
   assert.equal(reinicios(), 2);
 });
 
+test('a mesa da wiki: com jogadores nela, a publicação que reinicia espera eles saírem (até 6 horas); a que só muda páginas vai na hora', { skip: !BASH && 'sem o bash', timeout: 120000 }, t => {
+  const s = preparar();
+  t.after(s.limpar);
+  s.mesa14('inactive');
+  certo(s.rodar('atualizar.sh'));
+  const reinicios = () => s.linhas('systemctl.log').filter(l => l === 'restart fieldbook').length;
+  const noAr = () => s.git(s.pasta('wiki'), 'rev-parse', 'HEAD') === s.git(s.pasta('dev'), 'rev-parse', 'HEAD');
+  const pendente = s.pasta('dados/.wiki-pendente');
+  const mesa = jogadores => fs.writeFileSync(s.pasta('pessoas.json'), JSON.stringify({ pessoas: jogadores + 1, jogadores }));
+  // Uma página, com gente na mesa: na hora.
+  mesa(2);
+  escrever(s.pasta('dev/index.html'), '<p>a notícia nova</p>\n');
+  s.publicar('Só a página');
+  certo(s.rodar('atualizar.sh'));
+  assert.ok(noAr());
+  // O servidor: espera, com a marca e uma linha só no registro.
+  escrever(s.pasta('dev/server.js'), '// a wiki nova\n');
+  s.publicar('Wiki nova');
+  certo(s.rodar('atualizar.sh'));
+  certo(s.rodar('atualizar.sh'));
+  assert.equal(noAr(), false);
+  assert.equal(reinicios(), 0);
+  assert.match(fs.readFileSync(pendente, 'utf8'), /^\d+\n$/);
+  assert.equal(s.ler('dados/atualizacoes.log').match(/há jogadores na mesa da wiki \(2\)/g).length, 1);
+  // Só o mestre na mesa: vai, e a marca sai.
+  mesa(0);
+  certo(s.rodar('atualizar.sh'));
+  assert.ok(noAr());
+  assert.equal(reinicios(), 1);
+  assert.equal(fs.existsSync(pendente), false);
+  // Mais de 6 horas esperando: vai do mesmo jeito.
+  mesa(1);
+  escrever(s.pasta('dev/Tabletop/mesa.css'), 'body {}\n');
+  s.publicar('O estilo da mesa');
+  certo(s.rodar('atualizar.sh'));
+  assert.equal(noAr(), false);
+  fs.writeFileSync(pendente, `${Math.floor(Date.now() / 1000) - 6 * 3600 - 5}\n`);
+  certo(s.rodar('atualizar.sh'));
+  assert.ok(noAr());
+  assert.equal(reinicios(), 2);
+  // À mão, com --ja: sem esperar.
+  escrever(s.pasta('dev/server.js'), '// o conserto urgente\n');
+  s.publicar('Conserto');
+  certo(s.rodar('atualizar.sh', '--ja'));
+  assert.ok(noAr());
+  assert.equal(reinicios(), 3);
+});
+
 test('a fase 2 da auditoria: a wiki que não responde depois de reiniciar volta para a versão de antes, que reinicia de novo', { skip: !BASH && 'sem o bash', timeout: 120000 }, t => {
   const s = preparar();
   t.after(s.limpar);
@@ -348,7 +406,9 @@ test('a fase 2 da auditoria: o backup para o Foundry com a mesa vazia (e o relig
   t.after(s.limpar);
   const falsa = s.pasta('raiz'), destino = s.pasta('backups');
   for (const [nome, texto] of [['srv/fieldbook/dados/personagens.json', '[]'], ['srv/foundry14/data/Data/worlds/protocolo-morana/data/actors/000001.ldb', 'banco'],
-    ['srv/foundry14/data/Config/options.json', '{}'], ['etc/fieldbook.env', 'GM_KEY=segredo\n'], ['etc/caddy/Caddyfile', 'wiki.exemplo {}\n']]) escrever(path.join(falsa, nome), texto);
+    ['srv/foundry14/data/Config/options.json', '{}'], ['etc/fieldbook.env', 'GM_KEY=segredo\n'], ['etc/caddy/Caddyfile', 'wiki.exemplo {}\n'],
+    ['srv/fieldbook/dados/mesa/morana/mesa.json', '{}'], ['srv/fieldbook/dados/mesa/morana/midia/mapa.webp', 'mapa'], ['srv/fieldbook/dados/mesa/morana/midia/.envio-1.tmp', 'pela metade'],
+    ['srv/foundry14/data/Data/mapas/beco.webp', 'beco']]) escrever(path.join(falsa, nome), texto);
   fs.mkdirSync(destino);
   // No Git Bash, o tar lê o C: de um caminho como um servidor remoto: os caminhos vão como /c/...
   const msys = caminho => p(caminho).replace(/^([A-Za-z]):/, (_, letra) => '/' + letra.toLowerCase());
@@ -369,6 +429,13 @@ test('a fase 2 da auditoria: o backup para o Foundry com a mesa vazia (e o relig
   for (const parte of ['srv/foundry14/data/Data/worlds/protocolo-morana/data/actors/000001.ldb', 'srv/foundry14/data/Config/options.json', 'srv/fieldbook/dados/personagens.json', 'etc/fieldbook.env', 'etc/caddy/Caddyfile']) {
     assert.ok(lista.includes(parte), `${parte} no backup: ${lista.join(', ')}`);
   }
+  // A mesa da wiki: as cenas vão todo dia; a mídia, no pacote que só se refaz quando ela muda, com a do Foundry.
+  assert.ok(lista.includes('srv/fieldbook/dados/mesa/morana/mesa.json'));
+  assert.ok(!lista.some(parte => parte.includes('/midia')), lista.join(', '));
+  const pacotes = () => fs.readdirSync(destino).filter(nome => /^arquivos-.*\.tar$/.test(nome));
+  assert.equal(pacotes().length, 1);
+  const doPacote = spawnSync(BASH, ['-c', `tar -tf '${msys(path.join(destino, pacotes()[0]))}'`], { encoding: 'utf8' }).stdout.split('\n').filter(linha => linha && !linha.endsWith('/')).sort();
+  assert.deepEqual(doPacote, ['srv/fieldbook/dados/mesa/morana/midia/mapa.webp', 'srv/foundry14/data/Data/mapas/beco.webp']);
   const conferido = spawnSync(BASH, ['-c', `cd '${p(destino)}' && sha256sum -c '${hoje}.sha256'`], { encoding: 'utf8' });
   assert.equal(conferido.status, 0, conferido.stdout + conferido.stderr);
   // Com gente na mesa: não para, e avisa.
@@ -376,6 +443,7 @@ test('a fase 2 da auditoria: o backup para o Foundry com a mesa vazia (e o relig
   s.mesa14('active', { active: true, world: 'protocolo-morana', users: 2, version: '14.369' });
   const cheia = backup();
   assert.equal(cheia.status, 0, cheia.stdout + cheia.stderr);
+  assert.match(cheia.stdout, /Arquivos soltos: nada mudou desde/);
   assert.match(cheia.stdout, /com o foundry14 ligado \(2 na mesa\): o banco dos mundos pode ter saído pela metade/);
   assert.equal(s.linhas('systemctl.log').filter(l => /^(stop|start)/.test(l)).length, 2, 'não parou de novo');
   assert.ok(conteudo(hoje).includes('etc/fieldbook.env'));

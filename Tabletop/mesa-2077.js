@@ -77,12 +77,19 @@ function daFicha(doc, catalogo = {}) {
   const pecas = [];
   const mesa = doc && doc.mesa && Array.isArray(doc.mesa.itens) ? doc.mesa : null;
   if (mesa) {
+    // A ficha viva (a mesa na wiki) guarda o código do catálogo de cada item; a do Foundry, só o nome.
+    const daWiki = mesa.dona === 'wiki';
+    const catDe = entrada => (daWiki && item(entrada.catalogo)) || porNome(entrada.nome);
+    const nomeDe = entrada => (daWiki && (item(entrada.catalogo) || {}).en) || entrada.nomeCatalogo || entrada.nome;
+    const dentroDe = entrada => (daWiki ? mesa.itens.filter(outra => outra && outra.instaladoEm === entrada.id).map(nomeDe) : entrada.dentro || []);
+    const carregadaEm = entrada => daWiki && entrada.carregada && mesa.itens.find(outra => outra && outra.id === entrada.carregada);
     for (const entrada of mesa.itens) {
       if (!entrada) continue;
-      if (entrada.tipo === 'cyberware' && entrada.instalado) pecas.push({ nome: entrada.nomeCatalogo || entrada.nome, tipo: entrada.cyber && entrada.cyber.tipo, base: Boolean(entrada.base) });
+      if (entrada.tipo === 'cyberware' && entrada.instalado) pecas.push({ nome: nomeDe(entrada), tipo: entrada.cyber && entrada.cyber.tipo, base: Boolean(entrada.base) });
       if (entrada.tipo !== 'weapon') continue;
-      const cat = porNome(entrada.nome);
-      armas[`foundry:${entrada.id}`] = { nomes: [entrada.nome, cat && cat.en, cat && cat.nome], rebuild: rebuildEntre(entrada.dentro || []), municao: entrada.municao ? municaoDe(porNome(entrada.municao), entrada.municao) : null, excelente: excelenteDe(cat, entrada.nome) };
+      const cat = catDe(entrada);
+      const caixa = carregadaEm(entrada);
+      armas[`foundry:${entrada.id}`] = { nomes: [entrada.nome, cat && cat.en, cat && cat.nome], rebuild: rebuildEntre(dentroDe(entrada)), municao: caixa ? municaoDe(catDe(caixa), caixa.nome) : entrada.municao ? municaoDe(porNome(entrada.municao), entrada.municao) : null, excelente: excelenteDe(cat, entrada.nome) };
     }
     return { armas, cromo: cromoDe(pecas) };
   }
