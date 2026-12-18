@@ -78,7 +78,7 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
   ficha ou no chão, nunca nos dois. G põe itens e baús (mestre); I abre o inventário da wiki por cima do mapa.
 - **Parte 6, gestos, listas e diário:** pronta e juntada (2026-12-17): vários tokens, desfazer e colar, 14 condições, listas
   com arrastar e busca, e o diário (o bloco Segredo é cortado no servidor). Falta: a barra das cenas fixadas no celular.
-- **Parte 7, a prova de uma sessão:** pronta (2026-12-17), na branch `kouart/mesa-7-prova`: `tests/cenarios/sessao.js`, com o
+- **Parte 7, a prova de uma sessão:** pronta e juntada (2026-12-17): `tests/cenarios/sessao.js`, com o
   mestre e dois jogadores ao mesmo tempo, cada um no seu navegador.
   - Os critérios 4, 6 e 7 passam: a compra aparece na mesa e na ficha da wiki em 0,2 s; o combate inteiro fica igual nas
     duas; com o servidor derrubado e de volta, as páginas religam sozinhas, com tudo no lugar.
@@ -86,3 +86,7 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
   - Dois defeitos consertados: o dano à mão, o Death Save e o estabilizar contavam no chat o nome do token escondido ou
     atrás da parede (`mesa-combate.js`); a ficha da wiki perdia o que mudava enquanto a ligação dela voltava (`criador.js`).
   - O servidor ficou perto de 90 MB, com pico de 103 MB, com as três pessoas na mesa.
+- **Os portões com tudo junto (2026-12-18):** G1, G2, G3 (1077/1077), o G4 (v14 409/409) e os scripts do servidor passam.
+  Das 39 provas da wiki, 35 passam; as 4 que falham falham igual no master, sem a mesa: `ensaio` (a munição e a
+  Humanidade da ficha contra a do Foundry 14), `inventario` (o C158 no celular), `fluxo` (falta o
+  `foundry-2077/.cache`, fora do git) e `sistema` (os PDFs, fora do git).
