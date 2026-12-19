@@ -6,6 +6,8 @@
 :root {
   --y: #f8ef02; --c: #00ffd2; --r: #ff3158; --g: #57e389; --l: #3b4242; --mu: #a9aeaa; --p: #15191b; --w: #0f1314; --tx: #f1f0df; --row: #23292b;
   --bg: #0b0d0f;
+  /* O osso: o mestre e o aviso de algo novo (o vermelho é inimigo e dano, não aviso). */
+  --o: #d8d2b8;
   --ui: Oxanium, 'Segoe UI', sans-serif;
   --lbl: 'Share Tech Mono', Consolas, monospace;
   --cut: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
@@ -95,7 +97,8 @@ label { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; lett
 .ferramentas svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .ferramentas-sep { height: 6px; }
 .ferramentas button:hover { border-color: var(--c); color: var(--c); }
-.ferramentas button.ativa { border-color: var(--y); box-shadow: inset 0 0 0 1px var(--y); color: var(--y); }
+/* A ferramenta escolhida em ciano, como o token escolhido (o amarelo é a vez e a ação principal). */
+.ferramentas button.ativa { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); color: var(--c); background: rgba(0,255,210,.12); }
 .ferramentas button[data-dica]::after { content: attr(data-dica); position: absolute; left: calc(100% + 8px); top: 0; z-index: 8; width: max-content; max-width: 280px; padding: 7px 10px; background: var(--p); border: 1px solid var(--l); border-left: 2px solid var(--y); font: 12px/1.45 var(--lbl); color: var(--tx); text-align: left; white-space: pre-line; pointer-events: none; opacity: 0; transform: translateX(-4px); transition: opacity .12s ease .3s, transform .12s ease .3s; }
 .ferramentas button[data-dica]:hover::after, .ferramentas button[data-dica]:focus-visible::after { opacity: 1; transform: none; }
 @media (hover: none) { .ferramentas button[data-dica]::after { display: none; } }
@@ -263,12 +266,14 @@ body.barra-recolhida .painel-conteudo { display: none; }
 .abas-lista { display: flex; flex-direction: column; }
 .abas button { position: relative; width: var(--faixa); height: 44px; display: grid; place-items: center; padding: 0; background: none; border: 0; color: var(--mu); cursor: pointer; }
 .abas button:hover { color: var(--tx); }
-.abas button.ativa { color: var(--y); box-shadow: inset 2px 0 0 var(--y); }
+.abas button.ativa { color: var(--c); box-shadow: inset 2px 0 0 var(--c); }
 body.barra-recolhida .abas button.ativa { box-shadow: none; }
 .abas-recolher svg { transition: transform .16s ease; }
 body.barra-recolhida .abas-recolher svg { transform: rotate(180deg); }
 .aba-nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.selo { display: inline-block; min-width: 8px; height: 8px; border-radius: 50%; background: var(--r); vertical-align: middle; margin-left: 2px; }
+/* A bolinha de algo novo: osso; amarela quando é com você agora (a sua vez, o mestre sussurrando para você). */
+.selo { display: inline-block; min-width: 8px; height: 8px; border-radius: 50%; background: var(--o); box-shadow: 0 0 0 2px var(--w); vertical-align: middle; margin-left: 2px; }
+.selo.agora { background: var(--y); }
 .abas .selo { position: absolute; top: 9px; right: 9px; margin: 0; }
 .aba { display: none; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 12px; }
 .aba.ativa { display: flex; flex-direction: column; gap: 12px; }
@@ -453,7 +458,7 @@ body.barra-recolhida .abas-recolher svg { transform: rotate(180deg); }
   .abas { width: auto; flex-direction: row; padding: 0; border-left: 0; border-bottom: 1px solid var(--l); }
   .abas-lista { flex-direction: row; flex: 1; }
   .abas button, .abas-lista button { width: auto; flex: 1; height: 46px; display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; }
-  .abas button.ativa { box-shadow: inset 0 -2px 0 var(--y); }
+  .abas button.ativa { box-shadow: inset 0 -2px 0 var(--c); }
   .abas-recolher { display: none !important; }
   .aba-nome { position: static; width: auto; height: auto; clip: auto; font: 10px var(--lbl); text-transform: uppercase; letter-spacing: .04em; }
   .abas svg { width: 18px; height: 18px; }

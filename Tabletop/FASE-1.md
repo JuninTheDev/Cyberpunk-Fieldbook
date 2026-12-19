@@ -93,3 +93,7 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
 - **O visual, onda 1 (2026-12-18, o M24 do ROADMAP):** os 11 consertos pequenos do relatório da equipe mesa-* (o alvo, a
   vez, os atalhos, as cores, o painel, a Sorte, Levar todos, os avisos, a barra de HP, o toque longo e o registro do que
   cobre o mapa). A prova `tests/cenarios/mesa-onda1.js` confere no Edge, com o mestre e uma jogadora.
+- **O visual, rodada 2, onda 0 (2026-12-19, o M25 do ROADMAP):** as cores das contas sem repetir na campanha e sem o
+  ciano e o violeta; o que só a campanha vê não vaza para quem está na mesa de outra; o escolhido em ciano; a bolinha em
+  osso (amarela só quando é com você); a tela limpa com a âncora à vista e o que precisa furar. A prova
+  `tests/cenarios/mesa-r2-onda0.js` confere no Edge.

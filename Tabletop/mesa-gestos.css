@@ -43,11 +43,21 @@
 .pausa .botao { background: #090b0c; color: var(--y); }
 
 /* ---------- A tela limpa ---------- */
-.tela-limpa-voltar { position: absolute; left: 12px; top: 12px; z-index: 5; background: rgba(15, 19, 20, .85); opacity: .35; }
-.tela-limpa-voltar:hover, .tela-limpa-voltar:focus-visible { opacity: 1; background: rgba(15, 19, 20, .95); }
+/* A âncora: o vidro a .82 (legível no mapa claro e no escuro), 36 px no mouse e 44 no toque, com as mensagens novas. */
+.tela-limpa-voltar { position: absolute; left: 12px; top: 12px; z-index: 6; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; background: rgba(11, 13, 15, .82); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px rgba(0, 0, 0, .45), 0 4px 16px rgba(0, 0, 0, .5); color: var(--tx); cursor: pointer; }
+.tela-limpa-voltar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.tela-limpa-voltar:hover { color: var(--c); }
+.tela-limpa-voltar:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+.tela-limpa-voltar .cont { position: absolute; top: -4px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--o); color: #090b0c; font: 11px/16px var(--lbl); text-align: center; }
+.tela-limpa-voltar .cont[hidden] { display: none; }
+@media (pointer: coarse) { .tela-limpa-voltar { width: 44px; height: 44px; } }
 body:not(.tela-limpa) .tela-limpa-voltar { display: none; }
 body.tela-limpa { --barra: 0px; }
-body.tela-limpa :is(.pastilha, .ferramentas, .rodape, .painel, .chat-flutuante, .nevoa-opcoes, .hud, .menu, #painel-tatico, #barra-cenas) { display: none; }
+body.tela-limpa :is(.pastilha, .ferramentas, .rodape, .painel, .nevoa-opcoes, .hud, .menu, #painel-tatico, #barra-cenas) { display: none; }
+/* O que fura: as mensagens (sem a caixa de escrever), o Painel Tático na sua vez e as defesas que o mestre espera. */
+body.tela-limpa .chat-flutuante .chat-caixa { display: none; }
+body.tela-limpa.minha-vez #painel-tatico:not(.pt-vazio) { display: block; }
+body.tela-limpa #defesas-mestre { position: absolute; left: 60px; top: 12px; z-index: 6; width: min(360px, calc(100% - 72px)); }
 
 /* ---------- O aviso com Desfazer e o menu da mesa ---------- */
 .aviso.com-acao { display: flex; align-items: center; gap: 12px; pointer-events: auto; }

@@ -410,6 +410,50 @@ test('outra campanha não existe para quem não joga nela, e o mapa é só da ca
   }
 });
 
+test('quem fica sabendo de um registro é só da campanha: a conta na mesa de outra campanha não entra no "para"', async t => {
+  const m = await montar(t);
+  const ana = await m.jogador('Ana', fichaJax);
+  const bruno = await m.jogador('Bruno', fichaNyx);
+  const ids = await cenaComTokens(m, ana, bruno, { nevoa: true });
+  await m.op('nevoa.traco', { cena: ids.cena, modo: 'revelar', r: 300, pontos: [{ x: 950, y: 750 }] });
+  // O Zé joga só na outra campanha, e está na mesa dela agora.
+  const nova = (await m.pedir('/api/campanhas', { method: 'POST', body: { nome: 'Corpo e Alma' } })).json.campanha.id;
+  await m.virarChave('wiki', nova);
+  const ze = await m.pedir('/api/contas', { method: 'POST', body: { nome: 'Zé' } });
+  assert.equal((await m.pedir(`/api/contas/${ze.json.conta.id}`, { method: 'PUT', body: { campanhas: [nova] } })).status, 200);
+  const zeLogin = await m.pedir('/api/entrar', { method: 'POST', body: { codigo: ze.json.conta.codigo } });
+  const mesaDoZe = await m.ouvir(zeLogin.cookie);
+  assert.ok(await mesaDoZe.esperar(item => item.evento === 'estado'), 'o Zé está na mesa da outra campanha');
+  const daAna = await m.ouvir(ana.cookie);
+  assert.ok(await daAna.esperar(item => item.evento === 'estado'));
+  // O dano à mão, com a névoa ligada: o registro vai só a quem vê (o mesmo laço do mesa-itens.js o teste abaixo confere).
+  assert.equal((await m.op('dano.aplicar', { token: ids.capanga, valor: 1 })).status, 200);
+  await sleep(700);
+  const achar = pasta => fs.readdirSync(pasta, { withFileTypes: true }).flatMap(item => (item.isDirectory() ? achar(path.join(pasta, item.name)) : item.name === 'mesa.json' ? [path.join(pasta, item.name)] : []));
+  const entradas = achar(m.dados).flatMap(arquivo => JSON.parse(fs.readFileSync(arquivo, 'utf8')).registro || []).filter(entrada => Array.isArray(entrada.para));
+  assert.ok(entradas.length >= 1, 'o registro com a névoa tem o "para"');
+  for (const entrada of entradas) {
+    assert.ok(entrada.para.includes(ana.conta.id), 'a Ana, na mesa, vê o capanga');
+    assert.ok(!entrada.para.includes(ze.json.conta.id), `o Zé, de outra campanha, não entra (${entrada.tipo})`);
+  }
+});
+
+test('nenhum laço pelas conexões esquece a campanha (fora as contas que valem para o servidor inteiro)', () => {
+  // Uma conexão é de uma campanha: o laço que manda, conta ou junta contas sem olhar a campanha vaza para outra mesa.
+  const globais = ['const dela', 'campaignsOnline', 'const todas', 'handle.close'];
+  for (const arquivo of fs.readdirSync(__dirname).filter(nome => /^mesa.*\.js$/.test(nome) && !nome.endsWith('.test.js'))) {
+    const texto = fs.readFileSync(path.join(__dirname, arquivo), 'utf8');
+    for (const achado of texto.matchAll(/connections\.values\(\)/g)) {
+      const linha = texto.slice(texto.lastIndexOf('\n', achado.index) + 1, texto.indexOf('\n', achado.index));
+      if (globais.some(marca => linha.includes(marca))) continue;
+      // O filtro fica na mesma linha ou na seguinte (o "if (connection.campanha !== campaignId) continue").
+      const fim = texto.indexOf('\n', texto.indexOf('\n', achado.index) + 1);
+      const trecho = texto.slice(achado.index, fim);
+      assert.match(trecho, /\.campanha\s*[!=]==\s*campaignId|campanha === campaignId/, `${arquivo}: ${linha.trim().slice(0, 120)}`);
+    }
+  }
+});
+
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a41d0000000049454e44ae426082', 'hex');
 
 test('mídia: vídeo e SVG sobem, o vídeo vem aos pedaços e o SVG não roda script', async t => {
@@ -646,10 +690,43 @@ test('as cores: nenhuma conta fica com a cor que quer dizer algo na mesa, o mest
   assert.equal((await m.pedir('/api/mesa/estado')).json.eu.cor, '#d8d2b8', 'o mestre em osso');
   const doJax = deAna.cena.tokens.find(token => token.id === jax);
   assert.equal(doJax.cor, deAna.eu.cor, 'o token do personagem tem a cor da conta');
-  // Um token gravado com a cor antiga da conta (o vermelho de antes) aparece com a cor nova; a que o mestre escolheu fica.
-  for (const [antiga, mostra] of [['#ff3158', deAna.eu.cor], ['#ff8a3d', deAna.eu.cor], ['#57e389', deAna.eu.cor], ['#8f7bff', '#8f7bff']]) {
+  // O ciano é o token escolhido e o violeta é o sussurro: não são de ninguém.
+  for (const cor of CORES_DAS_CONTAS) assert.ok(!['#00ffd2', '#8f7bff', '#a78bff'].includes(cor.toLowerCase()), `a paleta não tem ${cor}`);
+  // Um token gravado com a cor antiga da conta (o vermelho, o ciano ou o violeta de antes) aparece com a cor nova; a que o
+  // mestre escolheu fica.
+  for (const [antiga, mostra] of [['#ff3158', deAna.eu.cor], ['#ff8a3d', deAna.eu.cor], ['#57e389', deAna.eu.cor], ['#00ffd2', deAna.eu.cor], ['#8f7bff', deAna.eu.cor], ['#123456', '#123456']]) {
     assert.equal((await m.op('token.editar', { token: jax, cor: antiga })).status, 200);
     const visto = (await m.pedir('/api/mesa/estado', { cookie: bruno.cookie })).json.cena.tokens.find(token => token.id === jax);
     assert.equal(visto.cor, mostra, `gravado ${antiga}`);
   }
+});
+
+test('as cores: cinco contas da campanha ficam com cinco cores, e a cor de cada uma fica gravada', async t => {
+  const m = await montar(t);
+  const { CORES_DAS_CONTAS } = require('./mesa-api');
+  const cores = [];
+  for (const nome of ['Ana', 'Bruno', 'Caio', 'Dani', 'Edu']) {
+    const conta = await m.pedir('/api/contas', { method: 'POST', body: { nome } });
+    assert.equal(conta.status, 201, conta.text);
+    const login = await m.pedir('/api/entrar', { method: 'POST', body: { codigo: conta.json.conta.codigo } });
+    const estado = (await m.pedir('/api/mesa/estado', { cookie: login.cookie })).json;
+    assert.ok(CORES_DAS_CONTAS.includes(estado.eu.cor), `${nome}: ${estado.eu.cor} é da paleta`);
+    cores.push([login.cookie, estado.eu.cor]);
+  }
+  assert.equal(new Set(cores.map(([, cor]) => cor)).size, 5, `nenhuma repete: ${cores.map(([, cor]) => cor)}`);
+  // A mesma conta, de novo: a mesma cor.
+  for (const [cookie, cor] of cores) assert.equal((await m.pedir('/api/mesa/estado', { cookie })).json.eu.cor, cor);
+  // Gravada no disco da mesa (o servidor que reinicia lê de lá).
+  await sleep(700);
+  const achar = pasta => fs.readdirSync(pasta, { withFileTypes: true }).flatMap(item => (item.isDirectory() ? achar(path.join(pasta, item.name)) : item.name === 'mesa.json' ? [path.join(pasta, item.name)] : []));
+  const gravadas = achar(m.dados).map(arquivo => JSON.parse(fs.readFileSync(arquivo, 'utf8'))).find(doc => doc.cores);
+  assert.ok(gravadas, 'as cores estão no mesa.json');
+  assert.deepEqual(Object.values(gravadas.cores).sort(), cores.map(([, cor]) => cor).sort());
+  // O personagem sem dono (o mestre o move) fica com o osso do mestre, não com a cor de uma jogadora.
+  const semDono = await m.pedir('/api/personagens', { method: 'POST', body: { ...fichaNyx, nome: 'Duda Tanaka' } });
+  assert.equal(semDono.status, 201, semDono.text);
+  assert.equal(semDono.json.personagem.dono || null, null);
+  const cena = (await m.op('cena.criar', { nome: 'Beco', largura: 1000, altura: 1000, grade: { tamanho: 100 } })).json.resultado.cena;
+  const duda = (await m.op('token.criar', { cena, personagem: semDono.json.personagem.id, x: 150, y: 150 })).json.resultado.token;
+  assert.equal((await m.pedir('/api/mesa/estado', { cookie: cores[0][0] })).json.cena.tokens.find(token => token.id === duda).cor, '#d8d2b8');
 });

@@ -130,11 +130,12 @@ module.exports = function criarItens({ fail, int, line, newId, isGm, canControl,
   }
   const cabe = (monte, quantos) => { if (monte.itens.length + quantos > MAX_NO_MONTE) throw fail(400, `Até ${MAX_NO_MONTE} itens no mesmo lugar.`); };
 
-  // Quem fica sabendo: todos, ou, com a visão ligada ou o token escondido, só quem vê o token.
-  function contar(state, scene, token, viewer, color, texto) {
+  // Quem fica sabendo: todos, ou, com a visão ligada ou o token escondido, só quem vê o token, entre as contas desta
+  // campanha (a conta de outra campanha que estava na mesa dela entrava no "para").
+  function contar(state, scene, token, viewer, color, texto, campaignId) {
     const entrada = { tipo: 'sistema', autor: { ...authorOf(viewer, color), nome: 'Mesa', papel: 'sistema' }, texto };
     if (!scene.visao && !scene.nevoa?.ativa && !token.escondido) return addEntry(state, entrada);
-    const contas = [...new Set([...connections.values()].filter(outra => outra.viewer.conta && tokenFor(outra.viewer, scene, token, outra.campanha)).map(outra => outra.viewer.conta))];
+    const contas = [...new Set([...connections.values()].filter(outra => outra.campanha === campaignId && outra.viewer.conta && tokenFor(outra.viewer, scene, token, outra.campanha)).map(outra => outra.viewer.conta))];
     return addEntry(state, { ...entrada, para: contas });
   }
   const nomeDoMonte = monte => monte.nome || (monte.tipo === 'recipiente' ? 'o recipiente' : 'o que está no chão');
@@ -176,7 +177,7 @@ module.exports = function criarItens({ fail, int, line, newId, isGm, canControl,
         monte.eb = Math.min(MAX_EB, monte.eb + tirou);
         await gravarJa(campaignId);
         const texto = destino ? `${token.nome} guardou ${lista(partes)} em ${nomeDoMonte(monte)}.` : `${token.nome} largou ${lista(partes)} no chão.`;
-        return efeitos(cena, contar(state, cena, token, viewer, color, texto), { monte: monte.id });
+        return efeitos(cena, contar(state, cena, token, viewer, color, texto, campaignId), { monte: monte.id });
       } catch (error) {
         if (pacote && !state.cenas.some(cena => itensDe(cena).some(monte => monte.itens.some(item => item.pacote === pacote)))) await porNaFicha(campaignId, token.personagem, pacote);
         if (tirou) await mexerNoDinheiro(campaignId, token.personagem, tirou, 'Voltou da mesa');
@@ -229,7 +230,7 @@ module.exports = function criarItens({ fail, int, line, newId, isGm, canControl,
       }
       await gravarJa(campaignId);
       if (!partes.length) throw erro;
-      return efeitos(scene, contar(state, scene, token, viewer, color, `${token.nome} pegou ${lista(partes)}.`), { pegou: partes.length, ...(erro ? { erro: erro.message } : {}) });
+      return efeitos(scene, contar(state, scene, token, viewer, color, `${token.nome} pegou ${lista(partes)}.`, campaignId), { pegou: partes.length, ...(erro ? { erro: erro.message } : {}) });
     } },
     // { token, para, item, qtd, eb }: passa direto para outro personagem ao alcance.
     'itens.dar': { async run({ state, viewer, body, campaignId, color }) {
@@ -251,7 +252,7 @@ module.exports = function criarItens({ fail, int, line, newId, isGm, canControl,
       const feito = await gravando(token.personagem, () => gravando(alvo.personagem, async () => conferir(await fichas.itens.passar(token.personagem, alvo.personagem, { itens, eb: dinheiro, comBalas: true }))));
       for (const doc of [feito.de, feito.para]) if (doc) refreshTokensOf(campaignId, doc);
       const partes = [...nomes, ...(dinheiro ? [eb(dinheiro)] : [])];
-      return efeitos(scene, contar(state, scene, token, viewer, color, `${token.nome} deu ${lista(partes)} para ${alvo.nome}.`), { deu: partes.length });
+      return efeitos(scene, contar(state, scene, token, viewer, color, `${token.nome} deu ${lista(partes)} para ${alvo.nome}.`, campaignId), { deu: partes.length });
     } },
     // { personagem, item }: o cartão do item no chat, para todos.
     'itens.mostrar': { run({ state, viewer, body, campaignId, color }) {

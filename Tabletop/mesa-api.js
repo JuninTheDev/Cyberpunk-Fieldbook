@@ -92,10 +92,11 @@ const DICE_RE = /^\s*(\d{1,2})\s*d\s*(\d{1,3})\s*(?:([+-])\s*(\d{1,3}))?\s*$/i;
 const STAT_ORDER = ['INT', 'REF', 'DEX', 'TECH', 'COOL', 'WILL', 'MOVE', 'BODY', 'EMP'];
 const STATS = new Set([...STAT_ORDER, 'LUCK']);
 // As cores das contas (o cursor, a régua, a presença e o anel do token do personagem). Ficam fora as cores que querem
-// dizer alguma coisa na mesa: o vermelho (inimigo e dano), o amarelo (a vez), o laranja (alerta) e o verde (acerto e cura).
-const COLORS = ['#00ffd2', '#4dd0ff', '#8f7bff', '#f06bd5', '#7aa7ff', '#d0f4ff'];
+// dizer alguma coisa na mesa: o vermelho (inimigo e dano), o amarelo (a vez), o laranja (alerta), o verde (acerto e cura),
+// o ciano (o token escolhido) e o violeta (o sussurro, o que só o mestre vê).
+const COLORS = ['#4dd0ff', '#f06bd5', '#7aa7ff', '#d0f4ff', '#9fb3c8'];
 // As cores que as contas tinham antes: o token de personagem que ficou com uma delas mostra a cor nova da conta.
-const CORES_ANTIGAS = new Set(['#ff3158', '#ff8a3d', '#57e389']);
+const CORES_ANTIGAS = new Set(['#ff3158', '#ff8a3d', '#57e389', '#00ffd2', '#8f7bff']);
 // O mestre em osso (o amarelo é a cor da vez).
 const GM_COLOR = '#d8d2b8';
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
@@ -189,8 +190,27 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   }));
   const viewerOf = identity => ({ papel: identity.papel, conta: identity.conta ? identity.conta.id : null, nome: identity.papel === 'mestre' ? 'Mestre' : line(identity.conta && identity.conta.nome, 40) || 'Jogador' });
   const isGm = viewer => viewer.papel === 'mestre';
-  const colorOfAccount = account => COLORS[Number.parseInt(crypto.createHash('sha1').update(String(account || '')).digest('hex').slice(0, 6), 16) % COLORS.length];
-  const colorOf = viewer => (isGm(viewer) ? GM_COLOR : colorOfAccount(viewer.conta));
+  // A cor de cada conta na campanha: a primeira da paleta que ninguém dela tem ainda, gravada na mesa (não muda de uma
+  // sessão para a outra). Pelo nome da conta, dois jogadores do mesmo grupo quase sempre ficavam iguais. Com mais contas
+  // que cores, repete a menos usada. Sem conta (o personagem sem dono, que o mestre move), o osso do mestre: o azul de
+  // antes era o da primeira jogadora.
+  const colorOfAccount = (account, campaignId) => {
+    if (!account) return GM_COLOR;
+    const table = tableOf(campaignId);
+    if (!table.state.cores || typeof table.state.cores !== 'object' || Array.isArray(table.state.cores)) table.state.cores = {};
+    const cores = table.state.cores;
+    if (COLORS.includes(cores[account])) return cores[account];
+    const uso = new Map(COLORS.map(cor => [cor, 0]));
+    for (const cor of Object.values(cores)) if (uso.has(cor)) uso.set(cor, uso.get(cor) + 1);
+    const menor = Math.min(...uso.values());
+    cores[account] = COLORS.find(cor => uso.get(cor) === menor);
+    save(table);
+    return cores[account];
+  };
+  const colorOf = (viewer, campaignId) => (isGm(viewer) ? GM_COLOR : colorOfAccount(viewer.conta, campaignId));
+  // O anel do token do personagem: a cor da conta, se o token guardou uma cor da paleta (ou uma antiga); a que o mestre
+  // escolheu fica.
+  const corDoToken = (token, campaignId) => (token.tipo === 'pj' && (CORES_ANTIGAS.has(token.cor) || COLORS.includes(token.cor)) ? colorOfAccount(token.dono, campaignId) : token.cor);
 
   // ---------------- Dados da wiki ----------------
   // As perícias e as tabelas de lesão crítica (system-rules.js), as fichas de NPC (mestre-npcs.js) e as armas de 2077
@@ -486,7 +506,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const gm = isGm(viewer);
     const mine = Boolean(token.dono) && token.dono === viewer.conta;
     if (!gm && !mine && !apareceEm(scene, token, token, vista)) return null;
-    const view = { id: token.id, nome: token.nome, x: token.x, y: token.y, tamanho: token.tamanho, cor: token.tipo === 'pj' && CORES_ANTIGAS.has(token.cor) ? colorOfAccount(token.dono) : token.cor, imagem: token.imagem || mediaUrl(viewer, campaignId, token.midia), tipo: token.tipo, meu: mine, estado: woundState(token.hp) };
+    const view = { id: token.id, nome: token.nome, x: token.x, y: token.y, tamanho: token.tamanho, cor: corDoToken(token, campaignId), imagem: token.imagem || mediaUrl(viewer, campaignId, token.midia), tipo: token.tipo, meu: mine, estado: woundState(token.hp) };
     // O grupo vê o HP dos personagens; de NPC e de token livre, só o estado de ferimento. Morto e Suprimido, todos veem.
     if (gm || mine || token.tipo === 'pj') view.hp = token.hp;
     if (token.morto) view.morto = true;
@@ -722,7 +742,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'private, no-store, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     response.write('retry: 2000\n\n');
     const viewer = viewerOf(identity);
-    const connection = { id: newId(), campanha: campaignId, viewer, cor: colorOf(viewer), response, cena: null, vistos: new Map() };
+    const connection = { id: newId(), campanha: campaignId, viewer, cor: colorOf(viewer, campaignId), response, cena: null, vistos: new Map() };
     const dela = [...connections.values()].filter(other => other.viewer.papel === viewer.papel && other.viewer.conta === viewer.conta);
     for (const velha of dela.slice(0, Math.max(0, dela.length - MAX_ABAS + 1))) { sendEvent(velha, 'trocada', {}); velha.response.end(); }
     connections.set(connection.id, connection);
@@ -1073,7 +1093,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       if (doc) {
         if (scene.tokens.some(item => item.personagem === doc.id)) throw fail(409, `${line(doc.nome, 80) || 'Esse personagem'} já está nesta cena.`);
         const sheet = sheetOf(doc);
-        return { ...base, midia: '', tipo: 'pj', nome: line(doc.nome, 40) || 'Personagem', personagem: doc.id, dono: doc.dono || null, imagem: portraitOf(doc), cor: colorOfAccount(doc.dono), ref: sheet.stats.REF ?? null, move: sheet.stats.MOVE ?? null, ...combatFields(doc) };
+        return { ...base, midia: '', tipo: 'pj', nome: line(doc.nome, 40) || 'Personagem', personagem: doc.id, dono: doc.dono || null, imagem: portraitOf(doc), cor: colorOfAccount(doc.dono, campaignId), ref: sheet.stats.REF ?? null, move: sheet.stats.MOVE ?? null, ...combatFields(doc) };
       }
       if (!fallback) throw fail(404, 'Personagem não encontrado nesta campanha.');
     }
@@ -2080,7 +2100,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const table = tableOf(campaignId);
     const connection = connectionOf(body.conexao, viewer, campaignId);
     const olhares = modulos.map(modulo => modulo.antes && modulo.antes({ state: table.state, viewer, body, campaignId })).filter(Boolean);
-    const effects = await operation.run({ table, state: table.state, viewer, body, campaignId, connection, color: connection ? connection.cor : colorOf(viewer) });
+    const effects = await operation.run({ table, state: table.state, viewer, body, campaignId, connection, color: connection ? connection.cor : colorOf(viewer, campaignId) });
     if (operation.local) return json(response, 200, { ok: true, ...(effects && effects.resultado !== undefined ? { resultado: effects.resultado } : {}) });
     for (const olhar of olhares) olhar(effects);
     // O agarrão que não vale mais (quem agarra morreu ou desmaiou, o outro saiu da cena) acaba aqui, depois de cada mudança.
@@ -2225,7 +2245,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const method = request.method;
     if (pathname === '/api/mesa/estado' && method === 'GET') {
       const viewer = viewerOf(identity);
-      return json(response, 200, stateFor({ id: null, campanha: campaignId, viewer, cor: colorOf(viewer), cena: null, vistos: new Map() }));
+      return json(response, 200, stateFor({ id: null, campanha: campaignId, viewer, cor: colorOf(viewer, campaignId), cena: null, vistos: new Map() }));
     }
     if (pathname === '/api/mesa/eventos' && method === 'GET') return openStream(request, response, identity, campaignId);
     if (pathname === '/api/mesa/op' && method === 'POST') return runOperation(request, response, identity, campaignId);

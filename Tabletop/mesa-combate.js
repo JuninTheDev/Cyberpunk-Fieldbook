@@ -517,10 +517,10 @@ module.exports = function createCombat(ctx) {
   }
   // O registro sobre um token (o dano à mão, o Death Save, o estabilizar) vai só a quem vê o token: o nome do escondido ou
   // do que está atrás da parede não vaza pelo chat. Quem pode estar olhando: as contas na mesa agora e as donas de token na
-  // cena (quem abre a página depois lê o registro).
+  // cena (quem abre a página depois lê o registro). Só as contas desta campanha: a de outra campanha entrava no "para".
   function soQuemVe(campaignId, scene, token) {
     if (!scene.visao && !(scene.nevoa && scene.nevoa.ativa) && !token.escondido) return {};
-    const contas = new Set([...[...connections.values()].map(outra => outra.viewer.conta), ...scene.tokens.map(item => item.dono)].filter(Boolean));
+    const contas = new Set([...[...connections.values()].filter(outra => outra.campanha === campaignId).map(outra => outra.viewer.conta), ...scene.tokens.map(item => item.dono)].filter(Boolean));
     return { para: [...contas].filter(conta => tokenFor({ papel: 'jogador', conta }, scene, token, campaignId)) };
   }
 

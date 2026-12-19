@@ -3016,7 +3016,7 @@
   // A bolinha da aba some quando a aba fica à vista.
   function limparSelos() {
     if (abaVisivel('combate')) $('#combate-selo').hidden = true;
-    if (abaVisivel('rolagens')) $('#chat-selo').hidden = true;
+    if (abaVisivel('rolagens')) { $('#chat-selo').hidden = true; $('#chat-selo').classList.remove('agora'); }
   }
   // expandir: abrir a aba também abre a barra recolhida (o clique da pessoa); o que a página faz sozinha não abre.
   function abrirAba(nome, { expandir = true } = {}) {
@@ -3111,7 +3111,13 @@
   // Uma entrada nova no registro: no canto do mapa (a barra recolhida) ou a bolinha na aba (o chat fora de vista).
   function avisarDoChat(entrada) {
     if (chatFlutua()) mostrarNoChat(entrada);
-    else if (!abaVisivel('rolagens') && !entrada.autor.meu) $('#chat-selo').hidden = false;
+    else if (!abaVisivel('rolagens') && !entrada.autor.meu) {
+      // O mestre sussurrando para você deixa a bolinha amarela (é com você); o resto, osso.
+      const selo = $('#chat-selo');
+      if (selo.hidden) selo.classList.remove('agora');
+      if (entrada.tipo === 'chat' && entrada.para && entrada.autor.papel === 'mestre') selo.classList.add('agora');
+      selo.hidden = false;
+    }
   }
   // Os avisos (as rolagens, os erros) sobem para não cobrir o chat do canto.
   new ResizeObserver(() => {
@@ -3600,9 +3606,11 @@
     const faixa = $('#vez');
     const c = S.combate;
     const atual = c && c.vez && S.cena && c.cena === S.cena.id && c.ordem.find(item => item.token === c.vez);
-    if (!atual) { faixa.hidden = true; S.vezAnterior = null; return; }
+    if (!atual) { faixa.hidden = true; S.vezAnterior = null; document.body.classList.remove('minha-vez'); return; }
     faixa.hidden = false;
     faixa.className = `vez${atual.meu ? ' minha' : ''}${c.deathSave ? ' perigo' : ''}`;
+    // Na sua vez, o Painel Tático aparece mesmo na tela limpa (sem ele, dava para passar a vez, mas não para atacar).
+    document.body.classList.toggle('minha-vez', Boolean(atual.meu));
     // Mortalmente Ferido no começo da vez: o Death Save (quem controla o token, ou o mestre).
     const precisaDeathSave = c.deathSave === atual.token && (atual.meu || gm());
     // Passar a vez daqui também (a tecla .): o mestre passa a de qualquer um; o jogador encerra a dele (no celular, o Painel
@@ -3622,7 +3630,10 @@
         aviso(c.deathSave === atual.token ? `${atual.nome}: Death Save antes de agir!` : `Sua vez, ${atual.nome}!`, 'destaque');
         chamarAtencao('Sua vez');
       } else if (S.alerta === 'Sua vez') chamarAtencao(null);
-      if (!$('.abas [data-aba="combate"]').classList.contains('ativa') || !barraVisivel()) $('#combate-selo').hidden = false;
+      if (!$('.abas [data-aba="combate"]').classList.contains('ativa') || !barraVisivel()) {
+        $('#combate-selo').classList.toggle('agora', Boolean(atual.meu));
+        $('#combate-selo').hidden = false;
+      }
       S.vezAnterior = chave;
     }
   }

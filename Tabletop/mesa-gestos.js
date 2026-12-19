@@ -449,17 +449,30 @@
   ao('estado', data => mostrarPausa(data.pausa));
 
   // ---------------- A tela limpa ----------------
+  // A âncora é o único jeito de voltar no toque: fica à vista (sem o apagado de antes, que sumia no mapa claro), no lugar
+  // do menu, e conta as mensagens que chegaram enquanto a tela estava limpa. Furam a tela limpa: a vez, a defesa, a
+  // pausa, as mensagens do chat (sem a caixa de escrever), as defesas que o mestre espera e, na sua vez, o Painel Tático.
   let barraAntes = null;
+  let novas = 0;
   const voltar = document.createElement('button');
   voltar.type = 'button';
-  voltar.className = 'botao vazado pequeno tela-limpa-voltar';
-  voltar.textContent = 'Mostrar as barras (F)';
+  voltar.className = 'tela-limpa-voltar';
+  voltar.setAttribute('aria-label', 'Mostrar tudo (F)');
+  voltar.title = 'Mostrar tudo (F)';
+  voltar.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span class="cont" hidden></span>';
   voltar.addEventListener('click', () => telaLimpa(false));
   palco.append(voltar);
+  const contarNovas = n => { novas = n; const cont = voltar.querySelector('.cont'); cont.textContent = n > 9 ? '9+' : String(n); cont.hidden = !n; };
+  ao('registro', entrada => { if (document.body.classList.contains('tela-limpa') && !(entrada && entrada.autor && entrada.autor.meu)) contarNovas(novas + 1); });
+  // As defesas que o mestre espera moram na barra, que a tela limpa esconde: vêm para o mapa enquanto ela dura.
+  const defesas = document.getElementById('defesas-mestre');
+  const lugarDasDefesas = defesas && { pai: defesas.parentNode, depois: defesas.nextSibling };
   function telaLimpa(limpa) {
     if (limpa === document.body.classList.contains('tela-limpa')) return;
     if (limpa) { barraAntes = S.barraAberta; M.barraAberta(false, { lembrar: false }); M.abrirPainel(false); }
     document.body.classList.toggle('tela-limpa', limpa);
+    if (defesas) { if (limpa) palco.append(defesas); else lugarDasDefesas.pai.insertBefore(defesas, lugarDasDefesas.depois); }
+    contarNovas(0);
     if (!limpa) M.barraAberta(barraAntes, { lembrar: false });
     redesenhar();
   }

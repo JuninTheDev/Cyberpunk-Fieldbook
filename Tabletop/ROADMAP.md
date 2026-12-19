@@ -153,7 +153,21 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     - **Testado:** a suíte da mesa (176 testes), as provas `mesa`, `sessao` e a nova `mesa-onda1` (12 passos, o mestre e uma jogadora no Edge), e 26 mutações que caem (6 nos testes do servidor e 20 na prova do navegador).
   - [ ] **Onda 2:** a barra do combate no alto, o painel compacto (96/112 px), o ataque colado ao painel, o Construir (a coluna de 13 ferramentas para 6, a Névoa fica), o celular sem a coluna, com o dock Chat/Ficha/Rolar/⋯.
   - [ ] **Onda 3:** o Ctrl+K, os testes com o grupo e o acabamento.
-  - **Esperando o usuário:** os NPCs que se defendem sozinhos (o padrão), a granada num ponto do chão (a regra) e o botão Fim da sessão (mexe nas páginas da wiki).
+  - **Decidido** (o usuário deixou com a equipe, 2026-12-19): os NPCs se defendem sozinhos (esquivam se podem, senão aguentam), e o mestre passa a decidir à mão na aba Combate; a granada num ponto do chão segue o RED (a DV pela distância, e o erro desvia); o Fim da sessão fica dentro da mesa (encerra o combate, grava e põe o resumo no registro).
+  - As ondas 2 e 3 viraram o M25 (a rodada 2).
+- [~] **M25 · A mesa discreta e as mesas de várias campanhas** (sessão KouArt, 2026-12-19): o pedido do usuário, "algo mais discreto, que não ocupe tanto espaço e possa ser escondido facilmente", e abrir a mesa de duas campanhas ao mesmo tempo, sem uma atrapalhar a outra, com o que é de cada uma e podendo levar para a outra. O relatório da equipe mesa-* (7 especialistas e o juiz), com as telas, no artifact "Mesa da wiki: discreta e várias mesas". O usuário escolheu **uma mesa por campanha** (sem várias mesas dentro da mesma campanha). Cinco ondas:
+  - [x] **Onda 0, os consertos de antes** (branch `kouart/mesa-r2-onda0`):
+    1. as cores das contas: sem o ciano (o escolhido) e o violeta (o sussurro); cada conta da campanha com uma cor que ninguém dela tem, gravada na mesa (`state.cores`); o personagem sem dono em osso, como o mestre; o token gravado com uma cor da paleta ou antiga mostra a da conta;
+    2. quem fica sabendo de um registro (a névoa, a visão, o escondido) é só das contas da campanha: o `contar` do `mesa-itens.js` e o `soQuemVe` do `mesa-combate.js` punham no "para" a conta que estava na mesa de outra campanha; um teste lê todos os laços pelas conexões;
+    3. o escolhido em ciano: a ferramenta, a aba e a aba do celular (o amarelo fica com a vez e a ação principal);
+    4. a bolinha de algo novo em osso (era vermelha, a cor do dano); amarela quando é com você agora (o sussurro do mestre, a sua vez);
+    5. a tela limpa: a âncora à vista (36 px, 44 no toque, no canto de cima, o vidro a .82) com as mensagens que chegaram; furam a tela limpa as mensagens do chat (sem a caixa), as defesas que o mestre espera e, na sua vez, o Painel Tático.
+    - **Testado:** a suíte da mesa (179 testes), as provas `mesa`, `sessao`, `mesa-onda1` e a nova `mesa-r2-onda0` (o mestre e duas jogadoras), e 18 mutações que caem (7 nos testes do servidor e 11 na prova do navegador).
+  - [ ] **Onda 1, duas campanhas abertas:** a campanha e a aba por aba do navegador (o endereço e o sessionStorage), o título da aba com a campanha e a cena, a campanha na pílula para quem joga em duas, o som com uma aba dona, a lista de mesas no ≡.
+  - [ ] **Onda 2, a discreta:** o vidro só nas peças pequenas, o ≡ › Tela (até 4 chaves, a Tela limpa e o Restaurar), o padrão por papel (o jogador começa com a barra recolhida), a ordem de corte e os avisos em 3 graus.
+  - [ ] **Onda 3:** a barra do combate na linha da pílula, o painel numa linha de 56 (abre para 112), o Construir ▸ com o zoom, o celular sem a coluna, o canto do chat fixo e a defesa como cartão.
+  - [ ] **Onda 4, Copiar para ▸ outra campanha:** uma cópia independente (a mídia copiada), sem os personagens, a área explorada e os desenhos dos jogadores, com ids novos e o estado de jogo zerado.
+  - **Fora:** várias mesas dentro da mesma campanha (a onda 5 do relatório), pela escolha do usuário.
 
 ## Fase 2: o que os módulos fazem hoje
 
