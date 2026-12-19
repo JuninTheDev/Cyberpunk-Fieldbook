@@ -1394,6 +1394,83 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   const enviarModulos = (connection, state) => { for (const modulo of modulos) if (modulo.enviar) modulo.enviar(connection, state); };
   const diarioDaNota = modulos.map(modulo => modulo.daNota).find(Boolean);
 
+  // ---------------- Copiar para outra campanha (a onda 4 da rodada 2) ----------------
+  // Uma cópia independente: ids novos, nenhuma ligação com a original (copiadaDe só informa) e o estado de jogo zerado.
+  // Ficam na campanha de origem: os personagens dos jogadores, o explorado, os desenhos dos jogadores e o que os
+  // personagens largaram no chão. As imagens vão em bytes: o nome é o hash do conteúdo, e a da campanha de origem não abre
+  // na outra (a mídia é servida pela campanha). Só o mestre, e só para uma campanha dele.
+  function destinoDaCopia(identity, campaignId, para) {
+    const destino = campaignFor(identity, para);
+    if (!destino || destino === campaignId) throw fail(404, 'Escolha outra campanha sua para a cópia.');
+    return destino;
+  }
+  // Os arquivos que a outra campanha ainda não tem: primeiro num temporário (o .envio-*.tmp que a mesa limpa), depois o
+  // nome certo, para a cópia que cai no meio não deixar um arquivo pela metade.
+  async function copiarMidias(de, para, nomes) {
+    const origem = path.join(tableDir(de), 'midia');
+    const pasta = path.join(tableDir(para), 'midia');
+    const faltam = [...new Set(nomes.filter(nome => nome && MEDIA_FILE.test(nome)))]
+      .filter(nome => !fs.existsSync(path.join(pasta, nome)) && fs.existsSync(path.join(origem, nome)));
+    const bytes = faltam.reduce((soma, nome) => soma + fs.statSync(path.join(origem, nome)).size, 0);
+    if (bytes && !espacoPara(bytes)) throw fail(507, 'O servidor está sem espaço em disco para as imagens da cópia.');
+    await fs.promises.mkdir(pasta, { recursive: true });
+    for (const nome of faltam) {
+      const temporario = path.join(pasta, `.envio-${newId()}.tmp`);
+      await fs.promises.copyFile(path.join(origem, nome), temporario);
+      await fs.promises.rename(temporario, path.join(pasta, nome));
+    }
+  }
+  // A ficha de NPC do mestre na outra campanha: a cópia que já foi antes (pela mesma ficha) serve; senão, uma nova.
+  function npcNoDestino(npc, de, destino) {
+    const lista = npcsOf(tableOf(destino).state);
+    const antes = lista.find(item => item.copiadoDe && item.copiadoDe.campanha === de && item.copiadoDe.npc === npc.id);
+    if (antes) return antes;
+    if (lista.length >= MAX_NPCS) throw fail(400, `A outra campanha já tem ${MAX_NPCS} NPCs: apague um lá antes.`);
+    const { origem, copiadoDe, ...resto } = JSON.parse(JSON.stringify(npc));
+    const copia = { ...resto, id: `meu:${newId()}`, copiadoDe: { campanha: de, npc: npc.id } };
+    lista.push(copia);
+    return copia;
+  }
+  // O token como no começo: o HP e a armadura cheios, vivo, de pé, sem lesão, condição, agarrão, supressão nem conexão.
+  function tokenZerado(token, npcs) {
+    const copia = JSON.parse(JSON.stringify(token));
+    copia.id = newId();
+    if (copia.hp) copia.hp.atual = copia.hp.max;
+    if (copia.sp) for (const local of Object.keys(copia.sp)) if (copia.sp[local]) copia.sp[local].atual = copia.sp[local].max;
+    Object.assign(copia, { lesoes: [], deathSave: 0, morto: false });
+    for (const campo of ['agarrao', 'suprimido', 'condicoes', 'caido', 'saqueado', 'netConexao', 'anda', 'vx', 'vy']) delete copia[campo];
+    if (copia.veiculo) copia.veiculo.ocupantes = [];
+    if (copia.npc && npcs.has(copia.npc)) copia.npc = npcs.get(copia.npc);
+    return copia;
+  }
+  // A cena copiada e o que ficou de fora (para o aviso do mestre).
+  function copiaDaCena(scene, de, npcs) {
+    const fora = { personagens: 0, musica: 0, net: 0, diario: 0 };
+    const original = JSON.parse(JSON.stringify(scene));
+    const novos = lista => (Array.isArray(lista) ? lista : []).map(item => ({ ...item, id: newId() }));
+    const { origem, fixada, netrun, copiadaDe, ...resto } = original;
+    const copia = { ...resto, id: newId(), copiadaDe: { campanha: de, cena: scene.id } };
+    copia.nevoa = { ativa: Boolean(original.nevoa && original.nevoa.ativa), tracos: [] };
+    fora.personagens = (original.tokens || []).filter(token => token.tipo === 'pj').length;
+    copia.tokens = (original.tokens || []).filter(token => token.tipo !== 'pj').map(token => tokenZerado(token, npcs));
+    copia.tiles = novos(original.tiles);
+    copia.paredes = novos(original.paredes);
+    copia.luzes = novos(original.luzes);
+    fora.diario = (original.notas || []).filter(nota => nota.diario).length;
+    copia.notas = novos(original.notas).map(nota => ({ ...nota, diario: null }));
+    copia.desenhos = novos((original.desenhos || []).filter(desenho => !desenho.autor));
+    copia.itens = (Array.isArray(original.itens) ? original.itens : [])
+      .map(monte => ({ ...monte, id: newId(), itens: (monte.itens || []).filter(item => !item.de).map(item => ({ ...item, id: newId() })) }))
+      .filter(monte => monte.tipo === 'recipiente' || monte.itens.length || monte.eb);
+    fora.net = (original.pontosNet || []).length;
+    copia.pontosNet = [];
+    fora.musica = original.musica ? 1 : 0;
+    copia.musica = null;
+    return { copia, fora };
+  }
+  const midiasDaCena = scene => [scene.imagem, scene.miniatura && scene.miniatura.midia, ...(scene.tiles || []).map(tile => tile.midia),
+    ...(scene.tokens || []).map(token => token.midia), ...(scene.notas || []).map(nota => nota.midia)];
+
   // mestre: só o mestre. local: só mexe na conexão de quem pediu (não grava nem avisa ninguém).
   const OPERATIONS = {
     'cena.criar': { mestre: true, run({ state, body, campaignId }) {
@@ -1472,6 +1549,27 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       const hadCombat = Boolean(state.combate && state.combate.cena === scene.id);
       if (hadCombat) state.combate = null;
       return { cenas: true, ativa: wasActive, combate: hadCombat };
+    } },
+    // Copiar para ▸ outra campanha: { cena, para }. A cópia entra no fim da lista de lá, sem virar a ativa.
+    'cena.copiarPara': { mestre: true, async run({ state, body, campaignId, identity }) {
+      const destino = destinoDaCopia(identity, campaignId, body.para);
+      const scene = sceneArg(state, body.cena);
+      const alvo = tableOf(destino);
+      if (alvo.state.cenas.length >= MAX_SCENES) throw fail(400, `A outra campanha já tem ${MAX_SCENES} cenas: apague uma lá antes.`);
+      const fichas = [...new Set(scene.tokens.filter(token => token.tipo !== 'pj' && token.npc).map(token => token.npc))]
+        .map(id => npcsOf(state).find(npc => npc.id === id)).filter(Boolean);
+      await copiarMidias(campaignId, destino, [...midiasDaCena(scene), ...fichas.map(npc => npc.midia)]);
+      // Depois de copiar os arquivos (o await), a cena pode ter mudado ou sumido: vale a de agora.
+      const agora = sceneArg(state, body.cena);
+      const npcs = new Map(fichas.map(npc => [npc.id, npcNoDestino(npc, campaignId, destino).id]));
+      const { copia, fora } = copiaDaCena(agora, campaignId, npcs);
+      if (alvo.state.cenas.length >= MAX_SCENES) throw fail(400, `A outra campanha já tem ${MAX_SCENES} cenas: apague uma lá antes.`);
+      alvo.state.cenas.push(copia);
+      if (!alvo.state.cenaAtiva) alvo.state.cenaAtiva = copia.id;
+      alvo.seq += 1;
+      save(alvo);
+      broadcast(destino, { cenas: true, npcs: npcs.size > 0 });
+      return { resultado: { cena: copia.id, campanha: destino, fora } };
     } },
     'cena.ativar': { mestre: true, run({ state, body }) {
       const scene = sceneArg(state, body.cena);
@@ -2049,6 +2147,19 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       lista.push(npc);
       return { npcs: true, resultado: { id: npc.id } };
     } },
+    // Copiar para ▸ outra campanha uma ficha do mestre (com a imagem): { id, para }. A que já foi antes não duplica.
+    'npc.copiarPara': { mestre: true, async run({ state, body, campaignId, identity }) {
+      const destino = destinoDaCopia(identity, campaignId, body.para);
+      const npc = npcsOf(state).find(item => item.id === String(body.id || ''));
+      if (!npc) throw fail(404, 'NPC não encontrado.');
+      await copiarMidias(campaignId, destino, [npc.midia]);
+      const copia = npcNoDestino(npc, campaignId, destino);
+      const alvo = tableOf(destino);
+      alvo.seq += 1;
+      save(alvo);
+      broadcast(destino, { npcs: true });
+      return { resultado: { id: copia.id, campanha: destino } };
+    } },
     // Apagar uma ficha do mestre: { id }. Os tokens que já estão nas cenas ficam (têm a cópia deles).
     'npc.apagar': { mestre: true, run({ state, body }) {
       const lista = npcsOf(state);
@@ -2100,7 +2211,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const table = tableOf(campaignId);
     const connection = connectionOf(body.conexao, viewer, campaignId);
     const olhares = modulos.map(modulo => modulo.antes && modulo.antes({ state: table.state, viewer, body, campaignId })).filter(Boolean);
-    const effects = await operation.run({ table, state: table.state, viewer, body, campaignId, connection, color: connection ? connection.cor : colorOf(viewer, campaignId) });
+    const effects = await operation.run({ table, state: table.state, viewer, identity, body, campaignId, connection, color: connection ? connection.cor : colorOf(viewer, campaignId) });
     if (operation.local) return json(response, 200, { ok: true, ...(effects && effects.resultado !== undefined ? { resultado: effects.resultado } : {}) });
     for (const olhar of olhares) olhar(effects);
     // O agarrão que não vale mais (quem agarra morreu ou desmaiou, o outro saiu da cena) acaba aqui, depois de cada mudança.

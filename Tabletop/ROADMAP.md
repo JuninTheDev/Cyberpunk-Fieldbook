@@ -188,7 +188,15 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     - **Testado:** a suíte da mesa (179 testes), as provas `mesa`, `sessao`, `mesa-onda1` (o passo do painel abre o inteiro pelo ▴ antes de conferir), `mesa-r2-onda0`, `mesa-r2-onda1`, `mesa-r2-onda2` e a nova `mesa-r2-onda3`, e 21 mutações que caem nas provas.
     - **A contagem do juiz (1366, explorando, só o mapa):** o mestre com 20 controles (a meta era 20); a jogadora com 25 (a meta era 15). A caixa do chat no canto fica para a jogadora (a barra dela começa recolhida, e sem a caixa ela não teria onde escrever).
   - [ ] **Para a jogadora chegar a 15 controles:** as abas Combate, Token e Áudio dela (o volume no ≡ › Tela, o ataque e as condições fora da aba Token). Não feito na onda 3.
-  - [ ] **Onda 4, Copiar para ▸ outra campanha:** uma cópia independente (a mídia copiada), sem os personagens, a área explorada e os desenhos dos jogadores, com ids novos e o estado de jogo zerado.
+  - [x] **Onda 4, Copiar para ▸ outra campanha** (branch `kouart/mesa-r2-onda4`; a cena e a ficha de NPC primeiro, como o juiz ordenou):
+    1. `cena.copiarPara` ({ cena, para }) e `npc.copiarPara` ({ id, para }) no `mesa-api.js`: só o mestre, só para outra campanha dele; uma cópia independente, com ids novos e `copiadaDe` só para informar;
+    2. a cena leva o mapa, os tiles, as paredes, as luzes, as notas, os desenhos do mestre, os montes do mestre e os tokens de NPC e livres com o estado zerado (o HP e a armadura cheios, sem lesão, condição, agarrão nem supressão; o veículo vazio); a névoa vai ligada, sem o que o mestre revelou;
+    3. ficam na campanha de origem: os personagens dos jogadores, o explorado, os desenhos dos jogadores e o que os personagens largaram no chão;
+    4. as fichas de NPC do mestre usadas pelos tokens vão junto (a que já foi antes serve, sem duplicar), e os tokens apontam para a cópia; as da wiki valem nas duas;
+    5. as imagens vão em bytes (o mapa, a miniatura, os tiles, os tokens, as notas e o rosto do NPC), por um temporário, conferindo o espaço em disco;
+    6. na tela: "Copiar para ▸" em cada cena da lista de Cenas e na ficha de NPC do mestre, só com duas campanhas ou mais; o aviso diz o que ficou aqui; a outra aba aberta recebe na hora.
+    - **Ainda não vão junto (o aviso diz):** a música da cena (a playlist), os pontos da NET (a arquitetura) e o link das notas para o diário. O "Copiar para ▸" da playlist, da arquitetura e do handout também ficou para depois.
+    - **Testado:** a suíte da mesa (181 testes, com o `mesa-copiar.test.js` novo: a original igual e o canário das fichas, nenhum arquivo de `personagens/` muda), as provas da mesa e a nova `mesa-r2-onda4` (o mestre com duas abas), e 22 mutações que caem.
   - **Fora:** várias mesas dentro da mesma campanha (a onda 5 do relatório), pela escolha do usuário.
 
 ## Fase 2: o que os módulos fazem hoje

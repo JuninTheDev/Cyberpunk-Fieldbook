@@ -4842,7 +4842,7 @@
       <div><button type="button" class="botao vazado pequeno" data-npc-arma>+ Arma</button></div>
       <label class="campo">Notas (só você vê; vão para o token) <textarea name="notas" rows="4" maxlength="4000">${esc(npc.notas || '')}</textarea></label>
       <div class="npc-imagem">${imagemDoNpc(npc.midia)}</div>
-      <div class="nota-janela-acoes"><button class="botao" type="submit">Salvar</button><button class="botao vazado" type="button" data-npc-fechar>Cancelar</button>${novo ? '' : '<button class="botao vazado perigo" type="button" data-npc-apagar>Apagar</button>'}</div>
+      <div class="nota-janela-acoes"><button class="botao" type="submit">Salvar</button><button class="botao vazado" type="button" data-npc-fechar>Cancelar</button>${novo ? '' : `${htmlCopiarPara('data-npc-copiar-para', S.npcEditando)}<button class="botao vazado perigo" type="button" data-npc-apagar>Apagar</button>`}</div>
     </form>`;
     janela.hidden = false;
     janela.querySelector('[name="nome"]').focus();
@@ -4890,6 +4890,7 @@
     }
   });
   npcJanela.addEventListener('change', event => {
+    if (event.target.matches('select[data-npc-copiar-para]')) { copiarPara(event.target); return; }
     if (!event.target.matches('[data-npc-imagem]') || !event.target.files[0]) return;
     enviarMidia(event.target.files[0]).then(({ midia }) => { S.npcMidia = midia; npcJanela.querySelector('.npc-imagem').innerHTML = imagemDoNpc(midia); }).catch(error => aviso(error.message, 'erro'));
   });
@@ -5743,6 +5744,40 @@
     const opcao = (valor, texto) => `<option value="${esc(valor)}"${valor === atual ? ' selected' : ''}>${esc(texto)}</option>`;
     return opcao('', 'Nenhuma') + ((S.audio && S.audio.playlists) || []).map(playlist => `<optgroup label="${esc(playlist.nome)}">${opcao(`${playlist.id}|`, `${playlist.nome}: a playlist inteira`)}${playlist.faixas.map(faixa => opcao(`${playlist.id}|${faixa.id}`, faixa.nome)).join('')}</optgroup>`).join('');
   }
+  // ---------------- Copiar para ▸ outra campanha (a onda 4 da rodada 2) ----------------
+  // Só o mestre com duas campanhas ou mais: a cena (na lista de Cenas) e a ficha de NPC dele (na janela da ficha) viram uma
+  // cópia independente na outra. O aviso diz o que ficou aqui (os personagens são da campanha; a música, a NET e a página
+  // do diário ainda não vão junto).
+  const outrasCampanhas = () => (gm() ? S.campanhas.filter(item => item.id !== S.campanha) : []);
+  const htmlCopiarPara = (dado, id) => (outrasCampanhas().length
+    ? `<select class="copiar-para" ${dado}="${esc(id)}" aria-label="Copiar para outra campanha" title="Uma cópia independente na outra campanha (sem os personagens dos jogadores)"><option value="">Copiar para ▸</option>${outrasCampanhas().map(item => `<option value="${esc(item.id)}">${esc(item.nome)}</option>`).join('')}</select>`
+    : '');
+  function oQueFicou(fora = {}) {
+    const conta = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+    const partes = [
+      fora.personagens ? conta(fora.personagens, 'personagem de jogador', 'personagens de jogadores') : '',
+      fora.musica ? 'a música da cena' : '',
+      fora.net ? conta(fora.net, 'ponto da NET', 'pontos da NET') : '',
+      fora.diario ? `o link para o diário de ${conta(fora.diario, 'nota', 'notas')}` : ''
+    ].filter(Boolean);
+    return partes.length ? ` Ficaram aqui: ${partes.join(', ')}.` : '';
+  }
+  function copiarPara(campo) {
+    const para = campo.value;
+    campo.value = '';
+    campo.blur();
+    const destino = S.campanhas.find(item => item.id === para);
+    if (!destino) return;
+    if (campo.dataset.cenaCopiar) {
+      const cena = S.cenas.find(item => item.id === campo.dataset.cenaCopiar);
+      op('cena.copiarPara', { cena: campo.dataset.cenaCopiar, para })
+        .then(data => aviso(`"${cena ? cena.nome : 'A cena'}" copiada para ${destino.nome}.${oQueFicou(data.resultado && data.resultado.fora)}`, 'destaque')).catch(() => {});
+    }
+    if (campo.dataset.npcCopiarPara) {
+      const npc = S.meusNpcs.find(item => item.id === campo.dataset.npcCopiarPara);
+      op('npc.copiarPara', { id: campo.dataset.npcCopiarPara, para }).then(() => aviso(`${npc ? npc.nome : 'A ficha'}: copiada para ${destino.nome}.`, 'destaque')).catch(() => {});
+    }
+  }
   function renderCenaPainel() {
     const caixa = $('#cena-painel');
     if (!gm()) { caixa.innerHTML = ''; return; }
@@ -5753,6 +5788,7 @@
         ${S.cenas.length ? `<ul class="lista">${S.cenas.map(item => `<li class="${item.ativa ? 'ativa' : ''}"><span class="info"><b>${esc(item.nome)}</b><small>${item.ativa ? 'Aberta para os jogadores' : 'Escondida'} · ${item.tokens} ${item.tokens === 1 ? 'token' : 'tokens'}${cena && cena.id === item.id ? ' · você está vendo' : ''}</small></span>
           ${cena && cena.id === item.id ? '' : `<button class="botao vazado pequeno" type="button" data-cena-ver="${esc(item.id)}">Ver</button>`}
           ${item.ativa ? '' : `<button class="botao pequeno" type="button" data-cena-ativar="${esc(item.id)}">Abrir</button>`}
+          ${htmlCopiarPara('data-cena-copiar', item.id)}
           <button class="link" type="button" data-cena-apagar="${esc(item.id)}">apagar</button></li>`).join('')}</ul>` : '<p class="nota">Nenhuma cena ainda.</p>'}</div>
       <div class="bloco"><h3>Nova cena</h3>
         <div class="form-grade"><label class="inteiro">Nome <input id="nova-nome" type="text" maxlength="60" placeholder="Beco atrás do clube"></label>
@@ -5828,6 +5864,7 @@
       if (!S.mostrarCursor) atividade({ cursor: null, regua: null }, true);
     }
   });
+  $('#cena-painel').addEventListener('change', event => { if (event.target.matches('select[data-cena-copiar]')) copiarPara(event.target); });
   $('#cena-painel').addEventListener('click', async event => {
     const botao = event.target.closest('button');
     if (!botao) return;

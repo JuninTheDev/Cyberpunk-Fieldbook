@@ -108,3 +108,7 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
   (junta sem lugar), o painel numa linha de 56 px (o ▴ abre o inteiro), o Construir ▸ com as 7 de montar num 2º nível e o
   zoom embaixo, o chat fixo no canto, a defesa como cartão sem escurecer o mapa e, no celular, o dock no lugar da coluna.
   A prova `tests/cenarios/mesa-r2-onda3.js` confere no Edge.
+- **O visual, rodada 2, onda 4 (2026-12-19, o M25):** Copiar para ▸ outra campanha, a cena e a ficha de NPC do mestre: uma
+  cópia independente (ids novos, o estado zerado, as imagens em bytes), sem os personagens, o explorado e os desenhos dos
+  jogadores. O `Tabletop/mesa-copiar.test.js` confere no servidor (com o canário das fichas), e a prova
+  `tests/cenarios/mesa-r2-onda4.js`, no Edge, com o mestre em duas abas.
