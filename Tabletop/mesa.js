@@ -33,7 +33,7 @@
     pontoSel: null, pontoPrevia: null, pontoArrastando: false, pontoForm: null, pontoSobre: null,
     netAberto: null, netCorredor: null, netNo: null, netAbrir: null, netCampos: { mod: 0, sorte: 0, comando: '', virus: '' },
     // O Painel Tático: o token fixado, o painel de baixo aberto (perícias, equipamento), a busca, o HP sendo digitado.
-    painel: { fixo: null, aberto: null, busca: '', segurando: false, pendente: false, roda: 0, rodaTimer: null, ultimoRetrato: '', mostra: null },
+    painel: { fixo: null, aberto: null, busca: '', segurando: false, pendente: false, ultimoRetrato: '', mostra: null },
     // O estilo do painel: o padrão da mesa (do mestre), o rascunho da janela de estilo e a prévia que o painel mostra.
     estiloDaMesa: null, estiloRascunho: null, estiloPrevia: null, estiloMensagem: '',
     // Áreas e desenhos: a escolhida, a que está sendo desenhada, a que está sendo arrastada e as opções (o navegador lembra).
@@ -46,6 +46,10 @@
     atividade: new Map(), pings: [], arrasto: null, minhaRegua: null, mouse: null,
     mostrarCursor: store.get('cursor') !== 'nao', sujo: true, dpr: 1, ultimoQuadro: 0, vezAnterior: null,
     previaGrade: null, ataque: null, escolhendoAlvo: false, defesas: [],
+    // O último alvo de cada token (o segundo tiro vai no mesmo, sem escolher de novo).
+    ultimoAlvo: new Map(),
+    // O aviso no título da aba ("Sua vez", "Ataque!"), a pergunta de defesa já avisada e o mestre que passou a vez.
+    alerta: null, defesaAvisada: null, irParaAVez: false,
     // Os tokens que acabaram de sair da vista, sumindo devagar: { token, fim }.
     saindo: [],
     // Quantos passos meus de cada token o servidor ainda não respondeu.
@@ -1221,26 +1225,42 @@
   // O pedaço do mapa que fica livre na tela (em px do canvas): sem a pastilha em cima, a coluna das ferramentas à
   // esquerda, o rodapé embaixo e a barra da direita (a faixa, mais o conteúdo quando aberta). No celular, a folha de
   // baixo some sozinha: não conta.
+  // O que flutua sobre o mapa e tira um pedaço dele: o seletor, o lado da tela que cobre e quando conta. A área livre
+  // (onde a cena se enquadra e onde o token novo entra) é o que sobra. O que for criado depois (a onda 2 da mesa: as
+  // barras novas) entra aqui por Mesa.obstaculo, em vez de mais um caso dentro do areaLivre.
+  //   fixo: o elemento é position: fixed (o offsetParent é null mesmo à vista); conta se tiver tamanho.
+  const obstaculos = [
+    { seletor: '#ferramentas', lado: 'esquerda' },
+    { seletor: '#pastilha', lado: 'topo' },
+    { seletor: '#rodape', lado: 'base' },
+    { seletor: '#painel', lado: 'direita', quando: () => !celular() },
+    // No celular, a folha aberta cobre a parte de baixo: conta o mapa que sobra acima dela.
+    { seletor: '#painel', lado: 'base', fixo: true, quando: () => celular() && $('#painel').classList.contains('aberto') },
+    // O Painel Tático aberto cobre a base do mapa.
+    { seletor: '#painel-tatico .pt-barra', lado: 'base', quando: () => S.painel && S.painel.mostra && !painelRecolhido() }
+  ];
+  function obstaculo(seletor, lado, { quando = null, fixo = false } = {}) {
+    if (!['esquerda', 'direita', 'topo', 'base'].includes(lado)) throw new Error(`Lado desconhecido: ${lado}`);
+    obstaculos.push({ seletor, lado, quando, fixo });
+  }
   function areaLivre() {
     const largura = canvas.clientWidth || 800;
     const altura = canvas.clientHeight || 600;
     const tela = canvas.getBoundingClientRect();
-    const borda = seletor => { const elemento = $(seletor); return elemento && elemento.offsetParent ? elemento.getBoundingClientRect() : null; };
-    const ferramentas = borda('#ferramentas');
-    const pastilha = borda('#pastilha');
-    const rodape = borda('#rodape');
-    const painel = celular() ? null : borda('#painel');
-    const x0 = ferramentas ? ferramentas.right - tela.left : 0;
-    const y0 = pastilha ? pastilha.bottom - tela.top : 0;
-    const x1 = painel ? painel.left - tela.left : largura;
-    let y1 = rodape && rodape.height ? rodape.top - tela.top : altura;
+    let x0 = 0, y0 = 0, x1 = largura, y1 = altura;
+    for (const item of obstaculos) {
+      if (item.quando && !item.quando()) continue;
+      const elemento = $(item.seletor);
+      if (!elemento || (!item.fixo && !elemento.offsetParent)) continue;
+      const caixa = elemento.getBoundingClientRect();
+      if (!caixa.width || !caixa.height) continue;
+      if (item.lado === 'esquerda') x0 = Math.max(x0, caixa.right - tela.left);
+      if (item.lado === 'direita') x1 = Math.min(x1, caixa.left - tela.left);
+      if (item.lado === 'topo') y0 = Math.max(y0, caixa.bottom - tela.top);
+      if (item.lado === 'base') y1 = Math.min(y1, caixa.top - tela.top);
+    }
     // O painel tático aberto cobre a base do mapa: a cena inteira cabe acima dele.
     if (S.painelAlto) y1 = Math.min(y1, altura - S.painelAlto);
-    // No celular, a folha aberta cobre a parte de baixo: conta o mapa que sobra acima dela.
-    if (celular() && $('#painel').classList.contains('aberto')) y1 = Math.min(y1, $('#painel').getBoundingClientRect().top - tela.top);
-    // O Painel Tático aberto cobre a base do mapa.
-    const tatico = S.painel && S.painel.mostra && !painelRecolhido() ? borda('#painel-tatico .pt-barra') : null;
-    if (tatico) y1 = Math.min(y1, tatico.top - tela.top);
     return { x0, y0, x1: Math.max(x0 + 100, x1), y1: Math.max(y0 + 100, y1) };
   }
   // O ponto do mapa no meio da área livre (onde entra o token ou o tile novo).
@@ -1951,9 +1971,10 @@
         // No mouse, arrastar no vazio de verdade escolhe os tokens do retângulo (o mapa anda com o botão direito ou o do meio).
         laco: ganchos.laco && !ponto && !nota && !alvo && S.ferramenta === 'mover' && event.pointerType !== 'touch' ? mundo : null };
     }
-    // Segurar parado faz um ping (com Shift, o mestre traz todos).
+    // Segurar parado faz um ping (com Shift, o mestre traz todos). No toque, o gesto segurar abre o menu (o do token ou o do
+    // mapa, que tem o ping): o dedo parado para pensar fazia pings sem querer.
     const shift = event.shiftKey;
-    seguraTimer = setTimeout(() => { if (gesto && !gesto.moveu && ponteiros.size === 1) { if (!(ganchos.segurar && ganchos.segurar(event, token))) fazerPing(mundo, shift); gesto = null; } }, 600);
+    seguraTimer = setTimeout(() => { if (gesto && !gesto.moveu && ponteiros.size === 1) { if (!(ganchos.segurar && ganchos.segurar(event, token, mundo))) fazerPing(mundo, shift); gesto = null; } }, 600);
   });
   canvas.addEventListener('pointermove', event => {
     const tela = posicao(event);
@@ -2217,7 +2238,9 @@
     if (tecla === 'a' || tecla === 'A') return escolherFerramenta('areas');
     if (tecla === '0') return enquadrar();
     if (tecla === 'c' || tecla === 'C') return irAoMeuToken();
-    if ((tecla === 'h' || tecla === 'H') && S.painel.mostra) return painelAberto(painelRecolhido());
+    // Shift+H recolhe e abre o Painel Tático (todos). O H sozinho é do mestre para esconder o token escolhido (abaixo); sem
+    // token escolhido, ou para o jogador, ele também recolhe o painel.
+    if ((tecla === 'h' || tecla === 'H') && S.painel.mostra && (event.shiftKey || !(gm() && token))) return painelAberto(painelRecolhido());
     if (tecla === 'b' || tecla === 'B') return celular() ? abrirPainel(!$('#painel').classList.contains('aberto')) : barraAberta(!S.barraAberta);
     if (tecla === 'Escape') {
       if (!$('#menu').hidden) return menuAberto(false);
@@ -2245,7 +2268,7 @@
       moverToken(token.id, dentro({ x: token.x + passos[0] * g, y: token.y + passos[1] * g }));
       return;
     }
-    if (gm() && (tecla === 'h' || tecla === 'H')) op('token.editar', { token: token.id, escondido: !token.escondido }).catch(() => {});
+    if (gm() && !event.shiftKey && (tecla === 'h' || tecla === 'H')) op('token.editar', { token: token.id, escondido: !token.escondido }).catch(() => {});
     if (gm() && tecla === 'Delete' && confirm(`Tirar ${token.nome} da cena?`)) op('token.apagar', { token: token.id }).catch(() => {});
   });
   function irAoMeuToken() {
@@ -2435,7 +2458,7 @@
     if (gm() || token.meu) partes.push(htmlDaFichaDeCombate(token));
     if (gm() || token.meu) partes.push(htmlDaNet(token));
     const acoes = [];
-    if ((gm() || token.meu) && !token.morto) acoes.push(`<button class="botao pequeno" type="button" data-cartao="atacar">${S.ataque && S.ataque.token === token.id ? 'Fechar o ataque' : 'Atacar'}</button>`);
+    if ((gm() || token.meu) && !token.morto) acoes.push(`<button class="botao pequeno principal" type="button" data-cartao="atacar">${S.ataque && S.ataque.token === token.id ? 'Fechar o ataque' : 'Atacar'}</button>`);
     if (gm() || token.meu) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="rolar">Rolar</button>');
     const acesa = Boolean(token.luz && (token.luz.claro || token.luz.penumbra));
     if (gm() || token.meu) acoes.push(`<button class="botao vazado pequeno" type="button" data-cartao="lanterna">${acesa ? 'Apagar a luz' : 'Acender a lanterna'}</button>`);
@@ -2461,7 +2484,7 @@
         <label class="campo cresce">Dano <input data-dm="valor" type="text" placeholder="12 ou 3d6" maxlength="10"></label>
         <label class="campo">Local <select data-dm="local"><option value="corpo">Corpo</option><option value="cabeca">Cabeça</option></select></label></div>
         <div class="campo-linha"><label class="marcar"><input data-dm="metade" type="checkbox"> Metade do SP</label><label class="marcar"><input data-dm="sem" type="checkbox"> Sem armadura</label>
-        <button class="botao pequeno" type="button" data-cartao="dano">Aplicar</button></div></details>`);
+        <button class="botao pequeno principal" type="button" data-cartao="dano">Aplicar</button></div></details>`);
       partes.push(`<details class="aparencia"${S.aparenciaAberta ? ' open' : ''}><summary>Aparência</summary><div class="campo-linha">
         <label class="campo cresce">Nome <input data-ap="nome" type="text" maxlength="40" value="${esc(token.nome)}"></label>
         <label class="campo">Tamanho <select data-ap="tamanho">${[1, 2, 3, 4].map(n => `<option value="${n}"${(token.tamanho || 1) === n ? ' selected' : ''}>${n} × ${n}</option>`).join('')}</select></label>
@@ -2737,8 +2760,12 @@
     at.arma = arma.id;
     const modos = modosDoAtaque(token, arma);
     if (!modos.includes(at.modo)) at.modo = modos[0];
+    // O alvo padrão é do outro lado: o personagem mira o NPC, e o NPC mira o personagem (o mais perto); sem ninguém do
+    // outro lado, o mais perto. A lista vem nessa ordem também. O lado vem do tipo (o jogador não recebe o personagem
+    // dos tokens dos outros).
+    const doMesmoLado = item => (item.tipo === 'pj') === (token.tipo === 'pj');
     const alvos = [...S.tokens.values()].filter(item => item.id !== token.id && !item.morto)
-      .map(item => ({ item, metros: medir(token, item).metros })).sort((a, b) => a.metros - b.metros);
+      .map(item => ({ item, metros: medir(token, item).metros })).sort((a, b) => doMesmoLado(a.item) - doMesmoLado(b.item) || a.metros - b.metros);
     if (!alvos.some(({ item }) => item.id === at.alvo)) at.alvo = alvos.length ? alvos[0].item.id : '';
     const alvo = S.tokens.get(at.alvo);
     const kit = arma.kit || null;
@@ -2813,6 +2840,7 @@
     const resposta = await op('ataque', { atacante: token.id, arma: at.arma, modo: at.modo, local, alvo: at.alvo, alvo2: at.alvo2 || undefined, doisCanos: Boolean(at.doisCanos), ...ajuste, ...(confirmado ? { confirmado: true } : {}) }).catch(() => null);
     if (!resposta) return;
     at.sorte = 0;
+    if (at.alvo) S.ultimoAlvo.set(token.id, at.alvo);
     if (resposta.resultado && !resposta.resultado.concluido) aviso('Esperando a defesa do alvo…');
     // O cartão do ataque aparece no chat: com a barra aberta, a aba vira a do chat; recolhida, ele aparece no canto.
     if (!chatFlutua()) abrirAba('rolagens', { expandir: false });
@@ -2876,7 +2904,7 @@
     // Atacar: o formulário do ataque, no cartão (pelo HUD, abre o cartão com ele).
     if (tipo === 'atacar') {
       const aberto = S.ataque && S.ataque.token === token.id;
-      if (!doHud || !aberto) S.ataque = aberto ? null : { token: token.id, arma: '', modo: '', local: 'cabeca', alvo: '', mod: 0, sorte: 0 };
+      if (!doHud || !aberto) S.ataque = aberto ? null : { token: token.id, arma: '', modo: '', local: 'cabeca', alvo: S.ultimoAlvo.get(token.id) || '', mod: 0, sorte: 0 };
       escolherAlvoNoMapa(false);
       if (doHud) abrirCartaoNaBarra();
     }
@@ -3151,7 +3179,7 @@
     }
     $('#cena-ativar').hidden = !gm() || !S.cena || S.cena.id === S.cenaAtiva;
     $('#cena-nome').textContent = !gm() && S.cena ? S.cena.nome : gm() && S.cena && S.cena.id !== S.cenaAtiva ? 'Só você vê' : '';
-    document.title = `${S.cena ? `${S.cena.nome} · ` : ''}Mesa · Night City Fieldbook`;
+    tituloDaPagina();
     // A aba Fichas é "Personagem" para o jogador.
     $('.abas [data-aba="fichas"]').title = nomeDaAba('fichas');
     const ativa = $('.abas [data-aba].ativa');
@@ -3168,7 +3196,17 @@
   }
   $('#campanha').addEventListener('change', event => { S.campanha = event.target.value; store.set('campanha', S.campanha); history.replaceState(null, '', comCampanha('/mesa')); S.cenaVista = null; iniciar(); });
   $('#cena-ver').addEventListener('change', event => op('cena.ver', { cena: event.target.value === S.cenaAtiva ? null : event.target.value }).catch(() => {}));
-  $('#cena-ativar').addEventListener('click', () => { if (S.cena) op('cena.ativar', { cena: S.cena.id }).then(() => op('cena.ver', { cena: null })).catch(() => {}); });
+  // Levar todos para outra cena tira os jogadores da que estão vendo: pergunta antes (um clique errado trocava a mesa de
+  // todo mundo no meio da cena).
+  function levarTodosPara(id) {
+    const item = S.cenas.find(cena => cena.id === id);
+    if (!item) return;
+    const atual = S.cenas.find(cena => cena.id === S.cenaAtiva);
+    const combate = S.combate && S.combate.cena === S.cenaAtiva ? ' O combate dela fica parado.' : '';
+    if (!confirm(`Levar todos os jogadores para "${item.nome}"?${atual ? ` Eles saem de "${atual.nome}".` : ''}${combate}`)) return;
+    op('cena.ativar', { cena: item.id }).then(() => op('cena.ver', { cena: null })).catch(() => {});
+  }
+  $('#cena-ativar').addEventListener('click', () => { if (S.cena) levarTodosPara(S.cena.id); });
   $('#conta').addEventListener('click', async () => {
     if (gm() && config.teste) return mostrarEntrar();
     await fetch('/api/sair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
@@ -3243,6 +3281,14 @@
     const stats = $('#rolar-stat');
     if (!stats.options.length) stats.innerHTML = `<option value="">—</option>${STATS.map(stat => `<option>${stat}</option>`).join('')}`;
     stats.disabled = !fonte || Boolean(select.value);
+    // A Sorte (RED p. 99): só quem rola pelo token do personagem, e até o que ele tem.
+    const origem = origemDaRolagem();
+    const token = origem.token && S.tokens.get(origem.token);
+    const sorte = token && token.personagem && token.sorte ? token.sorte.atual : 0;
+    const campo = $('#rolar-sorte');
+    $('#rolar-sorte-campo').hidden = !sorte;
+    campo.max = String(sorte);
+    if (!sorte || Number(campo.value) > sorte) campo.value = '0';
   }
   $('#rolar-quem').addEventListener('change', renderPericias);
   $('#rolar-pericia').addEventListener('change', renderPericias);
@@ -3253,7 +3299,9 @@
   const secreta = () => $('#rolar-secreta').checked;
   $('#rolar').addEventListener('submit', event => {
     event.preventDefault();
-    op('rolar', { modo: 'teste', ...origemDaRolagem(), pericia: $('#rolar-pericia').value || undefined, stat: $('#rolar-stat').disabled ? undefined : $('#rolar-stat').value || undefined, mod: Number($('#rolar-mod').value) || 0, secreta: secreta() }).catch(() => {});
+    const sorte = $('#rolar-sorte-campo').hidden ? 0 : Number($('#rolar-sorte').value) || 0;
+    op('rolar', { modo: 'teste', ...origemDaRolagem(), pericia: $('#rolar-pericia').value || undefined, stat: $('#rolar-stat').disabled ? undefined : $('#rolar-stat').value || undefined, mod: Number($('#rolar-mod').value) || 0, sorte, secreta: secreta() })
+      .then(() => { $('#rolar-sorte').value = '0'; }).catch(() => {});
   });
   for (const botao of $$('[data-dados]')) botao.addEventListener('click', () => op('rolar', { modo: 'dados', expressao: botao.dataset.dados, ...origemDaRolagem(), secreta: secreta() }).catch(() => {}));
   const rolarLivre = () => { const expressao = $('#dados-livre').value.trim(); if (expressao) op('rolar', { modo: 'dados', expressao, ...origemDaRolagem(), secreta: secreta() }).catch(() => {}); };
@@ -3299,6 +3347,7 @@
         if (alvo.redirecionado) defesa = `as balas Smart mudaram de alvo; ${defesa}`;
         // O escudo humano (M9b): o agarrado recebe no lugar de quem o segura; morto, o corpo segura o dano até quebrar.
         if (alvo.escudoDe) defesa = `escudo humano de ${esc(alvo.escudoDe)}, não esquiva; ${defesa}`;
+        else if (alvo.semEsquiva && alvo.escolha !== 'esquivar' && alvo.escolha !== 'concentrar') defesa += ` · sem esquiva: ${esc(alvo.semEsquiva)}`;
         const caiu = alvo.derrubado ? ` <span class="tag lesao">Caiu${alvo.derrubado === 'veiculo' ? ' (e sai da moto ou do veículo aberto: o mestre desce)' : ''}</span>` : '';
         if (a.modo === 'supressivo') linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: ${defesa} → ${alvo.acertou ? '<span class="tag lesao">Suprimido</span>' : 'resistiu'}</div>`);
         else if (!alvo.acertou) linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: ${defesa} → errou</div>`);
@@ -3422,6 +3471,18 @@
     });
   }
 
+  // Chamar a atenção de quem está noutra aba ou com o celular no bolso: o título da aba ganha o aviso (até voltar para a
+  // mesa) e o celular vibra. null tira o aviso.
+  function tituloDaPagina() {
+    document.title = `${S.alerta ? `▶ ${S.alerta} · ` : ''}${S.cena ? `${S.cena.nome} · ` : ''}Mesa · Night City Fieldbook`;
+  }
+  function chamarAtencao(texto) {
+    S.alerta = texto && document.hidden ? texto : null;
+    tituloDaPagina();
+    if (texto && navigator.vibrate) { try { navigator.vibrate([180, 90, 180]); } catch { /* sem vibração */ } }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.alerta) { S.alerta = null; tituloDaPagina(); } });
+
   // ---------------- Defesa ----------------
   // A pergunta "Ataque!": para o jogador, a do personagem dele; para o mestre, a dos NPCs (a dos jogadores fica no
   // quadro da aba Chat, para responder por eles se demorarem).
@@ -3434,7 +3495,7 @@
     const atual = fila[0];
     clearInterval(S.relogioDefesa);
     renderDefesasDoMestre();
-    if (!atual) { fundo.hidden = true; return; }
+    if (!atual) { fundo.hidden = true; S.defesaAvisada = null; if (S.alerta === 'Ataque!') chamarAtencao(null); return; }
     const token = S.tokens.get(atual.alvo);
     const descricao = {
       esquivar: `Esquivar <small>DEX + Evasão + 1d10 · média ${numeroBr(atual.esquivaMedia)}</small>`,
@@ -3449,6 +3510,14 @@
         <label class="campo mod">Mod <input id="defesa-mod" type="number" min="-30" max="30" value="0"></label><span class="relogio" id="defesa-relogio"></span></div>
       ${fila.length > 1 ? `<p class="nota">Mais ${fila.length - 1} esperando.</p>` : ''}`;
     fundo.hidden = false;
+    // A pergunta nova chama a atenção (o celular vibra, o título da aba muda) e já fica com o foco no botão padrão.
+    const chave = `${atual.ataque}|${atual.alvo}`;
+    if (S.defesaAvisada !== chave) {
+      S.defesaAvisada = chave;
+      chamarAtencao('Ataque!');
+      const primeiro = caixa.querySelector('[data-defesa]');
+      if (primeiro) primeiro.focus({ preventScroll: true });
+    }
     const relogio = () => {
       const resta = Math.max(0, Math.round((Date.parse(atual.prazo) - Date.now()) / 1000));
       const campo = $('#defesa-relogio');
@@ -3519,7 +3588,7 @@
     }
     const acao = botao.dataset.combate;
     if (acao === 'iniciar') op('combate.iniciar', { cena: S.cena && S.cena.id, escondidos: $('#combate-escondidos') && $('#combate-escondidos').checked }).catch(() => {});
-    if (acao === 'proximo') op('combate.proximo').catch(() => {});
+    if (acao === 'proximo') passarVez();
     if (acao === 'anterior') op('combate.anterior').catch(() => {});
     if (acao === 'encerrar' && confirm('Encerrar o combate?')) op('combate.encerrar').catch(() => {});
     if (acao === 'remover') op('combate.remover', { token: botao.closest('[data-token]').dataset.token }).catch(() => {});
@@ -3536,10 +3605,23 @@
     faixa.className = `vez${atual.meu ? ' minha' : ''}${c.deathSave ? ' perigo' : ''}`;
     // Mortalmente Ferido no começo da vez: o Death Save (quem controla o token, ou o mestre).
     const precisaDeathSave = c.deathSave === atual.token && (atual.meu || gm());
-    faixa.innerHTML = `${esc(atual.meu ? `Sua vez: ${atual.nome}` : `Vez de ${atual.nome}`)} · rodada ${c.rodada}${c.deathSave === atual.token ? ' · Death Save!' : ''}${precisaDeathSave ? ' <button class="botao pequeno perigo" type="button" data-deathsave>Rolar o Death Save</button>' : ''}`;
+    // Passar a vez daqui também (a tecla .): o mestre passa a de qualquer um; o jogador encerra a dele (no celular, o Painel
+    // Tático não aparece, e este era o único jeito).
+    const passar = gm() ? '<button class="botao pequeno" type="button" data-vez="passar" title="Passa a vez (.)">Próximo ▶</button>'
+      : atual.meu ? '<button class="botao pequeno" type="button" data-vez="passar" title="Encerra a sua vez (.)">Fim do turno</button>' : '';
+    faixa.innerHTML = `<span>${esc(atual.meu ? `Sua vez: ${atual.nome}` : `Vez de ${atual.nome}`)} · rodada ${c.rodada}${c.deathSave === atual.token ? ' · Death Save!' : ''}</span>${precisaDeathSave ? ' <button class="botao pequeno perigo" type="button" data-deathsave>Rolar o Death Save</button>' : ''}${passar}`;
     const chave = `${c.rodada}:${c.vez}`;
+    // O mestre que passou a vez fica com o token da vez escolhido e no meio da tela.
+    if (S.irParaAVez && S.vezAnterior !== chave && gm()) {
+      S.irParaAVez = false;
+      const token = S.tokens.get(c.vez);
+      if (token) { selecionar(token.id); centrarEm({ x: token.x, y: token.y }); }
+    }
     if (S.vezAnterior !== chave) {
-      if (atual.meu && S.vezAnterior !== null) aviso(c.deathSave === atual.token ? `${atual.nome}: Death Save antes de agir!` : `Sua vez, ${atual.nome}!`, 'destaque');
+      if (atual.meu && S.vezAnterior !== null) {
+        aviso(c.deathSave === atual.token ? `${atual.nome}: Death Save antes de agir!` : `Sua vez, ${atual.nome}!`, 'destaque');
+        chamarAtencao('Sua vez');
+      } else if (S.alerta === 'Sua vez') chamarAtencao(null);
       if (!$('.abas [data-aba="combate"]').classList.contains('ativa') || !barraVisivel()) $('#combate-selo').hidden = false;
       S.vezAnterior = chave;
     }
@@ -3547,7 +3629,20 @@
 
   $('#vez').addEventListener('click', event => {
     if (event.target.closest('[data-deathsave]') && S.combate && S.combate.deathSave) op('deathsave', { token: S.combate.deathSave }).catch(() => {});
+    if (event.target.closest('[data-vez="passar"]')) passarVez();
   });
+  // Passar a vez (o botão da faixa, o Próximo da aba Combate e a tecla .): o mestre passa para o próximo; o jogador só
+  // encerra a vez dele (o servidor confere e recusa a vez que já passou).
+  function passarVez() {
+    const c = S.combate;
+    // O mestre passa a vez mesmo olhando outra cena (a aba Combate sempre passou); o jogador, só na cena do combate.
+    if (!c || !c.vez || (!gm() && (!S.cena || c.cena !== S.cena.id))) { aviso('Sem combate agora.'); return; }
+    if (gm()) { S.irParaAVez = true; op('combate.proximo').catch(() => { S.irParaAVez = false; }); return; }
+    const atual = c.ordem.find(item => item.token === c.vez);
+    if (!atual || !atual.meu) { aviso('Não é a sua vez.'); return; }
+    op('combate.proximo', { vez: c.vez }).catch(() => {});
+  }
+  teclas.set('.', () => { if (!S.cena || !S.combate) return false; passarVez(); return true; });
 
   // ---------------- Fichas (mestre) e Personagem (jogador) ----------------
   function centroDaVista() {
@@ -3577,7 +3672,7 @@
         <label class="campo cresce">Mudar <select name="campo">${campos.map(([campo, nome]) => `<option value="${campo}">${nome}</option>`).join('')}</select></label>
         <label class="campo mod">+ ou − <input name="delta" type="number" step="1" placeholder="0" required></label></div>
       <div class="campo-linha"><label class="campo cresce">Motivo <input name="motivo" type="text" maxlength="200" placeholder="Pagamento do fixer, terapia…"></label>
-        <button class="botao pequeno" type="submit">Aplicar</button></div></form>`;
+        <button class="botao pequeno principal" type="submit">Aplicar</button></div></form>`;
   }
   function htmlDoInventario(ficha) {
     const mestre = gm();
@@ -3614,7 +3709,7 @@
           <span class="info"><b>${esc(peca.nome)}</b><small>${esc(perda)}${peca.borg ? ' · borgware: máxima −4' : peca.hl > 0 ? ' · máxima −2' : ''}</small></span>
           ${peca.lugares.length ? `<label class="campo">Onde <select name="lugar">${peca.lugares.map(lugar => `<option value="${esc(lugar.id)}" data-onde="${esc(lugar.onde)}" data-custo="${lugar.custo}">${esc(lugar.nome[0].toUpperCase() + lugar.nome.slice(1))} · DV${lugar.dv} · ${eb(lugar.custo)}</option>`).join('')}</select></label>` : '<p class="nota">Sem cirurgia: encaixa no soquete de chipware.</p>'}
           <div class="campo-linha"><label class="campo">Perda <select name="perda">${Object.entries(NOME_DA_PERDA).map(([valor, nome]) => `<option value="${valor}">${nome}${valor === 'rolar' ? ` ${esc(peca.rolagem)}` : valor === 'fixa' ? ` ${peca.hl}` : ''}</option>`).join('')}</select></label>
-            ${peca.lugares.length ? '<label class="marcar" title="Cobrar do personagem o preço do lugar"><input name="cobrar" type="checkbox" checked> Cobrar</label>' : ''}<button class="botao pequeno" type="submit">Instalar</button></div></form></li>`;
+            ${peca.lugares.length ? '<label class="marcar" title="Cobrar do personagem o preço do lugar"><input name="cobrar" type="checkbox" checked> Cobrar</label>' : ''}<button class="botao pequeno principal" type="submit">Instalar</button></div></form></li>`;
     };
     return `<div class="grupo-npc">Cyberware da loja</div><ul class="inventario">${pecas.map(linha).join('')}</ul>
       ${mestre && pecas.some(peca => !peca.instalado) ? '<p class="nota">Sem cobrar: quando o Medtech do grupo instala (ele rola Cirurgia contra a DV) ou já foi pago.</p>' : ''}`;
@@ -4062,9 +4157,10 @@
 
   // ---------------- Painel Tático: o painel na base da tela (M14) ----------------
   // Como o módulo do Foundry: o retrato em pé sobre a barra (um por estado de ferimento), o HP, a armadura, a
-  // Humanidade, a Sorte, o Death Save, os atributos (um clique rola), as armas (ATK abre o ataque na barra, DMG rola o
-  // dano), a iniciativa, o fim do turno, as perícias (★ favoritas na barra) e o equipamento. Mostra o token fixado, o
-  // escolhido (o seu; o mestre, qualquer um) ou, sem nenhum, o personagem do jogador. H recolhe e abre; no celular,
+  // Humanidade, a Sorte, o Death Save, os atributos (um clique rola; a Sorte e o MOVE não), as armas (ATK abre o ataque na
+  // barra; o DMG, só do mestre, rola o dano solto: o ataque já rola o dele), a iniciativa, o fim do turno, as perícias
+  // (★ favoritas na barra) e o equipamento. Mostra o token fixado, o escolhido (o seu; o mestre, qualquer um) ou, sem
+  // nenhum, o personagem do jogador. Shift+H recolhe e abre (o H também, menos para o mestre com um token escolhido); no celular,
   // fica recolhido (um toque abre a ficha na folha de baixo). Aberto, o HUD junto do token some (o painel faz o mesmo).
   const ESTADO_CSS = { notWounded: 'ok', lightlyWounded: 'leve', seriouslyWounded: 'grave', mortallyWounded: 'mortal', dead: 'morto' };
   const STATS_DO_PAINEL = ['INT', 'REF', 'DEX', 'TECH', 'COOL', 'WILL', 'LUCK', 'MOVE', 'BODY', 'EMP'];
@@ -4175,7 +4271,7 @@
 
   function htmlDoPainelRecolhido(d, vista) {
     const hp = d.hp ? `${d.hp.atual}/${d.hp.max}` : '';
-    return `<div class="pt-casca pt-mini"><button type="button" class="pt-mini-botao" data-pt="recolher" title="${celular() ? 'Abrir a ficha' : 'Abrir o painel (H)'}">
+    return `<div class="pt-casca pt-mini"><button type="button" class="pt-mini-botao" data-pt="recolher" title="${celular() ? 'Abrir a ficha' : 'Abrir o painel (Shift+H)'}">
       <span class="pt-mini-retrato">${vista.src ? `<img src="${esc(vista.src)}" alt="">` : esc(initials(d.nome))}</span>
       <span class="pt-mini-nome">${esc(d.nome)}</span>${hp ? `<span class="pt-mini-hp pt-estado-${ESTADO_CSS[d.estado]}">${ICONE.coracao} ${hp}</span>` : ''}<span class="pt-seta">▲</span></button></div>`;
   }
@@ -4216,7 +4312,7 @@
         ${d.token ? ferramenta('fixar', S.painel.fixo ? 'Soltar: o painel volta a seguir o token escolhido' : 'Fixar este personagem no painel', ICONE.alfinete, Boolean(S.painel.fixo)) : ''}
         ${d.ficha ? ferramenta('retrato', 'Retrato de cada estado', ICONE.retrato) : ''}
         ${ferramenta('estilo', 'Estilo do painel', ICONE.paleta, Boolean(S.estiloRascunho))}
-        ${ferramenta('recolher', 'Recolher (H)', '▼')}
+        ${ferramenta('recolher', 'Recolher (Shift+H)', '▼')}
       </span>
     </header>`;
   }
@@ -4233,7 +4329,12 @@
       const baixa = d.humanidade.atual <= Math.max(1, Math.floor(d.humanidade.max / 4));
       fichas.push(ficha({ rotulo: 'HUM', dica: baixa ? 'Humanidade baixa: risco de ciberpsicose' : 'Humanidade', valor: d.humanidade.atual, max: d.humanidade.max, classe: baixa ? 'pt-alerta' : '' }));
     }
-    if (mostra('sorte') && d.sorte && d.sorte.max) fichas.push(ficha({ rotulo: 'Sorte', dica: 'Sorte: gaste na rolagem (o teste pela bandeja de dados)', valor: d.sorte.atual, max: d.sorte.max }));
+    // A Sorte armada: cada clique soma 1 ponto ao próximo teste ou ataque pelo painel (volta a 0 depois do máximo).
+    if (mostra('sorte') && d.sorte && d.sorte.max) {
+      const armada = sorteArmada(d);
+      const pode = d.mexeHp && d.token && d.sorte.atual > 0;
+      fichas.push(ficha({ rotulo: armada ? `Sorte +${armada}` : 'Sorte', dica: pode ? `Sorte: clique para somar 1 ponto ao próximo teste ou ataque daqui${armada ? ` (armada: +${armada})` : ''}` : 'Sorte: os pontos somam a um teste', valor: d.sorte.atual, max: d.sorte.max, classe: armada ? 'pt-armada' : '', acao: pode ? 'sorte' : '' }));
+    }
     const mortal = d.hp && d.hp.atual < 1 && d.estado !== 'dead';
     if (mostra('deathSave') && d.token && d.hp) fichas.push(ficha({ rotulo: 'Death Save', dica: mortal ? `Death Save: role menos que o BODY com a penalidade ${d.deathSave}. Clique: rolar` : `Penalidade do Death Save: ${d.deathSave}`, valor: d.deathSave, classe: `pt-death${mortal ? ' pt-pulsa' : ''}`, acao: mortal && d.mexeHp ? 'deathsave' : '' }));
     let hp = '';
@@ -4254,7 +4355,9 @@
   function atributosDoPainel(d) {
     const stats = STATS_DO_PAINEL.filter(stat => d.stats[stat] !== undefined && d.stats[stat] !== null);
     if (!stats.length) return '';
-    return `<section class="pt-secao pt-atributos"><div class="pt-grade-stats">${stats.map(stat => `<button type="button" class="pt-stat" data-pt="atributo" data-stat="${stat}" title="Rolar ${stat} + 1d10"><small>${stat}</small><b>${d.stats[stat]}</b></button>`).join('')}</div></section>`;
+    // A Sorte e o MOVE não se rolam (a Sorte são pontos que se somam a um teste; o MOVE é o deslocamento): só o valor.
+    const fixo = stat => `<span class="pt-stat pt-stat-fixo" title="${stat === 'LUCK' ? 'Sorte: os pontos somam a um teste (o campo Sorte)' : 'Movimento: não se rola'}"><small>${stat}</small><b>${d.stats[stat]}</b></span>`;
+    return `<section class="pt-secao pt-atributos"><div class="pt-grade-stats">${stats.map(stat => (stat === 'LUCK' || stat === 'MOVE' ? fixo(stat) : `<button type="button" class="pt-stat" data-pt="atributo" data-stat="${stat}" title="Rolar ${stat} + 1d10"><small>${stat}</small><b>${d.stats[stat]}</b></button>`)).join('')}</div></section>`;
   }
   function armasDoPainel(d) {
     if (!d.token) return '';
@@ -4270,7 +4373,7 @@
         <div class="pt-arma-botoes">
           ${pente && d.mexeHp ? `<button type="button" class="pt-icone" data-pt="recarregar" data-arma="${esc(arma.id)}" title="Recarregar" aria-label="Recarregar ${esc(arma.nome)}">↻</button>` : ''}
           ${d.mexeHp && !d.token.morto ? `<button type="button" class="pt-atk" data-pt="atacar" data-arma="${esc(arma.id)}" title="Atacar: o ataque abre na barra">ATK</button>` : ''}
-          ${arma.dano ? `<button type="button" class="pt-dmg" data-pt="dano" data-arma="${esc(arma.id)}" title="Rolar o dano (${esc(arma.dano)})">DMG</button>` : ''}
+          ${arma.dano && gm() ? `<button type="button" class="pt-dmg" data-pt="dano" data-arma="${esc(arma.id)}" title="Rolar o dano (${esc(arma.dano)})">DMG</button>` : ''}
         </div>
       </div>`;
     }).join('');
@@ -4332,7 +4435,12 @@
     renderPainelTatico();
     renderHud();
   }
-  function rolarPeloPainel(d, corpo) { op('rolar', { ...d.origem, secreta: secreta(), ...corpo }).catch(() => {}); }
+  // A Sorte armada no painel: { token, pontos }; vale para o próximo teste ou ataque desse token.
+  function sorteArmada(d) { return d.token && S.painel.sorte && S.painel.sorte.token === d.token.id ? Math.min(S.painel.sorte.pontos, d.sorte ? d.sorte.atual : 0) : 0; }
+  function rolarPeloPainel(d, corpo) {
+    const sorte = corpo.modo === 'teste' ? sorteArmada(d) : 0;
+    op('rolar', { ...d.origem, secreta: secreta(), ...corpo, ...(sorte ? { sorte } : {}) }).then(() => { if (sorte) { S.painel.sorte = null; renderPainelTatico(); } }).catch(() => {});
+  }
   $('#painel-tatico').addEventListener('click', event => {
     const alvo = event.target.closest('[data-pt]');
     if (!alvo || alvo.matches('input, select')) return;
@@ -4353,6 +4461,12 @@
     if (acao === 'fecharPainel') { S.painel.aberto = null; renderPainelTatico(); return; }
     if (acao === 'hp' && d.token && d.hp) { op('token.editar', { token: d.token.id, hp: { atual: d.hp.atual + Number(alvo.dataset.valor), max: d.hp.max } }).catch(() => {}); return; }
     if (acao === 'deathsave') { op('deathsave', { token: d.token.id }).catch(() => {}); return; }
+    if (acao === 'sorte' && d.token && d.sorte) {
+      const pontos = sorteArmada(d) + 1;
+      S.painel.sorte = pontos > d.sorte.atual ? null : { token: d.token.id, pontos };
+      renderPainelTatico();
+      return;
+    }
     if (acao === 'atributo') { rolarPeloPainel(d, { modo: 'teste', stat: alvo.dataset.stat }); return; }
     if (acao === 'pericia') { rolarPeloPainel(d, { modo: 'teste', pericia: alvo.dataset.pericia }); return; }
     if (acao === 'facedown') { rolarPeloPainel(d, { modo: 'teste', stat: 'COOL', mod: d.reputacao }); return; }
@@ -4373,7 +4487,8 @@
     // Atacar: o formulário do ataque na barra, com esta arma (como o HUD).
     if (acao === 'atacar' && arma) {
       selecionar(d.token.id);
-      S.ataque = { token: d.token.id, arma: arma.id, modo: '', local: 'cabeca', alvo: '', mod: 0, sorte: 0 };
+      S.ataque = { token: d.token.id, arma: arma.id, modo: '', local: 'cabeca', alvo: S.ultimoAlvo.get(d.token.id) || '', mod: 0, sorte: sorteArmada(d) };
+      S.painel.sorte = null;
       escolherAlvoNoMapa(false);
       abrirCartaoNaBarra();
       renderCartao();
@@ -4396,7 +4511,8 @@
     event.preventDefault();
     abrirRetrato(quem.ficha.id);
   });
-  // O HP: o número troca; "−5" e "+5" somam (como no HUD). A roda do mouse na barra soma os passos e grava uma vez só.
+  // O HP: o número troca; "−5" e "+5" somam (como no HUD). A roda do mouse não mexe no HP (ela passava por cima da barra
+  // rolando a página e tirava HP sem querer).
   $('#painel-tatico').addEventListener('focusin', event => { if (event.target.matches('.pt-hp-campo')) S.painel.segurando = true; });
   $('#painel-tatico').addEventListener('focusout', event => {
     if (!event.target.matches('.pt-hp-campo')) return;
@@ -4420,22 +4536,6 @@
   });
   $('#painel-tatico').addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.matches('.pt-hp-campo')) event.target.blur(); });
   $('#painel-tatico').addEventListener('input', event => { if (event.target.matches('.pt-busca')) { S.painel.busca = event.target.value; filtrarPericiasDoPainel(); } });
-  $('#painel-tatico').addEventListener('wheel', event => {
-    if (!event.target.closest('.pt-hp-barra')) return;
-    const quem = quemNoPainel();
-    const d = quem && dadosDoPainel(quem);
-    if (!d || !d.mexeHp || !d.hp) return;
-    event.preventDefault();
-    S.painel.roda += (event.deltaY < 0 ? 1 : -1) * (event.shiftKey ? 5 : 1);
-    const campo = $('#painel-tatico .pt-hp-campo');
-    if (campo) campo.value = Math.min(d.hp.max, d.hp.atual + S.painel.roda);
-    clearTimeout(S.painel.rodaTimer);
-    S.painel.rodaTimer = setTimeout(() => {
-      const delta = S.painel.roda;
-      S.painel.roda = 0;
-      if (delta) op('token.editar', { token: d.token.id, hp: { atual: d.hp.atual + delta, max: d.hp.max } }).catch(() => {});
-    }, 300);
-  }, { passive: false });
 
   // ---------------- NPCs do mestre ----------------
   // A ficha de NPC do mestre (nova, copiada de uma da wiki, ou dele): a janela sobre o mapa. O servidor confere e grava;
@@ -4978,7 +5078,7 @@
         ${token && token.sorte ? `<label class="campo mod" title="A Sorte gasta na próxima rolagem">Sorte <input data-net-campo="sorte" type="number" min="0" max="${token.sorte.atual}" value="${Math.min(campos.sorte, token.sorte.atual)}"></label>` : ''}</div>
       ${fundo ? `<label class="campo">O vírus <input data-net-campo="virus" type="text" maxlength="120" placeholder="O que ele faz (o mestre define a DV e o custo)" value="${esc(campos.virus)}"></label>` : ''}
       ${controles.length ? `<div class="net-controle"><div class="grupo-npc">Nó de controle tomado</div>
-        <div class="campo-linha"><label class="campo cresce"><input data-net-campo="comando" type="text" maxlength="200" placeholder="O comando (abrir a porta, girar a torreta…)" value="${esc(campos.comando)}"></label><button class="botao pequeno" type="button" data-net-comandar>Comandar</button></div></div>` : ''}
+        <div class="campo-linha"><label class="campo cresce"><input data-net-campo="comando" type="text" maxlength="200" placeholder="O comando (abrir a porta, girar a torreta…)" value="${esc(campos.comando)}"></label><button class="botao pequeno principal" type="button" data-net-comandar>Comandar</button></div></div>` : ''}
       <div class="combate-acoes"><button class="botao vazado pequeno" type="button" data-net-desconectar${corredor.preso > 0 && !gm() ? ' disabled title="O Kraken te prende: só a desconexão insegura."' : ' title="Desconectar com segurança (1 Ação NET em combate)"'}>Desconectar</button>
         <button class="botao vazado pequeno perigo" type="button" data-net-desconectar="inseguro" title="Arrancar o plugue: a desconexão insegura">${gm() ? 'Derrubar da NET' : 'Desconexão insegura'}</button></div></div>`;
   }
@@ -5351,7 +5451,7 @@
         <label>Grade (px) <input id="nova-grade" type="number" min="30" max="400" value="100"></label><label>Metros/quadrado <input id="nova-metros" type="number" min="0.5" max="100" step="0.5" value="2"></label>
         <label>Sem mapa: largura <input id="nova-largura" type="number" min="5" max="160" value="30" title="Em quadrados"></label><label>altura <input id="nova-altura" type="number" min="5" max="160" value="20" title="Em quadrados"></label></div>
         <p class="nota">Com mapa, a cena fica do tamanho da imagem; ajuste a grade depois, olhando o mapa. Sem mapa, a largura e a altura são em quadrados.</p>
-        <button class="botao pequeno" type="button" data-nova-cena>Criar cena</button></div>
+        <button class="botao pequeno principal" type="button" data-nova-cena>Criar cena</button></div>
       ${cena ? `<div class="bloco"><h3>Esta cena</h3>
         ${cena.origem ? `<p class="nota">Importada do Foundry (mundo ${esc(cena.origem.mundo)}).</p>` : ''}
         <div class="form-grade"><label class="inteiro">Nome <input id="cena-nome-campo" type="text" maxlength="60" value="${esc(cena.nome)}"></label>
@@ -5362,7 +5462,7 @@
         <label>Deslocar X <input id="grade-x" type="number" min="0" max="399" value="${g.x}"></label><label>Deslocar Y <input id="grade-y" type="number" min="0" max="399" value="${g.y}"></label>
         <label class="marcar inteiro"><input id="grade-visivel" type="checkbox"${g.visivel ? ' checked' : ''}> Mostrar a grade</label></div>
         <p class="nota">A grade fica amarela enquanto você ajusta; ninguém mais vê até salvar.</p>
-        <div class="combate-acoes"><button class="botao pequeno" type="button" data-salvar-cena>Salvar</button><button class="botao vazado pequeno" type="button" data-desfazer-grade>Desfazer</button></div></div>
+        <div class="combate-acoes"><button class="botao pequeno principal" type="button" data-salvar-cena>Salvar</button><button class="botao vazado pequeno" type="button" data-desfazer-grade>Desfazer</button></div></div>
       <div class="bloco"><h3>Névoa</h3>
         <label class="marcar"><input id="nevoa-ligada" type="checkbox"${cena.nevoa.ativa ? ' checked' : ''}> Névoa ligada nesta cena</label>
         <p class="nota">Com névoa, o jogador só recebe os tokens das áreas reveladas (o servidor nem manda os outros). Pinte com a ferramenta Névoa (N).</p>
@@ -5423,7 +5523,7 @@
     const botao = event.target.closest('button');
     if (!botao) return;
     if (botao.dataset.cenaVer) op('cena.ver', { cena: botao.dataset.cenaVer === S.cenaAtiva ? null : botao.dataset.cenaVer }).catch(() => {});
-    if (botao.dataset.cenaAtivar) op('cena.ativar', { cena: botao.dataset.cenaAtivar }).then(() => op('cena.ver', { cena: null })).catch(() => {});
+    if (botao.dataset.cenaAtivar) levarTodosPara(botao.dataset.cenaAtivar);
     if (botao.dataset.cenaApagar) { const item = S.cenas.find(cena => cena.id === botao.dataset.cenaApagar); if (item && confirm(`Apagar a cena "${item.nome}" e os tokens dela?`)) op('cena.apagar', { cena: item.id }).catch(() => {}); }
     if (botao.dataset.nevoa && S.cena && confirm(botao.dataset.nevoa === 'tudo' ? 'Revelar a cena inteira?' : 'Cobrir a cena inteira de névoa?')) op(`nevoa.${botao.dataset.nevoa}`, { cena: S.cena.id }).catch(() => {});
     if (botao.hasAttribute('data-ferramenta-paredes')) escolherFerramenta('paredes');
@@ -5524,7 +5624,7 @@
     ganchos, teclas, telaParaMundo, dentro, raioDe, podeMover, fazerPing, encaixarCanto, meioLivre, celular, abrirPainel, abrirCartaoNaBarra, abrirNota, renderNotaOpcoes, iniciais: initials,
     S, $, $$, esc, gm, op, aviso, store, redesenhar, grade, ctx, canvas, config,
     ao, extras, alvo: fn => alvos.push(fn), renderFichas, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
-    abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, verComo
+    abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, obstaculo, verComo
   };
   window.mesaVerComo.ligar(window.Mesa);
   // Os módulos vêm depois deste arquivo: a mesa conecta quando todos carregaram.

@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="color-scheme" content="dark">
   <title>Mesa · Night City Fieldbook</title>
   <link rel="icon" href="/icones/icone.svg" type="image/svg+xml">
@@ -169,7 +169,7 @@
         <label class="botao vazado pequeno arquivo">Pôr um tile (imagem ou vídeo) <input id="tile-novo" type="file" accept="image/png,image/jpeg,image/webp,video/webm,video/mp4"></label>
         <div id="tile-escolhido" class="tile-escolhido" hidden></div>
       </div>
-      <div id="vez" class="vez" hidden></div>
+      <div id="vez" class="vez" role="status" aria-live="polite" hidden></div>
       <!-- O HUD do token escolhido, junto dele (como o Token HUD do Foundry): o HP e as ações. O cartão fica na aba Token. -->
       <div id="hud" class="hud" role="toolbar" aria-label="Token escolhido" hidden></div>
       <!-- O Painel Tático (M14): o retrato e a ficha de combate na base da tela (H recolhe e abre). -->
@@ -206,6 +206,7 @@
             <label class="campo cresce">Perícia <select id="rolar-pericia"></select></label>
             <label class="campo">STAT <select id="rolar-stat"></select></label>
             <label class="campo mod">Mod <input id="rolar-mod" type="number" min="-30" max="30" step="1" value="0" inputmode="numeric"></label>
+            <label class="campo mod" id="rolar-sorte-campo" title="Os pontos de Sorte que somam a este teste" hidden>Sorte <input id="rolar-sorte" type="number" min="0" max="0" step="1" value="0" inputmode="numeric"></label>
           </div>
           <div class="campo-linha acoes">
             <button class="botao" type="submit">Rolar teste</button>
@@ -234,7 +235,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.2"/><circle cx="15" cy="15" r="1.2"/><circle cx="15" cy="9" r="1.2"/><circle cx="9" cy="15" r="1.2"/><circle cx="12" cy="12" r="1.2"/></svg><span>Rolar</span>
             </button>
             <select id="chat-para" aria-label="Para quem"></select>
-            <button class="botao pequeno" type="submit">Enviar</button>
+            <button class="botao pequeno principal" type="submit">Enviar</button>
           </div>
         </form>
         </div>

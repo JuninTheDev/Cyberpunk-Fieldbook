@@ -91,8 +91,13 @@ const DICE_RE = /^\s*(\d{1,2})\s*d\s*(\d{1,3})\s*(?:([+-])\s*(\d{1,3}))?\s*$/i;
 // A ordem dos STATs nas fichas de NPC (mestre-npcs.js e o build do Foundry).
 const STAT_ORDER = ['INT', 'REF', 'DEX', 'TECH', 'COOL', 'WILL', 'MOVE', 'BODY', 'EMP'];
 const STATS = new Set([...STAT_ORDER, 'LUCK']);
-const COLORS = ['#00ffd2', '#ff3158', '#8f7bff', '#4dd0ff', '#ff8a3d', '#57e389', '#f06bd5'];
-const GM_COLOR = '#f8ef02';
+// As cores das contas (o cursor, a régua, a presença e o anel do token do personagem). Ficam fora as cores que querem
+// dizer alguma coisa na mesa: o vermelho (inimigo e dano), o amarelo (a vez), o laranja (alerta) e o verde (acerto e cura).
+const COLORS = ['#00ffd2', '#4dd0ff', '#8f7bff', '#f06bd5', '#7aa7ff', '#d0f4ff'];
+// As cores que as contas tinham antes: o token de personagem que ficou com uma delas mostra a cor nova da conta.
+const CORES_ANTIGAS = new Set(['#ff3158', '#ff8a3d', '#57e389']);
+// O mestre em osso (o amarelo é a cor da vez).
+const GM_COLOR = '#d8d2b8';
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const NPC_GROUPS = [['campaignCast', 'Elenco do Protocolo Morana'], ['mooks', 'Capangas'], ['lieutenants', 'Tenentes'], ['bosses', 'Mini-chefes'], ['boss', 'Chefe'], ['kit', 'Mission Kit'], ['blackChrome', 'Black Chrome']];
 
@@ -481,7 +486,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const gm = isGm(viewer);
     const mine = Boolean(token.dono) && token.dono === viewer.conta;
     if (!gm && !mine && !apareceEm(scene, token, token, vista)) return null;
-    const view = { id: token.id, nome: token.nome, x: token.x, y: token.y, tamanho: token.tamanho, cor: token.cor, imagem: token.imagem || mediaUrl(viewer, campaignId, token.midia), tipo: token.tipo, meu: mine, estado: woundState(token.hp) };
+    const view = { id: token.id, nome: token.nome, x: token.x, y: token.y, tamanho: token.tamanho, cor: token.tipo === 'pj' && CORES_ANTIGAS.has(token.cor) ? colorOfAccount(token.dono) : token.cor, imagem: token.imagem || mediaUrl(viewer, campaignId, token.midia), tipo: token.tipo, meu: mine, estado: woundState(token.hp) };
     // O grupo vê o HP dos personagens; de NPC e de token livre, só o estado de ferimento. Morto e Suprimido, todos veem.
     if (gm || mine || token.tipo === 'pj') view.hp = token.hp;
     if (token.morto) view.morto = true;
@@ -2289,3 +2294,5 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   return handle;
 };
 module.exports.ROUTES = ROUTES;
+// As cores das contas (o teste confere que nenhuma é das que querem dizer algo na mesa).
+module.exports.CORES_DAS_CONTAS = COLORS;

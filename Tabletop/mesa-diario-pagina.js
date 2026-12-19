@@ -166,7 +166,7 @@
       ${alvo === 'pagina' ? opcao('pagina', 'Quem lê a entrada') : ''}${opcao('mestre', 'Só você')}${opcao('todos', 'Todos')}${diario.leitores.length ? opcao('alguns', 'Alguns:') : ''}
       ${diario.leitores.length ? `<div class="diario-leitores">${diario.leitores.map(item => `<label class="diario-opcao"><input type="checkbox" name="diario-conta" value="${esc(item.conta)}" ${lista.includes(item.conta) ? 'checked' : ''}> ${esc(item.nome)}</label>`).join('')}</div>` : ''}
       <label class="diario-opcao"><input type="checkbox" name="diario-abrir" checked> Abrir na tela deles</label>
-      <div class="combate-acoes"><button class="botao pequeno" type="submit">Pronto</button><button class="botao vazado pequeno" type="button" data-diario-quem-fechar>Cancelar</button></div></form>`;
+      <div class="combate-acoes"><button class="botao pequeno principal" type="submit">Pronto</button><button class="botao vazado pequeno" type="button" data-diario-quem-fechar>Cancelar</button></div></form>`;
   }
   function renderLeitor() {
     const { dados } = aberta;
@@ -195,7 +195,7 @@
     const pagina = editando.paginas[editando.pagina];
     const pastas = [...new Set(diario.entradas.map(entrada => entrada.pasta).filter(Boolean))].sort();
     aba.innerHTML = `<form class="diario-editor" autocomplete="off">
-      <div class="diario-topo"><button class="link" type="button" data-diario-cancelar>‹ Sem salvar</button><button class="botao pequeno" type="submit">Salvar</button></div>
+      <div class="diario-topo"><button class="link" type="button" data-diario-cancelar>‹ Sem salvar</button><button class="botao pequeno principal" type="submit">Salvar</button></div>
       <label class="campo">Nome <input id="diario-nome" type="text" maxlength="120" value="${esc(editando.nome)}" required></label>
       <label class="campo">Pasta <input id="diario-pasta" type="text" maxlength="200" list="diario-pastas" placeholder="Ex.: Sessão 3 / Pistas" value="${esc(editando.pasta)}"></label>
       <datalist id="diario-pastas">${pastas.map(nome => `<option value="${esc(nome)}">`).join('')}</datalist>

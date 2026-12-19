@@ -628,3 +628,28 @@ test('um passo no meio da gravação entra nela: o disco nunca fica com metade d
   const jax = gravada.tokens.find(token => token.id === ids.jax);
   assert.deepEqual([jax.x, jax.y], [450, 350]);
 });
+
+test('as cores: nenhuma conta fica com a cor que quer dizer algo na mesa, o mestre é osso e o token antigo muda junto', async t => {
+  const m = await montar(t);
+  const ana = await m.jogador('Ana', fichaJax);
+  const bruno = await m.jogador('Bruno', fichaNyx);
+  const { jax } = await cenaComTokens(m, ana, bruno);
+  // O vermelho (inimigo, dano), o amarelo (a vez), o laranja (alerta) e o verde (acerto, cura) não são de ninguém.
+  const proibidas = new Set(['#ff3158', '#f8ef02', '#ff8a3d', '#57e389']);
+  const { CORES_DAS_CONTAS } = require('./mesa-api');
+  assert.ok(CORES_DAS_CONTAS.length >= 5, 'cores bastantes para um grupo');
+  for (const cor of CORES_DAS_CONTAS) assert.ok(!proibidas.has(cor.toLowerCase()), `a paleta não tem ${cor}`);
+  assert.equal(new Set(CORES_DAS_CONTAS).size, CORES_DAS_CONTAS.length, 'sem cor repetida');
+  const deAna = (await m.pedir('/api/mesa/estado', { cookie: ana.cookie })).json;
+  const deBruno = (await m.pedir('/api/mesa/estado', { cookie: bruno.cookie })).json;
+  for (const cor of [deAna.eu.cor, deBruno.eu.cor]) assert.ok(/^#[0-9a-f]{6}$/.test(cor) && !proibidas.has(cor), `a cor da conta ${cor}`);
+  assert.equal((await m.pedir('/api/mesa/estado')).json.eu.cor, '#d8d2b8', 'o mestre em osso');
+  const doJax = deAna.cena.tokens.find(token => token.id === jax);
+  assert.equal(doJax.cor, deAna.eu.cor, 'o token do personagem tem a cor da conta');
+  // Um token gravado com a cor antiga da conta (o vermelho de antes) aparece com a cor nova; a que o mestre escolheu fica.
+  for (const [antiga, mostra] of [['#ff3158', deAna.eu.cor], ['#ff8a3d', deAna.eu.cor], ['#57e389', deAna.eu.cor], ['#8f7bff', '#8f7bff']]) {
+    assert.equal((await m.op('token.editar', { token: jax, cor: antiga })).status, 200);
+    const visto = (await m.pedir('/api/mesa/estado', { cookie: bruno.cookie })).json.cena.tokens.find(token => token.id === jax);
+    assert.equal(visto.cor, mostra, `gravado ${antiga}`);
+  }
+});

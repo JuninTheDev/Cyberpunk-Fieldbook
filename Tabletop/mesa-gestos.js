@@ -92,7 +92,8 @@
   camada('tokens', ({ ctx, px }) => {
     for (const token of escolhidos()) {
       if (token.id === S.selecionado) continue;
-      ctx.strokeStyle = '#f8ef02';
+      // Ciano, como o anel do escolhido (o amarelo é da vez).
+      ctx.strokeStyle = '#00ffd2';
       ctx.lineWidth = 2 * px;
       ctx.setLineDash([6 * px, 4 * px]);
       ctx.beginPath();
@@ -415,10 +416,11 @@
       { nome: 'A cena inteira', atalho: '0', fazer: () => M.enquadrar() }
     ], onde);
   };
-  ganchos.segurar = (event, token) => {
-    if (!token || event.pointerType === 'mouse') return false;
-    // O dedo ainda está na tela: o menu abre quando ele sai, para não apertar uma linha sem querer.
-    canvas.addEventListener('pointerup', () => setTimeout(() => abrirMenuDoToken({ x: event.clientX, y: event.clientY }), 0), { once: true });
+  ganchos.segurar = (event, token, mundo) => {
+    if (event.pointerType === 'mouse') return false;
+    // O dedo ainda está na tela: o menu abre quando ele sai, para não apertar uma linha sem querer. No vazio, o menu do mapa
+    // (o ping é a primeira linha).
+    canvas.addEventListener('pointerup', () => setTimeout(() => (token ? abrirMenuDoToken({ x: event.clientX, y: event.clientY }) : ganchos.menu(event, mundo)), 0), { once: true });
     if (navigator.vibrate) navigator.vibrate(15);
     return true;
   };
@@ -465,12 +467,14 @@
   // ---------------- Os atalhos ----------------
   // [as teclas, o que faz, quem vê (sem nada, todos)]
   const ATALHOS = [
-    ['Tokens', [['Shift + clique', 'soma ou tira um token da escolha'], ['Arrastar no vazio', 'escolhe os tokens do retângulo'], ['Setas', 'andam um quadrado'], ['Tab', 'passa ao próximo token seu'], ['Espaço', 'centraliza no token da vez'],
+    ['Tokens', [['Shift + clique', 'soma ou tira um token da escolha'], ['Arrastar no vazio', 'escolhe os tokens do retângulo'], ['Setas', 'andam um quadrado'], ['Tab', 'passa ao próximo token seu'],
       ['C', 'vai até o seu token', 'jogador'], ['Duplo clique', 'abre a ficha'], ['Botão direito', 'abre o menu (no toque, segure o dedo)'], ['Ctrl+Z', 'desfaz o seu último movimento', 'jogador'],
-      ['Ctrl+Z', 'desfaz a sua última mudança no mapa', 'mestre'], ['Ctrl+C, Ctrl+V', 'copia e cola NPC onde o mouse está', 'mestre'], ['Delete', 'tira da cena', 'mestre'], ['H', 'esconde ou mostra', 'mestre']]],
+      ['Ctrl+Z', 'desfaz a sua última mudança no mapa', 'mestre'], ['Ctrl+C, Ctrl+V', 'copia e cola NPC onde o mouse está', 'mestre'], ['Delete', 'tira da cena', 'mestre'], ['H', 'esconde ou mostra', 'mestre'],
+      ['I', 'abre o inventário do seu personagem', 'jogador'], ['I', 'abre o inventário do personagem escolhido', 'mestre']]],
+    ['Combate', [['.', 'passa a vez (e escolhe o token da vez)', 'mestre'], ['.', 'encerra a sua vez', 'jogador'], ['Espaço', 'centraliza no token da vez']]],
     ['Mapa', [['Botão direito', 'arrasta o mapa (o do meio também)'], ['Roda', 'aproxima e afasta'], ['0', 'mostra a cena inteira'], ['P', 'faz um ping (ou segure o clique)'], ['Shift+P', 'traz todos para o ponto do mouse', 'mestre'], ['Shift', 'solta da grade ao arrastar']]],
-    ['Ferramentas', [['V', 'mover'], ['R', 'régua'], ['A', 'áreas e desenhos'], ['N', 'névoa', 'mestre'], ['W', 'paredes e portas', 'mestre'], ['T', 'tiles', 'mestre'], ['L', 'luzes', 'mestre'], ['J', 'notas', 'mestre'], ['K', 'pontos da NET', 'mestre']]],
-    ['Tela', [['B', 'abre e recolhe a barra lateral'], ['F', 'limpa a tela (só o mapa)'], ['Shift+Espaço', 'pausa o jogo', 'mestre'], ['Esc', 'solta o que está escolhido'], ['?', 'mostra esta lista']]]
+    ['Ferramentas', [['V', 'mover'], ['R', 'régua'], ['A', 'áreas e desenhos'], ['N', 'névoa', 'mestre'], ['W', 'paredes e portas', 'mestre'], ['T', 'tiles', 'mestre'], ['L', 'luzes', 'mestre'], ['J', 'notas', 'mestre'], ['K', 'pontos da NET', 'mestre'], ['G', 'itens e baús', 'mestre']]],
+    ['Tela', [['B', 'abre e recolhe a barra lateral'], ['Shift+H', 'recolhe e abre o Painel Tático'], ['O', 'vê o mapa como o token escolhido vê', 'mestre'], ['F', 'limpa a tela (só o mapa)'], ['Shift+Espaço', 'pausa o jogo', 'mestre'], ['Esc', 'solta o que está escolhido'], ['?', 'mostra esta lista']]]
   ];
   const atalhos = document.createElement('div');
   atalhos.className = 'sobreposto';

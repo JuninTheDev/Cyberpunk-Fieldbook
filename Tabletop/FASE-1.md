@@ -90,3 +90,6 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
   Das 39 provas da wiki, 35 passam; as 4 que falham falham igual no master, sem a mesa: `ensaio` (a munição e a
   Humanidade da ficha contra a do Foundry 14), `inventario` (o C158 no celular), `fluxo` (falta o
   `foundry-2077/.cache`, fora do git) e `sistema` (os PDFs, fora do git).
+- **O visual, onda 1 (2026-12-18, o M24 do ROADMAP):** os 11 consertos pequenos do relatório da equipe mesa-* (o alvo, a
+  vez, os atalhos, as cores, o painel, a Sorte, Levar todos, os avisos, a barra de HP, o toque longo e o registro do que
+  cobre o mapa). A prova `tests/cenarios/mesa-onda1.js` confere no Edge, com o mestre e uma jogadora.

@@ -146,7 +146,7 @@
       ${motivo ? `<p class="nota">${esc(motivo)}</p>` : ''}
       ${pode && tokens.length > 1 ? `<label class="campo">Quem pega <select data-quem>${tokens.map(token => `<option value="${esc(token.id)}"${token.id === quem ? ' selected' : ''}>${esc(token.nome)}</option>`).join('')}</select></label>` : ''}
       ${monte.aberto ? (itens.length || monte.eb ? `<ul class="inventario itens-lista">${lista}${monte.eb ? `<li><span class="figura">€$</span><span class="info"><b>${eb(monte.eb)}</b></span>${pode ? '<button class="botao pequeno" type="button" data-pegar-eb>Pegar</button>' : ''}</li>` : ''}</ul>` : '<p class="nota">Vazio.</p>') : ''}
-      ${pode && itens.length + (monte.eb ? 1 : 0) > 1 ? '<div class="nota-janela-acoes"><button class="botao pequeno" type="button" data-pegar-tudo>Pegar tudo</button></div>' : ''}
+      ${pode && itens.length + (monte.eb ? 1 : 0) > 1 ? '<div class="nota-janela-acoes"><button class="botao pequeno principal" type="button" data-pegar-tudo>Pegar tudo</button></div>' : ''}
       ${gm() ? htmlDoMestre(monte) : ''}`;
   }
   const htmlDeItemNovo = () => `<div class="campo-linha itens-novo"><label class="campo">Item do catálogo <input type="text" data-novo-item list="itens-catalogo" autocomplete="off" placeholder="Nome do item"></label><label class="campo">Quantos <input class="qtd" data-novo-qtd type="number" min="1" max="9999" value="1"></label><button class="botao vazado pequeno" type="button" data-novo-por>Pôr</button></div>`;

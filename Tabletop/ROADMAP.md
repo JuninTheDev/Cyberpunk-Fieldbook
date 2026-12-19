@@ -137,6 +137,23 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
   - **O link:** só de página da wiki (do endereço colado, fica o #). A imagem: PNG, JPEG, WebP ou SVG.
   - **Importação:** as 13 cenas do backup do Foundry não têm nenhuma nota, e o diário tinha 3 entradas, da trama antiga (saíram com ela). O importador não traz notas.
   - **Testado:** 3 testes e 18 mutações que caem, mais a conferência no Edge (o mestre põe e abre; a jogadora recebe o Mostrar a todos).
+- [~] **M24 · O visual e a organização da mesa** (sessão KouArt, 2026-12-18): o relatório da equipe mesa-* (4 especialistas e o juiz), com as telas, no artifact "Mesa da wiki: visual e organização". Três ondas:
+  - [x] **Onda 1, os consertos pequenos** (branch `kouart/mesa-onda1`):
+    1. o alvo padrão do ataque é do outro lado (o personagem mira o NPC, não o aliado ao lado), e o segundo tiro vai no mesmo alvo;
+    2. a vez: a tecla **.** e o botão na faixa da vez (o mestre passa e fica com o token da vez escolhido; o jogador encerra a dele, também no celular);
+    3. **H** esconde o token (o mestre, com um escolhido) e **Shift+H** recolhe o Painel Tático; a lista de atalhos com o **.**, o G, o O, o I e o Shift+H, e sem o C para o mestre;
+    4. as cores das contas sem o vermelho, o amarelo, o laranja e o verde (as cores que querem dizer algo na mesa); o mestre em osso; o token antigo muda junto;
+    5. o painel: a roda do mouse não mexe mais no HP, a Sorte e o MOVE não rolam, o DMG solto é só do mestre;
+    6. a Sorte no teste de perícia: o campo na bandeja e o clique na Sorte do painel, que arma +1 para o próximo teste ou ataque;
+    7. Abrir cena e Levar todos perguntam antes (com o nome das duas cenas e o combate);
+    8. o aviso: o título da aba e a vibração na vez e na pergunta da defesa, o foco no botão padrão da defesa, a faixa da vez lida pelo leitor de tela, e o cartão do ataque diz por que o alvo não esquivou;
+    9. a cor por função: o botão pequeno é neutro, o amarelo fica para a ação principal; a vez em amarelo e o escolhido em ciano no mapa;
+    10. a barra de HP só no token ferido (e no escolhido e no do mouse); no toque, segurar o dedo no vazio abre o menu do mapa em vez do ping; o teclado do celular não cobre a mesa (`interactive-widget`);
+    11. o registro do que cobre o mapa (`Mesa.obstaculo`), lido pelo `areaLivre`: as barras da onda 2 entram por ele.
+    - **Testado:** a suíte da mesa (176 testes), as provas `mesa`, `sessao` e a nova `mesa-onda1` (12 passos, o mestre e uma jogadora no Edge), e 26 mutações que caem (6 nos testes do servidor e 20 na prova do navegador).
+  - [ ] **Onda 2:** a barra do combate no alto, o painel compacto (96/112 px), o ataque colado ao painel, o Construir (a coluna de 13 ferramentas para 6, a Névoa fica), o celular sem a coluna, com o dock Chat/Ficha/Rolar/⋯.
+  - [ ] **Onda 3:** o Ctrl+K, os testes com o grupo e o acabamento.
+  - **Esperando o usuário:** os NPCs que se defendem sozinhos (o padrão), a granada num ponto do chão (a regra) e o botão Fim da sessão (mexe nas páginas da wiki).
 
 ## Fase 2: o que os módulos fazem hoje
 

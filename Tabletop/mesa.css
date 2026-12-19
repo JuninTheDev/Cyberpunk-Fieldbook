@@ -33,6 +33,13 @@ body:not(.mestre) .so-mestre, body:not(.jogador) .so-jogador { display: none !im
 .botao.perigo { background: var(--r); color: #0b0d0f; }
 .botao.vazado.perigo { background: transparent; color: var(--r); box-shadow: inset 0 0 0 1px var(--r); }
 .botao.pequeno { padding: 6px 10px; font-size: 11px; }
+/* A cor diz a função: amarelo só para a ação principal (os botões grandes e o .principal), vermelho para o que destrói,
+   ciano no contorno para as ações de apoio. O botão pequeno cheio é neutro (antes, dez amarelos brigavam na mesma tela). */
+.botao.pequeno:not(.vazado):not(.perigo):not(.principal) { background: var(--row); color: var(--tx); box-shadow: inset 0 0 0 1px var(--l); }
+.botao.pequeno:not(.vazado):not(.perigo):not(.principal):hover { box-shadow: inset 0 0 0 1px var(--mu); filter: none; }
+.botao:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+.vez.minha .botao.pequeno:not(.perigo) { background: #090b0c; color: var(--y); box-shadow: none; }
+input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(--c); }
 .botao:disabled { opacity: .45; cursor: default; }
 .link { background: none; border: 0; padding: 0; color: var(--c); font: 12px var(--lbl); text-decoration: underline; cursor: pointer; }
 input[type=text], input[type=number], input[type=search], select, textarea {
@@ -713,6 +720,8 @@ input.cresce { flex: 1; }
 #painel-tatico .pt-ficha.pt-sem { opacity: .45; }
 #painel-tatico .pt-ficha.pt-gasta .pt-ficha-valor { color: var(--pt-destaque); }
 #painel-tatico .pt-ficha.pt-alerta { border-color: rgba(var(--pt-acento2-rgb), .7); }
+#painel-tatico .pt-ficha.pt-armada { border-color: var(--pt-acento); background: rgba(var(--pt-acento-rgb), .16); }
+#painel-tatico .pt-ficha.pt-armada small { color: var(--pt-acento); }
 #painel-tatico .pt-ficha.pt-alerta small, #painel-tatico .pt-death small { color: var(--pt-acento2); }
 #painel-tatico button.pt-death:hover { border-color: var(--pt-acento2); background: rgba(var(--pt-acento2-rgb), .15); }
 #painel-tatico .pt-pulsa { animation: pt-pulso 1s ease-in-out infinite; }
@@ -723,6 +732,9 @@ input.cresce { flex: 1; }
 #painel-tatico .pt-stat:hover { border-color: var(--pt-acento); background: rgba(var(--pt-acento-rgb), .16); }
 #painel-tatico.pt-brilho .pt-stat:hover { box-shadow: 0 0 8px rgba(var(--pt-acento-rgb), .45); }
 #painel-tatico .pt-stat:hover b { color: var(--pt-acento); }
+#painel-tatico .pt-stat-fixo { display: flex; align-items: center; justify-content: center; cursor: default; }
+#painel-tatico .pt-stat-fixo:hover { border-color: rgba(var(--pt-acento-rgb), .2); background: rgba(var(--pt-acento-rgb), .05); box-shadow: none; }
+#painel-tatico .pt-stat-fixo:hover b { color: inherit; }
 #painel-tatico .pt-armas { min-width: 280px; max-width: 420px; justify-content: flex-start; }
 #painel-tatico .pt-armas-topo { display: flex; align-items: center; gap: 6px; color: var(--pt-apagado); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
 #painel-tatico .pt-titulo { color: var(--pt-acento); }

@@ -129,19 +129,20 @@
           roda(fora, cor, largura, -Math.PI / 2, -Math.PI / 2 + VOLTA * parte);
           ctx.globalAlpha = base;
         }
-        // A vez no combate: quatro arcos que giram em volta, e uma luz fraca por baixo.
+        // A vez no combate: quatro arcos amarelos que giram em volta (o amarelo é a cor da vez, como a faixa do topo), e uma
+        // luz fraca por baixo. O escolhido fica com o anel ciano (antes eram trocados: o amarelo parecia a vez).
         if (p.vez) {
           const giro = parado ? 0 : agora / 1400;
           const longe = fora + Math.max(g * 0.06, 4 * px);
           ctx.lineCap = 'round';
           for (let i = 0; i < 4; i += 1) {
             const a = giro + i * Math.PI / 2;
-            roda(longe, 'rgba(0, 255, 210, .22)', Math.max(g * 0.11, 8 * px), a, a + 0.95);
-            roda(longe, '#00ffd2', Math.max(g * 0.04, 3 * px), a, a + 0.95);
+            roda(longe, 'rgba(248, 239, 2, .22)', Math.max(g * 0.11, 8 * px), a, a + 0.95);
+            roda(longe, '#f8ef02', Math.max(g * 0.04, 3 * px), a, a + 0.95);
           }
           ctx.lineCap = 'butt';
         }
-        if (p.escolhido) { roda(r + g * 0.015, 'rgba(7, 9, 10, .7)', Math.max(g * 0.05, 4 * px)); roda(r + g * 0.015, '#f8ef02', Math.max(g * 0.028, 2 * px)); }
+        if (p.escolhido) { roda(r + g * 0.015, 'rgba(7, 9, 10, .7)', Math.max(g * 0.05, 4 * px)); roda(r + g * 0.015, '#00ffd2', Math.max(g * 0.028, 2 * px)); }
         if (token.morto) {
           const braco = r * 0.5;
           for (const [cor, largura] of [['rgba(7, 9, 10, .8)', Math.max(g * 0.11, 5 * px)], ['#ff3158', Math.max(g * 0.065, 3 * px)]]) {
@@ -163,7 +164,8 @@
       let baixo = y + r + Math.max(g * 0.05, 4 * px);
       const ferido = FERIMENTO[token.estado];
       if (ferido || p.vez) baixo += Math.max(g * 0.05, 4 * px);
-      if (token.hp && token.hp.max) {
+      // A barra de HP só no ferido (ou no escolhido e no do mouse, para conferir): dez barras cheias só faziam barulho.
+      if (token.hp && token.hp.max && (token.hp.atual < token.hp.max || p.escolhido || p.sobre)) {
         const largura = Math.max(r * 1.7, 26 * px);
         const fracao = Math.max(0, Math.min(1, token.hp.atual / token.hp.max));
         const alto = Math.max(g * 0.065, 5 * px);

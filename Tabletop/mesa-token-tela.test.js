@@ -41,6 +41,15 @@ test('o token: o corpo é feito uma vez, o ferimento fecha o arco, e o nome some
   assert.equal(desenhar({}, { estado: 'Mortalmente Ferido', morto: true }).arcos.length, 0);
   // A barra de HP nunca fica menor que 26 px na tela, e só existe para quem recebeu o HP.
   assert.ok(desenhar({ px: 4 }).barras[0][0] >= 26 * 4);
+  // Com o HP cheio, a barra só aparece no escolhido e no do mouse (dez barras cheias só faziam barulho).
+  assert.equal(desenhar({}, { hp: { atual: 40, max: 40 } }).barras.length, 0, 'HP cheio: sem barra');
+  for (const caso of [{ escolhido: true }, { sobre: true }]) assert.ok(desenhar(caso, { hp: { atual: 40, max: 40 } }).barras.length > 0, `HP cheio e ${JSON.stringify(caso)}: com barra`);
+  // As cores: o anel do escolhido é ciano, e os arcos da vez são amarelos (como a faixa da vez no topo).
+  const tracos = mudou => { tela.feitos.length = 0; desenhista.desenhar(token, 500, 500, { ...p, ...mudou }); return new Set(tela.feitos.filter(([nome]) => nome === 'stroke').map(([, , cor]) => cor)); };
+  const escolhido = tracos({ escolhido: true });
+  assert.ok(escolhido.has('#00ffd2') && !escolhido.has('#f8ef02'), `o escolhido: ${[...escolhido]}`);
+  const daVez = tracos({ vez: true });
+  assert.ok(daVez.has('#f8ef02') && !daVez.has('#00ffd2'), `a vez: ${[...daVez]}`);
   assert.equal(desenhar({}, { hp: undefined }).barras.length, 0);
   assert.equal(desenhar({ fantasma: true }).rotulos.length, 0, 'o fantasma do arrasto não tem nome nem barra');
 });

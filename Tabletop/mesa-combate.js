@@ -240,12 +240,15 @@ module.exports = function createCombat(ctx) {
     const numerosDoAlvo = numerosDe(campaignId, token);
     const ref = Number(numerosDoAlvo.stats.REF) || 0;
     const preso = Boolean(token.inconsciente || escudoDe || atrasDoCorpo);
-    const esquiva = R.podeEsquivar({ modo: registro.modo, ref, semPerna: (token.lesoes || []).some(nome => /perna desmembrada/i.test(nome)), preso });
+    const semPerna = (token.lesoes || []).some(nome => /perna desmembrada/i.test(nome));
+    const esquiva = R.podeEsquivar({ modo: registro.modo, ref, semPerna, preso });
+    // Por que não esquivou (o cartão do ataque mostra; antes, o jogador só via "aguentou" e não sabia por quê).
+    const semEsquiva = esquiva || registro.modo === 'supressivo' ? null : semPerna ? 'perna desmembrada' : token.inconsciente ? 'inconsciente' : escudoDe ? 'escudo humano' : atrasDoCorpo ? 'atrás de um corpo' : R.ehModoCorpo(registro.modo) ? null : `REF ${ref}: tiro só se esquiva com REF 8+`;
     const metros = distancia(scene, atacante, token);
     const alvo = {
       token: token.id, nome: token.nome, tipo: token.tipo, dono: token.dono || null, metros, opcoes: R.opcoesDeDefesa({ modo: registro.modo, esquiva }),
       dv: dvDoAlvo(registro, metros),
-      esquivaMedia: numerosDoAlvo.base('Evasion', 'DEX').valor + R.MEDIA_D10, escolha: null, defesa: null,
+      esquivaMedia: numerosDoAlvo.base('Evasion', 'DEX').valor + R.MEDIA_D10, escolha: null, defesa: null, ...(semEsquiva ? { semEsquiva } : {}),
       ...(escudoDe ? { escudoDe } : {}), ...(atrasDoCorpo ? { atrasDoCorpo } : {})
     };
     registro.alvos.push(alvo);
@@ -389,7 +392,8 @@ module.exports = function createCombat(ctx) {
       alvos: registro.alvos.map(alvo => ({
         token: alvo.token, nome: alvo.nome, tipo: alvo.tipo, dono: alvo.dono, metros: alvo.metros, dv: alvo.dv, escolha: alvo.escolha, defesa: alvo.defesa || null, acertou: alvo.acertou,
         multiplicador: alvo.multiplicador || null, dano: alvo.dano || null, ...(alvo.segundaChance ? { segundaChance: alvo.segundaChance } : {}), ...(alvo.redirecionado ? { redirecionado: true } : {}),
-        ...(alvo.escudoDe ? { escudoDe: alvo.escudoDe } : {}), ...(alvo.atrasDoCorpo ? { atrasDoCorpo: alvo.atrasDoCorpo, escudo: alvo.escudo || null } : {}), ...(alvo.derrubado ? { derrubado: alvo.derrubado } : {})
+        ...(alvo.escudoDe ? { escudoDe: alvo.escudoDe } : {}), ...(alvo.atrasDoCorpo ? { atrasDoCorpo: alvo.atrasDoCorpo, escudo: alvo.escudo || null } : {}), ...(alvo.derrubado ? { derrubado: alvo.derrubado } : {}),
+        ...(alvo.semEsquiva ? { semEsquiva: alvo.semEsquiva } : {})
       }))
     };
   }

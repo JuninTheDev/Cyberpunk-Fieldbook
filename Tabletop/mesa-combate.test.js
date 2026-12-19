@@ -98,6 +98,7 @@ test('tiro: o NPC com REF abaixo de 8 aguenta contra a DV; dano na armadura, abl
   assert.deepEqual([cartao.ataque.alvos[0].dv, cartao.ataque.alvos[0].acertou, cartao.ataque.alvos[0].dano.passou], [20, true, 5]);
   assert.equal(cartao.ataque.alvos[0].dano.hp, null, 'o HP do NPC não vai para os jogadores, nem pelo cartão');
   assert.equal(cartao.podeDesfazer, undefined, 'só o mestre desfaz');
+  assert.equal(cartao.ataque.alvos[0].semEsquiva, 'REF 6: tiro só se esquiva com REF 8+', 'o cartão diz por que o alvo não esquivou');
   assert.equal((await a.ultima()).ataque.alvos[0].dano.hp.depois, 30, 'o mestre vê o HP');
   // A ficha do personagem guarda a bala gasta.
   const doc = (await a.m.pedir(`/api/personagens/${a.ana.personagem.id}`, { cookie: a.ana.cookie })).json.personagem;
@@ -196,6 +197,7 @@ test('corpo a corpo: alcance de 2 m, o alvo sempre esquiva e a faca ignora metad
   assert.equal(golpe.status, 200, golpe.text);
   const cartao = await a.ultima();
   assert.deepEqual([cartao.ataque.modo, cartao.ataque.alvos[0].escolha, cartao.ataque.alvos[0].defesa.total], ['corpo', 'esquivar', 9]);
+  assert.equal(cartao.ataque.alvos[0].semEsquiva, undefined, 'no corpo a corpo, o REF baixo esquiva: nada a explicar');
   assert.deepEqual((await a.token(a.capanga)).hp, { atual: 33, max: 35 });
   // Briga: BODY 7 → 3d6, sem desconto na armadura.
   a.m.fila.push(9, 1, 6, 6, 6);
