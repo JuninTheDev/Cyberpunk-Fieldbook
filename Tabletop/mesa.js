@@ -249,7 +249,10 @@
     S.eu = data.eu;
     // O padrão por papel (só quando a pessoa ainda não escolheu neste aparelho): o jogador começa com a barra recolhida,
     // para ver o mapa; o mestre, com ela aberta.
-    if (!S.papelAplicado && S.eu) { S.papelAplicado = true; if (store.get('barra') === null && S.barraAberta !== barraDoPapel()) barraAberta(barraDoPapel(), { lembrar: false }); }
+    if (!S.papelAplicado && S.eu) {
+      S.papelAplicado = true;
+      if (store.get('barra') === null && S.barraAberta !== barraDoPapel()) barraAberta(barraDoPapel(), { lembrar: false });
+    }
     document.body.classList.toggle('mestre', gm());
     document.body.classList.toggle('jogador', !gm());
     S.campanhaInfo = data.campanha;
@@ -270,6 +273,7 @@
     if (tocador) { tocador.aplicar(S.audio); somMudou(); }
     carregarCena(data.cena);
     renderTudo();
+    if (chatFixo() && chatFlutua()) encherChatFixo(); // o chat fixado no canto, com o registro que chegou
     renderRegistro();
     renderDefesas();
   }
@@ -1254,6 +1258,9 @@
   //   fixo: o elemento é position: fixed (o offsetParent é null mesmo à vista); conta se tiver tamanho.
   const obstaculos = [
     { seletor: '#ferramentas', lado: 'esquerda' },
+    { seletor: '#construir', lado: 'esquerda' },
+    { seletor: '#zoom', lado: 'base' },
+    { seletor: '#dock', lado: 'base' },
     { seletor: '#pastilha', lado: 'topo' },
     { seletor: '#rodape', lado: 'base' },
     { seletor: '#painel', lado: 'direita', quando: () => !celular() },
@@ -2331,6 +2338,7 @@
       notas: ['Notas · J', 'Clique no mapa para pôr uma nota (um handout ou uma página da wiki); clique numa para editar e arraste para mover. Delete apaga. "Quem vê" decide se os jogadores veem o alfinete.'],
       net: ['Pontos de acesso da NET · K', 'Clique no mapa para pôr um ponto de acesso; clique num para escolher (a arquitetura, o alcance, quem pode conectar) e arraste para mover. Delete apaga. No Mover, o jogador clica no ponto para conectar.'],
       itens: ['Itens e baús · G', 'Clique no mapa para pôr itens, dinheiro ou um recipiente; clique num para ver, trancar, esconder e mudar. Arraste para mover. O jogador pega o que está a 4 m dele.'],
+      construir: ['Construir', 'Paredes, tiles, luzes, notas, pontos da NET e itens, numa coluna ao lado. As teclas W, T, L, J, K e G já abrem nela.'],
       'ver-como': ['Ver como · O', 'O mapa aparece com os olhos do token escolhido: a visão, a névoa e o que a pessoa dele já explorou. De novo, volta a ver tudo.'],
       centralizar: ['A cena inteira · 0', 'Enquadra o mapa e os tokens na tela.'],
       'meu-token': ['O seu token · C', 'Leva a tela até o seu token e escolhe ele.']
@@ -2340,8 +2348,21 @@
       if (titulo) botao.dataset.dica = `${titulo.toUpperCase()}\n${texto}`;
     }
   }
+  // Construir ▸: as ferramentas de montar o mapa ficam num 2º nível, que abre com o botão (ou já na ferramenta, pela tecla)
+  // e fica aberto até fechar. Fechar com uma delas escolhida volta ao Mover.
+  const DO_CONSTRUIR = new Set(['paredes', 'tiles', 'luzes', 'notas', 'net', 'itens']);
+  function construirAberto(aberto) {
+    if (!gm()) aberto = false;
+    $('#construir').hidden = !aberto;
+    $('[data-acao="construir"]').setAttribute('aria-expanded', String(aberto));
+    document.body.classList.toggle('construindo', aberto);
+    if (!aberto && DO_CONSTRUIR.has(S.ferramenta)) escolherFerramenta('mover');
+    redesenhar();
+  }
+  $('[data-acao="construir"]').addEventListener('click', () => construirAberto($('#construir').hidden));
   function escolherFerramenta(nome) {
     if (['nevoa', 'paredes', 'tiles', 'luzes', 'notas', 'net', 'itens'].includes(nome) && !gm()) return;
+    if (DO_CONSTRUIR.has(nome) && $('#construir').hidden) construirAberto(true);
     S.ferramenta = nome;
     for (const botao of $$('[data-ferramenta]')) botao.classList.toggle('ativa', botao.dataset.ferramenta === nome);
     canvas.className = nome === 'mover' ? '' : nome;
@@ -2400,6 +2421,10 @@
     op('parede.editar', { parede: S.paredeSel, ...TIPOS_DE_PAREDE[event.target.value] }).catch(() => {});
   });
   $('[data-acao="centralizar"]').addEventListener('click', enquadrar);
+  // O zoom pelos botões: no meio da área livre (a roda e a pinça continuam valendo onde o mouse está).
+  const zoomNoMeio = fator => { const livre = areaLivre(); zoomEm((livre.x0 + livre.x1) / 2, (livre.y0 + livre.y1) / 2, fator); };
+  $('[data-acao="afastar"]').addEventListener('click', () => zoomNoMeio(1 / 1.25));
+  $('[data-acao="aproximar"]').addEventListener('click', () => zoomNoMeio(1.25));
   $('[data-acao="meu-token"]').addEventListener('click', irAoMeuToken);
   for (const botao of $$('#nevoa-opcoes [data-modo]')) {
     botao.addEventListener('click', () => {
@@ -3031,6 +3056,7 @@
     limparSelos();
     posicionarPainelTatico();
     cortarPresenca(); // a barra muda a largura do rodapé
+    if (S.combate) cortarVez();
     redesenhar(); // o HUD do token volta para dentro da área livre
     if (lembrar) store.set('barra', aberta ? 'aberta' : 'recolhida');
   }
@@ -3109,6 +3135,26 @@
   // ≡ › Tela › Chat no canto desligado: com a barra recolhida, só as mensagens novas aparecem no canto (a caixa de escrever
   // fica na aba Chat). O ataque esperando a defesa continua lá.
   const chatNoCanto = () => store.get('tela:chat') !== '0';
+  // Fixar o chat (a onda 3 da rodada 2): o canto mostra o registro com rolagem e as mensagens não somem.
+  const chatFixo = () => store.get('tela:chatFixo') === '1';
+  function encherChatFixo() {
+    const lista = $('#chat-novas');
+    lista.innerHTML = S.registro.slice(-40).map(htmlEntrada).join('');
+    lista.scrollTop = lista.scrollHeight;
+  }
+  function fixarChat(fixo) {
+    store.set('tela:chatFixo', fixo ? '1' : '0');
+    aplicarChatFixo();
+  }
+  function aplicarChatFixo() {
+    const fixo = chatFixo();
+    document.body.classList.toggle('chat-fixo', fixo);
+    const botao = $('#chat-fixar');
+    botao.setAttribute('aria-pressed', String(fixo));
+    botao.textContent = fixo ? 'Soltar o chat' : 'Fixar o chat';
+    if (fixo && chatFlutua()) encherChatFixo(); else if (!fixo) $('#chat-novas').innerHTML = '';
+  }
+  $('#chat-fixar').addEventListener('click', () => fixarChat(!chatFixo()));
   function posicionarChat() {
     const flutua = chatFlutua();
     const caixa = $('#chat-caixa');
@@ -3116,19 +3162,22 @@
     if (caixa.parentElement !== destino) destino.append(caixa);
     $('#chat-flutuante').hidden = !flutua;
     if (!flutua) $('#chat-novas').innerHTML = '';
+    else if (chatFixo() && !$('#chat-novas').children.length) encherChatFixo();
   }
   const DURA_NO_CHAT = 9000;
   function mostrarNoChat(entrada) {
     const lista = $('#chat-novas');
     const seletor = `li[data-id="${CSS.escape(entrada.id)}"]`;
     const antes = lista.querySelector(seletor);
+    const noFim = lista.scrollTop + lista.clientHeight >= lista.scrollHeight - 8;
     if (antes) antes.outerHTML = htmlEntrada(entrada); else lista.insertAdjacentHTML('beforeend', htmlEntrada(entrada));
-    lista.querySelector(seletor).dataset.ate = entrada.pendente ? '' : String(Date.now() + DURA_NO_CHAT);
-    while (lista.children.length > 4) lista.firstElementChild.remove();
+    lista.querySelector(seletor).dataset.ate = entrada.pendente || chatFixo() ? '' : String(Date.now() + DURA_NO_CHAT);
+    while (lista.children.length > (chatFixo() ? 60 : 4)) lista.firstElementChild.remove();
+    if (chatFixo() && noFim) lista.scrollTop = lista.scrollHeight;
   }
   setInterval(() => {
     const lista = $('#chat-novas');
-    if (!lista.children.length || $('#chat-flutuante').matches(':hover')) return;
+    if (!lista.children.length || chatFixo() || $('#chat-flutuante').matches(':hover')) return;
     for (const li of [...lista.children]) {
       if (!li.dataset.ate || Number(li.dataset.ate) > Date.now() || li.classList.contains('saindo')) continue;
       li.classList.add('saindo');
@@ -3186,11 +3235,12 @@
     renderTela();
   });
   $('#tela-padrao').addEventListener('click', () => {
-    for (const chave of ['barra', 'painel:recolhido', 'tela:presenca', 'tela:chat']) store.tirar(chave);
+    for (const chave of ['barra', 'painel:recolhido', 'painel:linha', 'tela:presenca', 'tela:chat', 'tela:chatFixo']) store.tirar(chave);
     barraAberta(barraDoPapel(), { lembrar: false });
     renderPainelTatico();
     renderHud();
     aplicarTela();
+    aplicarChatFixo();
     renderTela();
   });
   document.addEventListener('pointerdown', event => { if (!$('#menu').hidden && !event.target.closest('#menu, #menu-abrir')) menuAberto(false); });
@@ -3630,6 +3680,7 @@
     const caixa = $('#defesas-mestre');
     const lista = gm() ? S.defesas.filter(doJogador) : [];
     caixa.hidden = !lista.length;
+    if (S.combate) renderVez(); // o número de defesas na barra do combate
     caixa.innerHTML = lista.map(defesa => `<div class="defesa-mestre"><span><b>${esc(defesa.alvoNome)}</b> decide a defesa (${esc(defesa.atacante)}, ${esc(defesa.arma)}, total ${defesa.total})</span>
       ${defesa.opcoes.map(escolha => `<button class="botao vazado pequeno" type="button" data-defesa-por="${esc(defesa.ataque)}|${esc(defesa.alvo)}|${escolha}">${{ esquivar: 'Esquivar', aguentar: 'Aguentar', concentrar: 'Concentrar' }[escolha]} por ele</button>`).join('')}</div>`).join('');
   }
@@ -3711,7 +3762,19 @@
     // Tático não aparece, e este era o único jeito).
     const passar = gm() ? '<button class="botao pequeno" type="button" data-vez="passar" title="Passa a vez (.)">Próximo ▶</button>'
       : atual.meu ? '<button class="botao pequeno" type="button" data-vez="passar" title="Encerra a sua vez (.)">Fim do turno</button>' : '';
-    faixa.innerHTML = `<span>${esc(atual.meu ? `Sua vez: ${atual.nome}` : `Vez de ${atual.nome}`)} · rodada ${c.rodada}${c.deathSave === atual.token ? ' · Death Save!' : ''}</span>${precisaDeathSave ? ' <button class="botao pequeno perigo" type="button" data-deathsave>Rolar o Death Save</button>' : ''}${passar}`;
+    // A barra do combate (a onda 3 da rodada 2), na linha da pastilha: a rodada, os retratos na ordem (a vez marcada), de
+    // quem é a vez, as defesas que o mestre espera e o Anterior/Próximo. Sem lugar, vira o chip "R2 · Vez de X" (o R2 abre a
+    // ordem embaixo).
+    const retratos = c.ordem.map(item => {
+      const imagem = item.imagem && /^[^'"()\\\s]+$/.test(item.imagem) ? `;--img:url('${esc(item.imagem)}')` : '';
+      return `<li class="vez-pessoa${item.token === c.vez ? ' atual' : ''}${item.meu ? ' meu' : ''}${item.morto ? ' morto' : ''}" style="--cor:${esc(item.cor || '#d8d2b8')}${imagem}" title="${esc(item.nome)} · iniciativa ${esc(String(item.iniciativa ?? '—'))}"><span>${imagem ? '' : esc(initials(item.nome))}</span></li>`;
+    }).join('');
+    const esperando = gm() ? S.defesas.filter(doJogador).length : 0;
+    const defesas = esperando ? `<button class="vez-defesas" type="button" data-vez="defesas" title="Abre o chat, onde ficam as defesas">${esperando} ${esperando === 1 ? 'defesa' : 'defesas'}</button>` : '';
+    const anterior = gm() ? '<button class="vez-anterior" type="button" data-vez="anterior" title="Volta a vez" aria-label="Voltar a vez">◀</button>' : '';
+    faixa.innerHTML = `<button class="vez-rodada" type="button" data-vez="lista" aria-expanded="${Boolean(S.vezLista)}" title="Rodada ${c.rodada}: a ordem do combate">R${c.rodada}</button><ol class="vez-ordem" aria-label="A ordem do combate">${retratos}</ol><span class="vez-texto">${esc(atual.meu ? `Sua vez: ${atual.nome}` : `Vez de ${atual.nome}`)}${c.deathSave === atual.token ? ' · Death Save!' : ''}</span>${precisaDeathSave ? ' <button class="botao pequeno perigo" type="button" data-deathsave>Rolar o Death Save</button>' : ''}${defesas}${anterior}${passar}`;
+    faixa.classList.toggle('vez-lista', Boolean(S.vezLista));
+    cortarVez();
     const chave = `${c.rodada}:${c.vez}`;
     // O mestre que passou a vez fica com o token da vez escolhido e no meio da tela.
     if (S.irParaAVez && S.vezAnterior !== chave && gm()) {
@@ -3732,9 +3795,23 @@
     }
   }
 
+  // A ordem de corte, 2º passo: a barra do combate que não cabe (ou encosta na pastilha) vira o chip.
+  function cortarVez() {
+    const faixa = $('#vez');
+    if (faixa.hidden) return;
+    faixa.classList.remove('junta');
+    const pastilha = $('#pastilha').getBoundingClientRect();
+    const caixa = faixa.getBoundingClientRect();
+    const ordem = faixa.querySelector('.vez-ordem');
+    const encosta = caixa.top < pastilha.bottom && caixa.left < pastilha.right + 8;
+    faixa.classList.toggle('junta', Boolean(ordem && ordem.scrollWidth > ordem.clientWidth + 1) || faixa.scrollWidth > faixa.clientWidth + 1 || encosta);
+  }
   $('#vez').addEventListener('click', event => {
     if (event.target.closest('[data-deathsave]') && S.combate && S.combate.deathSave) op('deathsave', { token: S.combate.deathSave }).catch(() => {});
     if (event.target.closest('[data-vez="passar"]')) passarVez();
+    if (event.target.closest('[data-vez="anterior"]')) op('combate.anterior').catch(() => {});
+    if (event.target.closest('[data-vez="defesas"]')) abrirAba('rolagens');
+    if (event.target.closest('[data-vez="lista"]')) { S.vezLista = !S.vezLista; renderVez(); }
   });
   // Passar a vez (o botão da faixa, o Próximo da aba Combate e a tecla .): o mestre passa para o próximo; o jogador só
   // encerra a vez dele (o servidor confere e recusa a vez que já passou).
@@ -4272,6 +4349,9 @@
   const NOME_DO_USO_CURTO = { equipado: 'Equipado', carregando: 'Carregado', guardado: 'Guardado' };
   const sinalDe = n => (n > 0 ? `+${n}` : String(n).replace('-', '−'));
   const painelRecolhido = () => celular() || (store.get('painel:recolhido') ?? (gm() ? '1' : '0')) === '1';
+  // Aberto, o painel fica numa linha de 56 px (a onda 3 da rodada 2): o retrato, o nome, o HP, a armadura, a Sorte, a arma
+  // com a munição, Atacar e Rolar. O ▴ abre o painel inteiro, que volta à linha pelo ▾.
+  const painelEmLinha = () => store.get('painel:linha') !== '0';
   const favoritasDe = id => { try { return JSON.parse(store.get(`painel:favoritas:${id}`) || '[]'); } catch { return []; } };
   // Quem aparece: o fixado, o token escolhido (o seu; o mestre, qualquer personagem ou NPC) ou o personagem do jogador.
   function quemNoPainel() {
@@ -4320,6 +4400,7 @@
     const antes = S.painel.mostra;
     S.painel.mostra = d ? d.id : null;
     if (!d) {
+      renderDock(null);
       el.innerHTML = '';
       el.className = 'pt-vazio';
       document.body.style.setProperty('--painel-alto', '0px');
@@ -4330,13 +4411,15 @@
     }
     const recolhido = painelRecolhido();
     const vista = vistaDoRetrato(d.retrato, d.estado, d.reserva, estilo.efeitos);
+    renderDock(d, vista);
     const marca = `${d.id}|${vista.src}|${vista.estado}`;
     const trocou = Boolean(S.painel.ultimoRetrato) && S.painel.ultimoRetrato !== marca;
     S.painel.ultimoRetrato = marca;
     const foco = document.activeElement && el.contains(document.activeElement) && document.activeElement.dataset.foco ? document.activeElement.dataset.foco : null;
-    el.innerHTML = recolhido ? htmlDoPainelRecolhido(d, vista) : htmlDoPainel(d, vista, estilo, trocou);
+    const linha = !recolhido && painelEmLinha();
+    el.innerHTML = recolhido ? htmlDoPainelRecolhido(d, vista) : linha ? htmlDoPainelLinha(d, vista) : htmlDoPainel(d, vista, estilo, trocou);
     for (const [chave, valor] of Object.entries(MP.variaveisDoEstilo(estilo))) el.style.setProperty(chave, valor);
-    el.className = [...MP.classesDoEstilo(estilo), `pt-ferimento-${ESTADO_CSS[d.estado]}`, ...(recolhido ? ['pt-recolhido'] : []), ...(meuTurno(d.token) ? ['pt-meu-turno'] : [])].join(' ');
+    el.className = [...MP.classesDoEstilo(estilo), `pt-ferimento-${ESTADO_CSS[d.estado]}`, ...(recolhido ? ['pt-recolhido'] : []), ...(linha ? ['pt-em-linha'] : []), ...(meuTurno(d.token) ? ['pt-meu-turno'] : [])].join(' ');
     if (foco) { const campo = el.querySelector(`[data-foco="${foco}"]`); if (campo) { campo.focus(); if (campo.type === 'search') campo.setSelectionRange(campo.value.length, campo.value.length); } }
     if (S.painel.busca) filtrarPericiasDoPainel();
     posicionarPainelTatico();
@@ -4348,7 +4431,10 @@
     if (!S.painel.mostra) return;
     const tela = canvas.getBoundingClientRect();
     const ferramentas = $('#ferramentas').offsetParent ? $('#ferramentas').getBoundingClientRect().right - tela.left : 0;
-    const barra = !celular() && $('#painel').offsetParent ? $('#painel').getBoundingClientRect().left - tela.left : canvas.clientWidth;
+    const zoom = $('#zoom');
+    // O zoom fica embaixo, à direita: o painel se centra no que sobra entre as ferramentas e ele.
+    const barra = Math.min(!celular() && $('#painel').offsetParent ? $('#painel').getBoundingClientRect().left - tela.left : canvas.clientWidth,
+      zoom && zoom.offsetParent ? zoom.getBoundingClientRect().left - tela.left - 8 : canvas.clientWidth);
     const estilo = estiloDoPainel();
     el.style.setProperty('--pt-largura-max', `${Math.max(360, Math.floor((barra - ferramentas - 24) / (estilo.escala / 100)))}px`);
     // Onde o jogador arrastou (dentro do mapa), ou na base, no meio da área livre.
@@ -4379,6 +4465,57 @@
     return `<div class="pt-casca pt-mini"><button type="button" class="pt-mini-botao" data-pt="recolher" title="${celular() ? 'Abrir a ficha' : 'Abrir o painel (Shift+H)'}">
       <span class="pt-mini-retrato">${vista.src ? `<img src="${esc(vista.src)}" alt="">` : esc(initials(d.nome))}</span>
       <span class="pt-mini-nome">${esc(d.nome)}</span>${hp ? `<span class="pt-mini-hp pt-estado-${ESTADO_CSS[d.estado]}">${ICONE.coracao} ${hp}</span>` : ''}<span class="pt-seta">▲</span></button></div>`;
+  }
+  // O dock do celular: o seu personagem (o retrato e o HP); o toque abre a ficha na folha de baixo.
+  function renderDock(d, vista) {
+    const lugar = $('#dock-painel');
+    if (!d) { lugar.innerHTML = ''; return; }
+    const hp = d.hp ? `${d.hp.atual}/${d.hp.max}` : '';
+    lugar.innerHTML = `<button type="button" class="dock-ficha" data-dock="ficha" title="Abrir a ficha"><span class="dock-retrato">${vista && vista.src ? `<img src="${esc(vista.src)}" alt="">` : esc(initials(d.nome))}</span><span class="dock-nome">${esc(d.nome)}</span>${hp ? `<b class="pt-estado-${ESTADO_CSS[d.estado]}">${hp}</b>` : ''}</button>`;
+  }
+  $('#dock').addEventListener('click', event => {
+    const botao = event.target.closest('button');
+    if (!botao) return;
+    const mais = $('#dock-mais');
+    const fecharMais = () => { mais.hidden = true; $('[data-dock="mais"]').setAttribute('aria-expanded', 'false'); };
+    if (botao.dataset.dock === 'mais') { mais.hidden = !mais.hidden; botao.setAttribute('aria-expanded', String(!mais.hidden)); return; }
+    fecharMais();
+    if (botao.dataset.dock === 'ficha') { const quem = quemNoPainel(); const d = quem && dadosDoPainel(quem); if (d && d.token) selecionar(d.token.id); abrirCartaoNaBarra(); return; }
+    if (botao.dataset.dock === 'chat' || botao.dataset.dock === 'rolar') { abrirAba('rolagens'); abrirPainel(true); if (botao.dataset.dock === 'rolar') bandejaAberta(true); return; }
+    if (botao.dataset.dockFerramenta) escolherFerramenta(botao.dataset.dockFerramenta);
+    if (botao.dataset.dockAcao === 'centralizar') enquadrar();
+    if (botao.dataset.dockAcao === 'meu-token') irAoMeuToken();
+  });
+  // A bolinha do Chat no dock segue a da aba.
+  new MutationObserver(() => {
+    const selo = $('#chat-selo');
+    $('#dock-selo').hidden = selo.hidden;
+    $('#dock-selo').classList.toggle('agora', selo.classList.contains('agora'));
+  }).observe($('#chat-selo'), { attributes: true, attributeFilter: ['hidden', 'class'] });
+  function htmlDoPainelLinha(d, vista) {
+    const hp = d.hp && d.hp.max ? d.hp : null;
+    const parte = hp ? Math.max(0, Math.min(100, Math.round((hp.atual / hp.max) * 100))) : 0;
+    const sp = d.sp && d.sp.corpo && d.sp.corpo.max ? d.sp.corpo : null;
+    const sorte = d.sorte && d.sorte.max ? d.sorte : null;
+    const armada = sorte ? sorteArmada(d) : 0;
+    const pips = sorte ? Array.from({ length: Math.min(sorte.max, 10) }, (_, i) => `<i class="${i < sorte.atual ? 'cheio' : ''}${i < armada ? ' armado' : ''}"></i>`).join('') : '';
+    const arma = d.token ? d.armas[0] : null;
+    const pente = arma && arma.pente && arma.pente.max ? arma.pente : null;
+    const podeAgir = d.mexeHp && d.token && !d.token.morto;
+    return `<div class="pt-casca pt-uma-linha">
+      <button type="button" class="pt-ul-retrato" data-pt="ficha" title="Abrir a ficha">${vista.src ? `<img src="${esc(vista.src)}" alt="">` : esc(initials(d.nome))}</button>
+      <span class="pt-ul-nome" title="${esc(d.nome)}">${esc(d.nome)}</span>
+      ${hp ? `<span class="pt-ul-hp pt-estado-${ESTADO_CSS[d.estado]}" title="HP · ${esc(vista.nomeDoEstado)}"><span class="pt-ul-barra"><i style="width:${parte}%"></i></span><b>${hp.atual}/${hp.max}</b></span>` : ''}
+      ${sp ? `<span class="pt-ul-sp" title="SP da armadura no corpo">SP ${sp.atual}</span>` : ''}
+      ${sorte ? `<button type="button" class="pt-ul-sorte" data-pt="sorte" title="Sorte ${sorte.atual}/${sorte.max}${armada ? ` · ${armada} no próximo teste` : ' · clique: soma um ponto ao próximo teste'}" aria-label="Sorte ${sorte.atual} de ${sorte.max}">${pips}</button>` : ''}
+      ${arma ? `<span class="pt-ul-arma" title="${esc(arma.nome)}${arma.dano ? ` · ${esc(arma.dano)}` : ''}">${esc(arma.nome)}${pente ? ` <b class="${pente.atual === 0 ? 'pt-sem-bala' : ''}">${pente.atual}/${pente.max}</b>` : ''}</span>` : ''}
+      ${arma && pente && pente.atual === 0 && podeAgir ? `<button type="button" class="pt-ul-botao" data-pt="recarregar" data-arma="${esc(arma.id)}" title="Recarregar">↻</button>` : ''}
+      ${arma && podeAgir ? `<button type="button" class="pt-ul-botao pt-ul-atacar" data-pt="atacar" data-arma="${esc(arma.id)}" title="Atacar com ${esc(arma.nome)}">Atacar</button>` : ''}
+      ${d.token && d.mexeHp ? '<button type="button" class="pt-ul-botao" data-pt="rolar" title="A bandeja de rolagem">Rolar</button>' : ''}
+      ${meuTurno(d.token) && (gm() || d.token.meu) ? '<button type="button" class="pt-ul-botao pt-ul-turno" data-pt="fimDoTurno" title="Passar a vez (.)">Fim do turno</button>' : ''}
+      <button type="button" class="pt-ul-seta" data-pt="expandir" title="Abrir o painel inteiro" aria-label="Abrir o painel inteiro">▴</button>
+      <button type="button" class="pt-ul-seta" data-pt="recolher" title="Recolher (Shift+H)" aria-label="Recolher o painel">▾</button>
+    </div>`;
   }
   function htmlDoPainel(d, vista, estilo, trocou) {
     const mostra = chave => !estilo.ocultos.includes(chave);
@@ -4417,6 +4554,7 @@
         ${d.token ? ferramenta('fixar', S.painel.fixo ? 'Soltar: o painel volta a seguir o token escolhido' : 'Fixar este personagem no painel', ICONE.alfinete, Boolean(S.painel.fixo)) : ''}
         ${d.ficha ? ferramenta('retrato', 'Retrato de cada estado', ICONE.retrato) : ''}
         ${ferramenta('estilo', 'Estilo do painel', ICONE.paleta, Boolean(S.estiloRascunho))}
+        ${ferramenta('linha', 'Numa linha', '▾')}
         ${ferramenta('recolher', 'Recolher (Shift+H)', '▼')}
       </span>
     </header>`;
@@ -4558,6 +4696,7 @@
       painelAberto(painelRecolhido());
       return;
     }
+    if (acao === 'expandir' || acao === 'linha') { store.set('painel:linha', acao === 'linha' ? '1' : '0'); renderPainelTatico(); renderHud(); return; }
     if (acao === 'ficha') { if (d.token) { selecionar(d.token.id); abrirCartaoNaBarra(); } else abrirAba('fichas'); return; }
     if (acao === 'retrato' && d.ficha) { abrirRetrato(d.ficha.id); return; }
     if (acao === 'estilo') { if (S.estiloRascunho) fecharEstilo(); else abrirEstilo(); return; }
@@ -5784,9 +5923,10 @@
   }
 
   new ResizeObserver(medirTela).observe(canvas);
-  new ResizeObserver(() => cortarPresenca()).observe(canvas);
+  new ResizeObserver(() => { cortarPresenca(); cortarVez(); }).observe(canvas);
   medirTela();
   aplicarTela();
+  aplicarChatFixo();
   barraAberta(store.get('barra') !== 'recolhida', { lembrar: false });
   abrirAba(store.get('aba') && document.querySelector(`.abas [data-aba="${store.get('aba')}"]`) ? store.get('aba') : 'rolagens', { expandir: false });
   if (document.fonts) document.fonts.load('600 12px Oxanium').then(redesenhar).catch(() => {});

@@ -178,7 +178,16 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     6. os avisos em 3 graus: o novo em osso, o que precisa de você em amarelo com um clarão de 480 ms; a âncora da tela limpa acende com o sussurro do mestre e pulsa na sua vez (parada com o movimento reduzido).
     - **Testado:** a suíte da mesa (179 testes), as provas `mesa`, `sessao`, `mesa-onda1`, `mesa-r2-onda0`, `mesa-r2-onda1` e a nova `mesa-r2-onda2` (o mestre, uma jogadora e uma terceira pessoa pelo canal de eventos), e 20 mutações que caem na prova nova.
     - **Não medido:** o custo do desfoque em quadros num notebook fraco (o relatório manda cair para 6 px ou .94 sem desfoque se pesar).
-  - [ ] **Onda 3:** a barra do combate na linha da pílula, o painel numa linha de 56 (abre para 112), o Construir ▸ com o zoom, o celular sem a coluna, o canto do chat fixo e a defesa como cartão.
+  - [x] **Onda 3, o espaço** (branch `kouart/mesa-r2-onda3`):
+    1. a barra do combate na linha da pílula, com 40 px: a rodada, os retratos na ordem (o da vez com o anel amarelo), "Sua vez" ou "Vez de X", o chip "N defesas" do mestre (abre o chat) e o ◀ do mestre; sem lugar (ou encostando na pílula), os retratos saem e o "R1 ▾" abre a ordem numa lista;
+    2. o painel numa linha de 56 px: o retrato (abre a ficha), o HP, o SP do corpo, os pips de Sorte, a primeira arma com o pente, Atacar, Rolar e o Fim do turno; o ▴ abre o painel inteiro que já existia (no lugar do de 112 px do relatório, para não ter três tamanhos) e o ▾ dele volta à linha; lembrado no aparelho;
+    3. o Construir ▸: a coluna do mestre fica com 6 botões (Mover, Régua, Áreas, Ping, Névoa e Construir); paredes, tiles, luzes, notas, NET, itens e o Ver como abrem num 2º nível ao lado; a tecla de cada uma (W, T…) já abre nele, e fechar volta ao Mover; o zoom (−, +, a cena inteira e o seu token) embaixo, à esquerda da barra; o − e o + só para o mestre (a jogadora tem a roda e a pinça);
+    4. o celular sem a coluna: o dock embaixo (60 px mais a área segura) com o seu personagem e o HP (abre a ficha), o Chat (com a bolinha), o Rolar e o ⋯ (Mover, Régua, Áreas, Ping, a cena inteira e o seu token); a vez no meio da largura toda, os avisos acima do dock;
+    5. o chat fixo: "Fixar o chat" no canto deixa o registro com rolagem (as últimas 40, até 60), que não some; lembrado no aparelho, e o Restaurar o padrão solta;
+    6. a defesa como cartão: embaixo, acima do painel, sem escurecer o mapa, com a moldura amarela; no celular, a largura toda com botões de 56 px.
+    - **Testado:** a suíte da mesa (179 testes), as provas `mesa`, `sessao`, `mesa-onda1` (o passo do painel abre o inteiro pelo ▴ antes de conferir), `mesa-r2-onda0`, `mesa-r2-onda1`, `mesa-r2-onda2` e a nova `mesa-r2-onda3`, e 21 mutações que caem nas provas.
+    - **A contagem do juiz (1366, explorando, só o mapa):** o mestre com 20 controles (a meta era 20); a jogadora com 25 (a meta era 15). A caixa do chat no canto fica para a jogadora (a barra dela começa recolhida, e sem a caixa ela não teria onde escrever).
+  - [ ] **Para a jogadora chegar a 15 controles:** as abas Combate, Token e Áudio dela (o volume no ≡ › Tela, o ataque e as condições fora da aba Token). Não feito na onda 3.
   - [ ] **Onda 4, Copiar para ▸ outra campanha:** uma cópia independente (a mídia copiada), sem os personagens, a área explorada e os desenhos dos jogadores, com ids novos e o estado de jogo zerado.
   - **Fora:** várias mesas dentro da mesma campanha (a onda 5 do relatório), pela escolha do usuário.
 

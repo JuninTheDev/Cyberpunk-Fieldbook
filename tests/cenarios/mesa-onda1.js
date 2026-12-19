@@ -215,7 +215,10 @@ module.exports = async ({ edge, r }) => {
 
     // ---------------- 4. O painel ----------------
     await r.passo('o painel: a roda não muda o HP, a Sorte e o MOVE não rolam, o DMG é só do mestre', async () => {
+      // Desde a onda 3 da rodada 2, o painel abre numa linha: o ▴ abre o inteiro, que este passo confere.
       await edgeAna.evaluate(`(() => { Mesa.selecionar(${js(tVex)}); return true; })()`);
+      await ate(edgeAna, `!!document.querySelector('#painel-tatico .pt-uma-linha [data-pt="expandir"]')`);
+      await edgeAna.evaluate(`document.querySelector('#painel-tatico [data-pt="expandir"]').click(), true`);
       await ate(edgeAna, `!!document.querySelector('#painel-tatico .pt-grade-stats')`);
       const hpAntes = await edgeAna.evaluate(`Mesa.S.tokens.get(${js(tVex)}).hp.atual`);
       await edgeAna.evaluate(`(() => { const barra = document.querySelector('#painel-tatico .pt-hp-barra'); if (barra) for (let i = 0; i < 4; i += 1) barra.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true })); return !!barra; })()`);
@@ -225,6 +228,8 @@ module.exports = async ({ edge, r }) => {
       await edgeAna.shot('painel');
       // O painel do mestre começa recolhido: abre para conferir e recolhe de novo.
       await edge.evaluate(`(() => { Mesa.selecionar(${js(tVex)}); const mini = document.querySelector('#painel-tatico .pt-mini [data-pt="recolher"]'); if (mini) mini.click(); return !!mini; })()`);
+      await ate(edge, `!!document.querySelector('#painel-tatico .pt-uma-linha [data-pt="expandir"]')`);
+      await edge.evaluate(`document.querySelector('#painel-tatico [data-pt="expandir"]').click(), true`);
       await ate(edge, `!!document.querySelector('#painel-tatico .pt-grade-stats')`);
       await ate(edge, `/Vex/.test(document.querySelector('#painel-tatico .pt-nome')?.textContent || '')`);
       const dmgDoMestre = await edge.evaluate(`document.querySelectorAll('#painel-tatico [data-pt="dano"]').length`);

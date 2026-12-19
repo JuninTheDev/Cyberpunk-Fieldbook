@@ -59,7 +59,7 @@ body.minha-vez .tela-limpa-voltar { color: var(--m-vez); box-shadow: var(--m-som
 @media (pointer: coarse) { .tela-limpa-voltar { width: 44px; height: 44px; } }
 body:not(.tela-limpa) .tela-limpa-voltar { display: none; }
 body.tela-limpa { --barra: 0px; }
-body.tela-limpa :is(.pastilha, .ferramentas, .rodape, .painel, .nevoa-opcoes, .hud, .menu, #painel-tatico, #barra-cenas) { display: none; }
+body.tela-limpa :is(.pastilha, .ferramentas, .zoom, .dock, .rodape, .painel, .nevoa-opcoes, .hud, .menu, #painel-tatico, #barra-cenas) { display: none; }
 /* O que fura: as mensagens (sem a caixa de escrever), o Painel Tático na sua vez e as defesas que o mestre espera. */
 body.tela-limpa .chat-flutuante .chat-caixa { display: none; }
 body.tela-limpa.minha-vez #painel-tatico:not(.pt-vazio) { display: block; }
@@ -88,7 +88,8 @@ body.tela-limpa #defesas-mestre { position: absolute; left: 60px; top: 12px; z-i
   .menu-token, .menu-token.grade { position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 72vh; z-index: 12; padding: 4px 4px calc(8px + env(safe-area-inset-bottom)); }
   .menu-token button, .menu-token a { min-height: 44px; }
   .menu-token kbd { display: none; }
-  .topo-meio { top: 60px; left: calc(50% + 26px); max-width: calc(100% - 70px); }
+  /* Sem a coluna de ferramentas (o dock da onda 3), a vez fica no meio da largura toda. */
+  .topo-meio { top: 60px; left: 50%; max-width: calc(100% - 16px); }
   .pausa { flex-wrap: wrap; justify-content: center; gap: 4px 12px; text-align: center; }
   .pausa .botao, .tela-limpa-voltar, .aviso.com-acao .botao, .menu-acoes .botao { min-height: 40px; }
   .atalhos-grupos { grid-template-columns: minmax(0, 1fr); }

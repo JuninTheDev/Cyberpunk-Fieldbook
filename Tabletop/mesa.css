@@ -111,7 +111,7 @@ label { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; lett
 .mesa-outra-aba { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--l); color: var(--tx); text-decoration: none; }
 .mesa-outra-aba:hover, .mesa-outra-aba:focus-visible { border-color: var(--c); color: var(--c); }
 /* O rodapé (canto de baixo, como a lista de jogadores do Foundry): a conexão, quem está na mesa e o som. */
-.rodape { position: absolute; left: 12px; bottom: 12px; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100% - var(--barra) - 24px); }
+.rodape { position: absolute; left: 12px; bottom: 12px; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100% - var(--barra) - 160px); }
 .rodape .ligacao { padding: 4px 8px; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border: 1px solid transparent; }
 .presenca { display: flex; flex-wrap: wrap; gap: 4px; }
 .presenca span { font: 12px var(--lbl); padding: 4px 8px; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border-left: 3px solid var(--cor, var(--c)); white-space: nowrap; }
@@ -150,6 +150,18 @@ body.sem-presenca .rodape .presenca { display: none; }
 .ferramentas button.ativa { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); color: var(--c); background: linear-gradient(rgba(0, 255, 210, .12), rgba(0, 255, 210, .12)), var(--m-vidro); }
 .ferramentas button[data-dica]::after { content: attr(data-dica); position: absolute; left: calc(100% + 8px); top: 0; z-index: 8; width: max-content; max-width: 280px; padding: 7px 10px; background: var(--p); border: 1px solid var(--l); border-left: 2px solid var(--y); font: 12px/1.45 var(--lbl); color: var(--tx); text-align: left; white-space: pre-line; pointer-events: none; opacity: 0; transform: translateX(-4px); transition: opacity .12s ease .3s, transform .12s ease .3s; }
 .ferramentas button[data-dica]:hover::after, .ferramentas button[data-dica]:focus-visible::after { opacity: 1; transform: none; }
+/* Construir ▸ (só o mestre): o 2º nível ao lado da coluna, do alto dela; as opções da ferramenta vão mais para a direita. */
+.construir { position: absolute; left: calc(100% + 6px); top: 0; display: grid; gap: 4px; align-content: start; }
+.construir[hidden], body.jogador .construir { display: none; }
+.construir-abrir[aria-expanded="true"] { color: var(--c); box-shadow: var(--m-sombra-peca), inset -2px 0 0 var(--c); }
+body.construindo .nevoa-opcoes { left: 108px; }
+/* O zoom, embaixo à direita do mapa (com a barra recolhida, ao lado do chat do canto). */
+.zoom { position: absolute; right: calc(var(--barra) + 12px); bottom: 12px; z-index: 4; display: flex; gap: 4px; }
+body.barra-recolhida .zoom { right: calc(var(--barra) + 344px); }
+.zoom button { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border: 0; color: var(--tx); cursor: pointer; }
+.zoom button:hover, .zoom button:focus-visible { color: var(--c); }
+.zoom svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+@media (pointer: coarse) { .zoom button { width: 44px; height: 44px; } }
 @media (hover: none) { .ferramentas button[data-dica]::after { display: none; } }
 .nevoa-opcoes { position: absolute; left: 60px; top: 64px; z-index: 2; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border: 1px solid transparent; padding: 10px 12px; display: grid; gap: 8px; }
 .nevoa-opcoes label { display: flex; align-items: center; gap: 8px; }
@@ -193,10 +205,29 @@ body.sem-presenca .rodape .presenca { display: none; }
 .segmentado button { flex: 1; padding: 6px 12px; background: var(--w); border: 1px solid var(--l); font: 12px var(--lbl); text-transform: uppercase; cursor: pointer; }
 .segmentado button + button { border-left: 0; }
 .segmentado button.ativo { background: var(--c); color: #071010; border-color: var(--c); }
-.vez { position: absolute; top: 12px; left: calc((100% - var(--barra)) / 2); transform: translateX(-50%); width: max-content; max-width: calc(100% - var(--barra) - 420px); z-index: 2; padding: 7px 16px; background: rgba(15, 19, 20, .95); border: 1px solid var(--c); font: 700 13px var(--ui); text-transform: uppercase; letter-spacing: .06em; clip-path: var(--cut-s); }
-.vez.minha { background: var(--y); color: #090b0c; border-color: var(--y); }
-.vez.perigo { border-color: var(--r); }
-.vez .botao { margin-left: 8px; vertical-align: middle; }
+/* A barra do combate, na linha da pastilha (40 de altura): a rodada, os retratos na ordem (a vez com o anel amarelo), de
+   quem é a vez, as defesas que o mestre espera e o Anterior/Próximo. Na sua vez, amarela. Sem lugar, vira o chip
+   "R2 · Vez de X": os retratos saem, e o R2 os abre embaixo. */
+.vez { position: absolute; top: 12px; left: calc((100% - var(--barra)) / 2); transform: translateX(-50%); width: max-content; max-width: calc(100% - var(--barra) - 420px); min-height: 40px; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 4px; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); font: 700 13px var(--ui); text-transform: uppercase; letter-spacing: .06em; clip-path: var(--cut-s); }
+.vez[hidden] { display: none; }
+.vez.minha { background: var(--y); color: #090b0c; backdrop-filter: none; }
+.vez.perigo { box-shadow: var(--m-sombra-peca), inset 0 0 0 2px var(--r); }
+.vez .botao { flex: none; }
+.vez-rodada { flex: none; height: 32px; min-width: 36px; padding: 0 6px; background: rgba(241, 240, 223, .08); border: 0; color: inherit; font: 12px var(--lbl); cursor: pointer; }
+.vez.minha .vez-rodada { background: rgba(9, 11, 12, .14); }
+.vez-ordem { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.vez-pessoa span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--cor, var(--o)); background: var(--row) var(--img, none) center / cover no-repeat; color: var(--tx); font: 700 11px var(--ui); letter-spacing: 0; }
+.vez-pessoa.atual span { box-shadow: 0 0 0 2px var(--w), 0 0 0 4px var(--m-vez); }
+.vez.minha .vez-pessoa.atual span { box-shadow: 0 0 0 2px var(--y), 0 0 0 4px #090b0c; }
+.vez-pessoa.morto span { opacity: .4; filter: grayscale(1); }
+.vez-texto { flex: none; white-space: nowrap; padding: 0 4px; }
+.vez-defesas { flex: none; height: 28px; padding: 0 8px; background: none; border: 1px dashed var(--m-vez); color: var(--m-vez); font: 12px var(--lbl); cursor: pointer; }
+.vez-anterior { flex: none; width: 28px; height: 28px; padding: 0; background: rgba(241, 240, 223, .08); border: 0; color: inherit; cursor: pointer; }
+.vez-rodada:hover, .vez-anterior:hover, .vez-defesas:hover { filter: brightness(1.25); }
+.vez.junta .vez-ordem { display: none; }
+.vez.junta .vez-rodada::after { content: ' ▾'; }
+.vez.junta.vez-lista .vez-ordem { display: flex; position: absolute; top: calc(100% + 6px); left: 0; padding: 4px; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); }
+.vez.junta.vez-lista { clip-path: none; overflow: visible; }
 .vazio { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--mu); padding: 30px; font-size: 15px; pointer-events: none; }
 .vazio b { display: block; color: var(--tx); font-size: 18px; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .06em; }
 .dica { position: absolute; right: calc(var(--barra) + 12px); bottom: 12px; z-index: 1; font: 11px var(--lbl); color: var(--mu); background: rgba(11, 13, 15, .8); padding: 4px 8px; pointer-events: none; max-width: calc(100% - var(--barra) - 380px); }
@@ -264,9 +295,14 @@ body.sem-presenca .rodape .presenca { display: none; }
 .dano-mestre > .campo-linha { margin-top: 8px; flex-wrap: wrap; align-items: center; }
 #tela.alvo { cursor: crosshair; }
 /* Defesa: a pergunta do ataque */
-.defesa-fundo { background: rgba(5, 7, 8, .72); }
-.caixa.defesa { border-top-color: var(--r); width: min(440px, 100%); }
-.caixa.defesa h2 { color: var(--r); }
+/* A defesa como cartão (a onda 3 da rodada 2): embaixo, no meio do mapa e acima do painel, sem escurecer a tela (o
+   atacante continua à vista). Precisa de você agora: o contorno amarelo. */
+.sobreposto.defesa-fundo { background: none; pointer-events: none; place-items: end center; padding: 16px calc(var(--barra) + 16px) calc(var(--painel-topo, 0px) + 12px) 16px; }
+.defesa-fundo .caixa.defesa { pointer-events: auto; width: min(560px, 100%); box-shadow: var(--m-sombra-janela), inset 0 0 0 1px var(--m-vez); }
+.defesa-fundo .opcoes-defesa { grid-auto-flow: column; grid-auto-columns: 1fr; }
+@media (max-width: 820px) { .sobreposto.defesa-fundo { padding: 0; } .defesa-fundo .caixa.defesa { width: 100%; } .defesa-fundo .opcoes-defesa { grid-auto-flow: row; } .defesa-fundo .opcoes-defesa .botao { min-height: 56px; } }
+.caixa.defesa { border-top-color: var(--m-vez); width: min(440px, 100%); }
+.caixa.defesa h2 { color: var(--m-vez); }
 .opcoes-defesa { display: grid; gap: 8px; }
 .opcoes-defesa .botao { display: grid; gap: 3px; text-align: left; padding: 12px 14px; font-size: 14px; }
 .opcoes-defesa .botao small { font: 11px var(--lbl); text-transform: none; letter-spacing: 0; opacity: .85; }
@@ -297,6 +333,12 @@ body.sem-presenca .rodape .presenca { display: none; }
 .registro.chat-novas { flex: none; min-height: 0; overflow: hidden; }
 .registro.chat-novas li { background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); animation: entra .2s ease-out; transition: opacity .5s ease; }
 .chat-novas li.saindo { opacity: 0; }
+/* O chat fixado no canto: o registro opaco com rolagem (240 px), e o Fixar/Soltar no alto. */
+.chat-fixo-topo { display: flex; justify-content: flex-end; }
+.chat-fixar { padding: 3px 8px; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border: 0; color: var(--mu); font: 11px var(--lbl); text-transform: uppercase; letter-spacing: .06em; cursor: pointer; }
+.chat-fixar:hover, .chat-fixar:focus-visible, .chat-fixar[aria-pressed="true"] { color: var(--c); }
+body.chat-fixo .registro.chat-novas { max-height: 240px; overflow-y: auto; padding: 6px; background: var(--m-opaco); box-shadow: var(--m-sombra-peca); }
+body.chat-fixo .registro.chat-novas li { background: var(--w); backdrop-filter: none; box-shadow: none; animation: none; }
 .chat-novas li.sistema { padding: 6px 10px; }
 body.barra-recolhida .dica { right: calc(var(--barra) + 344px); max-width: calc(100% - var(--barra) - 680px); }
 .registro li.desfeito { opacity: .55; }
@@ -858,6 +900,30 @@ input.cresce { flex: 1; }
 #painel-tatico .pt-mini-hp { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
 #painel-tatico .pt-seta { font-size: 9px; color: var(--pt-apagado); }
 
+/* Numa linha (a onda 3 da rodada 2): 56 px, vidro, o retrato de 40 e o que se usa a toda hora; o ▴ abre o painel inteiro. */
+#painel-tatico .pt-uma-linha { align-items: center; gap: 10px; height: 56px; max-width: min(860px, var(--pt-largura-max, 860px)); padding: 0 6px 0 8px; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border-bottom: 2px solid var(--pt-acento); white-space: nowrap; }
+#painel-tatico .pt-ul-retrato { flex: none; width: 40px; height: 40px; overflow: hidden; border: 1px solid var(--pt-linha); color: var(--pt-acento); font-weight: 700; }
+#painel-tatico .pt-ul-retrato img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+#painel-tatico .pt-ul-nome { min-width: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; color: var(--pt-acento); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+#painel-tatico .pt-ul-hp { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+#painel-tatico .pt-ul-barra { width: 90px; height: 8px; background: rgba(241, 240, 223, .12); }
+#painel-tatico .pt-ul-barra i { display: block; height: 100%; background: currentColor; }
+#painel-tatico .pt-ul-sp { color: var(--pt-apagado); font: 12px var(--lbl); }
+#painel-tatico .pt-ul-sorte { gap: 3px; height: 28px; padding: 0 4px; }
+#painel-tatico .pt-ul-sorte i { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--pt-apagado); }
+#painel-tatico .pt-ul-sorte i.cheio { background: var(--o); border-color: var(--o); }
+#painel-tatico .pt-ul-sorte i.armado { background: var(--y); border-color: var(--y); }
+#painel-tatico .pt-ul-arma { min-width: 0; max-width: 200px; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+#painel-tatico .pt-ul-arma .pt-sem-bala { color: var(--m-alerta); }
+#painel-tatico .pt-ul-botao { flex: none; height: 32px; padding: 0 10px; border: 1px solid var(--pt-linha); font: 700 12px var(--ui); text-transform: uppercase; letter-spacing: .05em; }
+#painel-tatico .pt-ul-botao:hover { border-color: var(--c); color: var(--c); }
+#painel-tatico .pt-ul-atacar { background: var(--y); border-color: var(--y); color: #090b0c; }
+#painel-tatico .pt-ul-atacar:hover { color: #090b0c; filter: brightness(1.1); }
+#painel-tatico .pt-ul-turno { border-color: var(--y); color: var(--y); }
+#painel-tatico .pt-ul-seta { flex: none; width: 26px; height: 32px; color: var(--pt-apagado); font-size: 12px; }
+#painel-tatico .pt-ul-seta:hover { color: var(--c); }
+#painel-tatico.pt-meu-turno .pt-uma-linha { box-shadow: var(--m-sombra-peca), inset 0 0 0 1px var(--m-vez); }
+
 /* Compacto e sem animação */
 #painel-tatico.pt-compacto .pt-barra { gap: 3px; padding: 4px 10px 5px 8px; }
 #painel-tatico.pt-compacto .pt-sub { display: none; }
@@ -874,6 +940,29 @@ input.cresce { flex: 1; }
 .chat-flutuante { bottom: calc(12px + var(--painel-alto, 0px)); }
 .avisos { bottom: calc(var(--avisos-baixo, 16px) + var(--painel-alto, 0px)); }
 @media (max-width: 820px) { #painel-tatico { display: none; } }
+/* O dock do celular (a onda 3 da rodada 2): embaixo, a largura toda, 60 px mais a área segura. A coluna de ferramentas e o
+   zoom saem (Mover é o padrão; a régua, as áreas, o ping e o enquadrar ficam no ⋯; a pinça dá o zoom). */
+.dock { display: none; }
+@media (max-width: 820px) {
+  .ferramentas, .zoom { display: none !important; }
+  .dock { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; align-items: center; gap: 6px; height: calc(60px + env(safe-area-inset-bottom)); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: var(--m-opaco); box-shadow: 0 -1px 0 rgba(241, 240, 223, .1); }
+  .dock > button { position: relative; flex: none; width: 56px; height: 48px; display: grid; place-items: center; align-content: center; gap: 2px; padding: 0; background: none; border: 0; color: var(--tx); font: 10px var(--lbl); text-transform: uppercase; letter-spacing: .04em; }
+  .dock > button[aria-expanded="true"] { color: var(--c); }
+  .dock svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .dock .selo { position: absolute; top: 4px; right: 12px; }
+  .dock .selo.agora { background: var(--m-vez); }
+  .dock-painel { flex: 1; min-width: 0; }
+  .dock-ficha { display: flex; align-items: center; gap: 8px; width: 100%; height: 48px; padding: 0 8px 0 0; background: none; border: 0; color: var(--tx); text-align: left; }
+  .dock-retrato { flex: none; display: grid; place-items: center; width: 44px; height: 44px; overflow: hidden; border: 1px solid var(--l); color: var(--c); font: 700 13px var(--ui); }
+  .dock-retrato img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+  .dock-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 13px var(--ui); }
+  .dock-ficha b { flex: none; font: 700 13px var(--ui); }
+  .dock-mais { position: absolute; right: 8px; bottom: calc(100% + 6px); display: grid; min-width: 200px; padding: 4px; background: var(--m-opaco); box-shadow: var(--m-sombra-janela); }
+  .dock-mais[hidden] { display: none; }
+  .dock-mais button { min-height: 44px; padding: 0 12px; background: none; border: 0; color: var(--tx); font: 500 15px var(--ui); text-align: left; }
+  .rodape { bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .avisos { bottom: calc(72px + env(safe-area-inset-bottom)); }
+}
 
 /* ---------- O estilo do painel: a alça, a posição livre e a janela ---------- */
 #painel-tatico.pt-posicao-livre { transform: scale(var(--pt-escala, 1)); transform-origin: top left; }

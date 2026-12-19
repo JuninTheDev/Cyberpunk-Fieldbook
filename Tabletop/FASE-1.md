@@ -104,3 +104,7 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
   opaca), o vermelho fora dos avisos da tela, o ≡ › Tela com 4 chaves e o Restaurar, a jogadora começando com a barra
   recolhida, a presença que vira o chip "N na mesa" sem lugar e a âncora da tela limpa com o pior aviso. A prova
   `tests/cenarios/mesa-r2-onda2.js` confere no Edge.
+- **O visual, rodada 2, onda 3 (2026-12-19, o M25):** o espaço: a barra do combate com os retratos na linha da pílula
+  (junta sem lugar), o painel numa linha de 56 px (o ▴ abre o inteiro), o Construir ▸ com as 7 de montar num 2º nível e o
+  zoom embaixo, o chat fixo no canto, a defesa como cartão sem escurecer o mapa e, no celular, o dock no lugar da coluna.
+  A prova `tests/cenarios/mesa-r2-onda3.js` confere no Edge.
