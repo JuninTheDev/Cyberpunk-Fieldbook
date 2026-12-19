@@ -163,7 +163,12 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     4. a bolinha de algo novo em osso (era vermelha, a cor do dano); amarela quando é com você agora (o sussurro do mestre, a sua vez);
     5. a tela limpa: a âncora à vista (36 px, 44 no toque, no canto de cima, o vidro a .82) com as mensagens que chegaram; furam a tela limpa as mensagens do chat (sem a caixa), as defesas que o mestre espera e, na sua vez, o Painel Tático.
     - **Testado:** a suíte da mesa (179 testes), as provas `mesa`, `sessao`, `mesa-onda1` e a nova `mesa-r2-onda0` (o mestre e duas jogadoras), e 18 mutações que caem (7 nos testes do servidor e 11 na prova do navegador).
-  - [ ] **Onda 1, duas campanhas abertas:** a campanha e a aba por aba do navegador (o endereço e o sessionStorage), o título da aba com a campanha e a cena, a campanha na pílula para quem joga em duas, o som com uma aba dona, a lista de mesas no ≡.
+  - [x] **Onda 1, duas campanhas abertas** (branch `kouart/mesa-r2-onda1`):
+    1. a campanha e a aba da barra por aba do navegador: o endereço e o `sessionStorage`, com o `localStorage` como o padrão de uma aba nova; as pastas do diário e os grupos de NPC abertos por campanha;
+    2. o título da aba com a campanha e a cena; o nome da campanha na pastilha, só para quem joga em duas ou mais, abrindo o menu;
+    3. as Mesas no menu (no lugar do seletor de campanha): a desta aba marcada, as outras com Abrir aqui e ↗;
+    4. o som numa aba só, pelo `BroadcastChannel`: a do último Tocar aqui, ou a que começou primeiro; a outra no volume zero, no ponto certo, com "♪ tocando em: … · Tocar aqui"; a dona que fecha passa o som; a aba que volta à vista confere quem ainda está aberto.
+    - **Testado:** a suíte da mesa (179 testes), as provas `mesa`, `sessao`, `mesa-onda1`, `mesa-r2-onda0` e a nova `mesa-r2-onda1` (o mestre com duas abas no mesmo Edge e uma jogadora), e 17 mutações que caem na prova nova. A prova achou um defeito: o estado inicial da página aplicava o som sem avisar as outras abas.
   - [ ] **Onda 2, a discreta:** o vidro só nas peças pequenas, o ≡ › Tela (até 4 chaves, a Tela limpa e o Restaurar), o padrão por papel (o jogador começa com a barra recolhida), a ordem de corte e os avisos em 3 graus.
   - [ ] **Onda 3:** a barra do combate na linha da pílula, o painel numa linha de 56 (abre para 112), o Construir ▸ com o zoom, o celular sem a coluna, o canto do chat fixo e a defesa como cartão.
   - [ ] **Onda 4, Copiar para ▸ outra campanha:** uma cópia independente (a mídia copiada), sem os personagens, a área explorada e os desenhos dos jogadores, com ids novos e o estado de jogo zerado.

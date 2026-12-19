@@ -19,6 +19,7 @@
         <button id="menu-abrir" class="pastilha-menu" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu" title="Menu">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="sr">Menu</span>
         </button>
+        <button id="pastilha-campanha" class="pastilha-campanha" type="button" title="As mesas das suas campanhas" hidden></button>
         <div class="topo-cena">
           <select id="cena-ver" class="topo-campo" aria-label="Cena que você está vendo" hidden></select>
           <button id="cena-ativar" class="botao vazado pequeno" type="button" title="Levar todos os jogadores para esta cena" hidden>Levar todos</button>
@@ -28,7 +29,7 @@
       </div>
       <div id="menu" class="menu" role="dialog" aria-label="Menu da mesa" hidden>
         <a class="marca" href="/" title="Voltar para a wiki"><span>NIGHT CITY</span> <b>FIELDBOOK</b></a>
-        <label class="campo">Campanha <select id="campanha" class="topo-campo" hidden></select><span id="campanha-nome" class="campanha-chip"></span></label>
+        <div class="campo"><span id="mesas-titulo">Campanha</span><span id="campanha-nome" class="campanha-chip"></span><ul id="mesas" class="mesas" hidden></ul></div>
         <button id="conta" class="botao vazado pequeno" type="button" hidden></button>
         <p class="nota atalhos"><b>B</b> barra lateral · <b>0</b> a cena inteira · <b>C</b> o seu token · <b>?</b> todos os atalhos</p>
       </div>

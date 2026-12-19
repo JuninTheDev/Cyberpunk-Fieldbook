@@ -71,6 +71,21 @@ label { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; lett
 .marca b { color: var(--y); }
 .campanha-chip { justify-self: start; font: 12px var(--lbl); padding: 3px 8px; border: 1px solid currentColor; color: var(--c); white-space: nowrap; text-transform: none; }
 .campanha-chip:empty { display: none; }
+/* A campanha na pastilha (quem joga em duas ou mais): osso, em caixa alta, com o › antes da cena. Abre o menu. */
+.pastilha-campanha { flex: none; max-width: 160px; padding: 0 2px 0 4px; background: none; border: 0; color: var(--o); font: 700 13px var(--ui); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.pastilha-campanha::after { content: ' ›'; color: var(--mu); }
+.pastilha-campanha:hover { color: var(--c); }
+.pastilha-campanha[hidden] { display: none; }
+/* As mesas no menu: a desta aba marcada; as outras abrem aqui ou noutra aba. */
+.mesas { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.mesas[hidden] { display: none; }
+.mesa-linha { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 6px; border-left: 2px solid transparent; }
+.mesa-linha.atual { border-left-color: var(--c); background: rgba(0, 255, 210, .06); }
+.mesa-nome { flex: 1; min-width: 0; color: var(--tx); font: 600 13px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mesa-aqui { color: var(--mu); font: 11px var(--lbl); text-transform: uppercase; letter-spacing: .04em; }
+.mesa-linha .botao { text-decoration: none; }
+.mesa-outra-aba { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--l); color: var(--tx); text-decoration: none; }
+.mesa-outra-aba:hover, .mesa-outra-aba:focus-visible { border-color: var(--c); color: var(--c); }
 /* O rodapé (canto de baixo, como a lista de jogadores do Foundry): a conexão, quem está na mesa e o som. */
 .rodape { position: absolute; left: 12px; bottom: 12px; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100% - var(--barra) - 24px); }
 .rodape .ligacao { padding: 4px 8px; background: rgba(15, 19, 20, .92); border: 1px solid var(--l); }
@@ -482,6 +497,12 @@ body.barra-recolhida .abas-recolher svg { transform: rotate(180deg); }
 /* O botão do rodapé: o que toca (abre a aba Áudio) ou "Ligar o som", quando o navegador segurou. */
 .som { max-width: 240px; padding: 4px 9px; background: rgba(15, 19, 20, .92); border: 1px solid var(--l); color: var(--c); font: 12px var(--lbl); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .som:hover { border-color: var(--c); }
+/* O som toca noutra aba da mesa: neutro, com o Tocar aqui no texto. */
+.som.calado { max-width: 340px; display: inline-flex; gap: 8px; color: var(--mu); border-style: dashed; }
+.som[hidden] { display: none; }
+.som.calado .som-onde { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.som.calado .som-aqui { flex: none; color: var(--c); font-weight: 700; }
+.som.calado:hover { color: var(--tx); }
 .som.bloqueado { background: var(--y); border-color: var(--y); color: #090b0c; font-weight: 700; animation: chama 1.6s ease-in-out infinite; }
 @keyframes chama { 50% { box-shadow: 0 0 0 4px rgba(248, 239, 2, .25); } }
 /* O quadro do YouTube, no canto de cima do palco. Minimizado, o vídeo some da tela e a música continua. */

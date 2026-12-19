@@ -16,9 +16,27 @@
   const hora = iso => { try { return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
   const sinal = value => (value < 0 ? `− ${Math.abs(value)}` : `+ ${value}`);
   const woundClass = estado => ({ 'Sem ferimentos': 'ileso', 'Levemente Ferido': 'leve', 'Gravemente Ferido': 'grave', 'Mortalmente Ferido': 'mortal' })[estado] || '';
+  // O que este navegador guarda, com o prefixo "mesa:", em três alcances (a mesa de duas campanhas aberta ao mesmo tempo,
+  // uma em cada aba do navegador, sem uma mudar a outra):
+  //   · da aba do navegador: a campanha e a aba da barra, no sessionStorage; o localStorage fica como o padrão de uma aba
+  //     nova (e da que recarrega sem nada, como antes);
+  //   · da campanha: as pastas abertas do diário e os grupos de NPC abertos, em "mesa:<campanha>:…", lendo o de antes;
+  //   · o resto é da pessoa neste aparelho (a barra, o painel, o volume, o cursor).
+  const DA_ABA = new Set(['campanha', 'aba']);
+  const DA_CAMPANHA = new Set(['diarioPastas', 'npcsAbertos']);
+  const lerDe = (onde, key) => { try { return onde().getItem(`mesa:${key}`); } catch { return null; } };
+  const gravarEm = (onde, key, value) => { try { onde().setItem(`mesa:${key}`, value); } catch { /* sem armazenamento */ } };
+  const local = () => localStorage;
+  const daSessao = () => sessionStorage;
+  // A campanha desta aba antes de a página saber as campanhas da pessoa (o endereço manda).
+  const campanhaDaAba = () => new URLSearchParams(location.search).get('campanha') || lerDe(daSessao, 'campanha') || lerDe(local, 'campanha') || '';
+  const chaveDe = key => (DA_CAMPANHA.has(key) ? `${S.campanha || campanhaDaAba()}:${key}` : key);
   const store = {
-    get: key => { try { return localStorage.getItem(`mesa:${key}`); } catch { return null; } },
-    set: (key, value) => { try { localStorage.setItem(`mesa:${key}`, value); } catch { /* sem armazenamento */ } }
+    get: key => (DA_ABA.has(key) ? lerDe(daSessao, key) ?? lerDe(local, key) : DA_CAMPANHA.has(key) ? lerDe(local, chaveDe(key)) ?? lerDe(local, key) : lerDe(local, key)),
+    set: (key, value) => {
+      if (DA_ABA.has(key)) gravarEm(daSessao, key, value);
+      gravarEm(local, chaveDe(key), value);
+    }
   };
 
   const canvas = $('#tela');
@@ -244,7 +262,7 @@
     S.estiloDaMesa = data.estiloDaMesa || null;
     if (S.retrato && !fichaDoPersonagem(S.retrato.id)) fecharRetrato();
     S.audio = data.audio || null;
-    if (tocador) tocador.aplicar(S.audio);
+    if (tocador) { tocador.aplicar(S.audio); somMudou(); }
     carregarCena(data.cena);
     renderTudo();
     renderRegistro();
@@ -3172,11 +3190,23 @@
     const chip = $('#campanha-nome');
     chip.textContent = info.nome || '';
     chip.style.color = info.cor || '';
-    chip.hidden = S.campanhas.length > 1;
-    const escolha = $('#campanha');
-    escolha.hidden = S.campanhas.length < 2;
-    if (!escolha.hidden) {
-      escolha.innerHTML = S.campanhas.map(item => `<option value="${esc(item.id)}"${item.id === S.campanha ? ' selected' : ''}>${esc(item.nome)}</option>`).join('');
+    // Quem joga em duas campanhas ou mais: o nome da campanha na pastilha ("MORANA › Beco") e, no menu, as mesas de
+    // cada uma, para abrir aqui ou noutra aba (cada aba fica com a sua).
+    const varias = S.campanhas.length > 1;
+    chip.hidden = varias;
+    $('#mesas-titulo').textContent = varias ? 'Mesas' : 'Campanha';
+    const pastilha = $('#pastilha-campanha');
+    pastilha.hidden = !varias || !info.nome;
+    pastilha.textContent = info.nome || '';
+    const lista = $('#mesas');
+    lista.hidden = !varias;
+    if (varias) {
+      lista.innerHTML = S.campanhas.map(item => {
+        const endereco = `/mesa?campanha=${encodeURIComponent(item.id)}`;
+        const acoes = item.id === S.campanha ? '<small class="mesa-aqui">aqui</small>'
+          : `<a class="botao vazado pequeno" href="${esc(endereco)}">Abrir aqui</a><a class="mesa-outra-aba" href="${esc(endereco)}" target="_blank" rel="noopener" title="Abrir noutra aba" aria-label="Abrir ${esc(item.nome)} noutra aba">↗</a>`;
+        return `<li class="mesa-linha${item.id === S.campanha ? ' atual' : ''}" data-campanha="${esc(item.id)}"><span class="mesa-nome">${esc(item.nome)}</span>${acoes}</li>`;
+      }).join('');
     }
     const ver = $('#cena-ver');
     ver.hidden = !gm() || !S.cenas.length;
@@ -3200,7 +3230,8 @@
       conta.textContent = 'Sair';
     }
   }
-  $('#campanha').addEventListener('change', event => { S.campanha = event.target.value; store.set('campanha', S.campanha); history.replaceState(null, '', comCampanha('/mesa')); S.cenaVista = null; iniciar(); });
+  // O nome da campanha na pastilha abre o menu, com a lista das mesas.
+  $('#pastilha-campanha').addEventListener('click', () => $('#menu-abrir').click());
   $('#cena-ver').addEventListener('change', event => op('cena.ver', { cena: event.target.value === S.cenaAtiva ? null : event.target.value }).catch(() => {}));
   // Levar todos para outra cena tira os jogadores da que estão vendo: pergunta antes (um clique errado trocava a mesa de
   // todo mundo no meio da cena).
@@ -3480,7 +3511,9 @@
   // Chamar a atenção de quem está noutra aba ou com o celular no bolso: o título da aba ganha o aviso (até voltar para a
   // mesa) e o celular vibra. null tira o aviso.
   function tituloDaPagina() {
-    document.title = `${S.alerta ? `▶ ${S.alerta} · ` : ''}${S.cena ? `${S.cena.nome} · ` : ''}Mesa · Night City Fieldbook`;
+    // A campanha no título separa duas abas da mesa ("Morana · Beco atrás do clube · Mesa").
+    const campanha = (S.campanhaInfo && S.campanhaInfo.nome) || '';
+    document.title = `${S.alerta ? `▶ ${S.alerta} · ` : ''}${campanha ? `${campanha} · ` : ''}${S.cena ? `${S.cena.nome} · ` : ''}Mesa`;
   }
   function chamarAtencao(texto) {
     S.alerta = texto && document.hidden ? texto : null;
@@ -5203,9 +5236,68 @@
   document.addEventListener('pointerdown', liberarSom, true);
   document.addEventListener('keydown', liberarSom, true);
 
+  // ---------------- Uma aba toca o som ----------------
+  // A mesa aberta em duas abas (duas campanhas, ou a mesma duas vezes) tocaria as duas trilhas por cima uma da outra. As
+  // abas combinam pelo BroadcastChannel: das que têm som tocando, toca a do último "Tocar aqui"; sem clique, a que começou
+  // primeiro. As outras ficam no volume zero, no ponto certo, e o botão do som diz onde toca, com o Tocar aqui.
+  // Sem pulso (a aba de fundo quase não roda): a aba avisa ao sair, e a que volta à vista pergunta quem ainda está aberto.
+  const SOM = { id: Math.random().toString(36).slice(2), canal: null, outras: new Map(), clique: 0, inicio: 0, conferindo: null };
+  try { SOM.canal = new BroadcastChannel('mesa:som'); } catch { SOM.canal = null; }
+  const temSom = () => Boolean(tocador) && CANAIS.some(canal => { const estado = tocador.estado(canal); return Boolean(estado.alvo) && !estado.pausado; });
+  const minhaAba = () => ({ id: SOM.id, nome: (S.campanhaInfo && S.campanhaInfo.nome) || 'outra mesa', tem: temSom(), clique: SOM.clique, inicio: SOM.inicio });
+  const avisarAbas = tipo => { if (SOM.canal) SOM.canal.postMessage({ tipo, ...minhaAba() }); };
+  const ganhaDe = (a, b) => (a.clique !== b.clique ? a.clique > b.clique : a.inicio !== b.inicio ? a.inicio < b.inicio : a.id < b.id);
+  function donaDoSom() {
+    let dona = null;
+    for (const aba of [minhaAba(), ...SOM.outras.values()]) if (aba.tem && (!dona || ganhaDe(aba, dona))) dona = aba;
+    return dona;
+  }
+  function combinarSom() {
+    if (!tocador) return;
+    const dona = donaDoSom();
+    tocador.calar(Boolean(dona) && dona.id !== SOM.id);
+    renderSom();
+  }
+  // O som desta aba começou ou parou: as outras ficam sabendo.
+  function somMudou() {
+    const tem = temSom();
+    if (tem !== Boolean(SOM.inicio)) { SOM.inicio = tem ? Date.now() : 0; avisarAbas('estado'); }
+    combinarSom();
+  }
+  function tocarAqui() {
+    SOM.clique = Date.now();
+    avisarAbas('estado');
+    combinarSom();
+    if (tocador.bloqueado) tocador.liberar();
+  }
+  if (SOM.canal) {
+    SOM.canal.addEventListener('message', ({ data }) => {
+      if (!data || data.id === SOM.id) return;
+      if (SOM.conferindo) SOM.conferindo.add(data.id);
+      if (data.tipo === 'saiu') SOM.outras.delete(data.id);
+      else SOM.outras.set(data.id, { id: String(data.id), nome: String(data.nome || ''), tem: Boolean(data.tem), clique: Number(data.clique) || 0, inicio: Number(data.inicio) || 0 });
+      if (data.tipo === 'quem') avisarAbas('estado');
+      combinarSom();
+    });
+    window.addEventListener('pagehide', () => avisarAbas('saiu'));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      const responderam = new Set();
+      SOM.conferindo = responderam;
+      avisarAbas('quem');
+      setTimeout(() => {
+        if (SOM.conferindo !== responderam) return;
+        SOM.conferindo = null;
+        for (const id of [...SOM.outras.keys()]) if (!responderam.has(id)) SOM.outras.delete(id);
+        combinarSom();
+      }, 600);
+    });
+    avisarAbas('quem');
+  }
+
   function receberAudio(data) {
     S.audio = data;
-    if (tocador) tocador.aplicar(data);
+    if (tocador) { tocador.aplicar(data); somMudou(); }
     renderAudio();
     renderSom();
     if (gm()) renderCenaPainel();
@@ -5215,14 +5307,20 @@
     const botao = $('#som');
     if (!tocador) { botao.hidden = true; return; }
     const tocando = CANAIS.map(canal => tocador.estado(canal)).filter(estado => estado.alvo);
-    const segurado = tocador.bloqueado && tocando.some(estado => !estado.pausado);
+    // Calada: o som toca noutra aba da mesa (a dona); o botão diz qual e passa o som para esta.
+    const dona = tocador.calado ? donaDoSom() : null;
+    const segurado = !dona && tocador.bloqueado && tocando.some(estado => !estado.pausado);
     botao.hidden = !tocando.length;
     botao.classList.toggle('bloqueado', segurado);
+    botao.classList.toggle('calado', Boolean(dona));
     const principal = tocando.find(estado => !estado.pausado) || tocando[0];
-    botao.textContent = segurado ? '♪ Ligar o som' : principal ? `♪ ${principal.alvo.faixa.nome}${principal.pausado ? ' (pausada)' : ''}` : '';
-    botao.title = segurado ? 'O navegador só toca som depois de um clique na página' : 'Áudio: o que toca e o seu volume';
+    // O nome da outra campanha encurta; o Tocar aqui fica inteiro.
+    if (dona) botao.innerHTML = `<span class="som-onde">♪ tocando em: ${esc(dona.nome)}</span><b class="som-aqui">Tocar aqui</b>`;
+    else botao.textContent = segurado ? '♪ Ligar o som' : principal ? `♪ ${principal.alvo.faixa.nome}${principal.pausado ? ' (pausada)' : ''}` : '';
+    botao.title = dona ? 'O som toca noutra aba da mesa. Clique para tocar nesta.' : segurado ? 'O navegador só toca som depois de um clique na página' : 'Áudio: o que toca e o seu volume';
   }
   $('#som').addEventListener('click', () => {
+    if (tocador && tocador.calado) { tocarAqui(); return; }
     if (tocador && tocador.bloqueado) { tocador.liberar(); return; }
     abrirAba('audio');
     abrirPainel(true);
@@ -5612,6 +5710,12 @@
     S.campanhas = eu.campanhas || [];
     const pedida = S.campanha || new URLSearchParams(location.search).get('campanha') || store.get('campanha');
     S.campanha = (S.campanhas.find(item => item.id === pedida) || S.campanhas[0] || {}).id || '';
+    // A campanha fica no endereço desta aba: recarregar volta a ela, mesmo com outra campanha aberta noutra aba.
+    if (S.campanha) {
+      store.set('campanha', S.campanha);
+      const endereco = new URL(location.href);
+      if (endereco.searchParams.get('campanha') !== S.campanha) { endereco.searchParams.set('campanha', S.campanha); history.replaceState(history.state, '', endereco); }
+    }
     // O mesa-entrada.js confere se a mesa da campanha é aqui ou no Foundry, e explica quando não dá para entrar.
     if (window.MesaEntrada && !await window.MesaEntrada.podeEntrar(pedida)) return;
     if (!S.campanha) { aviso('Você não joga em nenhuma campanha.', 'erro'); return; }
@@ -5635,6 +5739,8 @@
     ganchos, teclas, telaParaMundo, dentro, raioDe, podeMover, fazerPing, encaixarCanto, meioLivre, celular, abrirPainel, abrirCartaoNaBarra, abrirNota, renderNotaOpcoes, iniciais: initials,
     S, $, $$, esc, gm, op, aviso, store, redesenhar, grade, ctx, canvas, config,
     ao, extras, alvo: fn => alvos.push(fn), renderFichas, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
+    // O som desta aba (a prova das duas abas confere qual toca).
+    somDaAba: () => ({ calado: Boolean(tocador && tocador.calado), tem: temSom(), dona: (donaDoSom() || {}).nome || null, outras: SOM.outras.size, ganho: tocador ? tocador.estado('musica').ganho : null }),
     abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, obstaculo, verComo
   };
   window.mesaVerComo.ligar(window.Mesa);

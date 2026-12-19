@@ -97,3 +97,6 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
   ciano e o violeta; o que só a campanha vê não vaza para quem está na mesa de outra; o escolhido em ciano; a bolinha em
   osso (amarela só quando é com você); a tela limpa com a âncora à vista e o que precisa furar. A prova
   `tests/cenarios/mesa-r2-onda0.js` confere no Edge.
+- **O visual, rodada 2, onda 1 (2026-12-19, o M25):** a mesa de duas campanhas aberta ao mesmo tempo, uma em cada aba:
+  a campanha e a aba da barra por aba do navegador, o título e a pastilha com a campanha, as Mesas no menu e o som numa
+  aba só. A prova `tests/cenarios/mesa-r2-onda1.js` confere no Edge (o mestre com duas abas e uma jogadora).

@@ -3,6 +3,8 @@
 //   · arquivo (MP3, OGG…): num <audio>;
 //   · vídeo do YouTube: no player do YouTube (a API de iframe, pelo youtube-nocookie), no quadro do canto da tela;
 //   · o volume de cada canal é de quem ouve; o da faixa, do mestre;
+//   · calar(true) deixa tudo no volume zero e continuando no ponto certo: com a mesa aberta em duas abas, só uma toca
+//     (a página combina qual), e a outra volta a soar no ponto em que os outros estão;
 //   · o navegador só deixa tocar som depois que a pessoa clica na página: até lá, o tocador fica "bloqueado" e a página
 //     mostra o botão de ligar o som.
 // Nada aqui decide o que toca: a música acabou, o tocador avisa (aoTerminar), e a página do mestre pede a próxima.
@@ -42,6 +44,7 @@
   function criar({ caixa, aoTerminar = () => {}, aoErro = () => {}, aoMudar = () => {} }) {
     let desvio = 0;
     let bloqueado = false;
+    let calado = false;
     const canais = {};
     for (const nome of CANAIS) canais[nome] = { nome, alvo: null, nivel: 0.8, fonte: null, chave: '', audio: null, yt: null, ytPronto: null, avisado: '', conferir: null };
 
@@ -73,7 +76,7 @@
       c.avisado = marca;
       aoTerminar(c.nome, c.alvo);
     }
-    const volumeDe = c => Math.min(1, (c.alvo ? c.alvo.faixa.volume : 0) * c.nivel);
+    const volumeDe = c => (calado ? 0 : Math.min(1, (c.alvo ? c.alvo.faixa.volume : 0) * c.nivel));
 
     // ---------------- Arquivo ----------------
     function elementoDe(c) {
@@ -240,9 +243,16 @@
       if (c.fonte === 'arquivo' && c.audio) c.audio.volume = ganho(volumeDe(c));
       if (c.fonte === 'youtube' && c.yt && c.yt.setVolume && c.chave) c.yt.setVolume(Math.round(100 * volumeDe(c)));
     }
+    function calar(valor) {
+      if (calado === Boolean(valor)) return;
+      calado = Boolean(valor);
+      for (const c of Object.values(canais)) volume(c.nome, c.nivel);
+      aoMudar();
+    }
     function estado(nome) {
       const c = canais[nome];
-      return { alvo: c.alvo, posicao: posicaoAlvo(c), duracao: duracaoDe(c), pausado: Boolean(c.alvo && pausado(c.alvo)), fonte: c.fonte, nivel: c.nivel };
+      // ganho: o volume que o <audio> tem agora (zero na aba calada).
+      return { alvo: c.alvo, posicao: posicaoAlvo(c), duracao: duracaoDe(c), pausado: Boolean(c.alvo && pausado(c.alvo)), fonte: c.fonte, nivel: c.nivel, ganho: c.fonte === 'arquivo' && c.audio ? c.audio.volume : null };
     }
     // A posição escorrega (a aba ficou em segundo plano, a rede engasgou): confere de tempos em tempos.
     setInterval(() => {
@@ -251,7 +261,7 @@
         if (c.fonte === 'youtube') acertarYoutube(c);
       }
     }, 3000);
-    return { aplicar, liberar, volume, estado, get bloqueado() { return bloqueado; } };
+    return { aplicar, liberar, volume, estado, calar, get bloqueado() { return bloqueado; }, get calado() { return calado; } };
   }
 
   // Os vídeos de uma playlist do YouTube (até 200; o mix "RD…" também), por um player escondido, como o yt-jukebox:
