@@ -12,6 +12,20 @@
   --lbl: 'Share Tech Mono', Consolas, monospace;
   --cut: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
   --cut-s: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+  /* A peça discreta (a rodada 2 do visual, o relatório da equipe mesa-*): o que flutua no mapa é VIDRO escuro com
+     desfoque e uma sombra dupla no lugar da moldura (o fio de 1 px some no mapa escuro; quem separa é a sombra). O vidro
+     a .82 é o mínimo para texto no mapa claro (o texto em 9,9:1, o texto 2 em 5:1). Só as peças pequenas: a barra aberta
+     e as janelas continuam opacas (ler o registro no vidro é pior). */
+  --m-vidro: rgba(11, 13, 15, .82); --m-vidro-sem-blur: rgba(11, 13, 15, .94); --m-desfoque: blur(12px) saturate(1.2);
+  --m-opaco: rgba(18, 22, 24, .97);
+  --m-sombra-peca: 0 0 0 1px rgba(0, 0, 0, .45), 0 4px 16px rgba(0, 0, 0, .5);
+  --m-sombra-janela: 0 0 0 1px rgba(0, 0, 0, .5), 0 12px 32px rgba(0, 0, 0, .55);
+  /* Os avisos em 3 graus: o novo é osso; o que precisa de você agora é amarelo (a vez, a defesa, o sussurro do mestre);
+     o que deu errado é laranja. O vermelho é do inimigo, do dano e do que destrói, nunca um aviso da tela; o violeta, do
+     que é privado (o sussurro, o segredo, o que só o mestre vê). */
+  --m-vez: var(--y); --m-alerta: #ff9f40; --m-privado: #8f7bff; --m-osso: var(--o);
+  --m-abre: 180ms; --m-fecha: 120ms; --m-curva-abre: cubic-bezier(.2, .8, .2, 1); --m-curva-fecha: cubic-bezier(.4, 0, 1, 1);
+  --m-clarao: 480ms;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -53,7 +67,7 @@ label { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; lett
 
 /* ---------------- O que flutua sobre o mapa: a pastilha, o menu e o rodapé ---------------- */
 /* A pastilha (canto de cima): o menu e a cena. Para o mestre, a cena que ele vê e "Levar todos". */
-.pastilha { position: absolute; left: 12px; top: 12px; z-index: 5; display: flex; align-items: center; gap: 6px; max-width: calc(100% - var(--barra) - 24px); padding: 4px 8px 4px 4px; background: rgba(15, 19, 20, .92); border: 1px solid var(--l); }
+.pastilha { position: absolute; left: 12px; top: 12px; z-index: 5; display: flex; align-items: center; gap: 6px; max-width: calc(100% - var(--barra) - 24px); padding: 4px 8px 4px 4px; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border: 1px solid transparent; }
 .pastilha-menu { flex: none; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; background: none; border: 1px solid transparent; color: var(--tx); cursor: pointer; }
 .pastilha-menu:hover, .pastilha-menu[aria-expanded="true"] { border-color: var(--c); color: var(--c); }
 .pastilha svg, .abas svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
@@ -88,14 +102,15 @@ label { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; lett
 .mesa-outra-aba:hover, .mesa-outra-aba:focus-visible { border-color: var(--c); color: var(--c); }
 /* O rodapé (canto de baixo, como a lista de jogadores do Foundry): a conexão, quem está na mesa e o som. */
 .rodape { position: absolute; left: 12px; bottom: 12px; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100% - var(--barra) - 24px); }
-.rodape .ligacao { padding: 4px 8px; background: rgba(15, 19, 20, .92); border: 1px solid var(--l); }
+.rodape .ligacao { padding: 4px 8px; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border: 1px solid transparent; }
 .presenca { display: flex; flex-wrap: wrap; gap: 4px; }
-.presenca span { font: 12px var(--lbl); padding: 4px 8px; background: rgba(15, 19, 20, .92); border-left: 3px solid var(--cor, var(--c)); white-space: nowrap; }
+.presenca span { font: 12px var(--lbl); padding: 4px 8px; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border-left: 3px solid var(--cor, var(--c)); white-space: nowrap; }
 .ligacao { font: 11px var(--lbl); color: var(--mu); display: flex; align-items: center; gap: 6px; }
 .ligacao::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--y); box-shadow: 0 0 6px var(--y); }
 .ligacao.ok::before { background: var(--g); box-shadow: 0 0 6px var(--g); }
-.ligacao.caiu { color: var(--r); }
-.ligacao.caiu::before { background: var(--r); box-shadow: 0 0 6px var(--r); }
+/* A conexão caiu: laranja (deu errado), não o vermelho do dano. */
+.ligacao.caiu { color: var(--m-alerta); }
+.ligacao.caiu::before { background: var(--m-alerta); box-shadow: 0 0 6px var(--m-alerta); }
 
 /* ---------------- Palco ---------------- */
 /* O mapa ocupa a tela toda; a barra da direita passa por cima dele (não o encolhe). */
@@ -108,16 +123,16 @@ label { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; lett
 /* As ferramentas, só com ícone e em grupos (todos · mestre · vista). Ao passar o mouse (ou no Tab), o nome, o atalho e
    como usar aparecem ao lado (data-dica), como os toolclips do Foundry. */
 .ferramentas { position: absolute; left: 12px; top: 64px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
-.ferramentas button { position: relative; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; background: rgba(15, 19, 20, .92); border: 1px solid var(--l); color: var(--tx); cursor: pointer; }
+.ferramentas button { position: relative; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border: 1px solid transparent; color: var(--tx); cursor: pointer; }
 .ferramentas svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .ferramentas-sep { height: 6px; }
 .ferramentas button:hover { border-color: var(--c); color: var(--c); }
 /* A ferramenta escolhida em ciano, como o token escolhido (o amarelo é a vez e a ação principal). */
-.ferramentas button.ativa { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); color: var(--c); background: rgba(0,255,210,.12); }
+.ferramentas button.ativa { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); color: var(--c); background: linear-gradient(rgba(0, 255, 210, .12), rgba(0, 255, 210, .12)), var(--m-vidro); }
 .ferramentas button[data-dica]::after { content: attr(data-dica); position: absolute; left: calc(100% + 8px); top: 0; z-index: 8; width: max-content; max-width: 280px; padding: 7px 10px; background: var(--p); border: 1px solid var(--l); border-left: 2px solid var(--y); font: 12px/1.45 var(--lbl); color: var(--tx); text-align: left; white-space: pre-line; pointer-events: none; opacity: 0; transform: translateX(-4px); transition: opacity .12s ease .3s, transform .12s ease .3s; }
 .ferramentas button[data-dica]:hover::after, .ferramentas button[data-dica]:focus-visible::after { opacity: 1; transform: none; }
 @media (hover: none) { .ferramentas button[data-dica]::after { display: none; } }
-.nevoa-opcoes { position: absolute; left: 60px; top: 64px; z-index: 2; background: rgba(15, 19, 20, .95); border: 1px solid var(--l); padding: 10px 12px; display: grid; gap: 8px; }
+.nevoa-opcoes { position: absolute; left: 60px; top: 64px; z-index: 2; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border: 1px solid transparent; padding: 10px 12px; display: grid; gap: 8px; }
 .nevoa-opcoes label { display: flex; align-items: center; gap: 8px; }
 .nevoa-opcoes output { color: var(--tx); min-width: 92px; }
 .paredes-escolhida { display: flex; align-items: center; gap: 8px; font: 11px var(--lbl); text-transform: uppercase; letter-spacing: .06em; color: var(--y); }
@@ -171,7 +186,7 @@ label { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; lett
 /* O cartão do token escolhido, na aba Token da barra. */
 .cartao { display: grid; gap: 10px; padding-top: 10px; border-top: 3px solid var(--cor, var(--c)); }
 /* O HUD do token escolhido, junto dele no mapa (como o Token HUD do Foundry): o nome, o HP e as ações. Some no arrasto. */
-.hud { position: absolute; left: 0; top: 0; z-index: 3; display: grid; gap: 6px; padding: 6px; background: rgba(15, 19, 20, .94); border: 1px solid var(--l); border-top: 2px solid var(--cor, var(--c)); box-shadow: 0 6px 20px rgba(0, 0, 0, .45); }
+.hud { position: absolute; left: 0; top: 0; z-index: 3; display: grid; gap: 6px; padding: 6px; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border: 1px solid transparent; border-top: 2px solid var(--cor, var(--c)); }
 .hud.arrastando { visibility: hidden; }
 .hud-topo { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
 .hud-topo b { font: 700 12px var(--ui); text-transform: uppercase; letter-spacing: .04em; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
@@ -221,7 +236,7 @@ label { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; lett
 .numeros-combate b { color: var(--tx); font-family: var(--ui); }
 .lesoes { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .lesoes small { font: 10px var(--lbl); color: var(--mu); text-transform: uppercase; margin-right: 2px; }
-.cartao .armas .erro { color: var(--r); }
+.cartao .armas .erro { color: var(--m-alerta); }
 .atacar { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--y); background: rgba(248, 239, 2, .04); }
 .atacar .segmentado button { font-size: 11px; padding: 6px 8px; }
 .previa { margin: 0; font: 12px var(--lbl); color: var(--c); }
@@ -238,7 +253,8 @@ label { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; lett
 .opcoes-defesa .botao small { font: 11px var(--lbl); text-transform: none; letter-spacing: 0; opacity: .85; }
 .relogio { font: 12px var(--lbl); color: var(--mu); align-self: center; }
 .defesas-mestre { display: grid; gap: 6px; }
-.defesa-mestre { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; border: 1px dashed var(--r); font-size: 12px; }
+/* A defesa que o mestre espera precisa dele agora: amarela. */
+.defesa-mestre { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; border: 1px dashed var(--m-vez); font-size: 12px; }
 .defesa-mestre span { flex: 1 1 100%; }
 .reg-alvo { font-size: 12px; line-height: 1.45; }
 .reg-texto { font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
@@ -258,11 +274,11 @@ label { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; lett
 /* O chat no canto do mapa (a barra recolhida): as mensagens novas somem sozinhas (o mouse em cima segura), e o ataque
    esperando a defesa fica até resolver. */
 .chat-flutuante { position: absolute; right: calc(var(--barra) + 12px); bottom: 12px; z-index: 4; width: 320px; max-height: calc(100% - 140px); display: grid; align-content: end; gap: 8px; }
-.chat-flutuante .chat-caixa { padding: 8px; border: 1px solid var(--l); background: rgba(21, 25, 27, .95); }
+.chat-flutuante .chat-caixa { padding: 8px; border: 1px solid transparent; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); }
 .registro.chat-novas { flex: none; min-height: 0; overflow: hidden; }
-.chat-novas li { box-shadow: 0 6px 20px rgba(0, 0, 0, .45); animation: entra .2s ease-out; transition: opacity .5s ease; }
+.registro.chat-novas li { background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); animation: entra .2s ease-out; transition: opacity .5s ease; }
 .chat-novas li.saindo { opacity: 0; }
-.chat-novas li.sistema { background: rgba(15, 19, 20, .92); padding: 6px 10px; }
+.chat-novas li.sistema { padding: 6px 10px; }
 body.barra-recolhida .dica { right: calc(var(--barra) + 344px); max-width: calc(100% - var(--barra) - 680px); }
 .registro li.desfeito { opacity: .55; }
 .registro li.ataque { border-left-width: 4px; }
@@ -288,7 +304,10 @@ body.barra-recolhida .abas-recolher svg { transform: rotate(180deg); }
 .aba-nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* A bolinha de algo novo: osso; amarela quando é com você agora (a sua vez, o mestre sussurrando para você). */
 .selo { display: inline-block; min-width: 8px; height: 8px; border-radius: 50%; background: var(--o); box-shadow: 0 0 0 2px var(--w); vertical-align: middle; margin-left: 2px; }
-.selo.agora { background: var(--y); }
+.selo.agora { background: var(--m-vez); animation: clarao var(--m-clarao) var(--m-curva-abre); }
+/* O clarão de quando chega o que precisa de você: uma vez (só a vez pulsa sem parar). */
+@keyframes clarao { from { box-shadow: 0 0 0 2px var(--w), 0 0 0 7px rgba(248, 239, 2, .6); } }
+@supports not (backdrop-filter: blur(1px)) { :root { --m-vidro: var(--m-vidro-sem-blur); } }
 .abas .selo { position: absolute; top: 9px; right: 9px; margin: 0; }
 .aba { display: none; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 12px; }
 .aba.ativa { display: flex; flex-direction: column; gap: 12px; }
@@ -322,7 +341,7 @@ body.barra-recolhida .abas-recolher svg { transform: rotate(180deg); }
 .tag.sucesso { background: var(--g); color: #06120b; }
 .tag.falha { background: var(--r); color: #12060a; }
 .tag.lesao { background: #ff8a3d; color: #140a04; }
-.tag.secreta { box-shadow: inset 0 0 0 1px var(--r); color: var(--r); }
+.tag.secreta { box-shadow: inset 0 0 0 1px var(--m-privado); color: var(--m-privado); }
 .reg-lesao { font-size: 12px; color: var(--tx); }
 .reg-lesao b { color: #ff8a3d; }
 .reg-nota { font-size: 12px; color: var(--mu); border-left: 2px solid var(--c); padding-left: 6px; }
@@ -436,7 +455,7 @@ body.barra-recolhida .abas-recolher svg { transform: rotate(180deg); }
 .caixa h2 { margin: 0; font: 700 18px var(--ui); text-transform: uppercase; letter-spacing: .06em; }
 .caixa p { margin: 0; color: var(--mu); }
 .caixa input { font: 16px var(--lbl); text-transform: uppercase; letter-spacing: .08em; }
-.erro { color: var(--r) !important; }
+.erro { color: var(--m-alerta) !important; }
 .entrar-teste { display: grid; gap: 6px; padding-top: 12px; border-top: 1px dashed var(--l); }
 .entrar-teste p { font: 11px var(--lbl); text-transform: uppercase; }
 /* Quem entra (mesa-entrada.js): o aviso da mesa no Foundry, da aba que saiu, e a marca de que só o mestre entra. */
@@ -448,7 +467,7 @@ body.barra-recolhida .abas-recolher svg { transform: rotate(180deg); }
 .entrada-chave[hidden] { display: none; }
 .avisos { position: fixed; right: calc(var(--barra) + 16px); bottom: var(--avisos-baixo, 16px); z-index: 30; display: grid; gap: 8px; justify-items: end; pointer-events: none; }
 .aviso { background: var(--p); border: 1px solid var(--l); border-left: 3px solid var(--c); padding: 9px 12px; max-width: 340px; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); animation: entra .2s ease-out; }
-.aviso.erro { border-left-color: var(--r); }
+.aviso.erro { border-left-color: var(--m-alerta); }
 .aviso.destaque { border-left-color: var(--y); }
 @keyframes entra { from { transform: translateY(8px); opacity: 0; } }
 
@@ -495,7 +514,7 @@ body.barra-recolhida .abas-recolher svg { transform: rotate(180deg); }
 
 /* ---------------- Áudio ---------------- */
 /* O botão do rodapé: o que toca (abre a aba Áudio) ou "Ligar o som", quando o navegador segurou. */
-.som { max-width: 240px; padding: 4px 9px; background: rgba(15, 19, 20, .92); border: 1px solid var(--l); color: var(--c); font: 12px var(--lbl); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.som { max-width: 240px; padding: 4px 9px; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border: 1px solid transparent; color: var(--c); font: 12px var(--lbl); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .som:hover { border-color: var(--c); }
 /* O som toca noutra aba da mesa: neutro, com o Tocar aqui no texto. */
 .som.calado { max-width: 340px; display: inline-flex; gap: 8px; color: var(--mu); border-style: dashed; }
@@ -553,7 +572,7 @@ input.cresce { flex: 1; }
   .som { max-width: 60vw; }
   .tocador { right: 8px; top: 60px; width: 170px; }
 }
-@media (prefers-reduced-motion: reduce) { .som.bloqueado { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .som.bloqueado, .selo.agora { animation: none; } }
 /* As fichas de NPC do mestre: o botão Novo NPC no topo do bloco e a janela de editar (como a da nota, mais larga). */
 .bloco-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .npc-janela { width: min(600px, calc(100% - var(--barra) - 140px)); z-index: 8; }

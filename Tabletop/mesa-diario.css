@@ -42,8 +42,8 @@
 .diario-texto blockquote { margin: .6em 0; padding: 4px 10px; border-left: 3px solid var(--y); color: var(--mu); }
 .diario-texto table { border-collapse: collapse; width: 100%; font-size: 13px; }
 .diario-texto th, .diario-texto td { border: 1px solid var(--l); padding: 4px 6px; text-align: left; }
-.diario-texto .segredo { position: relative; margin: .8em 0; padding: 18px 10px 4px; border: 1px dashed var(--r); background: rgba(255, 49, 88, .06); }
-.diario-texto .segredo::before { content: 'Segredo: só você lê'; position: absolute; top: 3px; left: 8px; font: 10px var(--lbl); color: var(--r); text-transform: uppercase; letter-spacing: .06em; }
+.diario-texto .segredo { position: relative; margin: .8em 0; padding: 18px 10px 4px; border: 1px dashed var(--m-privado); background: rgba(143, 123, 255, .06); }
+.diario-texto .segredo::before { content: 'Segredo: só você lê'; position: absolute; top: 3px; left: 8px; font: 10px var(--lbl); color: var(--m-privado); text-transform: uppercase; letter-spacing: .06em; }
 .diario-imagem { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto 10px; object-fit: contain; border: 1px solid var(--l); background: var(--bg); }
 
 /* O editor. */
@@ -51,7 +51,7 @@
 .diario-ferramentas { display: flex; gap: 4px; flex-wrap: wrap; }
 .diario-ferramentas button { min-width: 32px; height: 32px; padding: 0 8px; background: var(--w); border: 1px solid var(--l); color: var(--tx); font: 13px var(--ui); cursor: pointer; }
 .diario-ferramentas button:hover, .diario-ferramentas button:focus-visible { border-color: var(--c); color: var(--c); }
-.diario-ferramentas [data-diario-ferramenta="segredo"] { color: var(--r); }
+.diario-ferramentas [data-diario-ferramenta="segredo"] { color: var(--m-privado); }
 .diario-escrever { min-height: 220px; padding: 10px; background: var(--bg); border: 1px solid var(--l); outline: none; }
 .diario-escrever:focus { border-color: var(--c); }
 .diario-escrever:empty::before { content: attr(data-vazio); color: var(--mu); }
