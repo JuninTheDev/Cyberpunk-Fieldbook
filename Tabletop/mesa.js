@@ -33,6 +33,8 @@
   const chaveDe = key => (DA_CAMPANHA.has(key) ? `${S.campanha || campanhaDaAba()}:${key}` : key);
   const store = {
     get: key => (DA_ABA.has(key) ? lerDe(daSessao, key) ?? lerDe(local, key) : DA_CAMPANHA.has(key) ? lerDe(local, chaveDe(key)) ?? lerDe(local, key) : lerDe(local, key)),
+    // Restaurar o padrão: tira o que foi lembrado (desta campanha e o comum, nesta aba e no aparelho).
+    tirar: key => { for (const onde of [local, daSessao]) for (const chave of new Set([key, chaveDe(key)])) { try { onde().removeItem(`mesa:${chave}`); } catch {} } },
     set: (key, value) => {
       if (DA_ABA.has(key)) gravarEm(daSessao, key, value);
       gravarEm(local, chaveDe(key), value);
@@ -245,6 +247,9 @@
     if (!S.versao) S.versao = data.versao;
     S.conexao = data.conexao;
     S.eu = data.eu;
+    // O padrão por papel (só quando a pessoa ainda não escolheu neste aparelho): o jogador começa com a barra recolhida,
+    // para ver o mapa; o mestre, com ela aberta.
+    if (!S.papelAplicado && S.eu) { S.papelAplicado = true; if (store.get('barra') === null && S.barraAberta !== barraDoPapel()) barraAberta(barraDoPapel(), { lembrar: false }); }
     document.body.classList.toggle('mestre', gm());
     document.body.classList.toggle('jogador', !gm());
     S.campanhaInfo = data.campanha;
@@ -3025,6 +3030,7 @@
     posicionarChat();
     limparSelos();
     posicionarPainelTatico();
+    cortarPresenca(); // a barra muda a largura do rodapé
     redesenhar(); // o HUD do token volta para dentro da área livre
     if (lembrar) store.set('barra', aberta ? 'aberta' : 'recolhida');
   }
@@ -3100,10 +3106,13 @@
   // para lá, e as mensagens novas aparecem por cima dela e somem sozinhas (o mouse em cima segura; o ataque esperando a
   // defesa fica até resolver). No celular, a barra é a folha de baixo: o chat fica nela.
   const chatFlutua = () => !celular() && !S.barraAberta;
+  // ≡ › Tela › Chat no canto desligado: com a barra recolhida, só as mensagens novas aparecem no canto (a caixa de escrever
+  // fica na aba Chat). O ataque esperando a defesa continua lá.
+  const chatNoCanto = () => store.get('tela:chat') !== '0';
   function posicionarChat() {
     const flutua = chatFlutua();
     const caixa = $('#chat-caixa');
-    const destino = flutua ? $('#chat-flutuante') : $('.aba[data-aba="rolagens"]');
+    const destino = flutua && chatNoCanto() ? $('#chat-flutuante') : $('.aba[data-aba="rolagens"]');
     if (caixa.parentElement !== destino) destino.append(caixa);
     $('#chat-flutuante').hidden = !flutua;
     if (!flutua) $('#chat-novas').innerHTML = '';
@@ -3145,10 +3154,45 @@
 
   // O menu (≡ na pastilha): voltar para a wiki, a campanha, a conta e os atalhos. Fecha ao clicar fora ou com Esc.
   function menuAberto(aberto) {
+    if (aberto) renderTela();
     $('#menu').hidden = !aberto;
     $('#menu-abrir').setAttribute('aria-expanded', String(aberto));
   }
   $('#menu-abrir').addEventListener('click', () => menuAberto($('#menu').hidden));
+  // ≡ › Tela: no máximo 4 chaves com palavras e o Restaurar. Lembradas por pessoa e aparelho (não por campanha). A vez, a
+  // defesa, o ≡ e a âncora não entram: nunca se escondem.
+  const barraDoPapel = () => celular() || gm();
+  function aplicarTela() {
+    document.body.classList.toggle('sem-presenca', store.get('tela:presenca') === '0');
+    posicionarChat();
+    cortarPresenca();
+  }
+  function renderTela() {
+    const chave = nome => $(`#tela-chaves [data-tela="${nome}"]`);
+    const semPainel = celular() || !(S.painel && S.painel.mostra);
+    chave('barra').checked = S.barraAberta;
+    chave('painel').checked = !semPainel && !painelRecolhido();
+    chave('painel').disabled = semPainel;
+    chave('painel').closest('label').title = !semPainel ? '' : celular() ? 'No celular, o painel abre pela folha de baixo.' : 'Sem personagem para mostrar no painel.';
+    chave('presenca').checked = store.get('tela:presenca') !== '0';
+    chave('chat').checked = chatNoCanto();
+  }
+  $('#tela-chaves').addEventListener('change', event => {
+    const nome = event.target.dataset.tela;
+    const ligado = event.target.checked;
+    if (nome === 'barra') barraAberta(ligado);
+    if (nome === 'painel') painelAberto(ligado);
+    if (nome === 'presenca' || nome === 'chat') { store.set(`tela:${nome}`, ligado ? '1' : '0'); aplicarTela(); }
+    renderTela();
+  });
+  $('#tela-padrao').addEventListener('click', () => {
+    for (const chave of ['barra', 'painel:recolhido', 'tela:presenca', 'tela:chat']) store.tirar(chave);
+    barraAberta(barraDoPapel(), { lembrar: false });
+    renderPainelTatico();
+    renderHud();
+    aplicarTela();
+    renderTela();
+  });
   document.addEventListener('pointerdown', event => { if (!$('#menu').hidden && !event.target.closest('#menu, #menu-abrir')) menuAberto(false); });
 
   function renderTudo() {
@@ -3250,9 +3294,26 @@
     location.reload();
   });
   function renderPresenca() {
-    $('#presenca').innerHTML = S.presenca.map(pessoa => `<span style="--cor:${esc(pessoa.cor)}" title="${pessoa.papel === 'mestre' ? 'Mestre' : 'Jogador'}">${esc(pessoa.nome)}</span>`).join('');
+    const nomes = S.presenca.map(pessoa => pessoa.nome).join(', ');
+    $('#presenca').innerHTML = S.presenca.map(pessoa => `<span style="--cor:${esc(pessoa.cor)}" title="${pessoa.papel === 'mestre' ? 'Mestre' : 'Jogador'}">${esc(pessoa.nome)}</span>`).join('')
+      + `<button class="presenca-n" type="button" aria-expanded="${$('#rodape').classList.contains('presenca-lista')}" title="${esc(nomes)}">${S.presenca.length} na mesa</button>`;
     renderChatPara();
+    cortarPresenca();
   }
+  // A ordem de corte, quando falta lugar no rodapé: 1) quem está na mesa vira o chip "N na mesa" (o clique abre a lista).
+  // A barra do combate e os pips de Sorte do painel são os próximos (a onda 3). Nunca recolhem: a vez, Próximo e Fim do
+  // turno, a defesa, o ≡ e a âncora.
+  function cortarPresenca() {
+    const rodape = $('#rodape');
+    rodape.classList.remove('presenca-junta');
+    rodape.classList.toggle('presenca-junta', S.presenca.length > 1 && rodape.getBoundingClientRect().height > 40);
+  }
+  $('#presenca').addEventListener('click', event => {
+    const chip = event.target.closest('.presenca-n');
+    if (!chip) return;
+    const aberta = $('#rodape').classList.toggle('presenca-lista');
+    chip.setAttribute('aria-expanded', String(aberta));
+  });
   // Para quem: todos, só o mestre, ou um sussurro a um jogador que está na mesa.
   function renderChatPara() {
     const select = $('#chat-para');
@@ -5723,7 +5784,9 @@
   }
 
   new ResizeObserver(medirTela).observe(canvas);
+  new ResizeObserver(() => cortarPresenca()).observe(canvas);
   medirTela();
+  aplicarTela();
   barraAberta(store.get('barra') !== 'recolhida', { lembrar: false });
   abrirAba(store.get('aba') && document.querySelector(`.abas [data-aba="${store.get('aba')}"]`) ? store.get('aba') : 'rolagens', { expandir: false });
   if (document.fonts) document.fonts.load('600 12px Oxanium').then(redesenhar).catch(() => {});

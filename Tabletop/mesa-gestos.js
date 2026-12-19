@@ -462,8 +462,14 @@
   voltar.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span class="cont" hidden></span>';
   voltar.addEventListener('click', () => telaLimpa(false));
   palco.append(voltar);
-  const contarNovas = n => { novas = n; const cont = voltar.querySelector('.cont'); cont.textContent = n > 9 ? '9+' : String(n); cont.hidden = !n; };
-  ao('registro', entrada => { if (document.body.classList.contains('tela-limpa') && !(entrada && entrada.autor && entrada.autor.meu)) contarNovas(novas + 1); });
+  // A âncora carrega o pior aviso escondido: o novo é osso (o contador); o sussurro do mestre, que precisa de você agora,
+  // é amarelo, com um clarão. A sua vez faz a âncora pulsar (o CSS, pelo body.minha-vez).
+  const contarNovas = n => { novas = n; const cont = voltar.querySelector('.cont'); cont.textContent = n > 9 ? '9+' : String(n); cont.hidden = !n; if (!n) voltar.classList.remove('agora'); };
+  ao('registro', entrada => {
+    if (!document.body.classList.contains('tela-limpa') || (entrada && entrada.autor && entrada.autor.meu)) return;
+    contarNovas(novas + 1);
+    if (entrada && entrada.tipo === 'chat' && entrada.para && entrada.autor && entrada.autor.papel === 'mestre') voltar.classList.add('agora');
+  });
   // As defesas que o mestre espera moram na barra, que a tela limpa esconde: vêm para o mapa enquanto ela dura.
   const defesas = document.getElementById('defesas-mestre');
   const lugarDasDefesas = defesas && { pai: defesas.parentNode, depois: defesas.nextSibling };

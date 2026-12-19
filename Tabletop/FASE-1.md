@@ -100,3 +100,7 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
 - **O visual, rodada 2, onda 1 (2026-12-19, o M25):** a mesa de duas campanhas aberta ao mesmo tempo, uma em cada aba:
   a campanha e a aba da barra por aba do navegador, o título e a pastilha com a campanha, as Mesas no menu e o som numa
   aba só. A prova `tests/cenarios/mesa-r2-onda1.js` confere no Edge (o mestre com duas abas e uma jogadora).
+- **O visual, rodada 2, onda 2 (2026-12-19, o M25):** a mesa discreta: o vidro nas peças pequenas (a barra aberta
+  opaca), o vermelho fora dos avisos da tela, o ≡ › Tela com 4 chaves e o Restaurar, a jogadora começando com a barra
+  recolhida, a presença que vira o chip "N na mesa" sem lugar e a âncora da tela limpa com o pior aviso. A prova
+  `tests/cenarios/mesa-r2-onda2.js` confere no Edge.

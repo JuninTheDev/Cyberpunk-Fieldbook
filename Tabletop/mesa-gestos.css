@@ -50,6 +50,12 @@
 .tela-limpa-voltar:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
 .tela-limpa-voltar .cont { position: absolute; top: -4px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--o); color: #090b0c; font: 11px/16px var(--lbl); text-align: center; }
 .tela-limpa-voltar .cont[hidden] { display: none; }
+/* Os avisos na âncora: o sussurro do mestre, amarelo com um clarão; a sua vez, um contorno amarelo que pulsa (com o
+   movimento reduzido, o contorno fica parado). */
+.tela-limpa-voltar.agora .cont { background: var(--m-vez); animation: clarao var(--m-clarao) var(--m-curva-abre); }
+body.minha-vez .tela-limpa-voltar { color: var(--m-vez); box-shadow: var(--m-sombra-peca), inset 0 0 0 2px var(--m-vez); animation: vez-pulsa 1.6s ease-in-out infinite; }
+@keyframes vez-pulsa { 50% { box-shadow: var(--m-sombra-peca), inset 0 0 0 2px rgba(248, 239, 2, .3); } }
+@media (prefers-reduced-motion: reduce) { body.minha-vez .tela-limpa-voltar, .tela-limpa-voltar.agora .cont { animation: none; } }
 @media (pointer: coarse) { .tela-limpa-voltar { width: 44px; height: 44px; } }
 body:not(.tela-limpa) .tela-limpa-voltar { display: none; }
 body.tela-limpa { --barra: 0px; }

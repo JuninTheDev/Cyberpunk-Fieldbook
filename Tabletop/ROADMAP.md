@@ -169,7 +169,15 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     3. as Mesas no menu (no lugar do seletor de campanha): a desta aba marcada, as outras com Abrir aqui e ↗;
     4. o som numa aba só, pelo `BroadcastChannel`: a do último Tocar aqui, ou a que começou primeiro; a outra no volume zero, no ponto certo, com "♪ tocando em: … · Tocar aqui"; a dona que fecha passa o som; a aba que volta à vista confere quem ainda está aberto.
     - **Testado:** a suíte da mesa (179 testes), as provas `mesa`, `sessao`, `mesa-onda1`, `mesa-r2-onda0` e a nova `mesa-r2-onda1` (o mestre com duas abas no mesmo Edge e uma jogadora), e 17 mutações que caem na prova nova. A prova achou um defeito: o estado inicial da página aplicava o som sem avisar as outras abas.
-  - [ ] **Onda 2, a discreta:** o vidro só nas peças pequenas, o ≡ › Tela (até 4 chaves, a Tela limpa e o Restaurar), o padrão por papel (o jogador começa com a barra recolhida), a ordem de corte e os avisos em 3 graus.
+  - [x] **Onda 2, a discreta** (branch `kouart/mesa-r2-onda2`):
+    1. os tokens `--m-*` no `mesa.css`; o que flutua no mapa é vidro (.82, `blur(12px)`, a sombra dupla no lugar da moldura): a pastilha, as ferramentas, o rodapé, a presença, o som, o HUD do token, o chat do canto e as opções da névoa; sem `backdrop-filter`, o vidro vai a .94; a barra aberta continua opaca (.97);
+    2. o vermelho só para o inimigo, o dano e o que destrói: a conexão caída e o erro em laranja, a defesa que o mestre espera em amarelo, o segredo do diário e a etiqueta "secreta" em violeta (o privado);
+    3. ≡ › Tela: Barra lateral, Painel, Quem está na mesa e Chat no canto, com palavras, e Restaurar o padrão; o Painel sem personagem fica apagado e diz por quê; a vez e a defesa não entram; lembrado por pessoa e aparelho;
+    4. o padrão por papel: a jogadora começa com a barra recolhida, o mestre com ela aberta (só sem uma escolha lembrada);
+    5. a ordem de corte: sem lugar no rodapé, quem está na mesa vira o chip "N na mesa", que abre a lista (a barra do combate e os pips de Sorte são da onda 3);
+    6. os avisos em 3 graus: o novo em osso, o que precisa de você em amarelo com um clarão de 480 ms; a âncora da tela limpa acende com o sussurro do mestre e pulsa na sua vez (parada com o movimento reduzido).
+    - **Testado:** a suíte da mesa (179 testes), as provas `mesa`, `sessao`, `mesa-onda1`, `mesa-r2-onda0`, `mesa-r2-onda1` e a nova `mesa-r2-onda2` (o mestre, uma jogadora e uma terceira pessoa pelo canal de eventos), e 20 mutações que caem na prova nova.
+    - **Não medido:** o custo do desfoque em quadros num notebook fraco (o relatório manda cair para 6 px ou .94 sem desfoque se pesar).
   - [ ] **Onda 3:** a barra do combate na linha da pílula, o painel numa linha de 56 (abre para 112), o Construir ▸ com o zoom, o celular sem a coluna, o canto do chat fixo e a defesa como cartão.
   - [ ] **Onda 4, Copiar para ▸ outra campanha:** uma cópia independente (a mídia copiada), sem os personagens, a área explorada e os desenhos dos jogadores, com ids novos e o estado de jogo zerado.
   - **Fora:** várias mesas dentro da mesma campanha (a onda 5 do relatório), pela escolha do usuário.

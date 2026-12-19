@@ -78,6 +78,16 @@ label { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; lett
 /* O menu: voltar para a wiki, a campanha, a conta e os atalhos. */
 .menu { position: absolute; left: 12px; top: 62px; z-index: 7; width: min(280px, calc(100% - 24px)); display: grid; gap: 12px; padding: 14px; background: var(--p); border: 1px solid var(--l); border-top: 3px solid var(--y); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
 .menu .campo { gap: 6px; }
+/* ≡ › Tela: as chaves com palavras e o Restaurar. Desabilitada, a chave fica apagada e diz por quê na dica. */
+.tela-chaves { display: grid; gap: 2px; padding-top: 10px; border-top: 1px solid var(--l); }
+.tela-titulo { margin-bottom: 4px; font: 12px var(--lbl); letter-spacing: .08em; text-transform: uppercase; color: var(--mu); }
+.chave { display: flex; align-items: center; gap: 8px; min-height: 32px; font: 500 14px var(--ui); letter-spacing: 0; text-transform: none; color: var(--tx); cursor: pointer; }
+.chave input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--c); }
+.chave span { flex: 1; }
+.chave kbd { font: 11px var(--lbl); color: var(--mu); }
+.chave:has(input:disabled) { opacity: .4; cursor: default; }
+.tela-chaves .link { justify-self: start; margin-top: 4px; }
+@media (pointer: coarse) { .chave { min-height: 44px; } }
 .menu .topo-campo { max-width: none; }
 .atalhos b { color: var(--tx); font-family: var(--lbl); }
 .marca { color: var(--tx); text-decoration: none; font: 700 15px var(--ui); letter-spacing: .06em; white-space: nowrap; }
@@ -105,6 +115,15 @@ label { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; lett
 .rodape .ligacao { padding: 4px 8px; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border: 1px solid transparent; }
 .presenca { display: flex; flex-wrap: wrap; gap: 4px; }
 .presenca span { font: 12px var(--lbl); padding: 4px 8px; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border-left: 3px solid var(--cor, var(--c)); white-space: nowrap; }
+/* A ordem de corte: com o rodapé em mais de uma linha, quem está na mesa vira o chip "N na mesa" (o clique abre a lista). */
+.presenca-n { display: none; padding: 4px 8px; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border: 0; color: var(--tx); font: 12px var(--lbl); white-space: nowrap; cursor: pointer; }
+.presenca-n::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--g); vertical-align: 0; }
+.presenca-n:hover, .presenca-n:focus-visible { color: var(--c); }
+.rodape.presenca-junta .presenca span { display: none; }
+.rodape.presenca-junta .presenca-n { display: inline-block; }
+.rodape.presenca-junta.presenca-lista .presenca { flex-direction: column; align-items: flex-start; }
+.rodape.presenca-junta.presenca-lista .presenca span { display: block; }
+body.sem-presenca .rodape .presenca { display: none; }
 .ligacao { font: 11px var(--lbl); color: var(--mu); display: flex; align-items: center; gap: 6px; }
 .ligacao::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--y); box-shadow: 0 0 6px var(--y); }
 .ligacao.ok::before { background: var(--g); box-shadow: 0 0 6px var(--g); }

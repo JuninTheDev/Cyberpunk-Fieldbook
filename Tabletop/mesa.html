@@ -31,7 +31,16 @@
         <a class="marca" href="/" title="Voltar para a wiki"><span>NIGHT CITY</span> <b>FIELDBOOK</b></a>
         <div class="campo"><span id="mesas-titulo">Campanha</span><span id="campanha-nome" class="campanha-chip"></span><ul id="mesas" class="mesas" hidden></ul></div>
         <button id="conta" class="botao vazado pequeno" type="button" hidden></button>
-        <p class="nota atalhos"><b>B</b> barra lateral · <b>0</b> a cena inteira · <b>C</b> o seu token · <b>?</b> todos os atalhos</p>
+        <!-- ≡ › Tela: o que fica à vista, com palavras (o olho já é "Esconder dos jogadores"). A vez e a defesa não entram. -->
+        <div id="tela-chaves" class="tela-chaves" role="group" aria-labelledby="tela-titulo">
+          <span id="tela-titulo" class="tela-titulo">Tela</span>
+          <label class="chave"><input type="checkbox" data-tela="barra"><span>Barra lateral</span><kbd>B</kbd></label>
+          <label class="chave"><input type="checkbox" data-tela="painel"><span>Painel</span><kbd>Shift+H</kbd></label>
+          <label class="chave"><input type="checkbox" data-tela="presenca"><span>Quem está na mesa</span></label>
+          <label class="chave"><input type="checkbox" data-tela="chat"><span>Chat no canto</span></label>
+          <button id="tela-padrao" class="link" type="button">Restaurar o padrão</button>
+        </div>
+        <p class="nota atalhos"><b>0</b> a cena inteira · <b>C</b> o seu token · <b>?</b> todos os atalhos</p>
       </div>
       <!-- Embaixo, à esquerda (como a lista de jogadores do Foundry): a conexão, quem está na mesa e o som. -->
       <div class="rodape" id="rodape">
