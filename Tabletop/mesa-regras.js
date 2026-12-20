@@ -50,6 +50,20 @@
 //   1 minuto), EMP (Cybertecnologia DV15 ou o mestre escolhe 2 eletrônicos que param por 1 minuto) e fumaça (a área de
 //   10 × 10 m por 1 minuto; −4 para agir dentro dela). O empate na DV falha.
 // - 1 minuto são 20 rodadas de 3 segundos: a mesa conta pelas rodadas do combate; fora dele, o mestre encerra.
+//
+// A onda 2 (a wiki, "Outras formas de se ferir", p. 180–181, "Seu turno", "Reputação e facedown" e o catálogo; o sistema
+// do Foundry 14 nos perigos, no Correr, no Reconhecimento e na luneta):
+// - Fogo: brando 2, intenso 4, mortal 6 direto no HP no fim do turno, até uma Ação para apagar; não acumula, vale o maior.
+// - Afogamento e asfixia: o fôlego dura BODY minutos; sem ar, o BODY direto no HP no começo de cada turno, até respirar.
+// - Eletrocução: 6d6 (a armadura absorve) agora e no fim de cada turno, até se afastar.
+// - Queda: 2d6 a cada 10 m (a armadura absorve) e Atletismo DV15, ou a Perna quebrada (+5); duas cyberpernas anulam até
+//   30 m. Veneno: WILL + Resistir Tortura/Drogas contra DV11, 13 ou 15 (1d6, 2d6 ou 3d6 direto no HP); a droga, a mesma
+//   rolagem, e o efeito é do mestre. Radiação: baixa, a critério do mestre; alta, 2 por turno; extrema, 6 (não se apaga).
+// - O perigo não é ataque: o dano não causa lesão crítica (a lesão vem de dois 6 de um ataque).
+// - Correr: a Ação vira outra Ação de Movimento (só depois de usar a de Movimento): até MOVE × 4 m no turno.
+// - Reconhecimento: ao conhecer alguém, 1d10 abaixo do nível de Reputação (a má fama conta pelo tamanho); empate falha.
+// - Luneta de precisão (na arma): +1 em tiro único ou mirado contra alvo a 51 m ou mais. TeleOptics: +1 só no mirado, a
+//   51 m ou mais. Não acumulam.
 'use strict';
 
 const MODOS = {
@@ -106,6 +120,12 @@ const EFEITOS = {
   gas: { nome: 'Gás lacrimogêneo', texto: 'Olho danificado por 1 minuto, sem dano bônus.' },
   emp: { nome: 'EMP', texto: 'O mestre escolhe até 2 cyberwares ou eletrônicos em uso, que param por 1 minuto. Um cybermembro parado fica pendurado.' }
 };
+// Os perigos que ficam no token até alguém dizer que acabou (o botão do cartão): o campo, o nome e o botão.
+const PERIGOS_QUE_FICAM = {
+  eletrocucao: { nome: 'Eletrocutado', botao: 'Afastou-se', texto: '6d6 (a armadura absorve) no fim de cada turno dele, até se afastar da fonte.' },
+  semAr: { nome: 'Sem ar', botao: 'Respirou', texto: 'O BODY direto no HP no começo de cada turno dele, até respirar.' },
+  radiacao: { nome: 'Radiação', botao: 'Saiu da zona', texto: 'Direto no HP no fim de cada turno dele, enquanto estiver na zona (não se apaga).' }
+};
 // O teste de resistência: passou quando supera a DV (o empate falha).
 const resistiu = (total, dv) => Number(total) > Number(dv);
 // A Inteligente: o tiro único (e o mirado) ou o míssil que errou por até 4 tenta de novo.
@@ -114,6 +134,41 @@ const podeRepetirComInteligente = ({ modo, ataque, contra, missil = false }) => 
 // O prazo de um efeito: a rodada em que acaba (a de agora + 20), ou null fora do combate (o mestre encerra).
 const fimDoEfeito = rodada => (Number.isFinite(rodada) ? rodada + DURACAO_DO_EFEITO : null);
 const efeitoAcabou = (efeito, rodada) => Boolean(efeito && Number.isFinite(efeito.ate) && Number.isFinite(rodada) && rodada >= efeito.ate);
+
+// ---------------- A onda 2 ----------------
+// Os perigos do ambiente. intensidade: 'brando' | 'intenso' | 'mortal' (fogo, veneno, droga) ou 'baixa' | 'alta' |
+// 'extrema' (radiação).
+const PERIGOS = {
+  fogo: { nome: 'Fogo', intensidades: { brando: 2, intenso: 4, mortal: 6 } },
+  afogamento: { nome: 'Afogamento e asfixia' },
+  eletrocucao: { nome: 'Eletrocução', dano: '6d6' },
+  queda: { nome: 'Queda', porDezMetros: 2, dv: 15, semDanoAte: 10, cyberpernasAte: 30 },
+  veneno: { nome: 'Veneno', intensidades: { brando: { dv: 11, direto: '1d6' }, intenso: { dv: 13, direto: '2d6' }, mortal: { dv: 15, direto: '3d6' } } },
+  droga: { nome: 'Droga como arma', intensidades: { brando: { dv: 11 }, intenso: { dv: 13 }, mortal: { dv: 15 } } },
+  radiacao: { nome: 'Radiação', intensidades: { baixa: 0, alta: 2, extrema: 6 } }
+};
+// O fogo do perigo e o da munição: não acumulam, vale o maior.
+const fogoMaior = (atual, novo) => Math.max(Number(atual && atual.dano) || 0, Number(novo) || 0);
+// A queda: quantos d6 (2 a cada 10 m completos; abaixo de 10 m, nada) e se as duas cyberpernas anulam.
+function dadosDaQueda(metros, cyberpernas = 0) {
+  const m = Math.max(0, Number(metros) || 0);
+  if (m < PERIGOS.queda.semDanoAte) return { dados: 0, anulada: false };
+  if (cyberpernas >= 2 && m <= PERIGOS.queda.cyberpernasAte) return { dados: 0, anulada: true };
+  return { dados: Math.floor(m / 10) * PERIGOS.queda.porDezMetros, anulada: false };
+}
+// Correr: até MOVE × 4 m no turno (o MOVE × 2 da Ação de Movimento e outro tanto da Ação).
+const metrosCorrendo = move => Math.max(0, Number(move) || 0) * 4;
+const metrosAndando = move => Math.max(0, Number(move) || 0) * 2;
+// Reconhecimento: o d10 abaixo do nível (a má fama pelo tamanho); o empate falha.
+const reconhecido = (dado, reputacao) => Number(dado) < Math.abs(Number(reputacao) || 0);
+// A luneta e o TeleOptics: o +1 que vale (um só), ou null.
+const LONGE_DA_LUNETA = 51;
+function bonusDeLuneta({ modo, metros, luneta = false, teleoptics = false }) {
+  if (!Number.isFinite(metros) || metros < LONGE_DA_LUNETA) return null;
+  if (modo === 'mirado' && teleoptics) return { rotulo: 'TeleOptics', valor: 1 };
+  if (luneta && ['tiro', 'mirado', 'ricochete'].includes(modo)) return { rotulo: 'Luneta de precisão', valor: 1 };
+  return null;
+}
 
 // As lesões que as armas de 2077 causam em quem atira (o nome do livro → o da tabela da wiki).
 const LESOES_DO_KIT = { 'Torn Muscle': 'Músculo rompido', 'Broken Arm': 'Braço quebrado' };
@@ -222,6 +277,8 @@ function temSegundaChance({ ataque, contra }) {
 }
 // Quantas balas o ataque gasta (arma com pente). pente: o que tem antes do tiro.
 function balasDoAtaque({ modo, kit = null, pente = 0, carregada = false, doisCanos = false }) {
+  // A Pozhar gasta 6 no autofogo (a wiki).
+  if (modo === 'autofogo' && kit && kit.balasAutofogo) return kit.balasAutofogo;
   if (modo === 'autofogo' || modo === 'supressivo') return BALAS_AUTOFOGO;
   if (!kit || !TIRO_UNICO.has(modo)) return 1;
   if (doisCanos && kit.doisCanos) return KIT.doisCanos.balas;
@@ -427,7 +484,8 @@ module.exports = {
   classeDaArma, ehCorpoACorpo, ehExplosivo, autofogoDe, modosDaArma, dvPelaDistancia, podeEsquivar, opcoesDeDefesa, escolhaPadrao, acertou,
   multiplicadorDeAutofogo, lerDados, danoDeBriga, contaDoDano, sobreviveu, spDaFicha, descreverAtaque,
   temSegundaChance, balasDoAtaque, formulaDoDano, cargaValida, naFrente,
-  MUNICOES, municaoDoTipo, DURACAO_DO_EFEITO, FOGO_POR_TURNO, INTELIGENTE, EFEITOS, resistiu, podeRepetirComInteligente, fimDoEfeito, efeitoAcabou, hpDaBorracha,
+  PERIGOS, fogoMaior, dadosDaQueda, metrosCorrendo, metrosAndando, reconhecido, LONGE_DA_LUNETA, bonusDeLuneta,
+  PERIGOS_QUE_FICAM, MUNICOES, municaoDoTipo, DURACAO_DO_EFEITO, FOGO_POR_TURNO, INTELIGENTE, EFEITOS, resistiu, podeRepetirComInteligente, fimDoEfeito, efeitoAcabou, hpDaBorracha,
   GOLPES, ehModoCorpo, ARMA_BRANCA, deArremesso, AGARRAO, ALCANCE_ARREMESSO, venceuResistido, danoDoAgarrao, vezesEstrangulando, escudoBloqueia, DUAS_MAOS, maosDaArma,
   FORMAS, formaDaPericia, ehArtesMarciais, LESOES_DOS_GOLPES, ALCANCE_DA_VOADORA, ANDOU_DA_VOADORA, SP_DA_QUEBRA, MOVIMENTOS, movimentosDisponiveis, passouNoMovimento,
   requisitoDoMovimento

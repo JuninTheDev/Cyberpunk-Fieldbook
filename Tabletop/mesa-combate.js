@@ -18,6 +18,10 @@
 // de mesa-2077.js) e a regra, de mesa-regras.js (MUNICOES). Os efeitos que duram ficam no token (token.efeitos, com a
 // rodada em que acabam; token.fogo) e passam com as rodadas do combate (aoPassarAVez).
 //
+// Os perigos do ambiente (o mestre, pela operação perigo) também: o fogo, a eletrocução, o sem ar e a radiação ficam no
+// token (token.fogo, token.eletrocucao, token.semAr, token.radiacao) até o botão do cartão; a queda, o veneno e a droga
+// resolvem na hora. E o Correr (a operação correr), a luneta de precisão, o TeleOptics e o coice da Pozhar no ataque.
+//
 // A luta (M9b; mesa-luta.js) também passa por aqui: o −2 do agarrão em tudo, o arremesso, a arma das Artes Marciais e os
 // golpes, o escudo humano (o tiro vai no agarrado, que não esquiva), quem está inconsciente, a arma no chão e o
 // registro do turno (quem acertou o quê, para os requisitos dos movimentos).
@@ -127,7 +131,8 @@ module.exports = function createCombat(ctx) {
   // agarrão), que ficam só no token.
   const copia = valor => (valor && typeof valor === 'object' ? JSON.parse(JSON.stringify(valor)) : valor ?? null);
   const retrato = token => ({ hp: token.hp ? { ...token.hp } : null, sp: copia(token.sp), lesoes: [...(token.lesoes || [])], deathSave: token.deathSave || 0, morto: Boolean(token.morto), suprimido: token.suprimido || null,
-    caido: Boolean(token.caido), inconsciente: Boolean(token.inconsciente), agarrao: copia(token.agarrao), fogo: copia(token.fogo), efeitos: copia(token.efeitos) });
+    caido: Boolean(token.caido), inconsciente: Boolean(token.inconsciente), agarrao: copia(token.agarrao), fogo: copia(token.fogo), efeitos: copia(token.efeitos),
+    eletrocucao: copia(token.eletrocucao), semAr: copia(token.semAr), radiacao: copia(token.radiacao) });
   const mudancasDoRetrato = token => ({ hp: token.hp ? token.hp.atual : 0, sp: token.sp ? { cabeca: token.sp.cabeca.atual, corpo: token.sp.corpo.atual } : undefined, lesoes: token.lesoes || [], deathSave: token.deathSave || 0, morto: Boolean(token.morto) });
   // Volta um token ao retrato (o desfazer do ataque e da luta).
   function voltarAoRetrato(token, antes) {
@@ -135,7 +140,7 @@ module.exports = function createCombat(ctx) {
     for (const campo of ['caido', 'inconsciente']) { if (antes[campo]) token[campo] = true; else delete token[campo]; }
     if (antes.agarrao) token.agarrao = copia(antes.agarrao); else delete token.agarrao;
     // O fogo e os efeitos das munições (o retrato de antes deles não tem a chave: fica como está).
-    for (const campo of ['fogo', 'efeitos']) {
+    for (const campo of ['fogo', 'efeitos', 'eletrocucao', 'semAr', 'radiacao']) {
       if (!(campo in antes)) continue;
       if (antes[campo]) token[campo] = copia(antes[campo]); else delete token[campo];
     }
@@ -203,6 +208,76 @@ module.exports = function createCombat(ctx) {
     return resultado;
   }
 
+  // ---------------- Os perigos do ambiente ----------------
+  // O perigo não é ataque: o dano não causa lesão crítica (a armadura absorve e perde 1 SP, como sempre).
+  const DO_AMBIENTE = { semLesao: true };
+  const RESISTIR_DROGAS = { pericia: 'Resist Torture/Drugs', stat: 'WILL' };
+  function danoDoAmbiente(token, quantos) {
+    const dados = pool(quantos, 6);
+    return aplicarDano(token, { dados, total: dados.reduce((soma, valor) => soma + valor, 0), local: 'corpo', municao: DO_AMBIENTE });
+  }
+  // O HP direto (o fogo, o sem ar, a radiação): devolve o texto "(antes → depois)" e acorda quem dorme.
+  function direto(token, quanto) {
+    if (!token.hp) return { antes: null, depois: null, acordou: false };
+    const antes = token.hp.atual;
+    token.hp = { ...token.hp, atual: antes - quanto };
+    return { antes, depois: token.hp.atual, acordou: quanto > 0 && acordar(token) };
+  }
+  // Aplica um perigo num token. Devolve { dano, perigo: { titulo, texto, teste, hp } } para o cartão.
+  function aplicarPerigo(campaignId, token, tipo, intensidade, { metros = 0, rodada = null } = {}) {
+    const P = R.PERIGOS[tipo];
+    const perigo = { tipo, titulo: P.nome, ...(intensidade ? { intensidade } : {}) };
+    let dano = null;
+    if (tipo === 'fogo') {
+      token.fogo = { dano: R.fogoMaior(token.fogo, P.intensidades[intensidade]) };
+      perigo.texto = `Pegou fogo: ${token.fogo.dano} direto no HP no fim de cada turno dele, até uma Ação para apagar (não acumula: vale o maior).`;
+    } else if (tipo === 'afogamento') {
+      const body = Number(numerosDe(campaignId, token).stats.BODY) || 0;
+      if (intensidade === 'semAr') {
+        token.semAr = { dano: body };
+        perigo.texto = `Sem ar: ${body} (o BODY) direto no HP no começo de cada turno dele, até respirar.`;
+      } else perigo.texto = `Segura o fôlego por ${body} minutos (o BODY). Quando acabar, marque "Sem ar".`;
+    } else if (tipo === 'eletrocucao') {
+      dano = danoDoAmbiente(token, 6);
+      token.eletrocucao = true;
+      perigo.texto = '6d6 (a armadura absorve), e de novo no fim de cada turno dele, até se afastar da fonte.';
+    } else if (tipo === 'queda') {
+      const m = Math.max(0, Math.min(999, Number(metros) || 0));
+      const queda = R.dadosDaQueda(m, token.cromo ? token.cromo.cyberpernas || 0 : 0);
+      perigo.metros = m;
+      if (queda.anulada) perigo.texto = `Caiu ${m} m: as duas cyberpernas anulam a queda até ${R.PERIGOS.queda.cyberpernasAte} m.`;
+      else if (!queda.dados) perigo.texto = `Caiu ${m} m: abaixo de 10 m, sem dano.`;
+      else {
+        dano = danoDoAmbiente(token, queda.dados);
+        const numeros = numerosDe(campaignId, token);
+        const base = numeros.base('Athletics', 'DEX');
+        const teste = rolar([{ rotulo: base.rotulo, valor: base.valor }, ...penalidadesDe(token)]);
+        perigo.teste = { ...teste, dv: R.PERIGOS.queda.dv, passou: R.resistiu(teste.total, R.PERIGOS.queda.dv), pericia: 'Atletismo' };
+        perigo.texto = `Caiu ${m} m: ${queda.dados}d6 (a armadura absorve).`;
+        const perna = !perigo.teste.passou && critTables().corpo.find(linha => /perna quebrada/i.test(linha[1]));
+        if (perna && !(token.lesoes || []).includes(perna[1])) {
+          token.lesoes = [...(token.lesoes || []), perna[1]];
+          direto(token, 5);
+          perigo.lesao = { nome: perna[1], efeito: perna[2] };
+          perigo.texto += ` Falhou no Atletismo: ${perna[1]} (+5 direto no HP).`;
+        }
+      }
+    } else if (tipo === 'veneno' || tipo === 'droga') {
+      const I = P.intensidades[intensidade];
+      const efeito = efeitoSemDano(campaignId, token, { nome: `${P.nome} (${intensidade})`, resistir: { ...RESISTIR_DROGAS, dv: I.dv }, ...(I.direto ? { direto: I.direto } : {}) }, rodada);
+      perigo.teste = { ...efeito.teste, pericia: 'Resistir Tortura/Drogas' };
+      if (efeito.direto) perigo.direto = { dados: efeito.direto.dados, total: efeito.direto.total };
+      perigo.texto = efeito.teste.passou ? 'Resistiu.' : tipo === 'veneno' ? `Falhou: ${efeito.direto.total} direto no HP.` : 'Falhou: o efeito da droga é do mestre (o álcool embriaga; o tiopental deixa sugestionável).';
+    } else if (tipo === 'radiacao') {
+      const quanto = P.intensidades[intensidade];
+      if (quanto) {
+        token.radiacao = { dano: Math.max(Number(token.radiacao && token.radiacao.dano) || 0, quanto) };
+        perigo.texto = `Radiação ${intensidade}: ${token.radiacao.dano} direto no HP no fim de cada turno dele, enquanto estiver na zona.`;
+      } else perigo.texto = 'Radiação baixa: adoece com o tempo, a critério do mestre.';
+    }
+    return { dano, perigo };
+  }
+
   // ---------------- O registro do turno ----------------
   // Cada ataque resolvido no combate da cena: quem atacou quem, com que classe de arma, se foi corpo a corpo, se pegou e
   // se o alvo desviou. Os requisitos "neste turno" das Artes Marciais leem daqui (mesa-regras.js requisitoDoMovimento).
@@ -226,8 +301,9 @@ module.exports = function createCombat(ctx) {
     const jaMortal = Boolean(token.hp && token.hp.atual < 1);
     const lesoes = [];
     if (conta.lesao) lesoes.push(rolarLesao(token, opcoes.tabelaDaCabeca ? 'cabeca' : 'corpo'));
-    // Mortalmente Ferido: todo dano de ataque traz mais uma lesão crítica (p. 186).
-    if (jaMortal) lesoes.push(rolarLesao({ lesoes: [...(token.lesoes || []), ...lesoes.map(item => item.nome)] }, 'corpo'));
+    // Mortalmente Ferido: todo dano de ataque traz mais uma lesão crítica (p. 186). O perigo do ambiente não é ataque, e a
+    // borracha não causa lesão.
+    if (jaMortal && !(municao && municao.semLesao)) lesoes.push(rolarLesao({ lesoes: [...(token.lesoes || []), ...lesoes.map(item => item.nome)] }, 'corpo'));
     if (opcoes.pernaQuebrada && conta.passou > 0) {
       const perna = critTables().corpo.find(linha => /perna quebrada/i.test(linha[1]));
       if (perna && !(token.lesoes || []).includes(perna[1])) lesoes.push({ nome: perna[1], efeito: perna[2], dados: [] });
@@ -702,7 +778,7 @@ module.exports = function createCombat(ctx) {
       const doisCanos = Boolean(kit && kit.doisCanos && body.doisCanos && R.TIRO_UNICO.has(modo) && pente >= R.KIT.doisCanos.balas);
       const balas = arma.pente ? R.balasDoAtaque({ modo, kit, pente, carregada: usaCarga, doisCanos }) : 0;
       if (arma.pente && arma.pente.atual < balas) {
-        throw fail(400, ['autofogo', 'supressivo'].includes(modo) ? 'Autofogo e fogo supressivo precisam de 10 balas no pente.'
+        throw fail(400, ['autofogo', 'supressivo'].includes(modo) ? (balas === R.BALAS_AUTOFOGO ? 'Autofogo e fogo supressivo precisam de 10 balas no pente.' : `O autofogo de ${arma.nome} precisa de ${balas} balas no pente.`)
           : balas > 1 ? `${arma.nome} gasta ${balas} balas no tiro (tem ${arma.pente.atual}): recarregue.` : `${arma.nome} está sem balas: recarregue.`);
       }
 
@@ -719,6 +795,11 @@ module.exports = function createCombat(ctx) {
       if (kit && kit.classe === 'smart' && arma.distancia) partes.push({ rotulo: 'Arma Smart', valor: R.KIT.smart });
       if (arma.excelente) partes.push({ rotulo: 'Qualidade excelente', valor: R.KIT.excelente });
       if (kit && kit.coronhaRetratil && arma.coronha) partes.push({ rotulo: 'Coronha recolhida', valor: R.KIT.coronha });
+      // A luneta de precisão na arma e o TeleOptics: +1 a 51 m ou mais (um só).
+      const luneta = arma.distancia !== false ? R.bonusDeLuneta({ modo, metros, luneta: Boolean(arma.luneta), teleoptics: Boolean(atacante.cromo && atacante.cromo.teleoptics) }) : null;
+      if (luneta) partes.push(luneta);
+      // O coice no autofogo (a Pozhar: −2).
+      if (modo === 'autofogo' && kit && kit.autofogoMod) partes.push({ rotulo: 'Coice no autofogo', valor: kit.autofogoMod });
       partes.push(...penalidadesDe(atacante));
       const mod = int(body.mod, -30, 30, 0);
       if (mod) partes.push({ rotulo: 'Modificador', valor: mod });
@@ -896,6 +977,45 @@ module.exports = function createCombat(ctx) {
       await writeSheet(campaignId, token, mudancasDoRetrato(token));
       return { tokens: true, registro: Object.assign(ctx.systemEntry(state, `${token.nome} foi estabilizado (1 HP).`), soQuemVe(campaignId, scene, token)) };
     } },
+    // Um perigo do ambiente num token (o mestre): { token, perigo (R.PERIGOS), intensidade, metros (a queda) }.
+    perigo: { mestre: true, async run({ state, viewer, body, campaignId, color }) {
+      const { scene, token } = tokenArg(state, viewer, body.token);
+      const tipo = String(body.perigo || '');
+      const P = Object.hasOwn(R.PERIGOS, tipo) ? R.PERIGOS[tipo] : null;
+      if (!P) throw fail(400, 'Perigo desconhecido.');
+      const intensidade = String(body.intensidade || '');
+      if (tipo === 'afogamento' ? !['folego', 'semAr'].includes(intensidade) : P.intensidades && !(intensidade in P.intensidades)) throw fail(400, 'Escolha a intensidade.');
+      if (tipo === 'queda' && !(Number(body.metros) > 0)) throw fail(400, 'Diga de quantos metros caiu.');
+      const antes = retrato(token);
+      const rodada = state.combate && state.combate.cena === scene.id ? state.combate.rodada : null;
+      const { dano, perigo } = aplicarPerigo(campaignId, token, tipo, P.intensidades || tipo === 'afogamento' ? intensidade : '', { metros: body.metros, rodada });
+      await writeSheet(campaignId, token, mudancasDoRetrato(token));
+      perigo.hp = token.hp ? { antes: antes.hp ? antes.hp.atual : null, depois: token.hp.atual } : null;
+      const entrada = addEntry(state, { tipo: 'dano', autor: ctx.authorOf(viewer, color), quem: token.nome, alvoTipo: token.tipo, alvoDono: token.dono || null, ...(dano ? { dano } : {}), perigo,
+        desfazer: [{ token: token.id, antes }], ...soQuemVe(campaignId, scene, token) });
+      return { tokens: true, registro: entrada };
+    } },
+    // Correr (uma Ação): só na vez dele no combate, uma vez por turno; caído, agarrado ou dentro de um veículo não corre.
+    correr: { async run({ state, viewer, body, campaignId }) {
+      const { scene, token } = tokenArg(state, viewer, body.token);
+      if (!canControl(viewer, token)) throw fail(403, 'Esse token não é seu.');
+      const combat = state.combate;
+      if (!combat || combat.cena !== scene.id) throw fail(400, 'Correr conta no combate: fora dele, ande o quanto a cena pedir.');
+      const daVez = combat.ordem[combat.vez] && combat.ordem[combat.vez].token === token.id;
+      if (!daVez) throw fail(400, `Não é a vez de ${token.nome}.`);
+      if (token.caido) throw fail(400, `${token.nome} está caído: levante-se antes.`);
+      if (token.inconsciente) throw fail(400, `${token.nome} está inconsciente.`);
+      if (token.agarrao && token.agarrao.papel === 'agarrado') throw fail(400, `${token.nome} está agarrado e não anda.`);
+      if (token.dentro) throw fail(400, `${token.nome} está num veículo.`);
+      const turno = combat.turnos || 0;
+      if ((combat.correu || {})[token.id] === turno) throw fail(400, `${token.nome} já correu neste turno.`);
+      combat.correu = { ...(combat.correu || {}), [token.id]: turno };
+      const move = Number(numerosDe(campaignId, token).stats.MOVE) || 0;
+      const andou = (combat.andou || {})[token.id];
+      const metros = andou && andou.turno === turno ? andou.metros : 0;
+      const texto = `${token.nome} corre (gasta a Ação): anda até ${R.metrosCorrendo(move)} m neste turno (MOVE ${move} × 4)${metros ? `; já andou ${metros} m` : ''}.`;
+      return { combate: true, registro: Object.assign(ctx.systemEntry(state, texto), soQuemVe(campaignId, scene, token)) };
+    } },
     // Encerrar um efeito: { token, efeito: 'fogo' | 'sono' | 'flashbang' | 'gas' | 'emp' }. Apagar o fogo é uma Ação de
     // quem queima (o dono ou o mestre); acordar quem dorme, a Ação de outra pessoa (o mestre, ou quem controla outro token
     // da cena); os outros, o mestre (o prazo passou fora do combate, o efeito foi tratado).
@@ -907,6 +1027,12 @@ module.exports = function createCombat(ctx) {
         if (!token.fogo) throw fail(400, `${token.nome} não está pegando fogo.`);
         delete token.fogo;
         return { tokens: true, registro: Object.assign(ctx.systemEntry(state, `${token.nome} apaga o fogo (uma Ação).`), soQuemVe(campaignId, scene, token)) };
+      }
+      if (R.PERIGOS_QUE_FICAM[id]) {
+        if (!canControl(viewer, token)) throw fail(403, 'Esse token não é seu.');
+        if (!token[id]) throw fail(400, `${token.nome} não está com ${R.PERIGOS_QUE_FICAM[id].nome}.`);
+        delete token[id];
+        return { tokens: true, registro: Object.assign(ctx.systemEntry(state, `${token.nome}: ${R.PERIGOS_QUE_FICAM[id].botao.toLowerCase()}.`), soQuemVe(campaignId, scene, token)) };
       }
       if (!R.EFEITOS[id]) throw fail(400, 'Efeito desconhecido.');
       if (!(token.efeitos || []).some(efeito => efeito.id === id)) throw fail(400, `${token.nome} não está com ${R.EFEITOS[id].nome}.`);
@@ -1005,7 +1131,17 @@ module.exports = function createCombat(ctx) {
       saiu.hp = { ...saiu.hp, atual: antes - (saiu.fogo.dano || R.FOGO_POR_TURNO) };
       const acordou = acordar(saiu);
       feito.escritas.push([saiu, mudancasDoRetrato(saiu)]);
-      feito.textos.push([saiu, `${saiu.nome} queima: ${antes - saiu.hp.atual} direto no HP (${antes} → ${saiu.hp.atual}). Apagar o fogo é uma Ação.${acordou ? ' Acordou.' : ''}`]);
+      feito.textos.push([saiu, `${saiu.nome} queima: ${antes - saiu.hp.atual} direto no HP. Apagar o fogo é uma Ação.${acordou ? ' Acordou.' : ''}`, { antes, depois: saiu.hp.atual }]);
+    }
+    if (saiu && saiu.radiacao && !saiu.morto && saiu.hp) {
+      const hp = direto(saiu, saiu.radiacao.dano || 0);
+      feito.escritas.push([saiu, mudancasDoRetrato(saiu)]);
+      feito.textos.push([saiu, `Radiação: ${saiu.nome} perde ${hp.antes - hp.depois} direto no HP, enquanto estiver na zona.${hp.acordou ? ' Acordou.' : ''}`, hp]);
+    }
+    if (saiu && saiu.eletrocucao && !saiu.morto && saiu.hp) {
+      const dano = danoDoAmbiente(saiu, 6);
+      feito.escritas.push([saiu, mudancasDoRetrato(saiu)]);
+      feito.textos.push([saiu, `Eletrocução: ${saiu.nome} leva ${dano.total} − SP ${dano.spEfetivo} → −${dano.perda} HP, até se afastar da fonte.${dano.acordou ? ' Acordou.' : ''}`, dano.hp]);
     }
     for (const token of (scene && scene.tokens) || []) {
       const acabaram = (token.efeitos || []).filter(efeito => R.efeitoAcabou(efeito, combat.rodada));
@@ -1017,6 +1153,12 @@ module.exports = function createCombat(ctx) {
     combat.turnos = (combat.turnos || 0) + 1;
     combat.inicioDaVez = combat.turnos;
     const atual = combat.ordem[combat.vez] && achar(combat.ordem[combat.vez].token);
+    // Sem ar: o BODY direto no HP no começo da vez (antes do Death Save).
+    if (atual && atual.semAr && !atual.morto && atual.hp) {
+      const hp = direto(atual, atual.semAr.dano || 0);
+      feito.escritas.push([atual, mudancasDoRetrato(atual)]);
+      feito.textos.push([atual, `Sem ar: ${atual.nome} perde ${hp.antes - hp.depois} direto no HP, até respirar.`, hp]);
+    }
     combat.deathSave = atual && atual.hp && atual.hp.atual < 1 && !atual.morto ? atual.id : null;
     // A vez de cada um (o "desde o seu último turno" da Contra-queda): o turno em que a de agora e a anterior começaram.
     if (atual) {
@@ -1048,7 +1190,11 @@ module.exports = function createCombat(ctx) {
     if (!feito) return;
     const scene = state.combate && sceneById(state, state.combate.cena);
     for (const [token, mudancas] of feito.escritas) await writeSheet(campaignId, token, mudancas);
-    for (const [token, texto] of feito.textos) broadcast(campaignId, { tokens: true, registro: Object.assign(ctx.systemEntry(state, texto), scene ? soQuemVe(campaignId, scene, token) : {}) });
+    // O HP vai à parte (hp: { antes, depois }): o servidor só o manda a quem vê o HP do token (o do NPC, só o mestre).
+    for (const [token, texto, hp] of feito.textos) {
+      const doHp = hp && hp.antes !== null && hp.antes !== undefined ? { hp: { antes: hp.antes, depois: hp.depois }, alvoTipo: token.tipo, alvoDono: token.dono || null } : {};
+      broadcast(campaignId, { tokens: true, registro: Object.assign(ctx.systemEntry(state, texto), doHp, scene ? soQuemVe(campaignId, scene, token) : {}) });
+    }
   }
 
   return { operations, perguntasPara, aoPassarAVez, depoisDaVez, cancelarPendentes, registrarPasso, ajuda };

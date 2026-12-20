@@ -522,7 +522,10 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     if (token.caido) view.caido = true;
     if (token.inconsciente) view.inconsciente = true;
     // As munições (mesa-combate.js): o fogo e os efeitos que duram (a rodada em que acabam), que todos veem.
-    if (token.fogo) view.fogo = true;
+    // O fogo e quanto queima por turno (2 da munição; 2, 4 ou 6 do perigo).
+    if (token.fogo) Object.assign(view, { fogo: true, queima: Number(token.fogo.dano) || R.FOGO_POR_TURNO });
+    // Os perigos que ficam (mesa-combate.js perigo): todos veem.
+    for (const campo of ['eletrocucao', 'semAr', 'radiacao']) if (token[campo]) view[campo] = true;
     if (token.efeitos && token.efeitos.length) view.efeitos = token.efeitos.map(({ id, ate }) => ({ id, ate: ate ?? null }));
     if (token.agarrao) {
       const { papel, outro, escudo, apertoDeFerro, escudoHp } = token.agarrao;
@@ -670,7 +673,13 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       const semHpNoEfeito = efeito => (efeito && efeito.direto ? { ...efeito, direto: { ...efeito.direto, hp: null } } : efeito);
       resto.ataque = { ...resto.ataque, alvos: resto.ataque.alvos.map(({ dono, ...alvo }) => (hpVisivel(viewer, alvo.tipo, dono) ? alvo : { ...alvo, dano: semHp(alvo.dano), ...(alvo.efeito ? { efeito: semHpNoEfeito(alvo.efeito) } : {}) })) };
     }
-    if (resto.tipo === 'dano' && !hpVisivel(viewer, resto.alvoTipo, resto.alvoDono)) resto.dano = semHp(resto.dano);
+    if (resto.tipo === 'dano' && !hpVisivel(viewer, resto.alvoTipo, resto.alvoDono)) {
+      resto.dano = semHp(resto.dano);
+      // O perigo do ambiente (mesa-combate.js perigo): o HP de antes e de depois.
+      if (resto.perigo) resto.perigo = { ...resto.perigo, hp: null };
+    }
+    // O fogo, a radiação, a eletrocução e o sem ar no passar da vez: o HP vem à parte do texto.
+    if (resto.tipo === 'sistema' && resto.hp && !hpVisivel(viewer, resto.alvoTipo, resto.alvoDono)) resto.hp = null;
     if (resto.tipo === 'luta' && resto.luta && resto.luta.hp && !hpVisivel(viewer, resto.alvoTipo, resto.alvoDono)) resto.luta = { ...resto.luta, hp: null };
     delete resto.alvoDono;
     return { ...resto, ...(isGm(viewer) && desfazer && !entry.desfeito ? { podeDesfazer: true } : {}), autor: { ...autor, meu: isGm(viewer) ? autor.papel === 'mestre' : Boolean(conta) && conta === viewer.conta } };
@@ -1337,6 +1346,17 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const dados = pool(count, faces);
     const sixes = faces === 6 ? dados.filter(value => value === 6).length : 0;
     return { tipo: 'dados', rotulo: `${count}d${faces}${bonus ? `${bonus > 0 ? '+' : ''}${bonus}` : ''}`, dados, bonus, total: dados.reduce((sum, value) => sum + value, 0) + bonus, ...(faces === 6 && count >= 2 ? { lesao: sixes >= 2 } : {}) };
+  }
+  // Reconhecimento (a wiki, Reputação, p. 193): ao conhecer alguém, 1d10 abaixo do nível de Reputação (a má fama pelo
+  // tamanho; o empate falha). A Reputação vem da ficha de jogo (o personagem) ou do token (o NPC, que o mestre anota).
+  function recognition(state, viewer, campaignId, body) {
+    if (!body.token) throw fail(400, 'Role o Reconhecimento pelo token.');
+    const { token } = tokenArg(state, viewer, body.token);
+    if (!canControl(viewer, token)) throw fail(403, 'Você só rola pelo seu token.');
+    const doc = token.tipo === 'pj' ? readCharacter(campaignId, token.personagem) : null;
+    const reputacao = doc ? Number(characterGame.ficha(doc, catalog()).reputacao) || 0 : Number(token.reputacao) || 0;
+    const dado = die(10);
+    return { tipo: 'reconhecimento', rotulo: 'Reconhecimento', dados: [dado], total: dado, reputacao, reconhecido: R.reconhecido(dado, reputacao) };
   }
   function criticalInjury(body) {
     const head = body.local === 'cabeca';
@@ -2022,6 +2042,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       if (body.modo === 'teste') rolagem = skillCheck(viewer, source, body);
       else if (body.modo === 'dados') rolagem = freeRoll(body);
       else if (body.modo === 'lesao') rolagem = criticalInjury(body);
+      else if (body.modo === 'reconhecimento') rolagem = recognition(state, viewer, campaignId, body);
       else throw fail(400, 'Rolagem desconhecida.');
       // Sorte (RED p. 99): soma ao teste o que o personagem gastar, até o que tem. Só pelo token dele.
       const sorte = int(body.sorte, 0, 20, 0);

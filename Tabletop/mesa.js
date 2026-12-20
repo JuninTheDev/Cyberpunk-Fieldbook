@@ -2508,7 +2508,8 @@
     const estados = [token.morto ? '<span class="tag falha">Morto</span>' : '', token.suprimido ? '<span class="tag lesao">Suprimido</span>' : '',
       token.inconsciente ? '<span class="tag falha" title="Não age nem esquiva.">Inconsciente</span>' : '', token.caido ? '<span class="tag lesao" title="Levante-se (uma Ação) antes de andar.">Caído</span>' : '',
       token.agarrao ? `<span class="tag lesao" title="−2 em todas as ações para os dois.">${esc(textoDoAgarrao(token))}</span>` : '',
-      token.fogo ? `<span class="tag falha" title="${esc(EFEITOS_DA_MUNICAO.fogo.texto)}">Em chamas</span>` : '',
+      token.fogo ? `<span class="tag falha" title="${esc(`${token.queima || 2} direto no HP no fim de cada turno dele, até uma Ação para apagar.`)}">Em chamas · ${token.queima || 2} por turno</span>` : '',
+      ...Object.entries(PERIGOS_QUE_FICAM).filter(([campo]) => token[campo]).map(([, dele]) => `<span class="tag falha" title="${esc(dele.texto)}">${esc(dele.nome)}</span>`),
       ...(token.efeitos || []).map(efeito => { const dele = EFEITOS_DA_MUNICAO[efeito.id] || { nome: efeito.id, texto: '' };
         return `<span class="tag lesao" title="${esc(dele.texto)}">${esc(dele.nome)}${efeito.ate ? ` · até a rodada ${efeito.ate}` : ''}</span>`; })].filter(Boolean);
     if (estados.length) partes.push(`<div>${estados.join('')}</div>`);
@@ -2527,6 +2528,11 @@
     const efeitos = token.efeitos || [];
     const outroMeu = [...S.tokens.values()].some(item => item.meu && item.id !== token.id);
     if (efeitos.some(efeito => efeito.id === 'sono') && (gm() || outroMeu)) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="acordar" title="Acordar: uma Ação de outra pessoa; continua caído.">Acordar</button>');
+    // Os perigos do ambiente que ficam: quem controla (ou o mestre) diz que acabou.
+    if (gm() || token.meu) for (const [campo, dele] of Object.entries(PERIGOS_QUE_FICAM)) if (token[campo]) acoes.push(`<button class="botao vazado pequeno" type="button" data-cartao="encerrar" data-efeito="${campo}" title="${esc(dele.botao)}: tira ${esc(dele.nome)}.">${esc(dele.botao)}</button>`);
+    // Correr (uma Ação, na vez dele) e o Reconhecimento (ao conhecer alguém).
+    if ((gm() || token.meu) && S.combate && S.combate.vez === token.id && !token.morto) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="correr" title="Correr: gasta a Ação para andar outra vez o MOVE × 2 (até MOVE × 4 no turno).">Correr</button>');
+    if ((gm() || token.meu) && ['pj', 'npc'].includes(token.tipo)) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="reconhecimento" title="Reconhecimento: ao conhecer alguém, 1d10 abaixo do nível de Reputação.">Reconhecimento</button>');
     if (gm()) for (const efeito of efeitos.filter(item => item.id !== 'sono')) acoes.push(`<button class="botao vazado pequeno" type="button" data-cartao="encerrar" data-efeito="${esc(efeito.id)}">Encerrar ${esc((EFEITOS_DA_MUNICAO[efeito.id] || { nome: efeito.id }).nome)}</button>`);
     const mais = [];
     if (gm()) {
@@ -2552,6 +2558,7 @@
         <label class="campo">Local <select data-dm="local"><option value="corpo">Corpo</option><option value="cabeca">Cabeça</option></select></label></div>
         <div class="campo-linha"><label class="marcar"><input data-dm="metade" type="checkbox"> Metade do SP</label><label class="marcar"><input data-dm="sem" type="checkbox"> Sem armadura</label>
         <button class="botao pequeno principal" type="button" data-cartao="dano">Aplicar</button></div></details>`);
+      partes.push(htmlDoPerigo());
       if (token.notas) partes.push(`<p class="cartao-nota" title="A nota do mestre (só você vê); muda em Configurar">${esc(token.notas)}</p>`);
     }
     caixa.style.setProperty('--cor', token.cor);
@@ -3102,6 +3109,13 @@
     if (tipo === 'estabilizar') op('estabilizar', { token: token.id }).catch(() => {});
     if (tipo === 'apagar-fogo') op('efeito.encerrar', { token: token.id, efeito: 'fogo' }).catch(() => {});
     if (tipo === 'acordar') op('efeito.encerrar', { token: token.id, efeito: 'sono' }).catch(() => {});
+    if (tipo === 'correr') op('correr', { token: token.id }).catch(() => {});
+    if (tipo === 'reconhecimento') op('rolar', { token: token.id, modo: 'reconhecimento' }).catch(() => {});
+    if (tipo === 'perigo') {
+      const valor = campo => $(`#cartao [data-pg="${campo}"]`);
+      const qual = valor('tipo').value;
+      op('perigo', { token: token.id, perigo: qual, intensidade: valor(`intensidade-${qual}`) ? valor(`intensidade-${qual}`).value : '', ...(qual === 'queda' ? { metros: Number(valor('metros').value) } : {}) }).catch(() => {});
+    }
     if (tipo === 'encerrar') op('efeito.encerrar', { token: token.id, efeito: acao.dataset.efeito }).catch(() => {});
     if (tipo === 'suprimido') op('token.estado', { token: token.id, suprimido: false }).catch(() => {});
     if (tipo === 'morto') op('token.estado', { token: token.id, morto: !token.morto }).catch(() => {});
@@ -3141,6 +3155,8 @@
   $('#cartao').addEventListener('change', event => {
     const token = S.selecionado && S.tokens.get(S.selecionado);
     if (!token) return;
+    // O perigo escolhido mostra a intensidade dele (e a altura, na queda).
+    if (event.target.matches('[data-pg="tipo"]')) for (const linha of document.querySelectorAll('#cartao [data-pg-de]')) linha.hidden = linha.dataset.pgDe !== event.target.value;
     if (event.target.matches('[data-hp-atual]') && token.hp) op('token.editar', { token: token.id, hp: { atual: Number(event.target.value), max: token.hp.max } }).catch(() => {});
     const campo = event.target.dataset.at;
     if (campo && S.ataque) {
@@ -3590,6 +3606,27 @@
     return termos.join(' ');
   }
   const tagsDoCritico = r => [r.critico === 'sucesso' ? '<span class="tag sucesso">Sucesso crítico</span>' : '', r.critico === 'falha' ? '<span class="tag falha">Falha crítica</span>' : ''].filter(Boolean);
+  // Os perigos do ambiente (mesa-regras.js PERIGOS e PERIGOS_QUE_FICAM): o que o cartão mostra e o formulário do mestre.
+  const PERIGOS_QUE_FICAM = {
+    eletrocucao: { nome: 'Eletrocutado', botao: 'Afastou-se', texto: '6d6 (a armadura absorve) no fim de cada turno dele, até se afastar da fonte.' },
+    semAr: { nome: 'Sem ar', botao: 'Respirou', texto: 'O BODY direto no HP no começo de cada turno dele, até respirar.' },
+    radiacao: { nome: 'Radiação', botao: 'Saiu da zona', texto: 'Direto no HP no fim de cada turno dele, enquanto estiver na zona (não se apaga).' }
+  };
+  const PERIGOS = [
+    { id: 'fogo', nome: 'Fogo', intensidades: [['brando', 'Brando (2)'], ['intenso', 'Intenso (4)'], ['mortal', 'Mortal (6)']] },
+    { id: 'afogamento', nome: 'Afogamento e asfixia', intensidades: [['folego', 'Segura o fôlego (BODY minutos)'], ['semAr', 'Sem ar (BODY por turno)']] },
+    { id: 'eletrocucao', nome: 'Eletrocução (6d6)' },
+    { id: 'queda', nome: 'Queda (2d6 a cada 10 m)' },
+    { id: 'veneno', nome: 'Veneno', intensidades: [['brando', 'DV11 · 1d6'], ['intenso', 'DV13 · 2d6'], ['mortal', 'DV15 · 3d6']] },
+    { id: 'droga', nome: 'Droga como arma', intensidades: [['brando', 'DV11'], ['intenso', 'DV13'], ['mortal', 'DV15']] },
+    { id: 'radiacao', nome: 'Radiação', intensidades: [['alta', 'Alta (2 por turno)'], ['extrema', 'Extrema (6 por turno)'], ['baixa', 'Baixa (a critério do mestre)']] }
+  ];
+  // O mestre escolhe o perigo; a intensidade que aparece é a do perigo escolhido (o CSS mostra uma só).
+  const htmlDoPerigo = () => `<details class="dano-mestre perigo-mestre"><summary>Perigo do ambiente</summary><div class="campo-linha">
+      <label class="campo cresce">Perigo <select data-pg="tipo">${PERIGOS.map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</select></label></div>
+      ${PERIGOS.filter(p => p.intensidades).map(p => `<div class="campo-linha" data-pg-de="${p.id}"${p.id === PERIGOS[0].id ? '' : ' hidden'}><label class="campo cresce">Intensidade <select data-pg="intensidade-${p.id}">${p.intensidades.map(([id, nome]) => `<option value="${id}">${esc(nome)}</option>`).join('')}</select></label></div>`).join('')}
+      <div class="campo-linha" data-pg-de="queda" hidden><label class="campo cresce">Altura (m) <input data-pg="metros" type="number" min="1" max="999" value="10"></label></div>
+      <div class="campo-linha"><button class="botao pequeno principal" type="button" data-cartao="perigo">Aplicar o perigo</button></div></details>`;
   const EFEITOS_DA_MUNICAO = {
     fogo: { nome: 'Em chamas', texto: '2 direto no HP no fim de cada turno dele, até uma Ação para apagar.' },
     sono: { nome: 'Dormindo', texto: 'Inconsciente e caído por 1 minuto; dano ou uma Ação de outra pessoa acorda (sem levantar).' },
@@ -3616,6 +3653,18 @@
     const hp = d.hp && d.hp.antes !== null && d.hp.antes !== undefined ? ` (${d.hp.antes} → ${d.hp.depois})` : '';
     const sp = d.ablacao ? ` · SP ${d.local === 'cabeca' ? 'cabeça' : 'corpo'} ${d.sp.antes} → ${d.sp.depois}` : '';
     return `${d.total}${multiplicador ? ` (2d6 × ${multiplicador})` : ''} − SP ${d.spEfetivo}${d.local === 'cabeca' ? ' (cabeça ×2)' : ''} → <b>−${d.perda} HP</b>${hp}${sp}`;
+  }
+  // O perigo do ambiente (a operação perigo): o dano (a eletrocução, a queda), o teste (a queda, o veneno, a droga), o HP
+  // direto do veneno e o texto.
+  function htmlDoPerigoNoChat(entrada) {
+    const p = entrada.perigo;
+    const linhas = [];
+    if (entrada.dano) linhas.push(`<div class="reg-alvo">${contaDoDano(entrada.dano)}</div>`);
+    if (p.teste) linhas.push(`<div class="reg-conta">${esc(p.teste.pericia || 'Teste')}: ${contaDoTeste(p.teste)} = <b>${p.teste.total}</b> contra DV${p.teste.dv} <span class="tag ${p.teste.passou ? 'sucesso' : 'falha'}">${p.teste.passou ? 'Passou' : 'Falhou'}</span></div>`);
+    if (p.direto) linhas.push(`<div class="reg-conta">Direto no HP: [${(p.direto.dados || []).join(', ')}] = <b>${p.direto.total}</b></div>`);
+    const hp = !entrada.dano && p.hp && p.hp.antes !== null && p.hp.antes !== p.hp.depois ? ` (${p.hp.antes} → ${p.hp.depois})` : '';
+    return `<li class="${entrada.desfeito ? 'desfeito' : ''}" data-id="${esc(entrada.id)}" style="--cor:${esc(entrada.autor.cor)}"><div class="reg-topo"><span><b>${esc(entrada.quem)}</b> · ${esc(p.titulo)}${p.intensidade && !['folego', 'semAr'].includes(p.intensidade) ? ` (${esc(p.intensidade)})` : ''}</span><span>${esc(hora(entrada.quando))}</span></div>
+      ${linhas.join('')}<div class="reg-nota">${esc(p.texto || '')}${hp}</div>${lesoesHtml(entrada.dano && entrada.dano.lesoes)}${entrada.desfeito ? '<div><span class="tag secreta">Desfeito</span></div>' : ''}${botaoDesfazer(entrada)}</li>`;
   }
   function htmlAtaque(entrada) {
     const a = entrada.ataque || {};
@@ -3675,7 +3724,7 @@
   }
 
   function htmlEntrada(entrada) {
-    if (entrada.tipo === 'sistema') return `<li class="sistema" data-id="${esc(entrada.id)}">${esc(hora(entrada.quando))} · ${esc(entrada.texto)}</li>`;
+    if (entrada.tipo === 'sistema') return `<li class="sistema" data-id="${esc(entrada.id)}">${esc(hora(entrada.quando))} · ${esc(entrada.texto)}${entrada.hp ? ` (${entrada.hp.antes} → ${entrada.hp.depois})` : ''}</li>`;
     if (extras.cartoes[entrada.tipo]) return extras.cartoes[entrada.tipo](entrada);
     if (entrada.tipo === 'luta') return htmlLuta(entrada);
     if (entrada.tipo === 'net') return htmlLuta(entrada, entrada.net || {}, 'luta net');
@@ -3685,6 +3734,7 @@
         <div class="reg-texto">${esc(entrada.texto).replace(/\n/g, '<br>')}</div></li>`;
     }
     if (entrada.tipo === 'ataque') return htmlAtaque(entrada);
+    if (entrada.tipo === 'dano' && entrada.perigo) return htmlDoPerigoNoChat(entrada);
     if (entrada.tipo === 'dano') {
       return `<li class="${entrada.desfeito ? 'desfeito' : ''}" data-id="${esc(entrada.id)}" style="--cor:${esc(entrada.autor.cor)}"><div class="reg-topo"><span><b>${esc(entrada.quem)}</b> sofreu dano</span><span>${esc(hora(entrada.quando))}</span></div>
         <div class="reg-alvo">${contaDoDano(entrada.dano)}</div>${lesoesHtml(entrada.dano && entrada.dano.lesoes)}${entrada.desfeito ? '<div><span class="tag secreta">Desfeito</span></div>' : ''}${botaoDesfazer(entrada)}</li>`;
@@ -3711,6 +3761,10 @@
       // A instalação de cyberware: o total é a Humanidade perdida.
       conta = esc(r.conta || '');
       for (const texto of r.avisos || []) tags.push(`<span class="tag falha">${esc(texto)}</span>`);
+    } else if (r.tipo === 'reconhecimento') {
+      // Reconhecimento: o d10 abaixo do nível de Reputação (a má fama pelo tamanho).
+      conta = `d10 ${(r.dados || []).join('')} contra Reputação ${r.reputacao}`;
+      tags.push(r.reconhecido ? `<span class="tag sucesso">Reconhecido${r.reputacao < 0 ? ' (pela má fama)' : ''}</span>` : '<span class="tag falha">Não reconhecido</span>');
     } else if (r.tipo === 'lesao') {
       conta = `2d6: ${(r.dados || []).join(' + ')}`;
       if (r.lesao) extra = `<div class="reg-lesao"><b>${esc(r.lesao.nome)}</b>: ${esc(r.lesao.efeito)}${r.lesao.correcao && r.lesao.correcao !== '—' ? ` Correção rápida: ${esc(r.lesao.correcao)}.` : ''} Tratamento: ${esc(r.lesao.tratamento)}.</div>`;

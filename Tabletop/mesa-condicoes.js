@@ -49,9 +49,11 @@
     const pedidas = new Set((Array.isArray(lista) ? lista : []).map(String));
     return MANUAIS.filter(item => pedidas.has(item.id)).map(item => item.id);
   }
-  // As das munições: o fogo (token.fogo) e os efeitos que duram (token.efeitos: sono, flashbang, gás, EMP).
+  // As das munições: o fogo (token.fogo) e os efeitos que duram (token.efeitos: sono, flashbang, gás, EMP). E os perigos
+  // do ambiente que ficam (token.eletrocucao, token.semAr, token.radiacao).
   const DO_EFEITO = { sono: 'dormindo', flashbang: 'ofuscado', gas: 'ofuscado', emp: 'emp' };
-  const efeitosDe = token => [token.fogo && 'emChamas', ...(Array.isArray(token.efeitos) ? token.efeitos : []).map(efeito => DO_EFEITO[efeito && efeito.id])];
+  const efeitosDe = token => [token.fogo && 'emChamas', token.eletrocucao && 'eletrocutado', token.semAr && 'semAr', token.radiacao && 'radiacao',
+    ...(Array.isArray(token.efeitos) ? token.efeitos : []).map(efeito => DO_EFEITO[efeito && efeito.id])];
   // As condições do token como a pessoa o recebe, com o nome e o desenho: o mapa, o HUD, o cartão e o combate usam esta.
   function doToken(token) {
     if (!token) return [];

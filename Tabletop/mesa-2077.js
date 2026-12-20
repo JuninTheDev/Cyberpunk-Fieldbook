@@ -21,6 +21,11 @@ function perfilDaLinha(raw) {
   for (const chave of CHAVES) if (raw.regras && raw.regras[chave] !== undefined) perfil[chave] = raw.regras[chave];
   if (/cartucho/.test(String(raw.magazine))) perfil.soCartucho = true;
   if (/coronha recolhida/i.test(`${raw.text} ${raw.tip || ''}`)) perfil.coronhaRetratil = true;
+  // O autofogo com penalidade ("Autofogo (2) com −2", a Pozhar) e as balas dele ("gasta 6 no autofogo").
+  const menos = recursos.match(/autofogo \(\d\) com [−-](\d)/i);
+  if (menos) perfil.autofogoMod = -Number(menos[1]);
+  const balas = String(raw.text || '').match(/gasta (\d+) no autofogo/i);
+  if (balas) perfil.balasAutofogo = Number(balas[1]);
   return perfil;
 }
 // As armas de 2077 por nome. dados: window.system2077.data.weapons ({ pistols: [{ raw }], ... }).
@@ -73,8 +78,12 @@ const BRACO_FORTE = /muscle (and|&) bone lace|epimorphic skeleton|titanium bones
 // A Luneta de Mira (a munição Inteligente do RED só dispara com ela) e quantos cyberolhos (o gás lacrimogêneo só pega
 // olhos de carne: com os dois cyberolhos, não pega).
 const LUNETA_DE_MIRA = /targeting scope|luneta de mira/i;
+const TELEOPTICS = /teleoptics/i;
+const CYBERPERNA = /^cyberlegs?\b|^cyberperna/i;
+// A luneta de precisão montada na arma (o acessório Sniping Scope).
+const LUNETA_DE_PRECISAO = /sniping scope|luneta de precis/i;
 const CYBEROLHO = /^cybereyes?\b|^cyberolho/i;
-// As duas últimas só aparecem quando há (o cromo sem elas é o de antes).
+// As outras só aparecem quando há (o cromo sem elas é o de antes).
 function cromoDe(pecas) {
   const cromo = {
     conexaoSmart: pecas.some(peca => CONEXAO.test(String(peca.nome || '').trim())),
@@ -82,6 +91,9 @@ function cromoDe(pecas) {
     bracoForte: pecas.some(peca => BRACO_FORTE.test(String(peca.nome || '').trim()) || (peca.tipo === 'cyberArm' && peca.base))
   };
   if (pecas.some(peca => LUNETA_DE_MIRA.test(peca.nome || ''))) cromo.lunetaDeMira = true;
+  if (pecas.some(peca => TELEOPTICS.test(peca.nome || ''))) cromo.teleoptics = true;
+  const pernas = pecas.filter(peca => CYBERPERNA.test(String(peca.nome || '').trim()) || (peca.tipo === 'cyberLeg' && peca.base)).length;
+  if (pernas) cromo.cyberpernas = pernas;
   const olhos = pecas.filter(peca => CYBEROLHO.test(String(peca.nome || '').trim()) || (peca.tipo === 'cyberEye' && peca.base)).length;
   if (olhos) cromo.cyberolhos = olhos;
   return cromo;
@@ -109,7 +121,7 @@ function daFicha(doc, catalogo = {}) {
       if (entrada.tipo !== 'weapon') continue;
       const cat = catDe(entrada);
       const caixa = carregadaEm(entrada);
-      armas[`foundry:${entrada.id}`] = { nomes: [entrada.nome, cat && cat.en, cat && cat.nome], rebuild: rebuildEntre(dentroDe(entrada)), municao: caixa ? municaoDe(catDe(caixa), caixa.nome) : entrada.municao ? municaoDe(porNome(entrada.municao), entrada.municao) : null, excelente: excelenteDe(cat, entrada.nome) };
+      armas[`foundry:${entrada.id}`] = { nomes: [entrada.nome, cat && cat.en, cat && cat.nome], rebuild: rebuildEntre(dentroDe(entrada)), ...(dentroDe(entrada).some(nome => LUNETA_DE_PRECISAO.test(nome || '')) ? { luneta: true } : {}), municao: caixa ? municaoDe(catDe(caixa), caixa.nome) : entrada.municao ? municaoDe(porNome(entrada.municao), entrada.municao) : null, excelente: excelenteDe(cat, entrada.nome) };
     }
     return { armas, cromo: cromoDe(pecas) };
   }
@@ -124,7 +136,7 @@ function daFicha(doc, catalogo = {}) {
     if (!cat.arma) continue;
     const dentro = linhas.filter(outra => outra.em && outra.em === linha.uid).map(outra => { const peca = item(outra.id); return (peca && peca.en) || outra.nome; });
     const carregada = linha.municao ? linhas.find(outra => outra.uid === linha.municao) : null;
-    armas[linha.uid || linha.id] = { nomes: [cat.en, cat.nome, linha.nome], rebuild: rebuildEntre(dentro), municao: carregada ? municaoDe(item(carregada.id), carregada.nome) : null, excelente: excelenteDe(cat) };
+    armas[linha.uid || linha.id] = { nomes: [cat.en, cat.nome, linha.nome], rebuild: rebuildEntre(dentro), ...(dentro.some(nome => LUNETA_DE_PRECISAO.test(nome || '')) ? { luneta: true } : {}), municao: carregada ? municaoDe(item(carregada.id), carregada.nome) : null, excelente: excelenteDe(cat) };
   }
   return { armas, cromo: cromoDe(pecas) };
 }
@@ -138,7 +150,7 @@ function comPerfil(arma, armas2077, fato = null) {
   return {
     ...arma, kit, excelente: Boolean((fato && fato.excelente) || (kit && kit.excelente)),
     cartucho: fato && fato.municao ? fato.municao.cartucho : null, smartMelhorada: Boolean(fato && fato.municao && fato.municao.smartMelhorada),
-    ...(tipoMunicao ? { tipoMunicao } : {})
+    ...(tipoMunicao ? { tipoMunicao } : {}), ...(fato && fato.luneta ? { luneta: true } : {})
   };
 }
 
