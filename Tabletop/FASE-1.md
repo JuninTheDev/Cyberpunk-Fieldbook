@@ -151,3 +151,6 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
 - **A NET e o Diário como os diretórios do Foundry (2026-12-20):** Nova e Gerar (numa janela) no alto da NET, a
   arquitetura que abre o editor e o botão direito; Nova entrada e a busca no alto do Diário, o botão direito na pasta e na
   entrada, e o leitor com o olho, o Editar e o ⋯. O passo 16 da `mesa-janelas` confere.
+- **As pastas das cenas (2026-12-20):** as cenas em pastas, como no Foundry: a pasta no alto da lista, que abre e fecha,
+  a busca que abre a da cena achada, o Pasta ▸ no botão direito da cena e o botão direito na pasta (cena nova aqui,
+  renomear, desfazer). O teste das pastas do `mesa-gestos.test.js` e o passo 17 da `mesa-janelas` conferem.

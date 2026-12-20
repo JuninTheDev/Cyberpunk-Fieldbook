@@ -1,5 +1,6 @@
 // Os gestos da mesa, no servidor: vários tokens de uma vez (mover, esconder, travar, apagar, copiar, pôr no combate), as
-// condições ligadas à mão, desfazer a última ação no mapa, a pausa do jogo e a ordem, as fixadas e a miniatura das cenas.
+// condições ligadas à mão, desfazer a última ação no mapa, a pausa do jogo e a ordem, as fixadas, as pastas e a miniatura
+// das cenas.
 // Entra em MODULOS (mesa-api.js). Cada token passa pela mesma conferência da operação de um só (a parede, o dono, o
 // agarrão): o jogador não ganha nada por mandar uma lista.
 const MC = require('./mesa-condicoes');
@@ -166,6 +167,22 @@ module.exports = function createGestos(ctx) {
       const scene = sceneArg(state, body.cena);
       if (body.fixada === undefined ? !scene.fixada : body.fixada) scene.fixada = true; else delete scene.fixada;
       return { cenas: true };
+    } },
+    // As pastas das cenas (como as do Foundry, de um nível só): { cena, pasta } põe a cena numa pasta (vazio: fora delas).
+    'cena.pasta': { mestre: true, run({ state, body }) {
+      const scene = sceneArg(state, body.cena);
+      const pasta = line(body.pasta, 60);
+      if (pasta) scene.pasta = pasta; else delete scene.pasta;
+      return { cenas: true };
+    } },
+    // { de, para }: troca o nome da pasta em todas as cenas dela (vazio: as cenas saem da pasta, que some).
+    'cenas.pasta': { mestre: true, run({ state, body }) {
+      const de = line(body.de, 60);
+      const cenas = state.cenas.filter(scene => de && scene.pasta === de);
+      if (!cenas.length) throw fail(404, 'Pasta não encontrada.');
+      const para = line(body.para, 60);
+      for (const scene of cenas) if (para) scene.pasta = para; else delete scene.pasta;
+      return { cenas: true, resultado: { cenas: cenas.length } };
     } },
     // { cenas: [ids na ordem nova] }: as que faltarem na lista ficam no fim, na ordem em que estavam.
     'cenas.ordem': { mestre: true, run({ state, body }) {

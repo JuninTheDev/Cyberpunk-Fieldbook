@@ -221,6 +221,34 @@ test('as cenas: a ordem, as fixadas e a miniatura, que vale até o mapa trocar',
   assert.equal((await m.pedir('/api/mesa/estado', { cookie: ana.cookie })).json.cenas, undefined, 'o jogador não recebe a lista');
 });
 
+test('as pastas das cenas: criar numa pasta, mover, renomear e desfazer a pasta; o jogador não pode nem recebe', async t => {
+  const m = await montar(t);
+  const ana = await m.jogador('Ana', fichaJax);
+  const lista = async () => (await m.pedir('/api/mesa/estado')).json.cenas;
+  const pastaDe = async id => (await lista()).find(cena => cena.id === id).pasta;
+  const beco = certo(await m.op('cena.criar', { nome: 'Beco', pasta: '  Sessão 3  ' })).cena;
+  const telhado = certo(await m.op('cena.criar', { nome: 'Telhado' })).cena;
+  const porao = certo(await m.op('cena.criar', { nome: 'Porão', pasta: 'Sessão 3' })).cena;
+  assert.deepEqual([await pastaDe(beco), await pastaDe(telhado), await pastaDe(porao)], ['Sessão 3', undefined, 'Sessão 3'], 'a pasta limpa, e a cena sem pasta não leva o campo');
+  certo(await m.op('cena.pasta', { cena: telhado, pasta: 'Sessão 3' }));
+  assert.equal(await pastaDe(telhado), 'Sessão 3');
+  certo(await m.op('cena.pasta', { cena: telhado, pasta: '' }));
+  assert.equal(await pastaDe(telhado), undefined, 'vazio tira da pasta');
+  assert.equal(certo(await m.op('cenas.pasta', { de: 'Sessão 3', para: 'Sessão 4' })).cenas, 2);
+  assert.deepEqual([await pastaDe(beco), await pastaDe(porao), await pastaDe(telhado)], ['Sessão 4', 'Sessão 4', undefined], 'renomear leva as cenas da pasta, e só elas');
+  recusado(await m.op('cenas.pasta', { de: 'Sessão 3', para: 'X' }), 404);
+  certo(await m.op('cenas.pasta', { de: 'Sessão 4', para: '' }));
+  assert.deepEqual([await pastaDe(beco), await pastaDe(porao)], [undefined, undefined], 'desfazer a pasta: as cenas ficam soltas');
+  // A cena importada de novo do Foundry (substituir) fica na pasta em que o mestre a pôs.
+  const doFoundry = { nome: 'Cais', largura: 1000, altura: 1000, origem: { mundo: 'teste', id: 'cais' } };
+  const cais = certo(await m.op('cena.importar', { cena: doFoundry })).cena;
+  certo(await m.op('cena.pasta', { cena: cais, pasta: 'Do Foundry' }));
+  assert.equal(certo(await m.op('cena.importar', { cena: { ...doFoundry, nome: 'Cais 2' }, substituir: true })).cena, cais);
+  assert.equal(await pastaDe(cais), 'Do Foundry', 'importar de novo não tira da pasta');
+  for (const [tipo, corpo] of [['cena.pasta', { cena: beco, pasta: 'X' }], ['cenas.pasta', { de: 'X', para: 'Y' }]]) recusado(await m.op(tipo, corpo, ana.cookie), 403);
+  assert.equal((await m.pedir('/api/mesa/estado', { cookie: ana.cookie })).json.cenas, undefined, 'o jogador não recebe a lista');
+});
+
 test('desfazer e colar não mexem nos itens do chão: nada se dobra', async t => {
   const { m, cena, capanga } = await mesaPronta(t);
   const chao = async () => (await m.pedir('/api/mesa/estado')).json.itensNoChao.flatMap(monte => monte.itens.map(item => item.id)).sort();

@@ -634,7 +634,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   }
   const scenesList = (state, campaignId) => state.cenas.map(scene => ({ id: scene.id, nome: scene.nome, tokens: scene.tokens.length, ativa: scene.id === state.cenaAtiva,
     // A miniatura vale enquanto o mapa for o mesmo; sem ela, o mestre a faz no navegador (mesa-listas.js).
-    ...(scene.fixada ? { fixada: true } : {}), mapa: mediaUrl({ papel: 'mestre' }, campaignId, scene.imagem), ...(VIDEO_FILE.test(scene.imagem || '') ? { video: true } : {}), ...(scene.miniatura && scene.miniatura.de === scene.imagem ? { miniatura: mediaUrl({ papel: 'mestre' }, campaignId, scene.miniatura.midia) } : {}),
+    ...(scene.fixada ? { fixada: true } : {}), ...(scene.pasta ? { pasta: scene.pasta } : {}), mapa: mediaUrl({ papel: 'mestre' }, campaignId, scene.imagem), ...(VIDEO_FILE.test(scene.imagem || '') ? { video: true } : {}), ...(scene.miniatura && scene.miniatura.de === scene.imagem ? { miniatura: mediaUrl({ papel: 'mestre' }, campaignId, scene.miniatura.midia) } : {}),
     ...(scene.origem ? { origem: { mundo: scene.origem.mundo, id: scene.origem.id } } : {}) }));
   function combatFor(viewer, state, campaignId) {
     const combat = state.combate;
@@ -1477,7 +1477,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   const OPERATIONS = {
     'cena.criar': { mestre: true, run({ state, body, campaignId }) {
       if (state.cenas.length >= MAX_SCENES) throw fail(400, `Até ${MAX_SCENES} cenas: apague uma antes.`);
-      const scene = { id: newId(), nome: line(body.nome, 60) || 'Cena sem nome', imagem: mediaArg(campaignId, body.imagem), largura: int(body.largura, 200, 16000, 3000), altura: int(body.altura, 200, 16000, 2000), grade: cleanGrid(body.grade), margem: cleanMargem(body.margem), luz: cleanLuzDaCena(body.luz), nevoa: { ativa: Boolean(body.nevoa), tracos: [] }, tokens: [], tiles: [], paredes: [], luzes: [] };
+      const scene = { id: newId(), nome: line(body.nome, 60) || 'Cena sem nome', ...(line(body.pasta, 60) ? { pasta: line(body.pasta, 60) } : {}), imagem: mediaArg(campaignId, body.imagem), largura: int(body.largura, 200, 16000, 3000), altura: int(body.altura, 200, 16000, 2000), grade: cleanGrid(body.grade), margem: cleanMargem(body.margem), luz: cleanLuzDaCena(body.luz), nevoa: { ativa: Boolean(body.nevoa), tracos: [] }, tokens: [], tiles: [], paredes: [], luzes: [] };
       state.cenas.push(scene);
       const first = !state.cenaAtiva;
       if (first) state.cenaAtiva = scene.id;
@@ -1510,6 +1510,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       scene.notas = [...((anterior && anterior.notas) || []).filter(nota => !nota.importada), ...(Array.isArray(input.notas) ? input.notas : []).filter(nota => nota && typeof nota === 'object').map(nota => ({ ...cleanNota(campaignId, nota), importada: true }))].slice(0, MAX_NOTES);
       if (anterior && anterior.desenhos) scene.desenhos = anterior.desenhos;
       if (anterior && anterior.itens) scene.itens = anterior.itens;
+      // A cena trocada fica na pasta em que o mestre a pôs.
+      if (anterior && anterior.pasta) scene.pasta = anterior.pasta;
       if (anterior) {
         state.cenas[state.cenas.indexOf(anterior)] = scene;
         explorado.apagar(campaignId, scene.id);

@@ -291,6 +291,12 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     3. o leitor: no alto, ‹ Diário, o olho (Mostrar a todos), Editar e o ⋯ (Quem lê, Quem lê esta página, Apagar); quem lê numa linha só, que abre o painel;
     4. a jogadora: o Diário como antes (o que o mestre mostrou), sem o alto do mestre;
     - **Testado:** a suíte da mesa (186), as provas da mesa (o passo 16 novo da `mesa-janelas`, com o botão direito do mouse de verdade) e 24 mutações que caem.
+  - [x] **As pastas das cenas, como as do Foundry** (a onda 7 do mesmo pedido, na mesma branch):
+    1. o servidor: a cena guarda a pasta (`cena.criar` com `pasta`, `cena.pasta`, e `cenas.pasta`, que renomeia ou desfaz a pasta em todas as cenas dela); a cena importada de novo fica na pasta; só o mestre;
+    2. a aba Cena: as pastas no alto da lista (pelo nome), cada uma com as cenas dela e a contagem, e o ponto amarelo quando a cena aberta está nela; depois, as cenas soltas; a pasta abre e fecha e fica como estava neste aparelho; a busca abre a pasta da cena achada e esconde a que não tem nada;
+    3. o botão direito na cena: **Pasta ▸** (as outras pastas, **Nova pasta…** e **Tirar da pasta**); na pasta: **Cena nova aqui**, **Renomear a pasta…** e **Desfazer a pasta** (as cenas ficam soltas); arrastar a cena para a pasta (ou para uma cena de outra pasta) muda a pasta;
+    4. a janela Criar cena: o campo **Pasta**, com as que existem na lista;
+    - **Testado:** a suíte da mesa (187, o teste novo das pastas no `mesa-gestos.test.js`), as provas da mesa (o passo 17 novo da `mesa-janelas`, com o botão direito do mouse de verdade) e 25 mutações que caem.
   - **Fora:** várias mesas dentro da mesma campanha (a onda 5 do relatório), pela escolha do usuário.
 
 ## Fase 2: o que os módulos fazem hoje

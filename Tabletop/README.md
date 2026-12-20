@@ -98,7 +98,8 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
 
 **Mestre**
 
-- **Cenas** (aba Cena): **Criar cena** abre uma janela com o nome e o fundo: um mapa (imagem PNG, JPEG ou WebP, ou vídeo WebM ou MP4) ou só a grade. **Configurar** abre a da cena que você vê, em abas: Básico, Grade, Luz e visão, Névoa e Som.
+- **Cenas** (aba Cena): **Criar cena** abre uma janela com o nome, a pasta e o fundo: um mapa (imagem PNG, JPEG ou WebP, ou vídeo WebM ou MP4) ou só a grade. **Configurar** abre a da cena que você vê, em abas: Básico, Grade, Luz e visão, Névoa e Som.
+  - **As pastas:** como no Foundry, as cenas podem ficar em pastas, no alto da lista. O botão direito na cena tem **Pasta ▸** (pôr numa pasta, criar uma ou tirar dela); arrastar a cena para a pasta também põe. O botão direito na pasta cria uma cena nela, renomeia ou desfaz a pasta. A pasta fechada fica fechada neste aparelho; a busca abre a da cena achada.
   - **Grade:** quadrada ou sem grade (sem grade, a régua mede em linha reta e o token não encaixa).
   - **Unidade:** "m" nas cenas da mesa, "bit" nas arquiteturas da NET.
   - **Ajuste** (Configurar → Grade): olhando o mapa; a grade fica amarela até você salvar.

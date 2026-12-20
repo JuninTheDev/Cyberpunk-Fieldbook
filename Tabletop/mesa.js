@@ -6654,7 +6654,24 @@
   // com abas); embaixo, um cartão por cena, com a miniatura do mapa. O clique vê a cena (só você; na que você já vê,
   // configura); o ▶ abre para os jogadores; o botão direito (o toque longo, no celular) tem o resto. Arrastar o cartão muda
   // a ordem, ou vai até a cena soltando no mapa (mesa-listas.js).
-  const CENAS = { busca: '' };
+  // As pastas das cenas ficam abertas, menos as que o mestre fechou (guardadas neste aparelho).
+  const CENAS = { busca: '', fechadas: new Set(String(store.get('cenas:fechadas') || '').split('|').filter(Boolean)) };
+  const SETA_DA_PASTA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+  const pastasDasCenas = () => [...new Set(S.cenas.map(item => item.pasta).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+  // A busca esconde as cenas que não batem e as pastas sem nenhuma; a pasta com uma cena achada abre.
+  function filtrarCenas() {
+    const caixa = $('#cena-painel');
+    for (const li of $$('[data-cena-linha]', caixa)) li.hidden = !cenaNaBusca(S.cenas.find(item => item.id === li.dataset.cenaLinha) || { nome: '' });
+    const buscando = Boolean(planoDe(CENAS.busca).trim());
+    for (const pasta of $$('.cena-pasta', caixa)) {
+      const achadas = $$('[data-cena-linha]', pasta).filter(li => !li.hidden).length;
+      const nome = pasta.querySelector('[data-cena-pasta]').dataset.cenaPasta;
+      const aberta = buscando ? achadas > 0 : !CENAS.fechadas.has(nome);
+      pasta.hidden = buscando && !achadas;
+      pasta.querySelector('.cena-lista').hidden = !aberta;
+      pasta.querySelector('[data-cena-pasta]').setAttribute('aria-expanded', String(aberta));
+    }
+  }
   const ICONE_CENA = {
     config: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg>',
     abrir: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>'
@@ -6674,13 +6691,22 @@
           <span class="cena-texto"><b>${esc(item.nome)}</b><small>${item.ativa ? 'Aberta para os jogadores' : 'Escondida'} · ${item.tokens} ${item.tokens === 1 ? 'token' : 'tokens'}${vendo ? ' · você está vendo' : ''}</small></span></button>
         ${item.ativa ? '<span class="cena-selo" title="Os jogadores estão nesta cena">Aberta</span>' : `<button class="cena-abrir" type="button" data-cena-ativar="${esc(item.id)}" title="Abrir para os jogadores (leva todos para esta cena)" aria-label="Abrir ${esc(item.nome)} para os jogadores">${ICONE_CENA.abrir}</button>`}</li>`;
     };
+    // As pastas primeiro (como no Foundry), cada uma com as cenas dela na ordem da lista; depois, as cenas soltas.
+    const htmlDaPasta = nome => {
+      const lista = S.cenas.filter(item => item.pasta === nome);
+      return `<div class="dir-pasta cena-pasta"><button class="grupo-npc grupo-abre" type="button" data-cena-pasta="${esc(nome)}" data-cena-pasta-linha="${esc(nome)}" aria-expanded="true" title="Abre e fecha. Solte uma cena aqui para pôr nesta pasta. Botão direito: cena nova aqui, renomear e desfazer a pasta">${SETA_DA_PASTA}<span>${esc(nome)}</span>${lista.some(item => item.ativa) ? '<i class="cena-pasta-aberta" title="A cena aberta para os jogadores está aqui"></i>' : ''}<small>${lista.length}</small></button>
+        <ul class="dir-lista cena-lista">${lista.map(cartao).join('')}</ul></div>`;
+    };
+    const soltas = S.cenas.filter(item => !item.pasta);
+    const listas = `${pastasDasCenas().map(htmlDaPasta).join('')}${soltas.length ? `<ul class="dir-lista cena-lista">${soltas.map(cartao).join('')}</ul>` : ''}`;
     caixa.innerHTML = `<div class="dir-topo">
         <div class="dir-acoes"><button class="botao pequeno" type="button" data-cena-criar title="O nome e o mapa (ou nenhum mapa); o resto, depois, em Configurar">${DIR.mais}<span>Criar cena</span></button>
           <button class="botao vazado pequeno" type="button" data-cena-config title="O nome, a grade, a luz e a visão, a névoa e o som da cena que você está vendo"${cena ? '' : ' disabled'}>${ICONE_CENA.config}<span>Configurar</span></button></div>
         ${S.cenas.length ? `<input id="cena-busca" class="busca" type="search" placeholder="Buscar cena" aria-label="Buscar cena" value="${esc(CENAS.busca)}">` : ''}</div>
       <div class="dir-corpo">
-        ${S.cenas.length ? `<ul class="dir-lista cena-lista">${S.cenas.map(cartao).join('')}</ul>` : '<p class="nota dir-dica">Nenhuma cena ainda. <b>Criar cena</b> pede o nome e o mapa (ou nenhum mapa, só o quadriculado).</p>'}
+        ${S.cenas.length ? listas : '<p class="nota dir-dica">Nenhuma cena ainda. <b>Criar cena</b> pede o nome e o mapa (ou nenhum mapa, só o quadriculado).</p>'}
         <label class="marcar cena-cursor"><input id="mostrar-cursor" type="checkbox"${S.mostrarCursor ? ' checked' : ''}> Mostrar meu cursor e minha régua aos jogadores</label></div>`;
+    filtrarCenas();
     if (foco) { const campo = caixa.querySelector(`#${foco}`); if (campo) { campo.focus(); if (campo.type === 'search') campo.setSelectionRange(campo.value.length, campo.value.length); } }
     avisarModulos('lista', 'cenas');
     if (CONFIG_CENA.esperando && cena && cena.id === CONFIG_CENA.esperando) { CONFIG_CENA.esperando = null; setTimeout(() => abrirConfigCena(), 0); }
@@ -6708,6 +6734,11 @@
     if (!item.ativa) linhas.push({ nome: 'Abrir para os jogadores', fazer: () => levarTodosPara(id) });
     linhas.push({ nome: 'Configurar', fazer: () => configurarCena(id) },
       { nome: item.fixada ? 'Tirar do alto da tela' : 'Fixar no alto da tela', fazer: () => op('cena.fixar', { cena: id, fixada: !item.fixada }).catch(() => {}) });
+    linhas.push({ nome: 'Pasta', abre: true, fazer: lugar => mostrar(`A pasta de "${item.nome}"`, [
+      ...pastasDasCenas().filter(nome => nome !== item.pasta).map(nome => ({ nome, fazer: () => porNaPasta(id, nome) })),
+      { nome: 'Nova pasta…', fazer: () => { const nome = prompt('O nome da pasta nova:', ''); if (nome && nome.trim()) porNaPasta(id, nome.trim()); } },
+      ...(item.pasta ? [null, { nome: 'Tirar da pasta', fazer: () => porNaPasta(id, '') }] : [])
+    ], lugar) });
     if (outrasCampanhas().length) {
       linhas.push({ nome: 'Copiar para', abre: true, fazer: lugar => mostrar(`Copiar "${item.nome}" para`, outrasCampanhas().map(campanha => ({ nome: campanha.nome, fazer: () => copiarCenaPara(id, campanha) })), lugar) });
     }
@@ -6715,14 +6746,33 @@
     mostrar(item.nome, linhas, onde);
   }
   menuNasLinhas($('#cena-painel'), '[data-cena-linha]', menuDaCena);
+  function porNaPasta(id, pasta) {
+    if (pasta) CENAS.fechadas.delete(pasta);
+    op('cena.pasta', { cena: id, pasta }).catch(() => {});
+  }
+  // O botão direito na pasta: uma cena nova nela, trocar o nome e desfazer (as cenas ficam soltas).
+  menuNasLinhas($('#cena-painel'), '[data-cena-pasta-linha]', (botao, onde) => {
+    const mostrar = window.Mesa.mostrarMenu;
+    const nome = botao.dataset.cenaPastaLinha;
+    if (!mostrar || !gm()) return;
+    mostrar(nome, [
+      { nome: 'Cena nova aqui', fazer: () => abrirCriarCena(nome) },
+      { nome: 'Renomear a pasta…', fazer: () => {
+        const novo = prompt('O nome novo da pasta:', nome);
+        if (novo && novo.trim() && novo.trim() !== nome) op('cenas.pasta', { de: nome, para: novo.trim() }).then(() => { if (CENAS.fechadas.delete(nome)) CENAS.fechadas.add(novo.trim()); }).catch(() => {});
+      } },
+      null, { nome: 'Desfazer a pasta', fazer: () => op('cenas.pasta', { de: nome, para: '' }).catch(() => {}) }
+    ], onde);
+  });
 
   // A janela Criar cena (a do Foundry pede pouco): o nome e o fundo, um mapa (imagem ou vídeo) ou só o quadriculado.
-  function abrirCriarCena() {
+  function abrirCriarCena(pasta = '') {
     if (!gm()) return;
-    const { corpo, nova } = janelas.abrir({ chave: 'criar-cena', tipo: 'criar-cena', titulo: 'Criar cena', largura: 420, altura: 440, classe: 'criar-cena-janela', cor: 'var(--c, #00ffd2)' });
+    const { corpo, nova } = janelas.abrir({ chave: 'criar-cena', tipo: 'criar-cena', titulo: 'Criar cena', largura: 420, altura: 480, classe: 'criar-cena-janela', cor: 'var(--c, #00ffd2)' });
     if (nova) {
       ligarCena(corpo);
       corpo.innerHTML = `<div class="form-grade"><label class="inteiro">Nome <input id="nova-nome" type="text" maxlength="60" placeholder="Beco atrás do clube"></label>
+        <label class="inteiro">Pasta <input id="nova-pasta" type="text" maxlength="60" list="nova-pastas" placeholder="Nenhuma (a cena fica solta)"></label><datalist id="nova-pastas"></datalist>
         <fieldset class="inteiro criar-fundo"><legend>O fundo</legend>
           <label class="marcar"><input type="radio" name="nova-fundo" value="mapa" checked> Um mapa: imagem (PNG, JPEG, WebP) ou vídeo (WebM, MP4)</label>
           <label class="marcar"><input type="radio" name="nova-fundo" value="vazio"> Sem mapa: só o quadriculado</label></fieldset>
@@ -6732,6 +6782,10 @@
         <p class="nota">Com mapa, a cena fica do tamanho da imagem. A grade, a luz, a névoa e o som ficam em <b>Configurar</b>, olhando o mapa.</p>
         <div class="config-rodape"><button class="botao principal" type="button" data-nova-cena>Criar cena</button></div>`;
     }
+    const campoDaPasta = corpo.querySelector('#nova-pasta');
+    if (campoDaPasta && (nova || pasta)) campoDaPasta.value = pasta;
+    const opcoes = corpo.querySelector('#nova-pastas');
+    if (opcoes) opcoes.innerHTML = pastasDasCenas().map(item => `<option value="${esc(item)}">`).join('');
     const nome = corpo.querySelector('#nova-nome');
     if (nome) nome.focus();
   }
@@ -6813,7 +6867,7 @@
     return { tipo, unidade: $('#grade-unidade').value.trim() || 'm', tamanho: Number($('#grade-tamanho').value) || 100, metros: Number($('#grade-metros').value) || 2, x: Number($('#grade-x').value) || 0, y: Number($('#grade-y').value) || 0, visivel: tipo !== 'nenhuma' && $('#grade-visivel').checked };
   }
   function aoDigitarNaCena(event) {
-    if (event.target.id === 'cena-busca') { CENAS.busca = event.target.value; for (const li of $$('#cena-painel [data-cena-linha]')) li.hidden = !cenaNaBusca(S.cenas.find(item => item.id === li.dataset.cenaLinha) || { nome: '' }); return; }
+    if (event.target.id === 'cena-busca') { CENAS.busca = event.target.value; filtrarCenas(); return; }
     if (event.target.id && event.target.id.startsWith('grade-') && S.cena) { S.previaGrade = gradeDoFormulario(); redesenhar(); }
     if (event.target.id === 'luz-escuridao') $('#luz-escuridao-valor').textContent = `${Math.round(Number(event.target.value) * 100)}%`;
   }
@@ -6839,6 +6893,13 @@
     const botao = event.target.closest('button');
     if (!botao) return;
     if (botao.dataset.configAba) { trocarAbaDaConfig(event.currentTarget, botao.dataset.configAba); return; }
+    if (botao.dataset.cenaPasta !== undefined) {
+      const nome = botao.dataset.cenaPasta;
+      if (botao.getAttribute('aria-expanded') === 'true') CENAS.fechadas.add(nome); else CENAS.fechadas.delete(nome);
+      store.set('cenas:fechadas', [...CENAS.fechadas].join('|'));
+      filtrarCenas();
+      return;
+    }
     if (botao.hasAttribute('data-cena-criar')) abrirCriarCena();
     if (botao.hasAttribute('data-cena-config')) abrirConfigCena();
     if (botao.dataset.cenaVer) verCena(botao.dataset.cenaVer);
@@ -6874,17 +6935,19 @@
     const arquivo = semMapa ? null : $('#nova-mapa').files[0];
     if (!semMapa && !arquivo) { aviso('Escolha o arquivo do mapa, ou marque "Sem mapa".', 'erro'); return; }
     const grade = { tamanho: Number($('#nova-grade').value) || 100, metros: Number($('#nova-metros').value) || 2 };
+    const pasta = ($('#nova-pasta') || { value: '' }).value.trim();
     botao.disabled = true;
     try {
-      let dados = { nome, grade, largura: (Number($('#nova-largura').value) || 30) * grade.tamanho, altura: (Number($('#nova-altura').value) || 20) * grade.tamanho };
+      let dados = { nome, pasta, grade, largura: (Number($('#nova-largura').value) || 30) * grade.tamanho, altura: (Number($('#nova-altura').value) || 20) * grade.tamanho };
       if (arquivo) {
         botao.textContent = 'Enviando o mapa…';
         // A cena fica do tamanho do mapa: a imagem pela largura natural, o vídeo pelo tamanho do quadro.
         const { midia: imagem, largura, altura } = await enviarMidia(arquivo);
-        dados = { nome, grade, imagem, largura, altura };
+        dados = { nome, pasta, grade, imagem, largura, altura };
       }
       const { resultado } = await op('cena.criar', dados);
-      aviso(`Cena "${nome}" criada.`);
+      if (pasta) CENAS.fechadas.delete(pasta);
+      aviso(`Cena "${nome}" criada${pasta ? ` na pasta ${pasta}` : ''}.`);
       janelas.fechar('criar-cena');
       if (resultado && resultado.cena && S.cena && resultado.cena !== S.cena.id) op('cena.ver', { cena: resultado.cena === S.cenaAtiva ? null : resultado.cena }).catch(() => {});
     } catch (error) {

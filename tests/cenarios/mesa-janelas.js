@@ -32,6 +32,8 @@
 //   que abre o editor e o botão direito (Editar, Duplicar, Apagar); o Diário com Nova entrada e a busca no alto, a pasta
 //   sem o lápis (o botão direito renomeia e cria a entrada nela), a entrada com o botão direito (Abrir, Mostrar a todos,
 //   Editar, Apagar) e o leitor com o olho, o Editar e o ⋯ (Quem lê, Quem lê a página, Apagar).
+// - As pastas das cenas como as do Foundry: a pasta no alto da lista, que abre e fecha e fica como estava, a busca que
+//   abre a pasta da cena achada, o botão direito na cena (Pasta ▸) e na pasta (cena nova aqui, renomear, desfazer).
 // Servidor próprio (modo hospedado), pasta de dados só deste cenário; o mestre em localhost, a Ana em 127.0.0.1.
 const fs = require('fs');
 const os = require('os');
@@ -1000,6 +1002,103 @@ module.exports = async ({ edge, r }) => {
       };
       const falhas = Object.keys(checagens).filter(nome => !checagens[nome]);
       return [!falhas.length, `${falhas.length ? `falharam: ${falhas.join(', ')} · ` : ''}a NET ${JSON.stringify(netVazia)} ${JSON.stringify(lista)} · menu ${JSON.stringify(menuArq)} · o Diário ${JSON.stringify(diarioLista)} · menus ${JSON.stringify(menuPasta)} ${JSON.stringify(menuEntrada)} ${JSON.stringify(menuLeitor)} · leitor ${JSON.stringify(leitor)}`];
+    });
+    // ---------------- 17. As pastas das cenas, como as do Foundry ----------------
+    await r.passo('as pastas das cenas como as do Foundry: a pasta no alto da lista com as cenas dela e a contagem, que abre e fecha (e fica como estava), a busca que abre a pasta da cena achada, o botão direito na cena (Pasta ▸ uma pasta, nova ou tirar) e na pasta (cena nova aqui, renomear, desfazer)', async () => {
+      await edge.evaluate(`(() => { for (const chave of Mesa.janelas.chaves()) Mesa.janelas.fechar(chave); window.__confirmar = window.confirm; window.confirm = () => true; window.__perguntar = window.prompt; Mesa.abrirAba('cena'); return true; })()`);
+      const doMenu = `[...document.querySelectorAll('.menu-token:not([hidden]) [data-linha]')].map(b => (b.querySelector('span') || b).textContent.trim())`;
+      const noMenu = async nome => { await ate(edge, `${doMenu}.includes(${js(nome)})`, 3000); return edge.evaluate(`(() => { const b = [...document.querySelectorAll('.menu-token:not([hidden]) [data-linha]')].find(item => (item.querySelector('span') || item).textContent.trim() === ${js(nome)}); if (b) b.click(); return !!b; })()`); };
+      const direito = async seletor => {
+        const ponto = await edge.evaluate(`(() => { const el = document.querySelector(${js(seletor)}); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + Math.min(60, r.width / 2)), y: Math.round(r.top + r.height / 2) }; })()`);
+        await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: ponto.x, y: ponto.y });
+        await edge.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: ponto.x, y: ponto.y, button: 'right', buttons: 2, clickCount: 1 });
+        await edge.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: ponto.x, y: ponto.y, button: 'right', buttons: 0, clickCount: 1 });
+        await ate(edge, `${doMenu}.length > 0`, 3000);
+        return edge.evaluate(doMenu);
+      };
+      const pastaDe = id => edge.evaluate(`(Mesa.S.cenas.find(item => item.id === ${js(id)}) || {}).pasta || ''`);
+      const um = (await op('cena.criar', { nome: 'Doca P1', pasta: 'Pasta T' })).resultado.cena;
+      const dois = (await op('cena.criar', { nome: 'Doca P2', pasta: 'Pasta T' })).resultado.cena;
+      const solta = (await op('cena.criar', { nome: 'Doca solta' })).resultado.cena;
+      const daPasta = nome => `#cena-painel [data-cena-pasta=${js(nome)}]`;
+      await ate(edge, `!!document.querySelector(${js(daPasta('Pasta T'))}) && !!document.querySelector('#cena-painel [data-cena-linha="${solta}"]')`);
+      const naLista = await edge.evaluate(`(() => { const p = document.querySelector(${js(daPasta('Pasta T'))}).closest('.cena-pasta'); const ids = [...p.querySelectorAll('[data-cena-linha]')].map(li => li.dataset.cenaLinha); return { ids, conta: p.querySelector('small').textContent, soltaFora: !p.querySelector('[data-cena-linha="${solta}"]'), umaVez: [${js(um)}, ${js(dois)}, ${js(solta)}].every(id => document.querySelectorAll('#cena-painel [data-cena-linha="' + id + '"]').length === 1), primeiro: document.querySelector('#cena-painel .dir-corpo').firstElementChild.classList.contains('cena-pasta') }; })()`);
+      // Abre e fecha; fechada, continua fechada quando a lista se redesenha.
+      const fechada = `document.querySelector(${js(daPasta('Pasta T'))}).getAttribute('aria-expanded') === 'false' && document.querySelector(${js(daPasta('Pasta T'))}).closest('.cena-pasta').querySelector('.cena-lista').hidden`;
+      await clicar(edge, daPasta('Pasta T'));
+      const fechou = await ate(edge, fechada, 3000);
+      await op('cena.fixar', { cena: solta, fixada: true });
+      await ate(edge, `!!document.querySelector('#barra-cenas [data-cena="${solta}"]')`);
+      const ficouFechada = await edge.evaluate(fechada);
+      await clicar(edge, daPasta('Pasta T'));
+      const abriu = await ate(edge, `!(${fechada})`, 3000);
+      // A busca: a pasta da cena achada abre (mesmo fechada), a outra cena some, e a pasta sem nada achado também.
+      await clicar(edge, daPasta('Pasta T'));
+      await ate(edge, fechada, 3000);
+      await edge.evaluate(`(() => { const campo = document.getElementById('cena-busca'); campo.value = 'Doca P2'; campo.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      const buscando = await edge.evaluate(`(() => { const p = document.querySelector(${js(daPasta('Pasta T'))}).closest('.cena-pasta'); const visivel = id => !document.querySelector('#cena-painel [data-cena-linha="' + id + '"]').hidden; return { pasta: !p.hidden && !p.querySelector('.cena-lista').hidden, um: visivel(${js(um)}), dois: visivel(${js(dois)}), solta: visivel(${js(solta)}) }; })()`);
+      await edge.evaluate(`(() => { const campo = document.getElementById('cena-busca'); campo.value = 'Doca solta'; campo.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      const semAchar = await edge.evaluate(`document.querySelector(${js(daPasta('Pasta T'))}).closest('.cena-pasta').hidden`);
+      await edge.evaluate(`(() => { const campo = document.getElementById('cena-busca'); campo.value = ''; campo.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      const voltouFechada = await edge.evaluate(fechada);
+      await clicar(edge, daPasta('Pasta T'));
+      await ate(edge, `!(${fechada})`, 3000);
+      // O botão direito na cena solta: Pasta ▸ Pasta T; depois, Pasta ▸ Tirar da pasta.
+      const menuDaCena = await direito(`#cena-painel [data-cena-linha="${solta}"]`);
+      await noMenu('Pasta');
+      await ate(edge, `${doMenu}.includes('Nova pasta…')`, 3000);
+      const subMenu = await edge.evaluate(doMenu);
+      await noMenu('Pasta T');
+      const entrou = await ate(edge, `(Mesa.S.cenas.find(item => item.id === ${js(solta)}) || {}).pasta === 'Pasta T' && !!document.querySelector(${js(daPasta('Pasta T'))}).closest('.cena-pasta').querySelector('[data-cena-linha="${solta}"]')`);
+      await direito(`#cena-painel [data-cena-linha="${solta}"]`);
+      await noMenu('Pasta');
+      await ate(edge, `${doMenu}.includes('Tirar da pasta')`, 3000);
+      const subDentro = await edge.evaluate(doMenu);
+      await noMenu('Tirar da pasta');
+      const saiu = await ate(edge, `!(Mesa.S.cenas.find(item => item.id === ${js(solta)}) || {}).pasta`) && !(await pastaDe(solta));
+      // Nova pasta… (o prompt responde Pasta N): a cena vai para uma pasta nova.
+      await edge.evaluate(`(() => { window.prompt = () => 'Pasta N'; return true; })()`);
+      await direito(`#cena-painel [data-cena-linha="${solta}"]`);
+      await noMenu('Pasta');
+      await noMenu('Nova pasta…');
+      const novaPasta = await ate(edge, `(Mesa.S.cenas.find(item => item.id === ${js(solta)}) || {}).pasta === 'Pasta N' && !!document.querySelector(${js(daPasta('Pasta N'))})`);
+      await op('cena.pasta', { cena: solta, pasta: '' });
+      await ate(edge, `!document.querySelector(${js(daPasta('Pasta N'))})`);
+      // O botão direito na pasta: Renomear (o prompt responde Pasta U), Cena nova aqui e Desfazer a pasta.
+      const menuDaPasta = await direito(daPasta('Pasta T'));
+      await edge.evaluate(`(() => { window.prompt = () => 'Pasta U'; return true; })()`);
+      await noMenu('Renomear a pasta…');
+      const renomeou = await ate(edge, `!!document.querySelector(${js(daPasta('Pasta U'))}) && !document.querySelector(${js(daPasta('Pasta T'))})`) && (await pastaDe(um)) === 'Pasta U' && (await pastaDe(dois)) === 'Pasta U' && !(await pastaDe(solta));
+      await direito(daPasta('Pasta U'));
+      await noMenu('Cena nova aqui');
+      const daCriar = '.janela[data-tipo="criar-cena"]';
+      await ate(edge, `!!document.querySelector('${daCriar} #nova-pasta')`, 3000);
+      const criar = await edge.evaluate(`({ pasta: document.getElementById('nova-pasta').value, opcoes: [...document.querySelectorAll('#nova-pastas option')].map(item => item.value) })`);
+      await edge.evaluate(`(() => { document.querySelector('${daCriar} input[name="nova-fundo"][value="vazio"]').click(); document.getElementById('nova-nome').value = 'Doca P3'; return true; })()`);
+      await clicar(edge, `${daCriar} [data-nova-cena]`);
+      const criouNaPasta = await ate(edge, `(Mesa.S.cenas.find(item => item.nome === 'Doca P3') || {}).pasta === 'Pasta U' && !document.querySelector('${daCriar}')`);
+      const tres = await edge.evaluate(`(Mesa.S.cenas.find(item => item.nome === 'Doca P3') || {}).id`);
+      await edge.evaluate(`Mesa.op('cena.ver', { cena: null }).then(() => true)`);
+      await ate(edge, `document.querySelector(${js(daPasta('Pasta U'))}).closest('.cena-pasta').querySelectorAll('[data-cena-linha]').length === 3`);
+      const contaTres = await edge.evaluate(`document.querySelector(${js(daPasta('Pasta U'))}).querySelector('small').textContent`);
+      await edge.shot('cenas-pastas');
+      await direito(daPasta('Pasta U'));
+      await noMenu('Desfazer a pasta');
+      const desfez = await ate(edge, `!document.querySelector('#cena-painel .cena-pasta')`) && !(await pastaDe(um)) && !(await pastaDe(dois)) && !(await pastaDe(tres));
+      await op('cena.fixar', { cena: solta, fixada: false });
+      for (const id of [um, dois, solta, tres].filter(Boolean)) await op('cena.apagar', { cena: id });
+      await edge.evaluate(`(() => { window.confirm = window.__confirmar; window.prompt = window.__perguntar; return true; })()`);
+      const checagens = {
+        naLista: naLista.ids.join() === `${um},${dois}` && naLista.conta === '2' && naLista.soltaFora && naLista.umaVez && naLista.primeiro,
+        fechou, ficouFechada, abriu,
+        busca: buscando.pasta && !buscando.um && buscando.dois && !buscando.solta && semAchar && voltouFechada,
+        menuDaCena: menuDaCena.includes('Pasta'), subMenu: subMenu.includes('Pasta T') && subMenu.includes('Nova pasta…') && !subMenu.includes('Tirar da pasta'),
+        entrou, subDentro: subDentro.includes('Tirar da pasta') && !subDentro.includes('Pasta T'), saiu, novaPasta,
+        menuDaPasta: ['Cena nova aqui', 'Renomear a pasta…', 'Desfazer a pasta'].every(nome => menuDaPasta.includes(nome)), renomeou,
+        criar: criar.pasta === 'Pasta U' && criar.opcoes.includes('Pasta U'), criouNaPasta, contaTres: contaTres === '3', desfez
+      };
+      const falhas = Object.keys(checagens).filter(nome => !checagens[nome]);
+      return [!falhas.length, `${falhas.length ? `falharam: ${falhas.join(', ')} · ` : ''}lista ${JSON.stringify(naLista)} · busca ${JSON.stringify(buscando)} · menus ${JSON.stringify(menuDaCena)} ${JSON.stringify(subMenu)} ${JSON.stringify(subDentro)} ${JSON.stringify(menuDaPasta)} · criar ${JSON.stringify(criar)}`];
     });
   } finally {
     if (edgeAna) await edgeAna.fechar();

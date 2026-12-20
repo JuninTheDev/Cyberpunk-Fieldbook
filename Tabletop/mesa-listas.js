@@ -162,7 +162,26 @@
         event.preventDefault();
         const ordem = S.cenas.map(item => item.id).filter(item => item !== levado.id);
         ordem.splice(ordem.indexOf(id) + (depois(event) ? 1 : 0), 0, levado.id);
+        const levada = S.cenas.find(item => item.id === levado.id);
+        if (levada && (levada.pasta || '') !== (cena.pasta || '')) op('cena.pasta', { cena: levado.id, pasta: cena.pasta || '' }).catch(nada);
         op('cenas.ordem', { cenas: ordem }).catch(nada);
+      });
+    }
+    for (const botao of $$('#cena-painel [data-cena-pasta]')) {
+      const pasta = botao.dataset.cenaPasta;
+      botao.addEventListener('dragover', event => {
+        if (!levado || levado.tipo !== 'cena') return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        botao.classList.add('cai-dentro');
+      });
+      botao.addEventListener('dragleave', () => botao.classList.remove('cai-dentro'));
+      botao.addEventListener('drop', event => {
+        botao.classList.remove('cai-dentro');
+        if (!levado || levado.tipo !== 'cena') return;
+        event.preventDefault();
+        const levada = S.cenas.find(item => item.id === levado.id);
+        if (levada && levada.pasta !== pasta) op('cena.pasta', { cena: levado.id, pasta }).catch(nada);
       });
     }
   }
