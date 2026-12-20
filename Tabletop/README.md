@@ -164,9 +164,9 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - **Mudar:** escolha o número, ponha quanto soma ou tira e o motivo ("pagamento do fixer", "terapia"). Vai para o extrato da ficha e para o registro, que só você e o dono do personagem veem.
   - **Limites:** o dinheiro não fica negativo; a reputação vai de 0 a 10; a Humanidade não passa da máxima.
   - **O inventário:** o uso de cada item (equipado, carregando, guardado) e a quantidade da munição e do equipamento (a granada que foi, a caixa que o grupo achou).
-- **Tokens** (aba Fichas): ponha os personagens da campanha e as fichas de NPC (as suas e as da wiki: o livro, o Mission Kit, o Black Chrome e o elenco do Protocolo Morana).
+- **Tokens** (aba Fichas): arraste para o mapa (ou use o ⊕, que põe no centro da vista) os personagens da campanha e as fichas de NPC: as suas e o elenco do Protocolo Morana ficam na lista; as da wiki (o livro, o Mission Kit, o Black Chrome) e o token livre, na janela **Criar NPC**. **Trazer o grupo** põe os personagens que faltam, um por quadrado.
   - O NPC entra escondido, se você quiser.
-- **Suas fichas de NPC** (aba Fichas, "seu" na lista): **Novo NPC**, **Editar**, ou **Copiar** uma da wiki para mudar.
+- **Suas fichas de NPC** (aba Fichas, "seu" na lista): **Criar NPC** → Do zero, ou Do livro → **Usar** (uma cópia da wiki, para mudar); **Editar**, **Duplicar**, **Mover para a pasta**, **Copiar para ▸** e **Apagar** ficam no botão direito da linha (no toque, segure o dedo).
   - A ficha: nome, grupo, tipo, HP, SP, os STATs, as perícias com a base (STAT + nível; o nome em português ou em inglês), as armas, as notas e a imagem do token.
   - **Black ICE:** o SPD no REF, o REZ no HP, e ATK, DEF e PER nas perícias. **Veículo:** o SDP no HP e a velocidade de combate no MOVE.
   - O token copia a ficha quando entra na cena, com as notas na nota do mestre. Mudar ou apagar a ficha depois não mexe no token, como no Foundry.
@@ -283,6 +283,7 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - As janelas que já existiam (a nota, os itens, o inventário, o NPC, o retrato, o estilo e a arquitetura) também se arrastam pelo título.
 - **O visual do Foundry:** a ficha da janela é a do sistema do Foundry 14: o retrato, ATOR:// a Role // o Rank, o nome grande, os indicadores (HP, Sorte, Humanidade, Eurodólares, IP, Reputação), as abas com ícone e os painéis. A busca do topo procura nas perícias, no inventário e nas tabelas. O item e o NPC têm o mesmo visual.
   - **A barra lateral:** as abas em quadrados à esquerda do conteúdo (recolhida, na beira da tela), o fundo e os títulos do tema do Foundry, a busca com a lupa, os grupos de NPC como pastas, as listas com o retrato quadrado e o chat com os cartões do sistema.
+  - **A aba Fichas** é o diretório de Atores do Foundry: em cima, Criar NPC, Trazer o grupo, a busca e o olho (os NPCs entram escondidos); embaixo, as pastas com uma linha por ficha (o avatar, o nome, o HP e o ⊕). O resto fica no botão direito e na janela Criar NPC.
   - **O HUD do token:** o clique esquerdo só escolhe o token e abre o painel dele embaixo; o botão direito (no toque, segurar o dedo) abre o HUD em volta dele, como no Foundry: à esquerda, a ficha, atacar, rolar e o cartão; à direita, esconder, as condições, o combate e a lanterna (o mestre), e o ⋯ com o resto; o nome em cima e o HP embaixo (escreva o número, ou +5 e −5). O Esc fecha.
   - **O painel do token** é o do Foundry, compacto: numa linha só, o retrato, o HP com os números (só o ícone; o nome na dica), os atributos, as armas (uma por linha) e as ações; a iniciativa num selo no topo. Sem largura (a barra aberta numa tela menor), ele fica em duas linhas.
   - **O painel do token:** clicar no token abre o painel inteiro embaixo, como o Painel Tático do Foundry; sem token escolhido, ele fica na linha. O ▴ deixa sempre inteiro e o ▾ sempre na linha (o Restaurar o padrão volta ao automático).

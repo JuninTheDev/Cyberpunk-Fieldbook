@@ -58,6 +58,12 @@ test('NPC do mestre: cria, muda, copia da wiki e apaga; o jogador não vê nem m
   assert.equal(guarda.notas, 'Do livro: Bodyguard, p. 412.\nArmadura: Kevlar · SP 7 na cabeça e no corpo.');
   assert.equal(guarda.pericias.find(item => item.nome === 'Handgun').base, 10);
   assert.equal((await m.op('npc.copiar', { de: 'nada' })).status, 404);
+  // O Usar da janela Criar NPC: a cópia com o nome que veio (o do livro), sem o "(cópia)".
+  const usada = await m.op('npc.copiar', { de: 'mooks:0', nome: 'Guarda-costas' });
+  assert.equal(usada.status, 200, usada.text);
+  const doUsar = (await m.pedir('/api/mesa/estado')).json.meusNpcs.find(npc => npc.id === usada.json.resultado.id);
+  assert.deepEqual([doUsar.nome, doUsar.grupo, doUsar.hp], ['Guarda-costas', 'Meus NPCs', 35]);
+  assert.equal((await m.op('npc.apagar', { id: usada.json.resultado.id })).status, 200, 'a cópia do Usar sai (o resto do teste conta as fichas)');
 
   // Apagar.
   assert.equal((await m.op('npc.apagar', { id: guarda.id })).status, 200);

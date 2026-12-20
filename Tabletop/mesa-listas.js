@@ -66,7 +66,8 @@
     ctx.lineWidth = 2 * px;
     ctx.stroke();
   });
-  const entram = () => { const campo = $('#npc-escondido'); return !campo || campo.checked; };
+  // O olho do cabeçalho das Fichas (a mesa lembra): os NPCs entram escondidos, até o mestre revelar.
+  const entram = () => store.get('npc:escondido') !== '0';
   const porToken = dados => op('token.criar', { cena: S.cena.id, ...dados }).then(({ resultado }) => M.escolherQuandoChegar([resultado.token])).catch(nada);
   soltar.personagem = (id, { x, y }) => porToken({ personagem: id, x, y });
   soltar.npc = (id, { x, y }) => porToken({ npc: id, escondido: entram(), x, y });
@@ -116,48 +117,17 @@
   }
 
   // ---------------- As fichas ----------------
-  const abertos = new Set((store.get('npcsAbertos') || 'Seus NPCs').split('|'));
+  // As linhas da aba Fichas (os personagens fora da cena e os NPCs do mestre) e as do livro, na janela Criar NPC: arrastar
+  // para o mapa cria o token. As pastas, a busca e o menu ficam no mesa.js.
   function acertarFichas() {
     if (!gm()) return;
-    const naCena = new Set([...S.tokens.values()].map(token => token.personagem).filter(Boolean));
-    const linhas = [];
-    for (const botao of $$('#fichas [data-abrir-ficha]')) {
-      const li = botao.closest('li');
-      const id = botao.dataset.abrirFicha;
-      const ficha = S.personagens.find(item => item.id === id);
-      if (!ficha) continue;
-      if (!naCena.has(id)) { arrastavel(li, 'personagem', id, { tamanho: 1, nome: ficha.nome }); li.title = 'Arraste para o mapa'; }
-      linhas.push({ texto: `${ficha.nome} ${ficha.apelido || ''}`, elementos: [li] });
+    for (const li of $$('#fichas [data-ficha-linha]:not(.na-cena)')) {
+      const ficha = S.personagens.find(item => item.id === li.dataset.fichaLinha);
+      if (ficha) arrastavel(li, 'personagem', ficha.id, { tamanho: 1, nome: ficha.nome });
     }
-    if (linhas.length > 5) comBusca(linhas[0].elementos[0].parentElement, 'personagem-busca', 'Buscar personagem', linhas);
-
-    const buscando = Boolean(($('#npc-busca') || {}).value);
-    for (const botao of $$('#fichas [data-por-npc]')) {
-      const npc = S.npcs.find(item => item.id === botao.dataset.porNpc);
-      if (!npc) continue;
-      const li = botao.closest('li');
-      arrastavel(li, 'npc', npc.id, { tamanho: npc.tipo === 'veiculo' ? 2 : 1, nome: npc.nome });
-      li.title = 'Arraste para o mapa';
-    }
-    for (const lista of new Set($$('#fichas [data-por-npc]').map(botao => botao.closest('ul')))) {
-      const titulo = lista.previousElementSibling;
-      const grupo = titulo.textContent;
-      const aberto = buscando || abertos.has(grupo);
-      const cabeca = document.createElement('button');
-      cabeca.type = 'button';
-      cabeca.className = 'grupo-npc grupo-abre';
-      cabeca.setAttribute('aria-expanded', String(aberto));
-      cabeca.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span>${esc(grupo)}</span><small>${lista.children.length}</small>`;
-      lista.hidden = !aberto;
-      cabeca.addEventListener('click', event => {
-        event.stopPropagation();
-        lista.hidden = !lista.hidden;
-        cabeca.setAttribute('aria-expanded', String(!lista.hidden));
-        if (buscando) return;
-        if (lista.hidden) abertos.delete(grupo); else abertos.add(grupo);
-        store.set('npcsAbertos', [...abertos].join('|'));
-      });
-      titulo.replaceWith(cabeca);
+    for (const li of $$('#fichas [data-npc-linha], .janela [data-livro-linha]')) {
+      const npc = S.npcs.find(item => item.id === (li.dataset.npcLinha || li.dataset.livroLinha));
+      if (npc) arrastavel(li, 'npc', npc.id, { tamanho: npc.tipo === 'veiculo' ? 2 : 1, nome: npc.nome });
     }
   }
 
@@ -200,7 +170,7 @@
     }
     if (linhas.length > 5) comBusca(linhas[0].elementos[0].parentElement, 'cena-busca', 'Buscar cena', linhas);
   }
-  ao('lista', nome => (nome === 'fichas' ? acertarFichas() : acertarCenas()));
+  ao('lista', nome => (nome === 'fichas' || nome === 'criar-npc' ? acertarFichas() : acertarCenas()));
 
   // As fixadas, ao lado da escolha da cena: um clique troca.
   const barra = document.createElement('nav');

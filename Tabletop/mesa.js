@@ -3317,7 +3317,7 @@
     const tokens = [...S.tokens.values()];
     if (mudou('quem', JSON.stringify(fontesDeRolagem()))) renderRolarQuem();
     if (runsDaCena().some(run => run.corredores.some(corredor => corredor.token === id))) renderNetruns();
-    if (mudou('fichas', JSON.stringify(gm() ? [S.cena && S.cena.id, tokens.map(token => token.personagem).filter(Boolean).sort()] : tokens.filter(token => token.meu).map(token => [token.personagem, token.hp])))) renderFichas();
+    if (mudou('fichas', JSON.stringify(gm() ? [S.cena && S.cena.id, tokens.map(token => (token.personagem ? `${token.personagem}:${token.hp ? token.hp.atual : ''}` : token.npc || '')).filter(Boolean).sort()] : tokens.filter(token => token.meu).map(token => [token.personagem, token.hp])))) renderFichas();
     redesenhar();
   }
   function renderTopo() {
@@ -4287,6 +4287,7 @@
 
   function renderFichas() {
     renderListaDeFichas();
+    desenharCriarNpc();
     desenharFichasAbertas();
     desenharItensAbertos();
     desenharNpcsAbertos();
@@ -4299,32 +4300,57 @@
     S.fichasPendentes = false;
     const foco = document.activeElement && caixa.contains(document.activeElement) ? document.activeElement.id : null;
     if (gm()) {
-      const naCena = new Set([...S.tokens.values()].map(token => token.personagem).filter(Boolean));
       const filtro = (caixa.querySelector('#npc-busca') || {}).value || '';
-      const busca = filtro.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-      const npcs = S.npcs.filter(npc => !busca || `${npc.nome} ${npc.grupo} ${npc.livro}`.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().includes(busca));
-      const grupos = [...new Set(npcs.map(npc => npc.grupo))];
-      const escondidos = (caixa.querySelector('#npc-escondido') || { checked: true }).checked;
-      caixa.innerHTML = `<div class="bloco"><h3>Personagens da campanha</h3>
-          ${S.personagens.length ? `<ul class="lista">${S.personagens.map(ficha => {
-            const foto = ficha.retrato ? `style="background-image:url('${esc(ficha.retrato)}')"` : '';
-            const hp = ficha.hp ? `HP ${ficha.hp.atual}/${ficha.hp.max}` : 'sem HP';
-            const aberta = Boolean(janelas.aberta(`ficha:${ficha.id}`));
-            return `<li><span class="avatar" ${foto}>${ficha.retrato ? '' : esc(initials(ficha.nome))}</span><span class="info"><b>${esc(ficha.nome)}</b><small>${hp} · REF ${ficha.stats.REF ?? '—'} · MOVE ${ficha.stats.MOVE ?? '—'}${naCena.has(ficha.id) ? ' · na cena' : ''}${ficha.fonte === 'mesa' && !(ficha.jogo && ficha.jogo.mesa) ? ' · ficha do Foundry' : ''}</small></span>
-              <button class="botao vazado pequeno${aberta ? ' ativo' : ''}" type="button" data-abrir-ficha="${esc(ficha.id)}" title="Abrir a ficha numa janela">Ficha</button>
-              ${naCena.has(ficha.id) ? '' : `<button class="botao pequeno" type="button" data-por-personagem="${esc(ficha.id)}"${S.cena ? '' : ' disabled'}>Pôr</button>`}</li>
-`;
-          }).join('')}</ul>` : '<p class="nota">Nenhum personagem nesta campanha ainda.</p>'}</div>
-        <div class="bloco"><div class="bloco-topo"><h3>Fichas de NPC</h3><button class="botao pequeno" type="button" data-npc-novo>Novo NPC</button></div>
-          <input id="npc-busca" class="busca" type="search" placeholder="Buscar (Tyger, netrunner, Kit…)" value="${esc(filtro)}">
-          <label class="marcar"><input id="npc-escondido" type="checkbox"${escondidos ? ' checked' : ''}> Entram escondidos (você revela na hora)</label>
-          ${grupos.map(grupo => `<div class="grupo-npc">${esc(grupo)}</div><ul class="lista">${npcs.filter(npc => npc.grupo === grupo).map(npc => `<li><span class="info"><button class="item-ver" type="button" data-npc-ver="${esc(npc.id)}" title="Abrir a ficha numa janela"><b>${esc(npc.nome)}</b></button><small>${npc.proprio ? `${npc.tipo && npc.tipo !== 'pessoa' ? `${TIPOS_DE_NPC[npc.tipo]} · ` : ''}seu · ` : ''}${npc.tipo === 'veiculo' ? 'SDP' : npc.tipo === 'ice' ? 'REZ' : 'HP'} ${npc.hp} · ${npc.tipo === 'ice' ? 'SPD' : 'REF'} ${npc.ref} · MOVE ${npc.move}${npc.pagina ? ` · p. ${npc.pagina}` : ''}</small></span>
-            ${npc.proprio ? `<button class="botao vazado pequeno" type="button" data-npc-editar="${esc(npc.id)}">Editar</button>` : `<button class="botao vazado pequeno" type="button" data-npc-copiar="${esc(npc.id)}" title="Uma cópia sua desta ficha, para mudar">Copiar</button>`}
-            <button class="botao pequeno" type="button" data-por-npc="${esc(npc.id)}"${S.cena ? '' : ' disabled'}>Pôr</button></li>`).join('')}</ul>`).join('') || '<p class="nota">Nenhuma ficha encontrada.</p>'}</div>
-        <div class="bloco"><h3>Token livre</h3>
-          <div class="form-grade"><label class="inteiro">Nome <input id="livre-nome" type="text" maxlength="40" placeholder="Drone, carro, porta…"></label>
-          <label>HP <input id="livre-hp" type="number" min="0" max="999" value="0"></label><label>Cor <input id="livre-cor" type="color" value="#a9aeaa"></label></div>
-          <button class="botao pequeno" type="button" data-por-livre${S.cena ? '' : ' disabled'}>Pôr na cena</button></div>`;
+      const busca = planoDe(filtro).trim();
+      const casa = texto => !busca || planoDe(texto).includes(busca);
+      const tokens = [...S.tokens.values()];
+      const escondidos = npcEscondido();
+      const semCena = S.cena ? '' : ' disabled';
+      const linhaDoPersonagem = ficha => {
+        const token = tokens.find(item => item.personagem === ficha.id);
+        const hp = (token && token.hp) || ficha.hp;
+        const parte = hp && hp.max ? Math.max(0, Math.min(100, Math.round((hp.atual / hp.max) * 100))) : null;
+        const foto = ficha.retrato ? ` style="background-image:url('${esc(ficha.retrato)}')"` : '';
+        const aberta = Boolean(janelas.aberta(`ficha:${ficha.id}`));
+        return `<li class="dir-linha${token ? ' na-cena' : ''}" data-ficha-linha="${esc(ficha.id)}">
+          <button class="dir-abrir${aberta ? ' ativo' : ''}" type="button" data-abrir-ficha="${esc(ficha.id)}" title="Abrir a ficha · arraste para o mapa · botão direito: mais"><span class="avatar"${foto}>${ficha.retrato ? '' : esc(initials(ficha.nome))}</span>
+            <span class="dir-nome"><b>${esc(ficha.nome)}</b>${parte === null ? '' : `<i class="dir-hp${parte <= 50 ? ' baixo' : ''}" title="HP ${hp.atual}/${hp.max}"><i style="width:${parte}%"></i></i>`}</span></button>
+          ${token ? `<button class="dir-por dir-ir" type="button" data-ir-token="${esc(token.id)}" title="Na cena: ir até o token" aria-label="Ir até ${esc(ficha.nome)} no mapa">${DIR.alvo}</button>`
+            : `<button class="dir-por" type="button" data-por-personagem="${esc(ficha.id)}" title="Pôr no centro da vista" aria-label="Pôr ${esc(ficha.nome)} na cena"${semCena}>${DIR.por}</button>`}</li>`;
+      };
+      const linhaDoNpc = npc => {
+        const quantos = tokens.filter(item => item.npc === npc.id).length;
+        const meu = npc.proprio ? S.meusNpcs.find(item => item.id === npc.id) : null;
+        const foto = meu && meu.midia ? ` style="background-image:url('${esc(urlDaMidia(meu.midia))}')"` : '';
+        return `<li class="dir-linha dir-npc" data-npc-linha="${esc(npc.id)}">
+          <button class="dir-abrir" type="button" data-npc-ver="${esc(npc.id)}" title="Abrir a ficha · arraste para o mapa · botão direito: mais"><span class="avatar"${foto}>${foto ? '' : esc(initials(npc.nome))}</span>
+            <span class="dir-nome"><b>${esc(npc.nome)}</b>${quantos ? `<small>${quantos} na cena</small>` : ''}</span></button>
+          <button class="dir-por" type="button" data-por-npc="${esc(npc.id)}" title="Pôr no centro da vista" aria-label="Pôr ${esc(npc.nome)} na cena"${semCena}>${DIR.por}</button></li>`;
+      };
+      // As pastas: abertas, menos o Elenco (até o mestre abrir); buscando, todas abertas (só as que têm o que achou).
+      const elenco = S.npcs.filter(npc => npc.id.startsWith('campaignCast:'));
+      const fechadas = pastasFechadas();
+      const pasta = (nome, linhas, vazio) => {
+        if (busca && !linhas.length) return '';
+        const aberta = Boolean(busca) || !(fechadas ? fechadas.has(nome) : elenco.length && nome === elenco[0].grupo);
+        return `<div class="dir-pasta"><button class="grupo-npc grupo-abre" type="button" data-pasta="${esc(nome)}" aria-expanded="${aberta}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span>${esc(nome)}</span><small>${linhas.length}</small></button>
+          <ul class="dir-lista"${aberta ? '' : ' hidden'}>${linhas.join('') || `<li class="dir-vazio">${vazio}</li>`}</ul></div>`;
+      };
+      const meus = S.npcs.filter(npc => npc.proprio);
+      const grupoDe = npc => npc.grupo || 'Meus NPCs';
+      const foraDaCena = S.personagens.filter(ficha => !tokens.some(token => token.personagem === ficha.id)).length;
+      caixa.innerHTML = `<div class="dir-topo">
+          <div class="dir-acoes"><button class="botao pequeno" type="button" data-npc-criar title="Um NPC do livro, um do zero ou um token livre">${DIR.mais}<span>Criar NPC</span></button>
+            <button class="botao vazado pequeno" type="button" data-trazer-grupo title="Os personagens que ainda não estão na cena, em volta do centro da vista"${S.cena && foraDaCena ? '' : ' disabled'}>${DIR.grupo}<span>Trazer o grupo</span></button></div>
+          <div class="dir-busca"><input id="npc-busca" class="busca" type="search" placeholder="Buscar personagem ou NPC" aria-label="Buscar personagem ou NPC" value="${esc(filtro)}">
+            <label class="dir-olho" title="${escondidos ? 'Os NPCs entram escondidos (você revela na hora)' : 'Os NPCs entram à vista dos jogadores'}"><input id="npc-escondido" type="checkbox"${escondidos ? ' checked' : ''} aria-label="Os NPCs entram escondidos">${escondidos ? ICONE.olhoFechado : ICONE.olho}</label></div></div>
+        <div class="dir-corpo">
+          ${pasta('Personagens', S.personagens.filter(ficha => casa(`${ficha.nome} ${ficha.apelido || ''}`)).map(linhaDoPersonagem), 'Nenhum personagem nesta campanha ainda.')}
+          ${elenco.length ? pasta(elenco[0].grupo, elenco.filter(npc => casa(npc.nome)).map(linhaDoNpc), '') : ''}
+          ${[...new Set(meus.map(grupoDe))].map(grupo => pasta(grupo, meus.filter(npc => grupoDe(npc) === grupo && casa(`${npc.nome} ${grupo}`)).map(linhaDoNpc), '')).join('')}
+          ${meus.length || busca ? '' : '<p class="nota dir-dica">Os seus NPCs aparecem aqui. <b>Criar NPC</b> traz um do livro (capangas, tenentes, chefes…), faz um do zero ou põe um token livre.</p>'}
+</div>`;
+      if (busca && !caixa.querySelector('.dir-linha')) caixa.querySelector('.dir-corpo').insertAdjacentHTML('beforeend', '<p class="nota">Nada encontrado. Os NPCs do livro ficam em <b>Criar NPC</b>.</p>');
       avisarModulos('lista', 'fichas');
       if (foco) { const campo = caixa.querySelector(`#${foco}`); if (campo) { campo.focus(); if (campo.setSelectionRange && campo.type === 'search') campo.setSelectionRange(campo.value.length, campo.value.length); } }
       return;
@@ -4343,20 +4369,225 @@
     }).join('');
   }
   $('#fichas').addEventListener('click', event => {
+    const pasta = event.target.closest('[data-pasta]');
+    if (pasta) { alternarPasta(pasta); return; }
     const botao = event.target.closest('button');
     if (!botao) return;
     if (botao.dataset.abrirFicha) { abrirFichaJanela(botao.dataset.abrirFicha); return; }
     if (botao.dataset.npcVer) { abrirNpcFicha(botao.dataset.npcVer); return; }
-    if (botao.dataset.porPersonagem) op('token.criar', { cena: S.cena.id, personagem: botao.dataset.porPersonagem, ...centroDaVista() }).catch(() => {});
+    if (botao.dataset.irToken) { irAoToken(botao.dataset.irToken); return; }
+    if (botao.dataset.porPersonagem) porNoCentro({ personagem: botao.dataset.porPersonagem });
+    if (botao.dataset.porNpc) porNoCentro({ npc: botao.dataset.porNpc });
+    if (botao.hasAttribute('data-npc-criar')) abrirCriarNpc();
+    if (botao.hasAttribute('data-trazer-grupo')) trazerOGrupo();
     if (botao.dataset.retrato) abrirRetrato(botao.dataset.retrato);
-    if (botao.hasAttribute('data-npc-novo')) abrirNpc(null);
-    if (botao.dataset.npcEditar) abrirNpc(botao.dataset.npcEditar);
-    if (botao.dataset.npcCopiar) op('npc.copiar', { de: botao.dataset.npcCopiar }).then(data => { S.npcEditando = data.resultado.id; S.npcMidia = undefined; renderNpcJanela(); }).catch(() => {});
-    if (botao.dataset.porNpc) op('token.criar', { cena: S.cena.id, npc: botao.dataset.porNpc, escondido: $('#npc-escondido').checked, ...centroDaVista() }).catch(() => {});
-    if (botao.hasAttribute('data-por-livre')) op('token.criar', { cena: S.cena.id, livre: { nome: $('#livre-nome').value, hp: Number($('#livre-hp').value) || 0, cor: $('#livre-cor').value }, ...centroDaVista() }).catch(() => {});
     if (botao.dataset.pericia) rolarPericiaDaFicha(botao.dataset.ficha, botao.dataset.pericia);
   });
   $('#fichas').addEventListener('input', event => { if (event.target.id === 'npc-busca') renderFichas(); });
+  $('#fichas').addEventListener('change', event => {
+    if (event.target.id !== 'npc-escondido') return;
+    store.set('npc:escondido', event.target.checked ? '1' : '0');
+    renderFichas();
+  });
+
+  // As pastas da lista (como as do Foundry): o mestre abre e fecha, e a mesa lembra as fechadas (buscando, abrem todas).
+  const planoDe = texto => String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const npcEscondido = () => store.get('npc:escondido') !== '0';
+  function pastasFechadas() {
+    const guardado = store.get('fichas:fechadas');
+    return guardado === null || guardado === undefined ? null : new Set(String(guardado).split('|').filter(Boolean));
+  }
+  function alternarPasta(botao) {
+    const lista = botao.nextElementSibling;
+    const aberta = botao.getAttribute('aria-expanded') !== 'true';
+    botao.setAttribute('aria-expanded', String(aberta));
+    if (lista) lista.hidden = !aberta;
+    if (($('#npc-busca') || {}).value) return;
+    store.set('fichas:fechadas', $$('#fichas [data-pasta][aria-expanded="false"]').map(item => item.dataset.pasta).join('|'));
+  }
+  // Os ícones da lista: criar, o grupo, pôr no centro da vista e ir até o token que já está na cena.
+  const DIR = {
+    mais: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    grupo: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 13.9c1.9.6 3.1 2.3 3.5 5.1"/></svg>',
+    por: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg>',
+    alvo: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>'
+  };
+  function porNoCentro(dados) {
+    if (!S.cena) return;
+    op('token.criar', { cena: S.cena.id, ...dados, ...(dados.npc ? { escondido: npcEscondido() } : {}), ...centroDaVista() }).catch(() => {});
+  }
+  function irAoToken(id) {
+    const token = S.tokens.get(id);
+    if (!token) return;
+    centrarEm(token);
+    selecionar(token.id);
+  }
+
+  // O botão direito (e o toque longo, no celular) numa linha da lista abre o menu dela, como nos diretórios do Foundry.
+  // abrir(li, onde): o menu daquela linha. O toque longo: meio segundo parado (o dedo que anda mais de 8 px rola a lista).
+  function menuNasLinhas(caixa, seletor, abrir) {
+    let segura = null;
+    let engoliu = 0;
+    const solta = () => { if (segura) { clearTimeout(segura.espera); segura = null; } };
+    caixa.addEventListener('contextmenu', event => {
+      const li = event.target.closest(seletor);
+      if (!li || !caixa.contains(li)) return;
+      event.preventDefault();
+      if (segura) { solta(); engoliu = Date.now(); }
+      abrir(li, { x: event.clientX, y: event.clientY });
+    });
+    caixa.addEventListener('pointerdown', event => {
+      if (event.pointerType !== 'touch') return;
+      const li = event.target.closest(seletor);
+      if (!li || !caixa.contains(li)) return;
+      const { clientX: x, clientY: y } = event;
+      solta();
+      segura = { x, y, espera: setTimeout(() => { segura = null; engoliu = Date.now(); abrir(li, { x, y }); }, 500) };
+    });
+    caixa.addEventListener('pointermove', event => { if (segura && Math.hypot(event.clientX - segura.x, event.clientY - segura.y) > 8) solta(); });
+    caixa.addEventListener('pointerup', solta);
+    caixa.addEventListener('pointercancel', solta);
+    // O clique que vem depois do toque longo não abre a ficha por baixo do menu.
+    caixa.addEventListener('click', event => { if (Date.now() - engoliu < 700) { event.preventDefault(); event.stopPropagation(); } }, true);
+  }
+  function menuDaLinha(li, onde) {
+    const mostrar = window.Mesa.mostrarMenu;
+    if (!mostrar || !gm()) return;
+    if (li.dataset.fichaLinha) {
+      const id = li.dataset.fichaLinha;
+      const ficha = S.personagens.find(item => item.id === id);
+      if (!ficha) return;
+      const token = [...S.tokens.values()].find(item => item.personagem === id);
+      mostrar(ficha.nome, [
+        { nome: 'Abrir a ficha', fazer: () => abrirFichaJanela(id) },
+        token ? { nome: 'Ir até o token', fazer: () => irAoToken(token.id) } : S.cena ? { nome: 'Pôr no centro da vista', fazer: () => porNoCentro({ personagem: id }) } : null,
+        { nome: 'Retrato do painel…', fazer: () => abrirRetrato(id) }
+      ].filter(Boolean), onde);
+      return;
+    }
+    const id = li.dataset.npcLinha || li.dataset.livroLinha;
+    const npc = S.npcs.find(item => item.id === id);
+    if (!npc) return;
+    const linhas = [{ nome: 'Abrir a ficha', fazer: () => abrirNpcFicha(id) }];
+    if (S.cena) linhas.push({ nome: 'Pôr no centro da vista', fazer: () => porNoCentro({ npc: id }) });
+    if (npc.proprio) {
+      const grupo = npc.grupo || 'Meus NPCs';
+      const pastas = [...new Set(S.npcs.filter(item => item.proprio).map(item => item.grupo || 'Meus NPCs'))].filter(item => item !== grupo);
+      const mover = nome => op('npc.salvar', { id, npc: { grupo: nome } }).then(() => aviso(`${npc.nome}: na pasta ${nome}.`, 'destaque')).catch(() => {});
+      linhas.push(
+        { nome: 'Editar', fazer: () => abrirNpc(id) },
+        { nome: 'Duplicar', fazer: () => op('npc.copiar', { de: id }).then(() => aviso(`${npc.nome}: duplicada.`, 'destaque')).catch(() => {}) },
+        { nome: 'Mover para a pasta', abre: true, fazer: lugar => mostrar(`Mover ${npc.nome}`, [
+          ...pastas.map(nome => ({ nome, fazer: () => mover(nome) })), ...(pastas.length ? [null] : []),
+          { nome: 'Outra pasta…', fazer: () => { const nome = (prompt('O nome da pasta:', '') || '').trim(); if (nome) mover(nome); } }
+        ], lugar) });
+      if (outrasCampanhas().length) {
+        linhas.push({ nome: 'Copiar para', abre: true, fazer: lugar => mostrar(`Copiar ${npc.nome} para`, outrasCampanhas().map(campanha => ({ nome: campanha.nome,
+          fazer: () => op('npc.copiarPara', { id, para: campanha.id }).then(() => aviso(`${npc.nome}: copiada para ${campanha.nome}.`, 'destaque')).catch(() => {}) })), lugar) });
+      }
+      linhas.push(null, { nome: 'Apagar a ficha', perigo: true, fazer: () => { if (confirm(`Apagar a ficha de ${npc.nome}? Os tokens que já estão nas cenas ficam.`)) op('npc.apagar', { id }).catch(() => {}); } });
+    } else linhas.push({ nome: 'Usar (uma cópia sua, para mudar)', fazer: () => usarDoLivro(id) });
+    mostrar(npc.nome, linhas, onde);
+  }
+  menuNasLinhas($('#fichas'), '[data-ficha-linha], [data-npc-linha]', menuDaLinha);
+
+  // Trazer o grupo: os personagens que ainda não estão na cena, um por quadrado em volta do centro da vista (do meio para
+  // fora, sem cair em cima de um token).
+  async function trazerOGrupo() {
+    if (!gm() || !S.cena) return;
+    const tokens = [...S.tokens.values()];
+    const fora = S.personagens.filter(ficha => !tokens.some(token => token.personagem === ficha.id));
+    if (!fora.length) { aviso('O grupo todo já está na cena.'); return; }
+    const lado = grade().tamanho || 100;
+    const centro = centroDaVista();
+    const lugares = [];
+    const livre = ponto => ![...tokens, ...lugares].some(outro => Math.hypot(outro.x - ponto.x, outro.y - ponto.y) < lado * 0.6);
+    for (let anel = 0; anel < 12 && lugares.length < fora.length; anel += 1) {
+      for (let dy = -anel; dy <= anel; dy += 1) {
+        for (let dx = -anel; dx <= anel; dx += 1) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== anel || lugares.length >= fora.length) continue;
+          const ponto = encaixar({ x: centro.x + dx * lado, y: centro.y + dy * lado });
+          if (livre(ponto)) lugares.push(ponto);
+        }
+      }
+    }
+    const criados = [];
+    for (const [i, ficha] of fora.entries()) {
+      if (!lugares[i]) break;
+      try { criados.push((await op('token.criar', { cena: S.cena.id, personagem: ficha.id, x: lugares[i].x, y: lugares[i].y })).resultado.token); } catch { break; }
+    }
+    if (criados.length) aviso(`${criados.length === 1 ? 'Um personagem entrou' : `${criados.length} personagens entraram`} na cena.`, 'destaque');
+  }
+
+  // A janela Criar NPC (o compêndio do Foundry): os do livro (por grupo, com a busca; arrastar para o mapa, pôr no centro
+  // ou Usar, que faz uma cópia sua), um do zero (a ficha em branco) e o token livre.
+  const CRIAR = { aba: 'livro', grupo: '', busca: '', livre: { nome: '', hp: 0, cor: '#a9aeaa' } };
+  function abrirCriarNpc(aba) {
+    if (!gm()) return;
+    if (aba) CRIAR.aba = aba;
+    const { corpo, nova } = janelas.abrir({ chave: 'criar-npc', tipo: 'criar-npc', titulo: 'Criar NPC', largura: 440, altura: 580, classe: 'criar-npc-janela', cor: 'var(--r, #ff4d5a)' });
+    if (nova) {
+      corpo.addEventListener('click', aoClicarNoCriar);
+      corpo.addEventListener('input', event => {
+        const campo = event.target;
+        if (campo.id === 'criar-busca') { CRIAR.busca = campo.value; desenharCriarNpc(); }
+        if (campo.id === 'livre-nome') CRIAR.livre.nome = campo.value;
+        if (campo.id === 'livre-hp') CRIAR.livre.hp = Number(campo.value) || 0;
+        if (campo.id === 'livre-cor') CRIAR.livre.cor = campo.value;
+      });
+      menuNasLinhas(corpo, '[data-livro-linha]', menuDaLinha);
+    }
+    desenharCriarNpc();
+  }
+  function desenharCriarNpc() {
+    const janela = janelas.aberta('criar-npc');
+    if (!janela || !gm()) return;
+    const { corpo } = janela;
+    const foco = document.activeElement && corpo.contains(document.activeElement) ? document.activeElement.id : null;
+    const livro = S.npcs.filter(npc => !npc.proprio && !npc.id.startsWith('campaignCast:'));
+    const grupos = [...new Set(livro.map(npc => npc.grupo))];
+    if (!grupos.includes(CRIAR.grupo)) CRIAR.grupo = grupos[0] || '';
+    const busca = planoDe(CRIAR.busca).trim();
+    const lista = busca ? livro.filter(npc => planoDe(`${npc.nome} ${npc.grupo} ${npc.livro || ''}`).includes(busca)) : livro.filter(npc => npc.grupo === CRIAR.grupo);
+    const semCena = S.cena ? '' : ' disabled';
+    const aba = (id, nome) => `<button type="button" role="tab" data-criar-aba="${id}" aria-selected="${CRIAR.aba === id}">${nome}</button>`;
+    const linha = npc => `<li class="dir-linha" data-livro-linha="${esc(npc.id)}"><button class="dir-abrir" type="button" data-npc-ver="${esc(npc.id)}" title="Ver a ficha · arraste para o mapa"><span class="avatar">${esc(initials(npc.nome))}</span>
+        <span class="dir-nome"><b>${esc(npc.nome)}</b><small>HP ${esc(npc.hp)} · REF ${esc(npc.ref ?? '—')}${busca ? ` · ${esc(npc.grupo)}` : ''}</small></span></button>
+        <button class="botao vazado pequeno" type="button" data-npc-usar="${esc(npc.id)}" title="Uma cópia nas suas fichas, para mudar">Usar</button>
+        <button class="dir-por" type="button" data-por-npc="${esc(npc.id)}" title="Pôr no centro da vista" aria-label="Pôr ${esc(npc.nome)} na cena"${semCena}>${DIR.por}</button></li>`;
+    const paginas = {
+      livro: `<input id="criar-busca" class="busca" type="search" placeholder="Buscar no livro (Tyger, netrunner, Kit…)" aria-label="Buscar no livro" value="${esc(CRIAR.busca)}">
+        ${busca ? '' : `<div class="criar-grupos" aria-label="Os grupos do livro">${grupos.map(grupo => `<button type="button" data-criar-grupo="${esc(grupo)}" aria-pressed="${grupo === CRIAR.grupo}">${esc(grupo)}</button>`).join('')}</div>`}
+        <ul class="dir-lista criar-lista">${lista.map(linha).join('') || '<li class="dir-vazio">Nada encontrado.</li>'}</ul>
+        <p class="nota">Arraste para o mapa, ou <b>Usar</b> para uma cópia sua (fica nas Fichas, para mudar).</p>`,
+      zero: `<p class="nota">Uma ficha em branco, sua: o nome, o tipo (pessoa, Black ICE ou veículo), os STATs, as perícias e as armas.</p>
+        <button class="botao" type="button" data-npc-novo>Criar NPC do zero</button>`,
+      livre: `<p class="nota">Um token sem ficha: um drone, um carro, uma porta, um alvo.</p>
+        <div class="form-grade"><label class="inteiro">Nome <input id="livre-nome" type="text" maxlength="40" placeholder="Drone, carro, porta…" value="${esc(CRIAR.livre.nome)}"></label>
+        <label>HP <input id="livre-hp" type="number" min="0" max="999" value="${esc(CRIAR.livre.hp)}"></label><label>Cor <input id="livre-cor" type="color" value="${esc(CRIAR.livre.cor)}"></label></div>
+        <button class="botao" type="button" data-por-livre${semCena}>Pôr no centro da vista</button>`
+    };
+    corpo.innerHTML = `<nav class="criar-abas" role="tablist" aria-label="Criar NPC">${aba('livro', 'Do livro')}${aba('zero', 'Do zero')}${aba('livre', 'Token livre')}</nav><div class="criar-pagina">${paginas[CRIAR.aba] || paginas.livro}</div>`;
+    if (foco) { const campo = corpo.querySelector(`#${foco}`); if (campo) { campo.focus(); if (campo.setSelectionRange && campo.type === 'search') campo.setSelectionRange(campo.value.length, campo.value.length); } }
+    avisarModulos('lista', 'criar-npc');
+  }
+  function aoClicarNoCriar(event) {
+    const botao = event.target.closest('button');
+    if (!botao) return;
+    if (botao.dataset.criarAba) { CRIAR.aba = botao.dataset.criarAba; desenharCriarNpc(); return; }
+    if (botao.dataset.criarGrupo) { CRIAR.grupo = botao.dataset.criarGrupo; desenharCriarNpc(); return; }
+    if (botao.dataset.npcVer) { abrirNpcFicha(botao.dataset.npcVer); return; }
+    if (botao.dataset.porNpc) { porNoCentro({ npc: botao.dataset.porNpc }); return; }
+    if (botao.dataset.npcUsar) { usarDoLivro(botao.dataset.npcUsar); return; }
+    if (botao.hasAttribute('data-npc-novo')) { abrirNpc(null); return; }
+    if (botao.hasAttribute('data-por-livre')) porNoCentro({ livre: { nome: CRIAR.livre.nome, hp: CRIAR.livre.hp, cor: CRIAR.livre.cor } });
+  }
+  // Usar um do livro: uma cópia nas fichas do mestre, com o mesmo nome (o Foundry importa do compêndio).
+  function usarDoLivro(id) {
+    const npc = S.npcs.find(item => item.id === id);
+    if (!npc) return;
+    op('npc.copiar', { de: id, nome: npc.nome }).then(() => aviso(`${npc.nome}: nas suas fichas (Meus NPCs), para mudar.`, 'destaque')).catch(() => {});
+  }
   // O uso e a quantidade de um item, o cyberware e o ajuste: na aba e na janela da ficha.
   function aoMudarNaFicha(event) {
     const campo = event.target;
@@ -6380,7 +6611,7 @@
     ao, extras, alvo: fn => alvos.push(fn), renderFichas, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
     // O som desta aba (a prova das duas abas confere qual toca).
     somDaAba: () => ({ calado: Boolean(tocador && tocador.calado), tem: temSom(), dona: (donaDoSom() || {}).nome || null, outras: SOM.outras.size, ganho: tocador ? tocador.estado('musica').ganho : null }),
-    janelas, abrirFichaJanela, abrirNpcFicha, abrirItemJanela, abrirHud,
+    janelas, abrirFichaJanela, abrirNpcFicha, abrirItemJanela, abrirHud, abrirCriarNpc, trazerOGrupo, menuNasLinhas,
     abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, obstaculo, verComo
   };
   window.mesaVerComo.ligar(window.Mesa);

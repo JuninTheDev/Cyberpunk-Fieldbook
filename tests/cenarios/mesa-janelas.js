@@ -14,6 +14,9 @@
 //   no toque, segurar o dedo no token abre o HUD.
 // - O painel como o do Foundry: duas linhas, compacto, a Rajdhani, os números só com o ícone, uma arma por linha e a
 //   iniciativa num selo no topo.
+// - As Fichas como os Atores do Foundry: a lista enxuta (os personagens, o Elenco e os NPCs do mestre em pastas; os do
+//   livro e o token livre na janela Criar NPC), o ⊕ e o arrastar para o mapa põem o token, o Usar copia com o nome do
+//   livro, o botão direito e o toque longo abrem o menu da linha e o Trazer o grupo põe quem falta, um por quadrado.
 // Servidor próprio (modo hospedado), pasta de dados só deste cenário; o mestre em localhost, a Ana em 127.0.0.1.
 const fs = require('fs');
 const os = require('os');
@@ -82,6 +85,11 @@ module.exports = async ({ edge, r }) => {
         { uid: 'p1', id: 'core_weapons:heavy-pistol', nome: 'Pistola pesada', qtd: 1, uso: 'equipado', municao: 'm1' },
         { uid: 'm1', id: 'core_ammo:heavy-pistol-basic', nome: 'Munição de pistola pesada', qtd: 30 }
       ] } });
+    const { conta: bia } = await api('/api/contas', 'POST', { nome: 'Bia', campanhas: ['morana'] });
+    const doGrupo = nome => api('/api/personagens', 'POST', { nome, role: 'tech', rankRole: 4, campanha: 'morana', dono: bia.id, resultado: {
+      stats: { INT: 6, REF: 6, DEX: 6, TECH: 7, COOL: 5, WILL: 5, LUCK: 5, MOVE: 5, BODY: 5, EMP: 6 }, derivados: { hp: 35 }, pericias: [], itens: [] } }).then(resposta => resposta.personagem);
+    const kai = await doGrupo('Kai Duarte');
+    const rhea = await doGrupo('Rhea Sol');
     const g = 100;
     const no = (coluna, linha) => ({ x: coluna * g + g / 2, y: linha * g + g / 2 });
     const { resultado: { cena } } = await op('cena.criar', { nome: 'O beco', largura: 3000, altura: 2000, grade: { tamanho: g, metros: 2 } });
@@ -226,9 +234,12 @@ module.exports = async ({ edge, r }) => {
       const antes = await registros();
       await clicar(edge, `${doNpc} .pericias li button`);
       const rolou = await ate(edge, `document.querySelectorAll('#registro li').length > ${antes}`);
-      // O nome do NPC na lista abre a ficha do livro (sem token: sem rolar).
-      await clicar(edge, '#fichas [data-npc-ver="mooks:0"]');
+      // O nome do NPC do livro (na janela Criar NPC) abre a ficha do livro (sem token: sem rolar); a Criar NPC fecha.
+      await clicar(edge, '#fichas [data-npc-criar]');
+      await ate(edge, `!!document.querySelector('.janela[data-chave="criar-npc"] [data-npc-ver="mooks:0"]')`);
+      await clicar(edge, '.janela[data-chave="criar-npc"] [data-npc-ver="mooks:0"]');
       const daLista = await ate(edge, `!!document.querySelector('.janela[data-chave="npc:mooks:0"] .ff-atributos') && document.querySelector('.janela[data-chave="npc:mooks:0"] .pericias li button').disabled`);
+      await clicar(edge, '.janela[data-chave="criar-npc"] [data-janela="fechar"]');
       // Muitas janelas: a nona fecha a mais antiga (a ficha da Vex), e ficam 8.
       await edge.evaluate(`Mesa.S.npcs.slice(1, 8).forEach(npc => Mesa.abrirNpcFicha(npc.id)), true`);
       const oito = await ate(edge, `document.querySelectorAll('.janela').length === 8 && !document.querySelector(${js(daFicha)}) && !!document.querySelector(${js(doNpc)})`);
@@ -239,7 +250,11 @@ module.exports = async ({ edge, r }) => {
 
     // ---------------- 5. As janelas antigas e o celular ----------------
     await r.passo('as janelas que já existiam se arrastam pelo título (o Novo NPC sai do meio); no celular, a janela ocupa a tela acima do dock', async () => {
-      await clicar(edge, '#fichas [data-npc-novo]');
+      await clicar(edge, '#fichas [data-npc-criar]');
+      await clicar(edge, '.janela[data-chave="criar-npc"] [data-criar-aba="zero"]');
+      await ate(edge, `!!document.querySelector('.janela[data-chave="criar-npc"] [data-npc-novo]')`);
+      await clicar(edge, '.janela[data-chave="criar-npc"] [data-npc-novo]');
+      await clicar(edge, '.janela[data-chave="criar-npc"] [data-janela="fechar"]');
       await ate(edge, `!document.querySelector('#npc-janela').hidden`);
       const antes = await caixaDe(edge, '#npc-janela');
       const topo = await caixaDe(edge, '#npc-janela .nota-janela-topo');
@@ -451,6 +466,100 @@ module.exports = async ({ edge, r }) => {
         && forma.armasLinhas.length >= 2 && forma.armasLinhas.every(h => h <= 30) && forma.ladoALado && !forma.inicNasAcoes && forma.linha && forma.duas
         && !larga.duas && larga.ladoALado && larga.barra && larga.barra[1] <= 170;
       return [ok, `selo da iniciativa ${selo} · na tela larga ${JSON.stringify(larga)} · ${JSON.stringify(forma)}`];
+    });
+
+    // ---------------- 11. As Fichas como os Atores do Foundry ----------------
+    await r.passo('as Fichas como os Atores do Foundry: a lista enxuta (sem os NPCs do livro nem o token livre, que vão para a janela Criar NPC), o ⊕ e o arrastar põem o token, o Usar copia com o nome do livro, o botão direito e o toque longo abrem o menu e o Trazer o grupo põe quem falta', async () => {
+      await edge.evaluate(`(() => { const botao = document.querySelector('.abas [data-aba="fichas"]'); if (!botao.classList.contains('ativa')) botao.click(); if (document.body.classList.contains('barra-recolhida')) document.querySelector('#barra-recolher').click(); Mesa.selecionar(null); return true; })()`);
+      await ate(edge, `!!document.querySelector('#fichas .dir-topo [data-npc-criar]') && !!document.querySelector(${js(`#fichas [data-ficha-linha="${kai.id}"]`)})`);
+      const lista = await edge.evaluate(`(() => {
+        const f = document.querySelector('#fichas');
+        return {
+          livro: f.querySelectorAll('[data-npc-linha^="mooks:"], [data-npc-linha^="lieutenants:"], [data-npc-linha^="boss"], [data-npc-linha^="kit:"], [data-npc-linha^="blackChrome:"]').length,
+          livre: !!f.querySelector('#livre-nome, [data-por-livre]'),
+          pastas: [...f.querySelectorAll('[data-pasta]')].map(b => b.dataset.pasta + ':' + b.getAttribute('aria-expanded')),
+          alturas: [...f.querySelectorAll('.dir-linha')].filter(li => li.offsetParent).map(li => Math.round(li.getBoundingClientRect().height)),
+          trazer: !f.querySelector('[data-trazer-grupo]').disabled,
+          olho: f.querySelector('#npc-escondido').checked
+        };
+      })()`);
+      await edge.shot('fichas-foundry');
+      // A janela Criar NPC: os grupos do livro (sem o Elenco), o Usar e o ⊕.
+      await clicar(edge, '#fichas [data-npc-criar]');
+      await clicar(edge, '.janela[data-chave="criar-npc"] [data-criar-aba="livro"]');
+      await ate(edge, `!!document.querySelector('.janela[data-chave="criar-npc"] [data-livro-linha="mooks:1"]')`);
+      const janela = await edge.evaluate(`(() => { const j = document.querySelector('.janela[data-chave="criar-npc"]'); return { grupos: [...j.querySelectorAll('[data-criar-grupo]')].map(b => b.textContent), aberto: (j.querySelector('[data-criar-grupo][aria-pressed="true"]') || {}).textContent }; })()`);
+      const nomeDoLivro = await edge.evaluate(`Mesa.S.npcs.find(npc => npc.id === 'mooks:1').nome`);
+      await clicar(edge, '.janela[data-chave="criar-npc"] [data-npc-usar="mooks:1"]');
+      const usou = await ate(edge, `Mesa.S.meusNpcs.some(npc => npc.nome === ${js(nomeDoLivro)}) && [...document.querySelectorAll('#fichas [data-npc-linha] .dir-nome b')].some(b => b.textContent === ${js(nomeDoLivro)})`);
+      await edge.shot('criar-npc');
+      // O nome da cópia, na lista, abre a ficha dela numa janela.
+      const idDaCopia = await edge.evaluate(`(Mesa.S.meusNpcs.find(npc => npc.nome === ${js(nomeDoLivro)}) || {}).id`);
+      await clicar(edge, `#fichas [data-npc-ver="${idDaCopia}"]`);
+      const abriuDaLista = await ate(edge, `!!document.querySelector(${js(`.janela[data-chave="npc:${idDaCopia}"] .ff-atributos`)})`);
+      await clicar(edge, `.janela[data-chave="npc:${idDaCopia}"] [data-janela="fechar"]`);
+      const meio = await edge.evaluate(`Mesa.encaixar(Mesa.meioLivre())`);
+      await clicar(edge, '.janela[data-chave="criar-npc"] [data-por-npc="mooks:2"]');
+      const pos = await ate(edge, `[...Mesa.S.tokens.values()].some(t => t.npc === 'mooks:2' && t.escondido && Math.abs(t.x - ${meio.x}) <= 1 && Math.abs(t.y - ${meio.y}) <= 1)`);
+      // Arrastar para o mapa: um do livro (da janela) e um personagem (da lista) caem no quadrado de baixo do ponteiro.
+      const soltarNoMapa = (seletor, dx, dy) => edge.evaluate(`(() => {
+        const li = document.querySelector(${js(seletor)});
+        if (!li || !li.draggable) return null;
+        const caixa = Mesa.canvas.getBoundingClientRect();
+        const dt = new DataTransfer();
+        const x = caixa.left + ${dx}, y = caixa.top + ${dy};
+        li.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+        Mesa.canvas.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y }));
+        Mesa.canvas.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y }));
+        li.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+        return Mesa.encaixar(Mesa.telaParaMundo(${dx}, ${dy}), 1);
+      })()`);
+      const alvoDoLivro = await soltarNoMapa('.janela[data-chave="criar-npc"] [data-livro-linha="mooks:3"]', 260, 260);
+      const arrastouLivro = Boolean(alvoDoLivro) && await ate(edge, `[...Mesa.S.tokens.values()].some(t => t.npc === 'mooks:3' && Math.abs(t.x - ${alvoDoLivro.x}) <= 1 && Math.abs(t.y - ${alvoDoLivro.y}) <= 1)`);
+      await clicar(edge, '.janela[data-chave="criar-npc"] [data-janela="fechar"]');
+      const alvoDoKai = await soltarNoMapa(`#fichas [data-ficha-linha="${kai.id}"]`, 420, 330);
+      const arrastouKai = Boolean(alvoDoKai) && await ate(edge, `[...Mesa.S.tokens.values()].some(t => t.personagem === ${js(kai.id)} && Math.abs(t.x - ${alvoDoKai.x}) <= 1 && Math.abs(t.y - ${alvoDoKai.y}) <= 1) && !!document.querySelector(${js(`#fichas [data-ficha-linha="${kai.id}"].na-cena [data-ir-token]`)})`);
+      // Trazer o grupo: só a Rhea falta; ela entra perto do centro da vista, num quadrado livre, e o botão apaga.
+      const ocupado = await edge.evaluate(`Mesa.op('token.criar', { cena: Mesa.S.cena.id, npc: 'lieutenants:0', ...Mesa.encaixar(Mesa.meioLivre()) }).then(() => true)`);
+      await ate(edge, `[...Mesa.S.tokens.values()].some(t => t.npc === 'lieutenants:0')`);
+      await clicar(edge, '#fichas [data-trazer-grupo]');
+      const trouxe = await ate(edge, `[...Mesa.S.tokens.values()].some(t => t.personagem === ${js(rhea.id)}) && document.querySelector('#fichas [data-trazer-grupo]').disabled`);
+      const lugar = await edge.evaluate(`(() => {
+        const tokens = [...Mesa.S.tokens.values()];
+        const rhea = tokens.find(t => t.personagem === ${js(rhea.id)});
+        const meio = Mesa.encaixar(Mesa.meioLivre());
+        return { perto: Math.hypot(rhea.x - meio.x, rhea.y - meio.y) <= 2 * 100 * 1.5, sozinha: tokens.every(t => t === rhea || Math.hypot(t.x - rhea.x, t.y - rhea.y) >= 60), vezes: tokens.filter(t => t.personagem).length };
+      })()`);
+      // O botão direito (o mouse de verdade) numa ficha do mestre: o menu com Editar, Duplicar, Mover e Apagar; o Duplicar.
+      const caixaDaLinha = seletor => edge.evaluate(`(() => { const el = document.querySelector(${js(seletor)}); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + 60), y: Math.round(r.top + r.height / 2) }; })()`);
+      const doMenu = `[...document.querySelectorAll('.menu-token:not([hidden]) [data-linha]')].map(b => (b.querySelector('span') || b).textContent.trim())`;
+      const daCopia = await edge.evaluate(`(Mesa.S.meusNpcs.find(npc => npc.nome === ${js(nomeDoLivro)}) || {}).id`);
+      const pontoDaCopia = await caixaDaLinha(`#fichas [data-npc-linha="${daCopia}"]`);
+      await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pontoDaCopia.x, y: pontoDaCopia.y });
+      await edge.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pontoDaCopia.x, y: pontoDaCopia.y, button: 'right', buttons: 2, clickCount: 1 });
+      await edge.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pontoDaCopia.x, y: pontoDaCopia.y, button: 'right', buttons: 0, clickCount: 1 });
+      await ate(edge, `${doMenu}.length > 0`);
+      const menuDoNpc = await edge.evaluate(doMenu);
+      await edge.shot('fichas-menu');
+      const fichasAntes = await edge.evaluate(`Mesa.S.meusNpcs.length`);
+      await edge.evaluate(`(() => { const b = [...document.querySelectorAll('.menu-token [data-linha]')].find(item => item.textContent.trim() === 'Duplicar'); if (b) b.click(); return !!b; })()`);
+      const duplicou = await ate(edge, `Mesa.S.meusNpcs.length === ${fichasAntes + 1}`);
+      // O toque longo numa linha de personagem: o menu dele (e a ficha não abre por baixo).
+      const pontoDaRhea = await caixaDaLinha(`#fichas [data-ficha-linha="${rhea.id}"]`);
+      await edge.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+      await edge.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pontoDaRhea.x, y: pontoDaRhea.y }] });
+      await esperar(900);
+      await edge.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      const toque = await ate(edge, `${doMenu}.includes('Abrir a ficha') && ${doMenu}.includes('Ir até o token') && document.querySelector('.menu-token .menu-token-topo b').textContent === 'Rhea Sol'`, 3000);
+      await esperar(400);
+      const semFicha = await edge.evaluate(`!document.querySelector(${js(`.janela[data-chave="ficha:${rhea.id}"]`)})`);
+      await edge.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+      await teclar(edge, 'Escape', 'Escape');
+      const ok = lista.livro === 0 && !lista.livre && lista.pastas[0] === 'Personagens:true' && lista.pastas.some(p => /^Elenco.*:false$/.test(p)) && lista.alturas.length >= 3 && lista.alturas.every(h => h >= 44 && h <= 48)
+        && lista.trazer && lista.olho && janela.grupos.length >= 5 && !janela.grupos.some(g => /Elenco/.test(g)) && janela.aberto === 'Capangas'
+        && usou && abriuDaLista && pos && arrastouLivro && arrastouKai && ocupado && trouxe && lugar.perto && lugar.sozinha && lugar.vezes === 3
+        && ['Abrir a ficha', 'Editar', 'Duplicar', 'Mover para a pasta', 'Apagar a ficha'].every(nome => menuDoNpc.includes(nome)) && duplicou && toque && semFicha;
+      return [ok, `lista ${JSON.stringify(lista)} · janela ${JSON.stringify(janela)} · menu ${JSON.stringify(menuDoNpc)} · usou ${usou} · abriu da lista ${abriuDaLista} · ⊕ ${pos} · arrastou o do livro ${arrastouLivro} e o Kai ${arrastouKai} · trouxe ${trouxe} ${JSON.stringify(lugar)} · duplicou ${duplicou} · toque ${toque} sem ficha ${semFicha}`];
     });
   } finally {
     if (edgeAna) await edgeAna.fechar();

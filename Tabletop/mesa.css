@@ -1362,3 +1362,60 @@ button.ff-indicador:hover { border-top-color: var(--cp-ciano); background: color
   .janela-topo { cursor: default; }
   .janela [data-janela="minimizar"] { display: none; }
 }
+
+/* As Fichas como os Atores do Foundry (2026-12-20): no alto, os botões (Criar NPC, Trazer o grupo), a busca e o olho
+   (os NPCs entram escondidos); embaixo, as pastas (os personagens, o Elenco e as dos NPCs do mestre) com linhas de 44 px:
+   o avatar, o nome (o HP do personagem numa barrinha) e o pôr no centro da vista, que aparece ao passar o mouse (no toque,
+   sempre). O resto fica no botão direito e na janela Criar NPC (os do livro, o do zero e o token livre). */
+.dir-topo { display: grid; gap: 8px; padding: 10px 10px 8px; border-bottom: 1px solid #23232f; }
+.dir-acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dir-acoes .botao { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; white-space: nowrap; }
+.dir-acoes svg, .dir-por svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.dir-busca { display: flex; align-items: center; gap: 6px; }
+.dir-busca .busca { flex: 1; min-width: 0; }
+.dir-olho { position: relative; display: grid; place-items: center; width: 34px; height: 32px; flex: none; border: 1px solid #2a2a38; border-radius: 3px; color: #8a8d99; cursor: pointer; }
+.dir-olho input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.dir-olho svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.dir-olho:has(input:checked) { color: #b48cff; border-color: rgba(180, 140, 255, .5); }
+.dir-olho:has(input:focus-visible) { outline: 2px solid var(--c); outline-offset: 1px; }
+.dir-corpo { padding: 4px 6px 12px; }
+.dir-pasta > .dir-lista { margin: 0 0 4px 8px; border-left: 2px solid #2a2a38; }
+.dir-lista { list-style: none; margin: 0; padding: 0; }
+.dir-linha { position: relative; display: flex; align-items: center; gap: 4px; min-height: 44px; border-bottom: 1px solid #1e1e29; }
+.dir-linha:hover { background: rgba(255, 255, 255, .04); }
+.dir-linha.arrastavel { cursor: grab; }
+.dir-abrir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px 6px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dir-abrir:focus-visible { outline: 1px solid var(--c); outline-offset: -1px; }
+.dir-abrir.ativo { box-shadow: inset 2px 0 0 var(--c); }
+.dir-abrir .avatar { width: 36px; height: 36px; flex: none; border-radius: 2px; border-width: 1px; background-color: #14141c; color: #02d7f2; font: 700 13px Rajdhani, Oxanium, sans-serif; }
+.dir-npc .avatar, .criar-lista .avatar { border-color: rgba(255, 77, 90, .55); color: #ff6b7a; }
+.dir-nome { display: grid; gap: 3px; min-width: 0; }
+.dir-nome b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 15px Rajdhani, Oxanium, sans-serif; letter-spacing: .02em; color: #e8e6d9; }
+.dir-nome small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px 'Share Tech Mono', Consolas, monospace; color: #8a8d99; }
+.dir-hp { display: block; width: 96px; height: 3px; background: #2a2a38; }
+.dir-hp > i { display: block; height: 100%; background: #57e389; }
+.dir-hp.baixo > i { background: #ff4d5a; }
+.dir-por { display: grid; place-items: center; width: 28px; height: 28px; flex: none; margin-right: 4px; padding: 0; background: none; border: 1px solid transparent; border-radius: 3px; color: #8a8d99; cursor: pointer; opacity: 0; }
+.dir-linha:hover .dir-por, .dir-por:focus-visible, .dir-ir { opacity: 1; }
+.dir-por:hover:not(:disabled) { color: var(--c); border-color: rgba(0, 255, 210, .45); }
+.dir-por:disabled { color: #4a4c56; cursor: default; }
+.dir-ir { color: #57e389; }
+.dir-vazio { padding: 8px 10px; font-size: 12px; color: #8a8d99; }
+.dir-dica { margin: 10px 4px 0; }
+@media (hover: none) {
+  .dir-por { opacity: 1; width: 36px; height: 36px; }
+  .dir-linha { min-height: 48px; }
+}
+
+/* A janela Criar NPC: as três abas no alto; os grupos do livro em botões (um de cada vez; a busca procura em todos). */
+.criar-abas { display: flex; margin: -14px -16px 0; border-bottom: 1px solid #2a2a38; }
+.criar-abas button { flex: 1; padding: 9px 6px 8px; background: none; border: 0; border-bottom: 2px solid transparent; color: #8a8d99; font: 700 13px Rajdhani, Oxanium, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.criar-abas button:hover { color: #e8e6d9; }
+.criar-abas button[aria-selected="true"] { color: var(--c); border-bottom-color: var(--c); }
+.criar-pagina { display: grid; align-content: start; gap: 10px; }
+.criar-pagina > .botao { justify-self: start; }
+.criar-grupos { display: flex; flex-wrap: wrap; gap: 6px; }
+.criar-grupos button { padding: 4px 9px; background: #14141c; border: 1px solid #2a2a38; border-radius: 3px; color: #b9bcc6; font: 600 13px Rajdhani, Oxanium, sans-serif; cursor: pointer; }
+.criar-grupos button:hover { color: #e8e6d9; border-color: #4a4c56; }
+.criar-grupos button[aria-pressed="true"] { color: var(--c); border-color: var(--c); }
+.criar-lista .botao.pequeno { flex: none; }

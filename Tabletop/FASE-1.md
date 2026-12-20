@@ -134,3 +134,6 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
 - **O painel tático do Foundry, compacto (2026-12-20):** numa linha só como no Foundry (duas linhas quando não cabe), a
   Rajdhani, os números só com o ícone, uma arma por linha e a iniciativa num selo no topo; ~1170×120 em 1920 e ~565×210 em
   1366, em vez de ~1190×300. O passo 9 da `mesa-janelas` confere.
+- **As Fichas como os Atores do Foundry (2026-12-20):** a lista do mestre enxuta (os personagens, o Elenco e os NPCs dele
+  em pastas; linhas de 44 px com o ⊕ que põe no centro da vista); os do livro e o token livre na janela Criar NPC; o botão
+  direito e o toque longo abrem o menu da linha; Trazer o grupo põe quem falta. O passo 11 da `mesa-janelas` confere.

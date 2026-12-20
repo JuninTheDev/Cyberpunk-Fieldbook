@@ -152,7 +152,8 @@ module.exports = async ({ r }) => {
     // ---------------- 2. A ficha de NPC ----------------
     await r.passo('na ficha de NPC do mestre, "Copiar para ▸" leva a Kiri para a Fundição 9 (com a imagem), e a outra aba recebe a ficha', async () => {
       await abaA.evaluate(`(() => { document.querySelector('.abas [data-aba="fichas"]')?.click(); return true; })()`);
-      const abriu = await abaA.evaluate(`(() => { const botao = document.querySelector('[data-npc-editar=${js(kiri)}]'); if (botao) botao.click(); return !!botao; })()`);
+      // O Editar fica no botão direito da linha (a lista das Fichas como a do Foundry).
+      const abriu = await abaA.evaluate(`(() => { const li = document.querySelector('#fichas [data-npc-linha=${js(kiri)}]'); if (!li) return false; const caixa = li.getBoundingClientRect(); li.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: caixa.left + 40, clientY: caixa.top + 10 })); const botao = [...document.querySelectorAll('.menu-token [data-linha]')].find(item => item.textContent.trim() === 'Editar'); if (botao) botao.click(); return !!botao; })()`);
       const campo = await ate(abaA, `!!document.querySelector('select[data-npc-copiar-para]')`);
       await abaA.shot('npc-copiar-para');
       const fichasAntes = await abaB.evaluate(`Mesa.S.meusNpcs.filter(npc => npc.nome === 'Kiri').length`);

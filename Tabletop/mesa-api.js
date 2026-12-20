@@ -2133,7 +2133,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       lista.push(npc);
       return { npcs: true, resultado: { id: npc.id } };
     } },
-    // Copiar uma ficha (da wiki ou do mestre) para uma do mestre, para mudar: { de }.
+    // Copiar uma ficha (da wiki ou do mestre) para uma do mestre, para mudar: { de, nome? } (sem o nome, "X (cópia)").
     // A ficha inteira de um NPC (a do livro ou a do mestre), para a janela da ficha na mesa. Não muda nada.
     'npc.ver': { mestre: true, local: true, run({ state, body }) {
       const npc = npcPorId(state, String(body.id || ''));
@@ -2149,7 +2149,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       const sp = de.proprio ? de.sp : { cabeca: doLivro.cabeca.max, corpo: doLivro.corpo.max };
       const notas = de.proprio ? de.notas : [de.livro ? `Do livro: ${de.livro}${de.pagina ? `, p. ${de.pagina}` : ''}.` : '', de.armadura ? `Armadura: ${de.armadura}.` : ''].filter(Boolean).join('\n');
       const npc = { id: `meu:${newId()}`, ...cleanNpc(campaignId, {
-        nome: `${de.nome} (cópia)`.slice(0, 40), grupo: de.proprio ? de.grupo : 'Meus NPCs', tipo: de.tipo || 'pessoa', hp: de.hp, stats: de.stats,
+        nome: (line(body.nome, 40) || `${de.nome} (cópia)`).slice(0, 40), grupo: de.proprio ? de.grupo : 'Meus NPCs', tipo: de.tipo || 'pessoa', hp: de.hp, stats: de.stats,
         pericias: de.pericias.map(({ nome, base }) => ({ nome, base })), armas: de.armas, sp, notas, midia: de.midia || ''
       }) };
       lista.push(npc);
