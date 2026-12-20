@@ -28,6 +28,10 @@
 // - O Áudio como as Playlists do Foundry: o Criar playlist (uma janela), o Parar tudo e a busca; o Tocando agora só com o
 //   canal que toca; as playlists recolhidas, com o ▶ (■ na que toca); o botão direito e o ⋯ (repetir, mover, configurar,
 //   apagar) e as janelas Configurar da playlist e da música; a jogadora vê só o que toca e o volume dela.
+// - A NET e o Diário como os diretórios do Foundry: a NET com Nova e Gerar (uma janela) no alto, a arquitetura numa linha
+//   que abre o editor e o botão direito (Editar, Duplicar, Apagar); o Diário com Nova entrada e a busca no alto, a pasta
+//   sem o lápis (o botão direito renomeia e cria a entrada nela), a entrada com o botão direito (Abrir, Mostrar a todos,
+//   Editar, Apagar) e o leitor com o olho, o Editar e o ⋯ (Quem lê, Quem lê a página, Apagar).
 // Servidor próprio (modo hospedado), pasta de dados só deste cenário; o mestre em localhost, a Ana em 127.0.0.1.
 const fs = require('fs');
 const os = require('os');
@@ -895,6 +899,107 @@ module.exports = async ({ edge, r }) => {
       };
       const falhas = Object.keys(checagens).filter(nome => !checagens[nome]);
       return [!falhas.length, `${falhas.length ? `falharam: ${falhas.join(', ')} · ` : ''}tocando ${JSON.stringify(tocando)} · a Ana ${JSON.stringify(daAna)} · menu da música ${JSON.stringify(menuFaixa)} · ${tituloFaixa} · menu da playlist ${JSON.stringify(menuPlaylist)}`];
+    });
+
+    // ---------------- 16. A NET e o Diário como os diretórios do Foundry ----------------
+    await r.passo('a NET e o Diário como os diretórios do Foundry: Nova e Gerar (numa janela) no alto da NET, a arquitetura que abre o editor e o botão direito (Editar, Duplicar, Apagar); Nova entrada e a busca no alto do Diário, o botão direito na pasta (renomear, entrada nova aqui) e na entrada, e o leitor com o olho, o Editar e o ⋯', async () => {
+      await edge.evaluate(`(() => { for (const chave of Mesa.janelas.chaves()) Mesa.janelas.fechar(chave); window.__confirmar = window.confirm; window.confirm = () => true; window.__perguntar = window.prompt; Mesa.abrirAba('net'); return true; })()`);
+      const doMenu = `[...document.querySelectorAll('.menu-token:not([hidden]) [data-linha]')].map(b => (b.querySelector('span') || b).textContent.trim())`;
+      const noMenu = async nome => { await ate(edge, `${doMenu}.includes(${js(nome)})`, 3000); return edge.evaluate(`(() => { const b = [...document.querySelectorAll('.menu-token:not([hidden]) [data-linha]')].find(item => (item.querySelector('span') || item).textContent.trim() === ${js(nome)}); if (b) b.click(); return !!b; })()`); };
+      const direito = async seletor => {
+        const ponto = await edge.evaluate(`(() => { const r = document.querySelector(${js(seletor)}).getBoundingClientRect(); return { x: Math.round(r.left + Math.min(60, r.width / 2)), y: Math.round(r.top + r.height / 2) }; })()`);
+        await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: ponto.x, y: ponto.y });
+        await edge.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: ponto.x, y: ponto.y, button: 'right', buttons: 2, clickCount: 1 });
+        await edge.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: ponto.x, y: ponto.y, button: 'right', buttons: 0, clickCount: 1 });
+        await ate(edge, `${doMenu}.length > 0`, 3000);
+        return edge.evaluate(doMenu);
+      };
+      // ---- A NET ----
+      for (const arq of await edge.evaluate('Mesa.S.arquiteturas.map(item => item.id)')) await op('arquitetura.apagar', { id: arq });
+      await ate(edge, `!Mesa.S.arquiteturas.length && !!document.querySelector('#net-painel .dir-dica')`);
+      const netVazia = await edge.evaluate(`({ nova: !!document.querySelector('#net-painel .dir-topo [data-arq-nova]'), gerar: !!document.querySelector('#net-painel .dir-topo [data-arq-gerar-abrir]'), soltos: document.querySelectorAll('#net-painel [data-arq-dificuldade], #net-painel [data-arq-exemplo]').length, ninguem: !!document.querySelector('#net-runs .net-ninguem') })`);
+      await clicar(edge, '#net-painel [data-arq-gerar-abrir]');
+      await ate(edge, `Mesa.janelas.aberta('gerar-arquitetura') && !!document.querySelector('.janela [data-arq-dificuldade]')`);
+      await clicar(edge, '.janela [data-arq-gerar]');
+      const gerou = await ate(edge, `Mesa.S.arquiteturas.length === 1 && !Mesa.janelas.aberta('gerar-arquitetura') && !document.querySelector('#arq-janela').hidden`);
+      const gerada = await edge.evaluate('(Mesa.S.arquiteturas[0] || {}).id');
+      await clicar(edge, '#arq-janela [data-arq-fechar]');
+      await clicar(edge, '#net-painel [data-arq-gerar-abrir]');
+      await ate(edge, `Mesa.janelas.aberta('gerar-arquitetura') && !!document.querySelector('.janela [data-arq-exemplo]')`);
+      await clicar(edge, '.janela [data-arq-por-exemplo]');
+      const pos = await ate(edge, `Mesa.S.arquiteturas.length === 2 && !Mesa.janelas.aberta('gerar-arquitetura') && document.querySelectorAll('#net-painel .arq-lista [data-arq-linha]').length === 2`);
+      const exemplo = await edge.evaluate(`Mesa.S.arquiteturas.find(item => item.id !== ${js(gerada)})`);
+      const linhaDoExemplo = `#net-painel [data-arq-linha="${exemplo.id}"]`;
+      const lista = await edge.evaluate(`({ editar: [...document.querySelectorAll('#net-painel button')].filter(b => b.textContent.trim() === 'Editar').length, alturas: [...document.querySelectorAll('#net-painel [data-arq-linha]')].map(li => Math.round(li.getBoundingClientRect().height)) })`);
+      await clicar(edge, `${linhaDoExemplo} [data-arq-editar]`);
+      const abriuEditor = await ate(edge, `!document.querySelector('#arq-janela').hidden && document.querySelector('#arq-janela-titulo').textContent === ${js(exemplo.nome)}`);
+      await clicar(edge, '#arq-janela [data-arq-fechar]');
+      await edge.shot('net-foundry');
+      const menuArq = await direito(`${linhaDoExemplo} .dir-abrir`);
+      await noMenu('Duplicar');
+      const copia = `${exemplo.nome} (cópia)`.slice(0, 60);
+      const duplicou = await ate(edge, `Mesa.S.arquiteturas.length === 3 && Mesa.S.arquiteturas.some(item => item.nome === ${js(copia)} && item.andares.length === ${exemplo.andares.length})`);
+      const idCopia = await edge.evaluate(`(Mesa.S.arquiteturas.find(item => item.nome === ${js(copia)}) || {}).id`);
+      await direito(`#net-painel [data-arq-linha="${idCopia}"] .dir-abrir`);
+      await noMenu('Apagar a arquitetura');
+      const apagouArq = await ate(edge, `Mesa.S.arquiteturas.length === 2 && !Mesa.S.arquiteturas.some(item => item.id === ${js(idCopia)}) && !document.querySelector('#net-painel [data-arq-linha="${idCopia}"]')`);
+      for (const arq of await edge.evaluate('Mesa.S.arquiteturas.map(item => item.id)')) await op('arquitetura.apagar', { id: arq });
+
+      // ---- O Diário ----
+      const { resultado: { entrada: pista } } = await op('diario.salvar', { nome: 'Pista J', pasta: 'Sessão J', paginas: [{ nome: 'P1', tipo: 'texto', texto: '<p>Um</p>' }, { nome: 'P2', tipo: 'texto', texto: '<p>Dois</p>' }] });
+      const { resultado: { entrada: solta } } = await op('diario.salvar', { nome: 'Solta J', paginas: [{ nome: 'Carta', tipo: 'texto', texto: '<p>Oi</p>' }] });
+      await edge.evaluate(`Mesa.abrirAba('diario')`);
+      await ate(edge, `!!document.querySelector('.aba-diario [data-diario-pasta-linha="Sessão J"]') && !!document.querySelector('.aba-diario [data-diario-linha="${solta}"]')`);
+      const diarioLista = await edge.evaluate(`({ nova: !!document.querySelector('.aba-diario .dir-topo [data-diario-nova]'), busca: !!document.querySelector('.aba-diario .dir-topo #diario-busca'), lapis: document.querySelectorAll('.aba-diario .diario-renomear, .aba-diario [data-diario-renomear]').length, arraste: /Arraste uma entrada/.test(document.querySelector('.aba-diario').textContent) })`);
+      const menuPasta = await direito('.aba-diario [data-diario-pasta-linha="Sessão J"]');
+      await edge.evaluate(`(() => { window.prompt = () => 'Sessão K'; return true; })()`);
+      await noMenu('Renomear a pasta…');
+      const renomeou = await ate(edge, `!!document.querySelector('.aba-diario [data-diario-pasta-linha="Sessão K"]') && !document.querySelector('.aba-diario [data-diario-pasta-linha="Sessão J"]')`);
+      await edge.evaluate(`(() => { window.prompt = window.__perguntar; return true; })()`);
+      await direito('.aba-diario [data-diario-pasta-linha="Sessão K"]');
+      await noMenu('Entrada nova aqui');
+      const novaAqui = await ate(edge, `!!document.querySelector('.aba-diario .diario-editor') && document.querySelector('#diario-pasta').value === 'Sessão K'`);
+      await clicar(edge, '.aba-diario [data-diario-cancelar]');
+      await ate(edge, `!!document.querySelector('.aba-diario [data-diario-linha="${solta}"]')`);
+      const menuEntrada = await direito(`.aba-diario [data-diario-linha="${solta}"]`);
+      await noMenu('Mostrar a todos');
+      const mostrou = await ate(edgeAna, `/Solta J/.test(document.querySelector('.aba-diario')?.textContent || '')`);
+      // O Editar do menu (a entrada dentro da pasta): o editor com ela; sem salvar, o leitor dela.
+      if (await edge.evaluate(`document.querySelector('.aba-diario [data-diario-pasta="Sessão K"]').getAttribute('aria-expanded') !== 'true'`)) await clicar(edge, '.aba-diario [data-diario-pasta="Sessão K"]');
+      await ate(edge, `!!document.querySelector('.aba-diario [data-diario-linha="${pista}"]')`);
+      await direito(`.aba-diario [data-diario-linha="${pista}"]`);
+      await noMenu('Editar');
+      const editou = await ate(edge, `!!document.querySelector('.aba-diario .diario-editor') && document.querySelector('#diario-nome').value === 'Pista J'`);
+      await clicar(edge, '.aba-diario [data-diario-cancelar]');
+      await ate(edge, `!!document.querySelector('.aba-diario .diario-leitor')`);
+      const leitor = await edge.evaluate(`({ olho: !!document.querySelector('.aba-diario .diario-topo [data-diario-todos]'), editar: !!document.querySelector('.aba-diario .diario-topo [data-diario-editar]'), mais: !!document.querySelector('.aba-diario .diario-topo [data-diario-leitor-menu]'), apagar: document.querySelectorAll('.aba-diario [data-diario-apagar]').length, quem: document.querySelectorAll('.aba-diario .diario-quem-linha').length })`);
+      await edge.shot('diario-foundry');
+      await clicar(edge, '.aba-diario [data-diario-leitor-menu]');
+      await ate(edge, `${doMenu}.length > 0`, 3000);
+      const menuLeitor = await edge.evaluate(doMenu);
+      await noMenu('Quem lê…');
+      const quemLe = await ate(edge, `!!document.querySelector('.aba-diario .diario-quem[data-diario-quem="entrada"]')`);
+      await clicar(edge, '.aba-diario [data-diario-quem-fechar]');
+      await clicar(edge, '.aba-diario [data-diario-leitor-menu]');
+      await noMenu('Apagar a entrada');
+      const apagouEntrada = await ate(edge, `!document.querySelector('.aba-diario .diario-leitor') && !document.querySelector('.aba-diario [data-diario-linha="${pista}"]') && !!document.querySelector('.aba-diario .dir-topo')`);
+      // A jogadora, na lista (o Mostrar a todos abriu a entrada na tela dela): o que o mestre mostrou, sem o alto do mestre.
+      await edgeAna.evaluate(`(() => { const voltar = document.querySelector('.aba-diario [data-diario-voltar]'); if (voltar) voltar.click(); return true; })()`);
+      await ate(edgeAna, `!!document.querySelector('.aba-diario [data-diario-linha="${solta}"]')`);
+      const daAna = await edgeAna.evaluate(`({ topo: document.querySelectorAll('.aba-diario .dir-topo, .aba-diario [data-diario-nova]').length, lista: !!document.querySelector('.aba-diario [data-diario-linha="${solta}"]') && /O que o mestre mostrou/.test(document.querySelector('.aba-diario').textContent) })`);
+      await op('diario.apagar', { entrada: solta });
+      await edge.evaluate(`(() => { window.confirm = window.__confirmar; return true; })()`);
+      const checagens = {
+        netVazia: netVazia.nova && netVazia.gerar && netVazia.soltos === 0 && netVazia.ninguem, gerou, pos, lista: lista.editar === 0 && lista.alturas.every(h => h >= 40), abriuEditor,
+        menuArq: ['Editar', 'Duplicar', 'Apagar a arquitetura'].every(nome => menuArq.includes(nome)), duplicou, apagouArq,
+        diarioLista: diarioLista.nova && diarioLista.busca && diarioLista.lapis === 0 && !diarioLista.arraste,
+        menuPasta: ['Entrada nova aqui', 'Renomear a pasta…'].every(nome => menuPasta.includes(nome)), renomeou, novaAqui,
+        menuEntrada: ['Abrir', 'Mostrar a todos', 'Editar', 'Apagar a entrada'].every(nome => menuEntrada.includes(nome)), mostrou, editou,
+        leitor: leitor.olho && leitor.editar && leitor.mais && leitor.apagar === 0 && leitor.quem === 2,
+        menuLeitor: ['Quem lê…', 'Quem lê esta página…', 'Apagar a entrada'].every(nome => menuLeitor.includes(nome)), quemLe, apagouEntrada, daAna: daAna.topo === 0 && daAna.lista
+      };
+      const falhas = Object.keys(checagens).filter(nome => !checagens[nome]);
+      return [!falhas.length, `${falhas.length ? `falharam: ${falhas.join(', ')} · ` : ''}a NET ${JSON.stringify(netVazia)} ${JSON.stringify(lista)} · menu ${JSON.stringify(menuArq)} · o Diário ${JSON.stringify(diarioLista)} · menus ${JSON.stringify(menuPasta)} ${JSON.stringify(menuEntrada)} ${JSON.stringify(menuLeitor)} · leitor ${JSON.stringify(leitor)}`];
     });
   } finally {
     if (edgeAna) await edgeAna.fechar();

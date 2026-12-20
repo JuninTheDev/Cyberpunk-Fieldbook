@@ -285,6 +285,12 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     5. as janelas **Configurar a playlist** (o nome, o canal, a ordem e o repetir) e **Configurar a música** (o nome, o volume para todos e o repetir): o Salvar grava tudo de uma vez e fecha, o Cancelar não muda nada, e a janela da que sumiu fecha sozinha;
     6. a jogadora vê só o que toca e o volume dela; os seletores, o "renomear" e o "apagar" soltos de cada playlist e de cada música saem;
     - **Testado:** a suíte da mesa (186), as provas da mesa (o passo 15 novo da `mesa-janelas`, com o botão direito do mouse de verdade) e 23 mutações que caem.
+  - [x] **A NET e o Diário como os diretórios do Foundry** (a onda 6 do mesmo pedido, na mesma branch):
+    1. a NET do mestre: no alto, **Nova** e **Gerar** (uma janela: as tabelas do CORE ou um exemplo pronto; fecha e abre o editor); a arquitetura numa linha que abre o editor (sem o botão Editar); o botão direito: Editar, **Duplicar** e Apagar; sem netrun, uma linha só ("Ninguém na NET nesta cena");
+    2. o Diário do mestre: no alto, **Nova entrada** e a busca (sempre, com entradas); a pasta sem o lápis, e o botão direito nela: **Entrada nova aqui** e Renomear a pasta; a entrada com o botão direito: Abrir, Mostrar a todos, Editar e Apagar; a nota do arrastar vira a dica da linha;
+    3. o leitor: no alto, ‹ Diário, o olho (Mostrar a todos), Editar e o ⋯ (Quem lê, Quem lê esta página, Apagar); quem lê numa linha só, que abre o painel;
+    4. a jogadora: o Diário como antes (o que o mestre mostrou), sem o alto do mestre;
+    - **Testado:** a suíte da mesa (186), as provas da mesa (o passo 16 novo da `mesa-janelas`, com o botão direito do mouse de verdade) e 24 mutações que caem.
   - **Fora:** várias mesas dentro da mesma campanha (a onda 5 do relatório), pela escolha do usuário.
 
 ## Fase 2: o que os módulos fazem hoje

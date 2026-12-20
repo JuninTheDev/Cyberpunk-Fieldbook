@@ -5658,39 +5658,63 @@
     const painel = $('#net-painel');
     renderNetruns();
     if (!gm()) { painel.innerHTML = ''; return; }
+    // Como os diretórios do Foundry: no alto, Nova e Gerar (uma janela: as tabelas do CORE ou um exemplo); a linha abre o
+    // editor; o resto (duplicar, apagar) fica no botão direito.
     const linhas = S.arquiteturas.map(arq => {
       const lida = NET.lerArquitetura(arq);
       const andares = Object.keys(lida.nos).length;
-      return `<li><span class="info"><b>${esc(arq.nome)}</b><small>${andares} ${andares === 1 ? 'andar' : 'andares'} · ${lida.colunas} ${lida.colunas === 1 ? 'ramo' : 'ramos'} · DV ${lida.dv}${arq.origem ? ' · do Foundry' : ''}</small></span>
-        <button class="botao vazado pequeno" type="button" data-arq-editar="${esc(arq.id)}">Editar</button></li>`;
+      return `<li class="dir-linha arq-linha" data-arq-linha="${esc(arq.id)}"><button class="dir-abrir" type="button" data-arq-editar="${esc(arq.id)}" title="Abre o editor. O botão direito: duplicar e apagar.">
+        <span class="dir-nome"><b>${esc(arq.nome)}</b><small>${andares} ${andares === 1 ? 'andar' : 'andares'} · ${lida.colunas} ${lida.colunas === 1 ? 'ramo' : 'ramos'} · DV ${lida.dv}${arq.origem ? ' · do Foundry' : ''}</small></span></button></li>`;
     }).join('');
-    painel.innerHTML = `<div class="grupo-npc">Arquiteturas da NET</div>
-      <p class="nota">Só você vê. Ponha um ponto de acesso no mapa pela ferramenta NET (K) e escolha nele a arquitetura.</p>
-      <div class="cartao-acoes"><button class="botao pequeno" type="button" data-arq-nova>+ Nova</button></div>
-      <div class="campo-linha"><label class="campo cresce">Gerar pelas tabelas do CORE <select data-arq-dificuldade>${Object.entries(NET.DIFICULDADES).map(([id, nome]) => `<option value="${id}">${nome}</option>`).join('')}</select></label>
-        <button class="botao vazado pequeno" type="button" data-arq-gerar>Gerar</button></div>
-      <div class="campo-linha"><label class="campo cresce">Exemplo <select data-arq-exemplo>${NET.EXEMPLOS.map((exemplo, i) => `<option value="${i}">${esc(exemplo.nome)}</option>`).join('')}</select></label>
-        <button class="botao vazado pequeno" type="button" data-arq-por-exemplo>Pôr</button></div>
-      ${linhas ? `<ul class="lista arq-lista">${linhas}</ul>` : '<p class="nota">Nenhuma arquitetura ainda.</p>'}`;
+    painel.innerHTML = `<div class="dir-topo arq-topo"><div class="grupo-npc" title="Só você vê. Ponha um ponto de acesso no mapa pela ferramenta NET (K) e escolha nele a arquitetura.">Arquiteturas da NET</div>
+        <div class="dir-acoes"><button class="botao pequeno" type="button" data-arq-nova title="O editor, com um andar">${DIR.mais}<span>Nova</span></button>
+          <button class="botao vazado pequeno" type="button" data-arq-gerar-abrir title="Pelas tabelas do CORE ou um exemplo pronto">${ICONE.dado}<span>Gerar</span></button></div></div>
+      <div class="dir-corpo">${linhas ? `<ul class="dir-lista arq-lista">${linhas}</ul>` : '<p class="nota dir-dica">Nenhuma arquitetura ainda. <b>Gerar</b> rola pelas tabelas do CORE ou põe um exemplo pronto. Depois, ponha um ponto de acesso no mapa pela ferramenta NET (K).</p>'}</div>`;
+  }
+  function gerarArquitetura(dificuldade) {
+    op('arquitetura.gerar', { dificuldade })
+      .then(resposta => {
+        const r = resposta.resultado;
+        janelas.fechar('gerar-arquitetura');
+        aviso(`Gerada: ${r.total} andares.`);
+        // A lista nova pode chegar antes ou depois da resposta: abre agora, ou quando ela chegar.
+        if (S.arquiteturas.some(arq => arq.id === r.id)) abrirArquitetura(r.id); else S.arqAbrir = r.id;
+      }).catch(() => {});
+  }
+  function porExemplo(exemplo) {
+    if (exemplo) op('arquitetura.salvar', { arquitetura: exemplo }).then(() => { janelas.fechar('gerar-arquitetura'); aviso(`${exemplo.nome}: pronta.`); }).catch(() => {});
+  }
+  // A janela Gerar: as tabelas do CORE (a dificuldade) ou um dos exemplos.
+  function abrirGerarArquitetura() {
+    if (!gm()) return;
+    const { corpo, nova } = janelas.abrir({ chave: 'gerar-arquitetura', tipo: 'gerar-arquitetura', titulo: 'Gerar arquitetura', largura: 380, altura: 300, classe: 'audio-config-janela', cor: '#b48cff' });
+    if (!nova) return;
+    corpo.innerHTML = `<div class="form-grade"><label class="inteiro">Pelas tabelas do CORE <select data-arq-dificuldade>${Object.entries(NET.DIFICULDADES).map(([id, nome]) => `<option value="${id}">${nome}</option>`).join('')}</select></label></div>
+      <div class="config-rodape"><button class="botao pequeno principal" type="button" data-arq-gerar>Gerar</button><small>O servidor rola os andares; o editor abre com eles.</small></div>
+      <div class="form-grade"><label class="inteiro">Ou um exemplo pronto <select data-arq-exemplo>${NET.EXEMPLOS.map((exemplo, i) => `<option value="${i}">${esc(exemplo.nome)}</option>`).join('')}</select></label></div>
+      <div class="config-rodape"><button class="botao vazado pequeno" type="button" data-arq-por-exemplo>Pôr o exemplo</button></div>`;
+    corpo.addEventListener('click', event => {
+      if (event.target.closest('[data-arq-gerar]')) gerarArquitetura(corpo.querySelector('[data-arq-dificuldade]').value);
+      if (event.target.closest('[data-arq-por-exemplo]')) porExemplo(NET.EXEMPLOS[Number(corpo.querySelector('[data-arq-exemplo]').value)]);
+    });
   }
   $('#net-painel').addEventListener('click', event => {
     const botao = event.target.closest('button');
     if (!botao || !gm()) return;
     if (botao.hasAttribute('data-arq-nova')) abrirArquitetura(null);
     if (botao.dataset.arqEditar) abrirArquitetura(botao.dataset.arqEditar);
-    if (botao.hasAttribute('data-arq-gerar')) {
-      op('arquitetura.gerar', { dificuldade: $('#net-painel [data-arq-dificuldade]').value })
-        .then(resposta => {
-          const r = resposta.resultado;
-          aviso(`Gerada: ${r.total} andares.`);
-          // A lista nova pode chegar antes ou depois da resposta: abre agora, ou quando ela chegar.
-          if (S.arquiteturas.some(arq => arq.id === r.id)) abrirArquitetura(r.id); else S.arqAbrir = r.id;
-        }).catch(() => {});
-    }
-    if (botao.hasAttribute('data-arq-por-exemplo')) {
-      const exemplo = NET.EXEMPLOS[Number($('#net-painel [data-arq-exemplo]').value)];
-      if (exemplo) op('arquitetura.salvar', { arquitetura: exemplo }).then(() => aviso(`${exemplo.nome}: pronta.`)).catch(() => {});
-    }
+    if (botao.hasAttribute('data-arq-gerar-abrir')) abrirGerarArquitetura();
+  });
+  // O botão direito na arquitetura: editar, duplicar e apagar.
+  menuNasLinhas($('#net-painel'), '[data-arq-linha]', (li, onde) => {
+    const arq = S.arquiteturas.find(item => item.id === li.dataset.arqLinha);
+    const mostrar = window.Mesa.mostrarMenu;
+    if (!gm() || !arq || !mostrar) return;
+    mostrar(arq.nome, [
+      { nome: 'Editar', fazer: () => abrirArquitetura(arq.id) },
+      { nome: 'Duplicar', fazer: () => op('arquitetura.salvar', { arquitetura: { nome: `${arq.nome} (cópia)`.slice(0, 60), descricao: arq.descricao || '', dv: arq.dv || 0, andares: arq.andares.map(linha => ({ ...linha })) } }).then(() => aviso(`${arq.nome}: duplicada.`)).catch(() => {}) },
+      null, { nome: 'Apagar a arquitetura', perigo: true, fazer: () => { if (confirm(`Apagar a arquitetura ${arq.nome}?`)) op('arquitetura.apagar', { id: arq.id }).catch(() => {}); } }
+    ], onde);
   });
   function receberArquiteturas(data) {
     S.arquiteturas = data.arquiteturas || [];
@@ -6077,7 +6101,7 @@
     const campo = ativo && caixa.contains(ativo) ? ativo.dataset.netCampo : '';
     const cursor = campo && ativo.type === 'text' ? [ativo.selectionStart, ativo.selectionEnd] : null;
     if (!runs.length) {
-      caixa.innerHTML = gm() ? '<div class="grupo-npc">Netruns nesta cena</div><p class="nota">Ninguém na NET. Ponha um ponto de acesso pela ferramenta NET (K); o jogador conecta clicando nele.</p>' : '';
+      caixa.innerHTML = gm() ? '<p class="nota net-ninguem" title="Ponha um ponto de acesso pela ferramenta NET (K); o jogador conecta clicando nele.">Ninguém na NET nesta cena.</p>' : '';
       return;
     }
     const run = netrunAberto();

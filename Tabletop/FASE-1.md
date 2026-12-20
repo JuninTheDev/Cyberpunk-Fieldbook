@@ -148,3 +148,6 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
 - **O Áudio como as Playlists do Foundry (2026-12-20):** o Criar playlist numa janela, o Parar tudo e a busca; o Tocando
   agora só com o canal que toca; as playlists recolhidas; o botão direito e o ⋯; as janelas Configurar da playlist e da
   música. O passo 15 da `mesa-janelas` confere.
+- **A NET e o Diário como os diretórios do Foundry (2026-12-20):** Nova e Gerar (numa janela) no alto da NET, a
+  arquitetura que abre o editor e o botão direito; Nova entrada e a busca no alto do Diário, o botão direito na pasta e na
+  entrada, e o leitor com o olho, o Editar e o ⋯. O passo 16 da `mesa-janelas` confere.

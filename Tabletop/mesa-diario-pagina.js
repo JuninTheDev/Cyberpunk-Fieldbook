@@ -8,7 +8,8 @@
   const plano = texto => String(texto || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const urlDa = midia => (midia ? `/api/mesa/midia/${midia}?campanha=${encodeURIComponent(S.campanha || '')}` : '');
   const SETA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
-  const LAPIS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
+  const MAIS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  const OLHO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>';
 
   let diario = { entradas: [], leitores: [] };
   let aberta = null;      // { id, versao, dados (o diario.ler), pagina }
@@ -112,14 +113,13 @@
   function linhaDaEntrada(entrada) {
     const paginas = entrada.paginas.length;
     const proprias = gm() && entrada.paginas.some(pagina => pagina.mostrar !== undefined);
-    return `<li class="diario-linha" data-diario-linha="${esc(entrada.id)}"><button type="button" class="diario-abrir" data-diario-abrir="${esc(entrada.id)}">
+    return `<li class="diario-linha" data-diario-linha="${esc(entrada.id)}"><button type="button" class="diario-abrir" data-diario-abrir="${esc(entrada.id)}"${gm() ? ' title="Arraste para o mapa: vira uma nota ligada a ela. O botão direito: mostrar, editar e apagar."' : ''}>
       <b>${esc(entrada.nome)}</b><small>${paginas} ${paginas === 1 ? 'página' : 'páginas'}${gm() ? ` · <span class="quem ${classeDe(entrada.mostrar)}">${esc(nomeDosLeitores(entrada.mostrar))}</span>${proprias ? ' · páginas à parte' : ''}${entrada.importada ? ' · do Foundry' : ''}` : ''}</small></button></li>`;
   }
   function htmlDoNo(no, procurando) {
     const pastas = [...no.filhos.values()].sort(porNome).map(filho => {
       const aberto = procurando || pastasAbertas.has(filho.caminho);
-      return `<div class="diario-pasta"><div class="diario-pasta-linha"><button type="button" class="grupo-abre" aria-expanded="${aberto}" data-diario-pasta="${esc(filho.caminho)}">${SETA}<span>${esc(filho.nome)}</span><small>${contar(filho)}</small></button>
-        <button type="button" class="diario-renomear" data-diario-renomear="${esc(filho.caminho)}" title="Trocar o nome da pasta" aria-label="Trocar o nome da pasta ${esc(filho.nome)}">${LAPIS}</button></div>
+      return `<div class="diario-pasta"><div class="diario-pasta-linha" data-diario-pasta-linha="${esc(filho.caminho)}"><button type="button" class="grupo-abre" aria-expanded="${aberto}" data-diario-pasta="${esc(filho.caminho)}" title="O botão direito: renomear e entrada nova aqui">${SETA}<span>${esc(filho.nome)}</span><small>${contar(filho)}</small></button></div>
         <div class="diario-dentro" ${aberto ? '' : 'hidden'}>${htmlDoNo(filho, procurando)}</div></div>`;
     }).join('');
     const entradas = no.entradas.slice().sort(porNome).map(linhaDaEntrada).join('');
@@ -135,9 +135,12 @@
       : gm() ? htmlDoNo(arvore(achadas), Boolean(pedido))
         : `<ul class="lista diario-entradas">${achadas.map(linhaDaEntrada).join('')}</ul>`;
     const campo = document.activeElement && document.activeElement.id === 'diario-busca';
-    aba.innerHTML = `<div class="bloco"><div class="bloco-topo"><h3>${gm() ? 'Entradas' : 'O que o mestre mostrou'}</h3>${gm() ? '<button class="botao pequeno" type="button" data-diario-nova>Nova entrada</button>' : ''}</div>
-      ${diario.entradas.length > 3 || busca ? `<input id="diario-busca" type="search" placeholder="Buscar no diário" aria-label="Buscar no diário" value="${esc(busca)}">` : ''}
-      <div class="diario-lista">${lista}</div>${gm() && diario.entradas.length ? '<p class="nota">Arraste uma entrada para o mapa: vira uma nota ligada a ela.</p>' : ''}</div>`;
+    const comBusca = (gm() ? diario.entradas.length : diario.entradas.length > 3) || busca;
+    const buscar = comBusca ? `<input id="diario-busca" class="busca" type="search" placeholder="Buscar no diário" aria-label="Buscar no diário" value="${esc(busca)}">` : '';
+    aba.innerHTML = gm()
+      ? `<div class="dir-topo"><div class="dir-acoes diario-acoes-topo"><button class="botao pequeno" type="button" data-diario-nova title="O nome, a pasta e as páginas">${MAIS}<span>Nova entrada</span></button></div>${buscar}</div>
+        <div class="dir-corpo"><div class="diario-lista">${lista}</div></div>`
+      : `<div class="bloco"><div class="bloco-topo"><h3>O que o mestre mostrou</h3></div>${buscar}<div class="diario-lista">${lista}</div></div>`;
     if (campo) { const novo = $('#diario-busca'); novo.focus(); novo.setSelectionRange(novo.value.length, novo.value.length); }
     if (gm()) for (const linha of aba.querySelectorAll('[data-diario-linha]')) M.arrastavel(linha, 'diario', linha.dataset.diarioLinha, { nome: linha.querySelector('b').textContent });
   }
@@ -177,13 +180,12 @@
       : `${pagina.tipo === 'imagem' && pagina.imagem ? `<img class="diario-imagem" src="${esc(pagina.imagem)}" alt="${esc(pagina.nome)}">` : ''}${pagina.texto}`;
     aba.innerHTML = `<div class="diario-leitor">
       <div class="diario-topo"><button class="link" type="button" data-diario-voltar>‹ Diário</button>${gm() ? `<span class="diario-acoes">
-        <button class="botao vazado pequeno" type="button" data-diario-editar>Editar</button><button class="botao vazado pequeno perigo" type="button" data-diario-apagar>Apagar</button></span>` : ''}</div>
+        <button class="diario-bt" type="button" data-diario-todos title="Mostrar a todos (abre na tela deles)" aria-label="Mostrar a todos">${OLHO}</button><button class="botao vazado pequeno" type="button" data-diario-editar>Editar</button><button class="diario-bt" type="button" data-diario-leitor-menu title="Quem lê e apagar" aria-label="Mais: ${esc(dados.nome)}">⋯</button></span>` : ''}</div>
       <h3 class="diario-titulo">${esc(dados.nome)}</h3>${gm() && dados.pasta ? `<p class="diario-pasta-nome">${esc(dados.pasta)}</p>` : ''}
       ${dados.paginas.length > 1 ? `<div class="diario-abas" role="tablist">${dados.paginas.map((item, i) => `<button type="button" role="tab" aria-selected="${i === aberta.pagina}" data-diario-pagina="${i}">${esc(item.nome)}</button>`).join('')}</div>` : ''}
       ${gm() ? `<div class="diario-mostrar">
-        <span>A entrada: <b class="quem ${classeDe(dados.mostrar)}">${esc(nomeDosLeitores(dados.mostrar))}</b></span>
-        <button class="botao pequeno" type="button" data-diario-todos>Mostrar a todos</button><button class="botao vazado pequeno" type="button" data-diario-quem="entrada">Quem lê…</button>
-        ${pagina && dados.paginas.length > 1 ? `<span>Esta página: <b class="quem ${mostrarDaPagina.mostrar === undefined ? 'igual' : classeDe(mostrarDaPagina.mostrar)}">${mostrarDaPagina.mostrar === undefined ? 'como a entrada' : esc(nomeDosLeitores(mostrarDaPagina.mostrar))}</b></span><button class="botao vazado pequeno" type="button" data-diario-quem="pagina">Quem lê a página…</button>` : ''}
+        <button class="diario-quem-linha" type="button" data-diario-quem="entrada" title="Quem lê a entrada">Lê: <b class="quem ${classeDe(dados.mostrar)}">${esc(nomeDosLeitores(dados.mostrar))}</b></button>
+        ${pagina && dados.paginas.length > 1 ? `<button class="diario-quem-linha" type="button" data-diario-quem="pagina" title="Quem lê esta página">Esta página: <b class="quem ${mostrarDaPagina.mostrar === undefined ? 'igual' : classeDe(mostrarDaPagina.mostrar)}">${mostrarDaPagina.mostrar === undefined ? 'como a entrada' : esc(nomeDosLeitores(mostrarDaPagina.mostrar))}</b></button>` : ''}
         ${quem ? painelQuemLe(quem.alvo, quem.alvo === 'pagina' ? mostrarDaPagina.mostrar : dados.mostrar) : ''}</div>` : ''}
       <article class="diario-texto">${corpo}</article></div>`;
     if (gm()) for (const aba2 of aba.querySelectorAll('[data-diario-pagina]')) M.arrastavel(aba2, 'diario', `${aberta.id}|${dados.paginas[Number(aba2.dataset.diarioPagina)].id}`, { nome: aba2.textContent });
@@ -308,24 +310,12 @@
       alvo.closest('.diario-pasta').querySelector('.diario-dentro').hidden = !pastasAbertas.has(caminho);
       return;
     }
-    if (d.diarioRenomear) {
-      const nome = prompt('O nome novo da pasta (vazio: as entradas saem dela):', d.diarioRenomear);
-      if (nome !== null && nome.trim() !== d.diarioRenomear) op('diario.pasta', { pasta: d.diarioRenomear, nome }).catch(nada);
-      return;
-    }
     if (d.diarioNova !== undefined) { aberta = null; editar(null); return; }
     if (d.diarioVoltar !== undefined) { aberta = null; quem = null; render(); return; }
     if (d.diarioPagina !== undefined) { aberta.pagina = Number(d.diarioPagina); aberta.paginaId = aberta.dados.paginas[aberta.pagina].id; quem = null; render(); return; }
     if (d.diarioEditar !== undefined) { editar(aberta.dados); return; }
-    if (d.diarioApagar !== undefined) {
-      if (!confirm(`Apagar a entrada "${aberta.dados.nome}" e as páginas dela? As notas ligadas a ela ficam sem a ligação.`)) return;
-      op('diario.apagar', { entrada: aberta.id }).then(() => { aberta = null; render(); aviso('Entrada apagada.'); }).catch(nada);
-      return;
-    }
-    if (d.diarioTodos !== undefined) {
-      op('diario.mostrar', { entrada: aberta.id, para: 'todos', abrir: true }).then(() => aviso(`"${aberta.dados.nome}" abriu na tela dos jogadores.`)).catch(nada);
-      return;
-    }
+    if (d.diarioTodos !== undefined) { mostrarATodos(aberta.id, aberta.dados.nome); return; }
+    if (d.diarioLeitorMenu !== undefined) { menuDoLeitor(alvo); return; }
     if (d.diarioQuem) { quem = quem && quem.alvo === d.diarioQuem ? null : { alvo: d.diarioQuem }; render(); return; }
     if (d.diarioQuemFechar !== undefined) { quem = null; render(); return; }
     if (d.diarioFerramenta) { ferramenta(d.diarioFerramenta); return; }
@@ -387,6 +377,49 @@
     const alguns = aba.querySelector('[name="diario-para"][value="alguns"]');
     if (alguns && event.target.checked) alguns.checked = true;
   });
+
+  // ---------------- O botão direito (e o ⋯) ----------------
+  // Como nos diretórios do Foundry: o que não é de toda hora sai da linha e vai para o menu.
+  function mostrarATodos(id, nome) {
+    op('diario.mostrar', { entrada: id, para: 'todos', abrir: true }).then(() => aviso(`"${nome}" abriu na tela dos jogadores.`)).catch(nada);
+  }
+  function apagarEntrada(id, nome) {
+    if (!confirm(`Apagar a entrada "${nome}" e as páginas dela? As notas ligadas a ela ficam sem a ligação.`)) return;
+    op('diario.apagar', { entrada: id }).then(() => { if (aberta && aberta.id === id) aberta = null; render(); aviso('Entrada apagada.'); }).catch(nada);
+  }
+  function renomearPasta(caminho) {
+    const nome = prompt('O nome novo da pasta (vazio: as entradas saem dela):', caminho);
+    if (nome !== null && nome.trim() !== caminho) op('diario.pasta', { pasta: caminho, nome }).catch(nada);
+  }
+  const pertoDe = botao => { const r = botao.getBoundingClientRect(); return { x: r.left, y: r.bottom, acima: r.top }; };
+  function menuDaEntrada(linha, onde) {
+    const entrada = diario.entradas.find(item => item.id === linha.dataset.diarioLinha);
+    if (!gm() || !entrada || !M.mostrarMenu) return;
+    M.mostrarMenu(entrada.nome, [
+      { nome: 'Abrir', fazer: () => { quem = null; ler(entrada.id); } },
+      { nome: 'Mostrar a todos', fazer: () => mostrarATodos(entrada.id, entrada.nome) },
+      { nome: 'Editar', fazer: async () => { await ler(entrada.id); if (aberta && aberta.id === entrada.id) editar(aberta.dados); } },
+      null, { nome: 'Apagar a entrada', perigo: true, fazer: () => apagarEntrada(entrada.id, entrada.nome) }
+    ], onde);
+  }
+  function menuDaPasta(linha, onde) {
+    const caminho = linha.dataset.diarioPastaLinha;
+    if (!gm() || !M.mostrarMenu) return;
+    M.mostrarMenu(caminho.split(' / ').pop(), [
+      { nome: 'Entrada nova aqui', fazer: () => { aberta = null; editar(null); editando.pasta = caminho; const campo = $('#diario-pasta'); if (campo) campo.value = caminho; } },
+      { nome: 'Renomear a pasta…', fazer: () => renomearPasta(caminho) }
+    ], onde);
+  }
+  function menuDoLeitor(botao) {
+    if (!gm() || !aberta || !M.mostrarMenu) return;
+    const { dados } = aberta;
+    const linhas = [{ nome: 'Quem lê…', fazer: () => { quem = { alvo: 'entrada' }; render(); } }];
+    if (dados.paginas.length > 1) linhas.push({ nome: 'Quem lê esta página…', fazer: () => { quem = { alvo: 'pagina' }; render(); } });
+    linhas.push(null, { nome: 'Apagar a entrada', perigo: true, fazer: () => apagarEntrada(aberta.id, dados.nome) });
+    M.mostrarMenu(dados.nome, linhas, pertoDe(botao));
+  }
+  M.menuNasLinhas(aba, '[data-diario-linha]', menuDaEntrada);
+  M.menuNasLinhas(aba, '[data-diario-pasta-linha]', menuDaPasta);
 
   function render() {
     if (editando) renderEditor();

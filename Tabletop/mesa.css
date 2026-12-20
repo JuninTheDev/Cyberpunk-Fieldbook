@@ -1551,3 +1551,9 @@ button.ff-indicador:hover { border-top-color: var(--cp-ciano); background: color
 @media (hover: none) {
   .canal-bt, .pl-tocar, .pl-mais, .pl-bt, #audio-painel .musica-tocar, #audio-painel .musica-mais { width: 36px; height: 36px; }
 }
+
+/* A aba NET do mestre (um diretório do Foundry): no alto, o título, Nova e Gerar; a arquitetura numa linha que abre o
+   editor; Duplicar e Apagar no botão direito; sem netrun, uma linha só. */
+.arq-topo .grupo-npc { margin: 0; }
+.arq-linha .dir-abrir { padding: 6px 8px; }
+.net-ninguem { margin: 8px 10px 0; }

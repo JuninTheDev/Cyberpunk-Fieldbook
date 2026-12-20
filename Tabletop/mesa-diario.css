@@ -63,3 +63,18 @@
   .diario-renomear { width: 40px; height: 40px; opacity: 1; }
   .diario-abrir { min-height: 48px; }
 }
+
+/* A aba Diário (os Journals do Foundry): no alto, Nova entrada e a busca; a pasta sem o lápis (o botão direito renomeia);
+   o leitor com ‹ Diário, o olho (mostrar a todos), Editar e o ⋯; quem lê numa linha que abre o painel. */
+.diario-acoes-topo { grid-template-columns: 1fr; }
+.aba-diario .dir-corpo { padding-top: 6px; }
+.diario-acoes { align-items: center; }
+.diario-bt { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; background: none; border: 1px solid #2a2a38; border-radius: 3px; color: #e8e6d9; font: 700 15px var(--ui); cursor: pointer; }
+.diario-bt:hover { color: var(--c); border-color: rgba(0, 255, 210, .45); }
+.diario-bt svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.diario-mostrar { padding: 4px 8px; gap: 2px 12px; }
+.diario-quem-linha { padding: 2px 0; background: none; border: 0; color: var(--mu); font: 12px var(--ui); text-align: left; cursor: pointer; }
+.diario-quem-linha:hover b { text-decoration: underline; }
+@media (hover: none) {
+  .diario-bt { width: 36px; height: 36px; }
+}
