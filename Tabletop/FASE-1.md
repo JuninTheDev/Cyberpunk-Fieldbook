@@ -116,3 +116,7 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
   botões quando ela escreve), as abas Combate e Token só quando há o que mostrar, o Áudio no ≡, sem o ⟩ e o Ping (segurar
   o clique) e sem o ▾ da linha do painel; o painel sobe acima de quem está na mesa quando alguém entra. A prova
   `tests/cenarios/mesa-r2-onda3.js` conta 15 e confere que ela acha o que saiu da vista.
+- **As janelas, como no Foundry (2026-12-20):** a ficha, o item e a ficha do NPC abrem numa janela por cima do mapa
+  (arrastar pelo título, o tamanho pelo canto, minimizar, várias ao mesmo tempo, o Esc fecha a da frente, o lugar
+  lembrado), no lugar da ficha aberta dentro da barra. O `Tabletop/mesa-janelas.test.js` confere as contas e o
+  servidor (a op `npc.ver` e o id do catálogo nos itens), e a prova `tests/cenarios/mesa-janelas.js`, no Edge.

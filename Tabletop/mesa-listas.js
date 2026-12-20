@@ -127,8 +127,7 @@
       const ficha = S.personagens.find(item => item.id === id);
       if (!ficha) continue;
       if (!naCena.has(id)) { arrastavel(li, 'personagem', id, { tamanho: 1, nome: ficha.nome }); li.title = 'Arraste para o mapa'; }
-      const aberta = li.nextElementSibling && li.nextElementSibling.matches('.ficha-aberta') ? [li.nextElementSibling] : [];
-      linhas.push({ texto: `${ficha.nome} ${ficha.apelido || ''}`, elementos: [li, ...aberta] });
+      linhas.push({ texto: `${ficha.nome} ${ficha.apelido || ''}`, elementos: [li] });
     }
     if (linhas.length > 5) comBusca(linhas[0].elementos[0].parentElement, 'personagem-busca', 'Buscar personagem', linhas);
 

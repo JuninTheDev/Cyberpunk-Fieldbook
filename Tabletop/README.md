@@ -154,12 +154,12 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - As compras viram pedidos na Loja da wiki. Você aprova lá (Personagens → Loja), e a wiki entrega na hora: confere o dinheiro, desconta, registra no extrato e põe os itens na ficha e no token (em até 4 segundos), com a arma carregada.
   - Sem dinheiro, o pedido fica aprovado com o motivo, e você tenta de novo depois.
   - O personagem ligado ao Foundry continua recebendo pelo Foundry.
-- **Instalar cyberware** (aba Fichas → **Ficha**, em "Cyberware da loja"): o que a loja entregou chega sem instalar.
+- **Instalar cyberware** (aba Fichas → **Ficha**, na aba Cyberware da janela): o que a loja entregou chega sem instalar.
   - Escolha onde: shopping, clínica ou hospital (a DV da cirurgia e o preço, a partir do mínimo da peça). O chipware encaixa no soquete, sem lugar.
   - **Cobrar** tira o preço do dinheiro. Desmarque quando o Medtech do grupo instala (ele rola Cirurgia contra a DV) ou já foi pago.
   - A perda de Humanidade: rolar (o servidor rola), fixa ou nenhuma. A máxima cai 2 (4 o borgware). A opção espera a base instalada.
   - Instalar pede confirmação, porque não se desfaz. O registro mostra os dados a você e ao dono.
-- **Ficha de jogo** (aba Fichas → **Ficha**, em cada personagem):
+- **Ficha de jogo** (aba Fichas → **Ficha**, em cada personagem; abre numa janela, com o ajuste na aba Registro):
   - **Os números:** a Humanidade (com o EMP), o dinheiro, os Pontos de Melhoria e a reputação.
   - **Mudar:** escolha o número, ponha quanto soma ou tira e o motivo ("pagamento do fixer", "terapia"). Vai para o extrato da ficha e para o registro, que só você e o dono do personagem veem.
   - **Limites:** o dinheiro não fica negativo; a reputação vai de 0 a 10; a Humanidade não passa da máxima.
@@ -273,6 +273,14 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - **No celular,** sem a coluna de ferramentas: o dock embaixo tem o seu personagem com o HP (abre a ficha), o Chat, o Rolar e o ⋯ (as ferramentas, a cena inteira e o seu token).
   - **A jogadora vê 15 controles** no computador: a caixa do chat no canto mostra só a mensagem (o Rolar, o Para quem, o Enviar e o Fixar aparecem quando ela escreve); a aba Combate aparece num combate e a Token com um token escolhido; o som e o volume ficam no ≡ e no ♪ do rodapé; o ping é segurar o clique (ou o P); o ícone da aba aberta recolhe a barra. O painel numa linha não tem mais o ▾: o Shift+H e o ≡ › Tela › Painel recolhem.
 - **Copiar para ▸ outra campanha** (o mestre com duas campanhas ou mais): na lista de Cenas, cada cena tem o "Copiar para ▸"; na ficha de NPC do mestre, também. A cópia é independente (mudar uma não muda a outra), com o mapa, as paredes, as luzes, as notas, os NPCs (com a ficha e o rosto) e o que o mestre montou, e com o estado zerado (o HP cheio, sem condições). Os personagens dos jogadores, o explorado e os desenhos dos jogadores ficam. A música, a NET e o link das notas para o diário ainda não vão: o aviso diz o que ficou.
+- **As janelas, como no Foundry:** a ficha, o item e a ficha do NPC abrem numa janela por cima do mapa, com mais lugar que a barra.
+  - **Abrir:** o **Ficha** da lista do mestre, o **Abrir a ficha** do personagem da jogadora, o retrato do painel, o duplo clique no token e o "Abrir a ficha" do menu do token. Para o mestre, o token de NPC e o nome do NPC na lista abrem a ficha do NPC.
+  - **A ficha:** o retrato, o nome, o HP, os STATs, a Humanidade e o dinheiro, e as abas Perícias (com a busca; o clique rola), Armas e armadura, Inventário, Cyberware e Registro (o ajuste do mestre e as mudanças). A aba escolhida fica lembrada.
+  - **O item:** o nome de um item (no inventário e nas armas) abre o que o catálogo da loja diz: a categoria, o resumo, o dano, o CDT, o pente, a perícia, as mãos, o SP, o preço, o texto e o livro.
+  - **A ficha do NPC:** o grupo e a página do livro, o HP do token ao vivo, a armadura, os STATs, as armas, as perícias (com a busca; aberta pelo token, o clique rola por ele) e as notas. A sua tem o **Editar**.
+  - **Usar:** arraste pelo título (sem sair do mapa) e mude o tamanho pelo canto. O **–** (ou o duplo clique no título) minimiza, o clique traz para a frente, e o **×** ou o **Esc** fecha a da frente. Abrem várias ao mesmo tempo (até 8; a nona fecha a mais antiga), e abrir a mesma de novo traz a que está aberta. Cada tipo lembra o lugar e o tamanho no aparelho.
+  - **No celular,** a janela ocupa a tela, acima do dock.
+  - As janelas que já existiam (a nota, os itens, o inventário, o NPC, o retrato, o estilo e a arquitetura) também se arrastam pelo título.
 - **Condições:** as da mesa (morto, caído, agarrado…) aparecem sozinhas; o mestre liga as outras (cego, surdo, em chamas, envenenado, sangrando, invisível, drogado, ciberpsicose…) pelo menu. O ícone fica no token, no HUD e na lista do combate. Só mostram: a regra continua com o mestre.
 - **Listas:** o personagem, o NPC e a cena se arrastam para o mapa; os NPCs ficam em grupos que abrem e fecham; cada lista tem busca. As cenas têm miniatura, a ordem que o mestre arrastar e a estrela que as fixa no alto da tela. Uma imagem do computador solta no mapa vira tile ou token.
 - **Diário:** a aba Diário. O mestre escreve entradas em pastas, com páginas de texto ou de imagem; colar de outro lugar entra limpo, e o bloco **Segredo** fica só com ele. **Mostrar a todos** ou **Quem lê…** (todos, alguns, só o mestre, a entrada ou só uma página) abre na tela de quem passa a ler. Arrastar uma entrada para o mapa põe uma nota ligada a ela. O importador do Foundry traz os diários sem repetir.

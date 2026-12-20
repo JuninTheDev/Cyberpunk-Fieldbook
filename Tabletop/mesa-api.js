@@ -377,7 +377,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     // painel: o retrato do Painel Tático (uma imagem por estado de ferimento), que fica na mesa da campanha.
     return { id: doc.id, nome: line(doc.nome, 80) || 'Sem nome', apelido: line(doc.apelido, 80), retrato: portraitOf(doc), painel: retratos[doc.id] || null, hp: sheet.hp, stats: sheet.stats, pericias: sheet.pericias, fonte: sheet.fonte,
       jogo: { humanidade: ficha.humanidade, dinheiro: ficha.dinheiro, ip: ficha.ip, reputacao: ficha.reputacao, sorte: ficha.sorte, sp: ficha.sp, penalidade: ficha.penalidade,
-        itens: ficha.itens.map(({ catalogo, variedade, ...item }) => item), extrato: ficha.extrato.slice(-10), mesa: characterGame.viva(doc) || Boolean(characterGame.jogoValido(doc)),
+        itens: ficha.itens.map(({ variedade, ...item }) => item), extrato: ficha.extrato.slice(-10), mesa: characterGame.viva(doc) || Boolean(characterGame.jogoValido(doc)),
         // O cyberware da loja, com os lugares em que pode ser instalado (do mínimo da peça ao hospital; nenhum: chipware).
         cyber: ficha.cyber.map(peca => ({ ...peca, lugares: !peca.instalacao ? [] : characterGame.LUGARES.slice(characterGame.LUGARES.indexOf(peca.instalacao)).map(id => ({ id, ...characterGame.LUGAR[id] })) })) } };
   };
@@ -2132,6 +2132,12 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       return { npcs: true, resultado: { id: npc.id } };
     } },
     // Copiar uma ficha (da wiki ou do mestre) para uma do mestre, para mudar: { de }.
+    // A ficha inteira de um NPC (a do livro ou a do mestre), para a janela da ficha na mesa. Não muda nada.
+    'npc.ver': { mestre: true, local: true, run({ state, body }) {
+      const npc = npcPorId(state, String(body.id || ''));
+      if (!npc) throw fail(404, 'Ficha de NPC não encontrada.');
+      return { resultado: npc };
+    } },
     'npc.copiar': { mestre: true, run({ state, body, campaignId }) {
       const de = npcPorId(state, String(body.de || ''));
       if (!de) throw fail(404, 'Ficha de NPC não encontrada.');

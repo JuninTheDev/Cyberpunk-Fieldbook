@@ -204,6 +204,14 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     6. na tela: "Copiar para ▸" em cada cena da lista de Cenas e na ficha de NPC do mestre, só com duas campanhas ou mais; o aviso diz o que ficou aqui; a outra aba aberta recebe na hora.
     - **Ainda não vão junto (o aviso diz):** a música da cena (a playlist), os pontos da NET (a arquitetura) e o link das notas para o diário. O "Copiar para ▸" da playlist, da arquitetura e do handout também ficou para depois.
     - **Testado:** a suíte da mesa (181 testes, com o `mesa-copiar.test.js` novo: a original igual e o canário das fichas, nenhum arquivo de `personagens/` muda), as provas da mesa e a nova `mesa-r2-onda4` (o mestre com duas abas), e 22 mutações que caem.
+  - [x] **As janelas, como no Foundry** (branch `kouart/mesa-janelas`, o pedido de 2026-12-20: a ficha e os itens numa janela, porque na barra ficava apertado de ler e de procurar):
+    1. `mesa-janelas.js`: o gerente (abrir, fechar, minimizar, a da frente, o Esc fecha a da frente, o arrasto pelo título preso no mapa, o tamanho pelo canto, até 8 abertas, o lugar lembrado por tipo, a cascata de 28 px) e as contas que valem no Node (`encaixar`, `ondeAbrir`, `lerLembrada`);
+    2. a ficha numa janela, no lugar da ficha aberta dentro da lista do mestre: o topo com o HP, os STATs, os números e as abas Perícias (a busca sem acento; o clique rola), Armas e armadura (o dano e o CDT do catálogo, o pente, o SP de agora), Inventário, Cyberware e Registro (o ajuste do mestre e as mudanças); a aba escolhida fica lembrada;
+    3. o item numa janela: o nome do item vira botão (no inventário e nas tabelas de armas e de armadura); o catálogo da loja (`/loja-catalogo.js`) vem uma vez; o servidor passa a mandar o id do catálogo em cada item da ficha;
+    4. a ficha do NPC numa janela (o mestre): a op `npc.ver` (só o mestre; local, não muda a mesa); o HP do token ao vivo; as perícias rolam pelo token; a ficha do mestre tem o Editar;
+    5. as entradas: o Ficha da lista do mestre, o Abrir a ficha da jogadora, o nome do NPC na lista, o retrato do painel, o duplo clique e o menu do token ("Abrir a ficha" também no token de NPC do mestre);
+    6. as janelas que já existiam (a nota, os itens, o inventário, o NPC, o retrato, o estilo e a arquitetura) se arrastam pelo título; no celular, a janela ocupa a tela acima do dock.
+    - **Testado:** a suíte da mesa (186 testes, com o `mesa-janelas.test.js` novo), as provas da mesa e a nova `mesa-janelas` (a jogadora, o mestre, a tela menor e o celular), e 29 mutações que caem.
   - **Fora:** várias mesas dentro da mesma campanha (a onda 5 do relatório), pela escolha do usuário.
 
 ## Fase 2: o que os módulos fazem hoje

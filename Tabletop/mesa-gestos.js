@@ -256,15 +256,12 @@
     });
   }
 
-  // A ficha: a do personagem, na aba dela (a do mestre já aberta nele); sem ficha, o cartão do token.
+  // A ficha numa janela: a do personagem (o dono e o mestre) ou, para o mestre, a do NPC; sem ficha, o cartão do token.
   ganchos.abrirFicha = token => {
     const ficha = token.personagem && [...S.personagens, ...S.meus].find(item => item.id === token.personagem);
-    if (!ficha || !(gm() || token.meu)) { M.abrirCartaoNaBarra(token); return; }
-    if (gm()) { S.fichasAbertas.add(ficha.id); M.renderFichas(); }
-    M.abrirAba('fichas');
-    M.abrirPainel(true);
-    const alvo = gm() && $(`#fichas [data-abrir-ficha="${CSS.escape(ficha.id)}"]`);
-    if (alvo) alvo.closest('li').scrollIntoView({ block: 'start' });
+    if (ficha && (gm() || token.meu)) { M.abrirFichaJanela(ficha.id); return; }
+    if (gm() && token.npc) { M.abrirNpcFicha(token.npc, token.id); return; }
+    M.abrirCartaoNaBarra(token);
   };
 
   // ---------------- O menu do token ----------------
@@ -366,7 +363,7 @@
     const mestre = gm();
     const meu = mestre || principal.meu;
     const linhas = [];
-    if (um && meu) linhas.push({ nome: principal.personagem ? 'Abrir a ficha' : 'Abrir o cartão', atalho: 'duplo clique', fazer: () => ganchos.abrirFicha(principal) });
+    if (um && meu) linhas.push({ nome: principal.personagem || (mestre && principal.npc) ? 'Abrir a ficha' : 'Abrir o cartão', atalho: 'duplo clique', fazer: () => ganchos.abrirFicha(principal) });
     if (um && meu && principal.personagem) linhas.push({ nome: 'Ficha na wiki ↗', endereco: `/#ficha/${encodeURIComponent(principal.personagem)}` });
     if (um && meu && !principal.morto) linhas.push({ nome: 'Atacar', fazer: () => acionar('atacar') });
     if (mestre) {

@@ -477,7 +477,6 @@ body.barra-recolhida .abas-recolher svg { transform: rotate(180deg); }
 .ficha-numeros b { font: 700 16px var(--ui); }
 .ficha-numeros small { font: 10px var(--lbl); color: var(--mu); text-transform: uppercase; letter-spacing: .06em; }
 .nota.alerta { color: #ff8a3d; }
-.lista li.ficha-aberta { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px; background: var(--p); box-shadow: inset 3px 0 0 var(--y); }
 .ajuste { display: grid; gap: 6px; padding: 8px; border: 1px dashed var(--l); min-width: 0; }
 .ajuste .campo.mod { width: 72px; }
 .inventario { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
@@ -1132,3 +1131,57 @@ input.cresce { flex: 1; }
 .net-log li.ok { border-left-color: var(--g); }
 .net-log li.falha { border-left-color: var(--r); }
 .net-log small { color: var(--mu); }
+/* ---------------- As janelas (como as do Foundry) ----------------
+   Por cima do mapa, à esquerda da barra: a ficha, a ficha do NPC e o item. O título arrasta (duplo clique minimiza), o
+   canto de baixo muda o tamanho, o clique traz para a frente, o × e o Esc fecham. No celular, ocupa a tela. */
+.janelas { position: absolute; top: 0; left: 0; right: var(--barra); bottom: 0; z-index: 6; pointer-events: none; }
+.janela { position: absolute; display: flex; flex-direction: column; min-width: 280px; min-height: 160px; max-width: 100%; max-height: 100%; background: var(--p); border: 1px solid var(--l); border-top: 2px solid var(--cor, var(--c)); box-shadow: 0 12px 34px rgba(0, 0, 0, .6); pointer-events: auto; resize: both; overflow: hidden; }
+.janela.na-frente { box-shadow: 0 16px 44px rgba(0, 0, 0, .75), 0 0 0 1px rgba(77, 208, 255, .18); }
+.janela-topo { flex: none; display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 4px 0 12px; background: var(--w); border-bottom: 1px solid var(--l); cursor: grab; user-select: none; touch-action: none; }
+.janela.arrastando .janela-topo, .nota-janela.arrastando .nota-janela-topo { cursor: grabbing; }
+.janela-titulo { flex: 1; min-width: 0; margin: 0; font: 700 13px var(--ui); text-transform: uppercase; letter-spacing: .08em; color: var(--mu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.janela.na-frente .janela-titulo { color: var(--tx); }
+.janela-botao { flex: none; width: 28px; height: 26px; padding: 0; background: none; border: 0; color: var(--mu); font-size: 18px; line-height: 1; cursor: pointer; }
+.janela-botao:hover, .janela-botao:focus-visible { color: var(--tx); }
+.janela-corpo { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 16px; display: grid; align-content: start; gap: 12px; }
+.janela.minimizada { resize: none; min-height: 0; height: auto !important; }
+.janela.minimizada .janela-corpo { display: none; }
+/* As janelas que já existiam (a nota, o NPC, o inventário…) também se arrastam pelo título. */
+.nota-janela-topo { cursor: grab; touch-action: none; }
+.nota-janela.arrastando, .janela.arrastando { user-select: none; }
+
+/* A ficha na janela: o topo (o retrato, o nome, o HP), os STATs numa linha, as abas e o conteúdo da aba. */
+.ficha-topo { display: flex; gap: 12px; align-items: center; }
+.ficha-topo .avatar { width: 64px; height: 64px; flex: none; }
+.ficha-topo-nome { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.ficha-topo-nome h3 { margin: 0; font: 700 18px var(--ui); text-transform: uppercase; letter-spacing: .03em; line-height: 1.1; }
+.ficha-topo-nome small { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; letter-spacing: .04em; }
+.ficha-hp { display: flex; align-items: center; gap: 8px; font: 700 13px var(--ui); }
+.ficha-hp-barra { flex: 1; max-width: 220px; height: 6px; background: var(--w); }
+.ficha-hp-barra i { display: block; height: 100%; background: var(--c); }
+.janela .ficha-stats { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); }
+.ficha-abas { position: sticky; top: -12px; z-index: 1; display: flex; gap: 2px; margin: 0 -14px; padding: 0 14px; overflow-x: auto; scrollbar-width: none; background: var(--p); border-bottom: 1px solid var(--l); }
+.ficha-abas button { flex: none; white-space: nowrap; padding: 9px 10px 7px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--mu); font: 12px var(--lbl); text-transform: uppercase; letter-spacing: .06em; cursor: pointer; }
+.ficha-abas button:hover { color: var(--tx); }
+.ficha-abas button[aria-selected="true"] { color: var(--c); border-bottom-color: var(--c); }
+.janela .pericias { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.janela-busca { width: 100%; }
+.janela-tabela { width: 100%; border-collapse: collapse; font: 13px var(--ui); }
+.janela-tabela th { padding: 4px 6px; text-align: left; font: 10px var(--lbl); color: var(--mu); text-transform: uppercase; letter-spacing: .06em; border-bottom: 1px solid var(--l); }
+.janela-tabela td { padding: 6px; border-bottom: 1px solid rgba(241, 240, 223, .06); vertical-align: top; }
+.janela-tabela td small { display: block; font: 11px var(--lbl); color: var(--mu); }
+.item-ver { padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.item-ver:hover b, .item-ver:focus-visible b { color: var(--c); text-decoration: underline; text-underline-offset: 3px; }
+/* O item e o NPC: o resumo em cima, os números em pares (rótulo e valor) e o texto do livro. */
+.janela-dados { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font: 13px var(--ui); }
+.janela-dados dt { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; letter-spacing: .05em; padding-top: 2px; }
+.janela-dados dd { margin: 0; }
+.janela-texto { margin: 0; line-height: 1.55; white-space: pre-line; }
+.janela-fonte { font: 11px var(--lbl); color: var(--mu); }
+
+@media (max-width: 820px) {
+  .janelas { right: 0; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 9; }
+  .janela { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; resize: none; }
+  .janela-topo { cursor: default; }
+  .janela [data-janela="minimizar"] { display: none; }
+}

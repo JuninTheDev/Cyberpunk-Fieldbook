@@ -77,7 +77,7 @@
     visao: null, paredeTipo: 'parede', paredeSel: null, tileSel: null, tilePrevia: null, aparenciaAberta: false, luzSel: null, luzPrevia: null,
     // A ficha de jogo: as fichas que o mestre abriu na aba Fichas, a munição escolhida para recarregar cada arma e a
     // ficha que mudou enquanto alguém digitava nela (redesenha quando o campo perde o foco).
-    fichasAbertas: new Set(), municaoEscolhida: new Map(), fichasPendentes: false,
+    municaoEscolhida: new Map(), fichasPendentes: false,
     // A barra lateral aberta (no PC; no celular é a folha de baixo).
     barraAberta: true,
     // As notas no mapa: a escolhida na ferramenta Notas, o arrasto que ainda não voltou do servidor e a nota aberta.
@@ -2275,6 +2275,7 @@
     if (tecla === 'Escape') {
       if (!$('#menu').hidden) return menuAberto(false);
       if (S.notaAberta || !$('#nota-janela').hidden) return fecharNota();
+      if (janelas.fecharDaFrente()) return;
       if (S.escolhendoAlvo) return escolherAlvoNoMapa(false);
       if (S.notaSel) { S.notaSel = null; renderNotaOpcoes(); redesenhar(); return; }
       if (S.pontoSel) { S.pontoSel = null; renderPontoOpcoes(); redesenhar(); return; }
@@ -3878,7 +3879,7 @@
         : item.tipo === 'municao' || item.qtd !== 1 ? `<span class="qtd">×${item.qtd}</span>` : '';
       const uso = item.tipo === 'municao' ? '' : `<select data-uso="${esc(item.id)}" data-ficha="${esc(ficha.id)}" aria-label="Uso: ${esc(item.nome)}">${Object.entries(NOME_DO_USO).map(([valor, nome]) => `<option value="${valor}"${item.uso === valor ? ' selected' : ''}>${nome}</option>`).join('')}</select>`;
       const extra = extras.itemDoInventario ? extras.itemDoInventario(ficha, item) : { botao: '', depois: '' };
-      return `<li class="uso-${esc(item.uso || 'municao')}"><span class="info"><b>${esc(item.nome)}</b>${detalhe ? `<small>${esc(detalhe)}</small>` : ''}</span>${qtd}${uso}${extra.botao}</li>${extra.depois}`;
+      return `<li class="uso-${esc(item.uso || 'municao')}"><span class="info">${botaoDoItem(ficha, item)}${detalhe ? `<small>${esc(detalhe)}</small>` : ''}</span>${qtd}${uso}${extra.botao}</li>${extra.depois}`;
     };
     return `${topo}${GRUPOS_DO_INVENTARIO.map(([tipo, titulo]) => {
       const lista = itens.filter(item => item.tipo === tipo);
@@ -3913,7 +3914,277 @@
     return `<details class="extrato"><summary>Últimas mudanças do mestre</summary><ul>${extrato.slice().reverse().map(linha => `<li><b>${esc(NOME_DO_CAMPO[linha.campo] || linha.campo)}</b> ${esc(valor(linha.campo, linha.antes))} → ${esc(valor(linha.campo, linha.depois))}${linha.motivo ? ` · ${esc(linha.motivo)}` : ''} <small>${esc(hora(linha.quando))}</small></li>`).join('')}</ul></details>`;
   }
 
+  // ---------------- As janelas (mesa-janelas.js) ----------------
+  // A ficha, a ficha do NPC e o item abrem numa janela por cima do mapa, como no Foundry: mais lugar para ler e procurar
+  // do que a barra. O que cada janela mostra (a aba, a busca) fica aqui, pela chave dela.
+  const JANELAS = { ficha: new Map(), item: new Map(), npc: new Map() };
+  const janelas = window.MesaJanelas.gerente({
+    camada: $('#janelas'), store, celular: () => celular(),
+    aoFechar: chave => {
+      for (const lista of Object.values(JANELAS)) lista.delete(chave);
+      if (chave.startsWith('ficha:') && gm()) renderListaDeFichas();
+    }
+  });
+  window.addEventListener('resize', () => janelas.reencaixar());
+  // As janelas que já existiam (a nota, os itens, o inventário, o NPC, o retrato, o estilo, a arquitetura) também se
+  // arrastam pelo título; o título delas é redesenhado, então o arrasto escuta na janela e começa só no título.
+  for (const id of ['nota-janela', 'itens-janela', 'inventario-janela', 'npc-janela', 'retrato-janela', 'estilo-janela', 'arq-janela']) {
+    const el = document.getElementById(id);
+    if (el) janelas.arrastavel(el, el, () => {}, '.nota-janela-topo');
+  }
+  const semAcento = texto => String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const fichaPorId = id => [...S.meus, ...S.personagens].find(ficha => ficha.id === id) || null;
+  const botaoDoItem = (ficha, item) => `<button class="item-ver" type="button" data-item-ver="${esc(item.id)}" data-ficha="${esc(ficha.id)}" title="Ver o item numa janela"><b>${esc(item.nome)}</b></button>`;
+  const STATS_DA_FICHA = ['INT', 'REF', 'DEX', 'TECH', 'COOL', 'WILL', 'LUCK', 'MOVE', 'BODY', 'EMP'];
+  const htmlDosStats = stats => `<div class="ficha-stats">${STATS_DA_FICHA.map(stat => `<div><b>${(stats || {})[stat] ?? '—'}</b><small>${stat}</small></div>`).join('')}</div>`;
+  function rolarPericiaDaFicha(fichaId, pericia) {
+    const token = [...S.tokens.values()].find(item => item.personagem === fichaId && item.meu);
+    op('rolar', { modo: 'teste', ...(token ? { token: token.id } : { personagem: fichaId }), pericia, secreta: secreta() }).catch(() => {});
+  }
+  // A busca nas perícias: esconde as que não batem (sem redesenhar, para não tirar o cursor do lugar).
+  function filtrarPericias(corpo, texto) {
+    const filtro = semAcento(texto).trim();
+    for (const linha of corpo.querySelectorAll('.pericias li[data-busca]')) linha.hidden = Boolean(filtro) && !linha.dataset.busca.includes(filtro);
+  }
+  const htmlDasPericias = (pericias, busca, rolar) => {
+    const filtro = semAcento(busca).trim();
+    return `<input class="janela-busca busca" type="search" data-ficha-busca placeholder="Buscar perícia ou STAT (Percepção, REF…)" value="${esc(busca || '')}" aria-label="Buscar perícia">
+      <ul class="pericias">${pericias.map(item => {
+        const chave = semAcento(`${item.pt} ${item.nome} ${item.stat || ''}`);
+        return `<li data-busca="${esc(chave)}"${filtro && !chave.includes(filtro) ? ' hidden' : ''}><button type="button"${rolar ? ` ${rolar(item)}` : ' disabled'}><span>${esc(item.pt)}${item.stat ? `<small>${esc(item.stat)}${item.nivel !== undefined ? ` + ${item.nivel}` : ''}</small>` : ''}</span><b>${item.base}</b></button></li>`;
+      }).join('')}</ul>${pericias.length ? '' : '<p class="nota">Nenhuma perícia na ficha.</p>'}`;
+  };
+
+  // ---------------- A ficha do personagem ----------------
+  // O topo (o retrato, o nome, o HP), os STATs, a Humanidade e o dinheiro, e as abas: Perícias (com a busca; o clique
+  // rola), Armas e armadura, Inventário (o nome abre o item), Cyberware e Registro (o ajuste do mestre e as mudanças).
+  const ABAS_DA_FICHA = [['pericias', 'Perícias'], ['combate', 'Armas e armadura'], ['inventario', 'Inventário'], ['cyber', 'Cyberware'], ['registro', 'Registro']];
+  function abrirFichaJanela(id) {
+    const ficha = fichaPorId(id);
+    if (!ficha) { aviso('Essa ficha não está nesta mesa.'); return; }
+    const chave = `ficha:${id}`;
+    const { corpo, nova } = janelas.abrir({ chave, tipo: 'ficha', titulo: `Ficha · ${ficha.apelido || ficha.nome}`, largura: 640, altura: 600, classe: 'ficha-janela' });
+    if (nova) {
+      const aba = store.get('janela:ficha:aba');
+      JANELAS.ficha.set(chave, { id, aba: ABAS_DA_FICHA.some(([nome]) => nome === aba) ? aba : 'pericias', busca: '', pendente: false });
+      ouvirFicha(corpo, chave);
+    }
+    desenharFichaJanela(chave);
+    if (!catalogoPronto) carregarCatalogo().then(() => desenharFichaJanela(chave));
+    if (gm()) renderListaDeFichas();
+  }
+  function htmlDaFichaJanela(ficha, estado) {
+    const token = [...S.tokens.values()].find(item => item.personagem === ficha.id);
+    const hp = token && token.hp ? token.hp : ficha.hp;
+    const parte = hp && hp.max ? Math.max(0, Math.min(100, Math.round((hp.atual / hp.max) * 100))) : 0;
+    const foto = ficha.retrato ? ` style="background-image:url('${esc(ficha.retrato)}')"` : '';
+    const dono = gm() || S.meus.some(item => item.id === ficha.id);
+    const itens = (ficha.jogo && ficha.jogo.itens) || [];
+    const nomeDaPericia = nome => ((ficha.pericias || []).find(item => item.nome === nome) || {}).pt || nome;
+    const conteudo = {
+      pericias: () => `${dono ? '<p class="nota">Clique numa perícia para rolar (STAT + perícia + 1d10).</p>' : ''}${htmlDasPericias(ficha.pericias || [], estado.busca, dono ? item => `data-pericia="${esc(item.nome)}" data-ficha="${esc(ficha.id)}"` : null)}`,
+      combate: () => {
+        const armas = itens.filter(item => item.tipo === 'arma');
+        const armaduras = itens.filter(item => item.tipo === 'armadura');
+        const sp = ficha.jogo && ficha.jogo.sp;
+        return `<h3>Armas</h3>${armas.length ? `<table class="janela-tabela"><thead><tr><th>Arma</th><th>Dano</th><th>CDT</th><th>Pente</th><th>Uso</th></tr></thead><tbody>${armas.map(item => {
+          // O dano, o CDT, a perícia e as mãos vêm do catálogo da loja (a ficha guarda o pente e a munição).
+          const cat = catalogoPronto && item.catalogo ? catalogoPronto.itens.get(item.catalogo) : null;
+          const arma = { ...((cat && cat.arma) || {}), ...(item.arma || {}) };
+          const pente = item.pente || arma.pente;
+          const extra = [arma.pericia ? nomeDaPericia(arma.pericia) : '', arma.maos ? `${arma.maos} ${arma.maos > 1 ? 'mãos' : 'mão'}` : '', arma.distancia === false ? 'corpo a corpo' : ''].filter(Boolean).join(' · ');
+          return `<tr><td>${botaoDoItem(ficha, item)}${extra ? `<small>${esc(extra)}</small>` : ''}</td><td>${esc(arma.dano || '—')}</td><td>${arma.cdt || 1}</td><td>${pente ? `${pente.atual}/${pente.max}${item.municao ? `<small>${esc(item.municao)}</small>` : ''}` : '—'}</td><td>${esc(NOME_DO_USO[item.uso] || '')}</td></tr>`;
+        }).join('')}</tbody></table>` : '<p class="nota">Nenhuma arma na ficha.</p>'}
+           <h3>Armadura</h3>${sp && sp.corpo && (sp.corpo.max || (sp.cabeca && sp.cabeca.max)) ? `<p>SP agora: <b>${sp.cabeca ? sp.cabeca.atual : 0}</b> na cabeça · <b>${sp.corpo.atual}</b> no corpo${sp.corpo.atual < sp.corpo.max || (sp.cabeca && sp.cabeca.atual < sp.cabeca.max) ? ' (a armadura gastou)' : ''}</p>` : ''}
+          ${armaduras.length ? `<table class="janela-tabela"><thead><tr><th>Armadura</th><th>Cabeça</th><th>Corpo</th><th>Uso</th></tr></thead><tbody>${armaduras.map(item => `<tr><td>${botaoDoItem(ficha, item)}</td><td>${item.sp ? item.sp.cabeca : '—'}</td><td>${item.sp ? item.sp.corpo : '—'}</td><td>${esc(NOME_DO_USO[item.uso] || '')}</td></tr>`).join('')}</tbody></table>` : '<p class="nota">Nenhuma armadura na ficha.</p>'}`;
+      },
+      inventario: () => htmlDoInventario(ficha),
+      cyber: () => htmlDoCyber(ficha) || '<p class="nota">Nenhum cyberware da loja nesta ficha.</p>',
+      registro: () => `${gm() ? htmlDoAjuste(ficha) : ''}${htmlDoExtrato(ficha).replace('<details class="extrato">', '<details class="extrato" open>') || '<p class="nota">Nenhuma mudança do mestre ainda.</p>'}`
+    };
+    const aba = conteudo[estado.aba] ? estado.aba : 'pericias';
+    const sobre = [ficha.apelido && ficha.apelido !== ficha.nome ? `“${esc(ficha.apelido)}”` : '', token ? 'na cena' : 'fora da cena', ficha.fonte === 'mesa' && !(ficha.jogo && ficha.jogo.mesa) ? 'ficha do Foundry' : ''].filter(Boolean).join(' · ');
+    return `<div class="ficha-topo"><span class="avatar"${foto}>${ficha.retrato ? '' : esc(initials(ficha.nome))}</span>
+        <div class="ficha-topo-nome"><h3>${esc(ficha.nome)}</h3><small>${sobre}</small>
+          ${hp ? `<div class="ficha-hp"><span>HP</span><span class="ficha-hp-barra"><i style="width:${parte}%"></i></span><b>${hp.atual}/${hp.max}</b></div>` : ''}</div>
+        ${dono ? `<button class="botao vazado pequeno" type="button" data-retrato="${esc(ficha.id)}">Retrato do painel</button>` : ''}</div>
+      ${htmlDosStats(ficha.stats)}
+      ${htmlDosNumeros(ficha)}
+      <nav class="ficha-abas" role="tablist" aria-label="Partes da ficha">${ABAS_DA_FICHA.map(([id, nome]) => `<button type="button" role="tab" data-ficha-aba="${id}" aria-selected="${id === aba}">${nome}</button>`).join('')}</nav>
+      <div class="ficha-aba" data-aba-da-ficha="${aba}">${conteudo[aba]()}</div>`;
+  }
+  function desenharFichaJanela(chave) {
+    const estado = JANELAS.ficha.get(chave);
+    const janela = janelas.aberta(chave);
+    if (!estado || !janela) return;
+    const ficha = fichaPorId(estado.id);
+    if (!ficha) { janelas.fechar(chave); return; }
+    // Digitando um ajuste ou uma quantidade: não troca o que está debaixo da mão (redesenha ao sair do campo).
+    const ativo = document.activeElement;
+    if (ativo && janela.corpo.contains(ativo) && ativo.matches('.ajuste input, .ajuste select, input.qtd, .instalar select')) { estado.pendente = true; return; }
+    estado.pendente = false;
+    const rolagem = janela.corpo.scrollTop;
+    const buscando = ativo && ativo.matches('[data-ficha-busca]') && janela.corpo.contains(ativo) ? ativo.selectionStart : null;
+    janela.corpo.innerHTML = htmlDaFichaJanela(ficha, estado);
+    janela.corpo.scrollTop = rolagem;
+    if (buscando !== null) { const campo = janela.corpo.querySelector('[data-ficha-busca]'); campo.focus(); campo.setSelectionRange(buscando, buscando); }
+    janelas.titulo(chave, `Ficha · ${ficha.apelido || ficha.nome}`);
+  }
+  function desenharFichasAbertas() { for (const chave of JANELAS.ficha.keys()) desenharFichaJanela(chave); }
+  function ouvirFicha(corpo, chave) {
+    corpo.addEventListener('click', event => {
+      const botao = event.target.closest('button');
+      if (!botao) return;
+      const estado = JANELAS.ficha.get(chave);
+      if (botao.dataset.fichaAba && estado) { estado.aba = botao.dataset.fichaAba; store.set('janela:ficha:aba', estado.aba); desenharFichaJanela(chave); return; }
+      if (botao.dataset.retrato) abrirRetrato(botao.dataset.retrato);
+      if (botao.dataset.pericia) rolarPericiaDaFicha(botao.dataset.ficha, botao.dataset.pericia);
+    });
+    corpo.addEventListener('input', event => {
+      if (!event.target.matches('[data-ficha-busca]')) return;
+      const estado = JANELAS.ficha.get(chave);
+      if (estado) estado.busca = event.target.value;
+      filtrarPericias(corpo, event.target.value);
+    });
+    corpo.addEventListener('change', aoMudarNaFicha);
+    corpo.addEventListener('submit', aoEnviarNaFicha);
+    corpo.addEventListener('focusout', () => setTimeout(() => { const estado = JANELAS.ficha.get(chave); if (estado && estado.pendente) desenharFichaJanela(chave); }, 0));
+  }
+
+  // ---------------- O item ----------------
+  // O que o catálogo da loja diz (a categoria, o resumo, o preço, os números da arma ou da armadura, o texto e o livro)
+  // e o que a mesa sabe agora (a quantidade, o uso, o pente e a munição). O catálogo vem uma vez, na primeira janela.
+  let catalogo = null;
+  let catalogoPronto = null;
+  function carregarCatalogo() {
+    if (!catalogo) {
+      catalogo = fetch('/loja-catalogo.js').then(resposta => (resposta.ok ? resposta.text() : '')).then(texto => {
+        const dado = JSON.parse(texto.slice(texto.indexOf('{'), texto.lastIndexOf('}') + 1));
+        catalogoPronto = { itens: new Map((dado.itens || []).map(item => [item.id, item])), categorias: new Map((dado.categorias || []).map(item => [item.id, item.nome])) };
+        return catalogoPronto;
+      }).catch(() => { catalogoPronto = { itens: new Map(), categorias: new Map() }; return catalogoPronto; });
+    }
+    return catalogo;
+  }
+  const NOME_DO_TIPO = { arma: 'Arma', armadura: 'Armadura', municao: 'Munição', item: 'Equipamento', cyber: 'Cyberware' };
+  function abrirItemJanela(fichaId, itemId) {
+    const ficha = fichaPorId(fichaId);
+    const item = ficha && ((ficha.jogo && ficha.jogo.itens) || []).find(linha => linha.id === itemId);
+    if (!item) return;
+    const chave = `item:${fichaId}:${itemId}`;
+    const { nova } = janelas.abrir({ chave, tipo: 'item', titulo: item.nome, largura: 440, altura: 460, classe: 'item-janela' });
+    if (nova) JANELAS.item.set(chave, { ficha: fichaId, item: itemId });
+    desenharItemJanela(chave);
+    carregarCatalogo().then(() => desenharItemJanela(chave));
+  }
+  function desenharItemJanela(chave) {
+    const estado = JANELAS.item.get(chave);
+    const janela = janelas.aberta(chave);
+    if (!estado || !janela) return;
+    const ficha = fichaPorId(estado.ficha);
+    const item = ficha && ((ficha.jogo && ficha.jogo.itens) || []).find(linha => linha.id === estado.item);
+    if (!item) { janelas.fechar(chave); return; }
+    const cat = catalogoPronto && item.catalogo ? catalogoPronto.itens.get(item.catalogo) || null : null;
+    const arma = item.arma || {};
+    const catArma = (cat && cat.arma) || {};
+    const pente = arma.pente || item.pente;
+    const dados = [
+      ['Na ficha de', esc(ficha.apelido || ficha.nome)],
+      item.tipo === 'municao' || item.qtd !== 1 ? ['Quantidade', String(item.qtd)] : null,
+      item.uso ? ['Uso', esc(NOME_DO_USO[item.uso] || item.uso)] : null,
+      arma.dano || catArma.dano ? ['Dano', esc(arma.dano || catArma.dano)] : null,
+      item.tipo === 'arma' ? ['CDT', String(arma.cdt || catArma.cdt || 1)] : null,
+      pente ? ['Pente', `${pente.atual}/${pente.max}${item.municao ? ` · ${esc(item.municao)}` : ''}`] : null,
+      arma.pericia || catArma.pericia ? ['Perícia', esc(((ficha.pericias || []).find(linha => linha.nome === (arma.pericia || catArma.pericia)) || {}).pt || arma.pericia || catArma.pericia)] : null,
+      arma.maos || catArma.maos ? ['Mãos', String(arma.maos || catArma.maos)] : null,
+      item.tipo === 'arma' && 'oculta' in catArma ? ['Esconde na roupa', catArma.oculta ? 'sim' : 'não'] : null,
+      item.sp ? ['SP', `${item.sp.cabeca} na cabeça · ${item.sp.corpo} no corpo`] : null,
+      cat && cat.armadura && cat.armadura.penalidade ? ['Penalidade', `−${cat.armadura.penalidade} em REF, DEX e MOVE`] : null,
+      cat && cat.preco ? ['Preço', eb(cat.preco)] : null
+    ].filter(Boolean);
+    const categoria = cat ? [catalogoPronto.categorias.get(cat.cat) || '', cat.sub || ''].filter(Boolean).join(' · ') : NOME_DO_TIPO[item.tipo] || '';
+    const livro = cat && cat.livro ? (typeof cat.livro === 'string' ? cat.livro : [cat.livro.nome || cat.livro.livro || '', cat.livro.pagina ? `p. ${cat.livro.pagina}` : ''].filter(Boolean).join(', ')) : '';
+    janela.corpo.innerHTML = `${categoria ? `<p class="janela-fonte">${esc(categoria)}</p>` : ''}
+      ${cat && cat.resumo ? `<p><b>${esc(cat.resumo)}</b></p>` : ''}
+      <dl class="janela-dados">${dados.map(([rotulo, valor]) => `<dt>${rotulo}</dt><dd>${valor}</dd>`).join('')}</dl>
+      ${cat && cat.desc ? `<p class="janela-texto">${esc(cat.desc)}</p>` : ''}
+      ${livro ? `<p class="janela-fonte">${esc(livro)}</p>` : ''}
+      ${!catalogoPronto ? '<p class="nota">Carregando o catálogo…</p>' : !cat ? '<p class="nota">Este item não está no catálogo da loja (feito à mão ou vindo do Foundry): a mesa mostra o que sabe dele.</p>' : ''}`;
+    janelas.titulo(chave, item.nome);
+  }
+  const desenharItensAbertos = () => { for (const chave of JANELAS.item.keys()) desenharItemJanela(chave); };
+
+  // ---------------- A ficha do NPC (o mestre) ----------------
+  // A do livro ou a sua: o grupo e a página, o HP e a armadura, os STATs, as armas, as perícias (com a busca; aberta pelo
+  // token, o clique rola por ele) e as notas. A sua tem o Editar.
+  function abrirNpcFicha(npcId, tokenId = null) {
+    if (!gm() || !npcId) return;
+    const chave = `npc:${tokenId || npcId}`;
+    const daLista = S.npcs.find(npc => npc.id === npcId);
+    const token = tokenId ? S.tokens.get(tokenId) : null;
+    const { corpo, nova } = janelas.abrir({ chave, tipo: 'npc', titulo: `NPC · ${(token && token.nome) || (daLista && daLista.nome) || ''}`, largura: 560, altura: 560, classe: 'npc-ficha-janela', cor: 'var(--r, #ff4d5a)' });
+    if (nova) {
+      JANELAS.npc.set(chave, { npc: npcId, token: tokenId, dados: null, busca: '' });
+      corpo.addEventListener('click', event => {
+        const botao = event.target.closest('button');
+        const estado = JANELAS.npc.get(chave);
+        if (!botao || !estado) return;
+        if (botao.dataset.npcEditar) abrirNpc(botao.dataset.npcEditar);
+        if (botao.dataset.periciaNpc && estado.token) op('rolar', { modo: 'teste', token: estado.token, pericia: botao.dataset.periciaNpc, secreta: secreta() }).catch(() => {});
+      });
+      corpo.addEventListener('input', event => {
+        if (!event.target.matches('[data-ficha-busca]')) return;
+        const estado = JANELAS.npc.get(chave);
+        if (estado) estado.busca = event.target.value;
+        filtrarPericias(corpo, event.target.value);
+      });
+      op('npc.ver', { id: npcId }).then(resposta => {
+        const estado = JANELAS.npc.get(chave);
+        if (!estado) return;
+        estado.dados = resposta.resultado;
+        desenharNpcFicha(chave);
+      }).catch(() => janelas.fechar(chave));
+    }
+    desenharNpcFicha(chave);
+  }
+  function desenharNpcFicha(chave) {
+    const estado = JANELAS.npc.get(chave);
+    const janela = janelas.aberta(chave);
+    if (!estado || !janela) return;
+    const npc = estado.dados;
+    if (!npc) { janela.corpo.innerHTML = '<p class="nota">Abrindo a ficha…</p>'; return; }
+    const token = estado.token ? S.tokens.get(estado.token) : null;
+    const hp = token && token.hp ? token.hp : { atual: npc.hp, max: npc.hp };
+    const parte = hp && hp.max ? Math.max(0, Math.min(100, Math.round((hp.atual / hp.max) * 100))) : 0;
+    const sp = npc.sp ? `SP ${npc.sp.cabeca} na cabeça · ${npc.sp.corpo} no corpo` : npc.armadura ? `Armadura: ${npc.armadura}` : '';
+    const sobre = [npc.grupo, npc.livro ? `${npc.livro}${npc.pagina ? `, p. ${npc.pagina}` : ''}` : '', npc.tipo && npc.tipo !== 'pessoa' && TIPOS_DE_NPC[npc.tipo] ? TIPOS_DE_NPC[npc.tipo] : '', token ? 'na cena' : ''].filter(Boolean).join(' · ');
+    const armas = npc.armas || [];
+    janela.corpo.innerHTML = `<div class="ficha-topo"><span class="avatar"${npc.imagem ? ` style="background-image:url('${esc(npc.imagem)}')"` : ''}>${npc.imagem ? '' : esc(initials(npc.nome))}</span>
+        <div class="ficha-topo-nome"><h3>${esc((token && token.nome) || npc.nome)}</h3><small>${esc(sobre)}</small>
+          <div class="ficha-hp"><span>HP</span><span class="ficha-hp-barra"><i style="width:${parte}%"></i></span><b>${hp.atual}/${hp.max}</b></div></div>
+        ${npc.proprio ? `<button class="botao vazado pequeno" type="button" data-npc-editar="${esc(npc.id)}">Editar</button>` : ''}</div>
+      ${sp ? `<p>${esc(sp)}</p>` : ''}
+      ${htmlDosStats(npc.stats)}
+      <h3>Armas</h3>${armas.length ? `<table class="janela-tabela"><thead><tr><th>Arma</th><th>Dano</th><th>CDT</th></tr></thead><tbody>${armas.map(arma => `<tr><td><b>${esc(arma.nome)}</b>${arma.pericia || arma.nota ? `<small>${esc([arma.pericia, arma.nota].filter(Boolean).join(' · '))}</small>` : ''}</td><td>${esc(arma.dano || '—')}</td><td>${arma.cdt || 1}</td></tr>`).join('')}</tbody></table>` : '<p class="nota">Sem armas.</p>'}
+      <h3>Perícias</h3>${token ? '<p class="nota">Clique numa perícia para rolar pelo token.</p>' : ''}${htmlDasPericias(npc.pericias || [], estado.busca, token ? item => `data-pericia-npc="${esc(item.nome)}"` : null)}
+      ${npc.notas ? `<h3>Notas</h3><p class="janela-texto">${esc(npc.notas)}</p>` : ''}`;
+  }
+  const desenharNpcsAbertos = () => { for (const chave of JANELAS.npc.keys()) desenharNpcFicha(chave); };
+  // O HP que muda no token (o dano, a cura) aparece na janela aberta.
+  ao('token', () => { desenharNpcsAbertos(); desenharFichasAbertas(); });
+  // O nome do item (na aba, na janela da ficha e no inventário) abre a janela dele.
+  document.addEventListener('click', event => {
+    const botao = event.target.closest('[data-item-ver]');
+    if (botao) abrirItemJanela(botao.dataset.ficha, botao.dataset.itemVer);
+  });
+
   function renderFichas() {
+    renderListaDeFichas();
+    desenharFichasAbertas();
+    desenharItensAbertos();
+    desenharNpcsAbertos();
+  }
+  function renderListaDeFichas() {
     const caixa = $('#fichas');
     if (!S.eu) return;
     // Digitando um ajuste ou uma quantidade: não troca a ficha debaixo de quem digita (redesenha ao sair do campo).
@@ -3931,16 +4202,16 @@
           ${S.personagens.length ? `<ul class="lista">${S.personagens.map(ficha => {
             const foto = ficha.retrato ? `style="background-image:url('${esc(ficha.retrato)}')"` : '';
             const hp = ficha.hp ? `HP ${ficha.hp.atual}/${ficha.hp.max}` : 'sem HP';
-            const aberta = S.fichasAbertas.has(ficha.id);
+            const aberta = Boolean(janelas.aberta(`ficha:${ficha.id}`));
             return `<li><span class="avatar" ${foto}>${ficha.retrato ? '' : esc(initials(ficha.nome))}</span><span class="info"><b>${esc(ficha.nome)}</b><small>${hp} · REF ${ficha.stats.REF ?? '—'} · MOVE ${ficha.stats.MOVE ?? '—'}${naCena.has(ficha.id) ? ' · na cena' : ''}${ficha.fonte === 'mesa' && !(ficha.jogo && ficha.jogo.mesa) ? ' · ficha do Foundry' : ''}</small></span>
-              <button class="botao vazado pequeno${aberta ? ' ativo' : ''}" type="button" data-abrir-ficha="${esc(ficha.id)}" aria-expanded="${aberta}">Ficha</button>
+              <button class="botao vazado pequeno${aberta ? ' ativo' : ''}" type="button" data-abrir-ficha="${esc(ficha.id)}" title="Abrir a ficha numa janela">Ficha</button>
               ${naCena.has(ficha.id) ? '' : `<button class="botao pequeno" type="button" data-por-personagem="${esc(ficha.id)}"${S.cena ? '' : ' disabled'}>Pôr</button>`}</li>
-              ${aberta ? `<li class="ficha-aberta"><div><button class="botao vazado pequeno" type="button" data-retrato="${esc(ficha.id)}">Retrato do painel</button></div>${htmlDosNumeros(ficha)}${htmlDoAjuste(ficha)}${htmlDoInventario(ficha)}${htmlDoCyber(ficha)}${htmlDoExtrato(ficha)}</li>` : ''}`;
+`;
           }).join('')}</ul>` : '<p class="nota">Nenhum personagem nesta campanha ainda.</p>'}</div>
         <div class="bloco"><div class="bloco-topo"><h3>Fichas de NPC</h3><button class="botao pequeno" type="button" data-npc-novo>Novo NPC</button></div>
           <input id="npc-busca" class="busca" type="search" placeholder="Buscar (Tyger, netrunner, Kit…)" value="${esc(filtro)}">
           <label class="marcar"><input id="npc-escondido" type="checkbox"${escondidos ? ' checked' : ''}> Entram escondidos (você revela na hora)</label>
-          ${grupos.map(grupo => `<div class="grupo-npc">${esc(grupo)}</div><ul class="lista">${npcs.filter(npc => npc.grupo === grupo).map(npc => `<li><span class="info"><b>${esc(npc.nome)}</b><small>${npc.proprio ? `${npc.tipo && npc.tipo !== 'pessoa' ? `${TIPOS_DE_NPC[npc.tipo]} · ` : ''}seu · ` : ''}${npc.tipo === 'veiculo' ? 'SDP' : npc.tipo === 'ice' ? 'REZ' : 'HP'} ${npc.hp} · ${npc.tipo === 'ice' ? 'SPD' : 'REF'} ${npc.ref} · MOVE ${npc.move}${npc.pagina ? ` · p. ${npc.pagina}` : ''}</small></span>
+          ${grupos.map(grupo => `<div class="grupo-npc">${esc(grupo)}</div><ul class="lista">${npcs.filter(npc => npc.grupo === grupo).map(npc => `<li><span class="info"><button class="item-ver" type="button" data-npc-ver="${esc(npc.id)}" title="Abrir a ficha numa janela"><b>${esc(npc.nome)}</b></button><small>${npc.proprio ? `${npc.tipo && npc.tipo !== 'pessoa' ? `${TIPOS_DE_NPC[npc.tipo]} · ` : ''}seu · ` : ''}${npc.tipo === 'veiculo' ? 'SDP' : npc.tipo === 'ice' ? 'REZ' : 'HP'} ${npc.hp} · ${npc.tipo === 'ice' ? 'SPD' : 'REF'} ${npc.ref} · MOVE ${npc.move}${npc.pagina ? ` · p. ${npc.pagina}` : ''}</small></span>
             ${npc.proprio ? `<button class="botao vazado pequeno" type="button" data-npc-editar="${esc(npc.id)}">Editar</button>` : `<button class="botao vazado pequeno" type="button" data-npc-copiar="${esc(npc.id)}" title="Uma cópia sua desta ficha, para mudar">Copiar</button>`}
             <button class="botao pequeno" type="button" data-por-npc="${esc(npc.id)}"${S.cena ? '' : ' disabled'}>Pôr</button></li>`).join('')}</ul>`).join('') || '<p class="nota">Nenhuma ficha encontrada.</p>'}</div>
         <div class="bloco"><h3>Token livre</h3>
@@ -3956,7 +4227,7 @@
       const token = [...S.tokens.values()].find(item => item.personagem === ficha.id);
       const hp = token && token.hp ? token.hp : ficha.hp;
       const foto = ficha.retrato ? `style="background-image:url('${esc(ficha.retrato)}')"` : '';
-      return `<div class="bloco"><div class="cartao-topo"><span class="avatar" ${foto} style="width:52px;height:52px">${ficha.retrato ? '' : esc(initials(ficha.nome))}</span><div><h3>${esc(ficha.nome)}</h3><small>${hp ? `HP ${hp.atual}/${hp.max}` : ''}${token ? ' · na cena' : ' · fora da cena'}</small></div><button class="botao vazado pequeno" type="button" data-retrato="${esc(ficha.id)}">Retrato do painel</button></div>
+      return `<div class="bloco"><div class="cartao-topo"><span class="avatar" ${foto} style="width:52px;height:52px">${ficha.retrato ? '' : esc(initials(ficha.nome))}</span><div><h3>${esc(ficha.nome)}</h3><small>${hp ? `HP ${hp.atual}/${hp.max}` : ''}${token ? ' · na cena' : ' · fora da cena'}</small></div><button class="botao pequeno" type="button" data-abrir-ficha="${esc(ficha.id)}" title="A ficha inteira numa janela">Abrir a ficha</button><button class="botao vazado pequeno" type="button" data-retrato="${esc(ficha.id)}">Retrato do painel</button></div>
         <div class="ficha-stats">${['INT', 'REF', 'DEX', 'TECH', 'COOL', 'WILL', 'LUCK', 'MOVE', 'BODY', 'EMP'].map(stat => `<div><b>${ficha.stats[stat] ?? '—'}</b><small>${stat}</small></div>`).join('')}</div>
         ${htmlDosNumeros(ficha)}
         <p class="nota">Toque numa perícia para rolar (STAT + perícia + 1d10).</p>
@@ -3967,12 +4238,8 @@
   $('#fichas').addEventListener('click', event => {
     const botao = event.target.closest('button');
     if (!botao) return;
-    if (botao.dataset.abrirFicha) {
-      const id = botao.dataset.abrirFicha;
-      if (S.fichasAbertas.has(id)) S.fichasAbertas.delete(id); else S.fichasAbertas.add(id);
-      renderFichas();
-      return;
-    }
+    if (botao.dataset.abrirFicha) { abrirFichaJanela(botao.dataset.abrirFicha); return; }
+    if (botao.dataset.npcVer) { abrirNpcFicha(botao.dataset.npcVer); return; }
     if (botao.dataset.porPersonagem) op('token.criar', { cena: S.cena.id, personagem: botao.dataset.porPersonagem, ...centroDaVista() }).catch(() => {});
     if (botao.dataset.retrato) abrirRetrato(botao.dataset.retrato);
     if (botao.hasAttribute('data-npc-novo')) abrirNpc(null);
@@ -3980,21 +4247,20 @@
     if (botao.dataset.npcCopiar) op('npc.copiar', { de: botao.dataset.npcCopiar }).then(data => { S.npcEditando = data.resultado.id; S.npcMidia = undefined; renderNpcJanela(); }).catch(() => {});
     if (botao.dataset.porNpc) op('token.criar', { cena: S.cena.id, npc: botao.dataset.porNpc, escondido: $('#npc-escondido').checked, ...centroDaVista() }).catch(() => {});
     if (botao.hasAttribute('data-por-livre')) op('token.criar', { cena: S.cena.id, livre: { nome: $('#livre-nome').value, hp: Number($('#livre-hp').value) || 0, cor: $('#livre-cor').value }, ...centroDaVista() }).catch(() => {});
-    if (botao.dataset.pericia) {
-      const token = [...S.tokens.values()].find(item => item.personagem === botao.dataset.ficha && item.meu);
-      op('rolar', { modo: 'teste', ...(token ? { token: token.id } : { personagem: botao.dataset.ficha }), pericia: botao.dataset.pericia, secreta: secreta() }).catch(() => {});
-    }
+    if (botao.dataset.pericia) rolarPericiaDaFicha(botao.dataset.ficha, botao.dataset.pericia);
   });
   $('#fichas').addEventListener('input', event => { if (event.target.id === 'npc-busca') renderFichas(); });
-  $('#fichas').addEventListener('change', event => {
+  // O uso e a quantidade de um item, o cyberware e o ajuste: na aba e na janela da ficha.
+  function aoMudarNaFicha(event) {
     const campo = event.target;
     if (campo.dataset.uso) op('item.uso', { personagem: campo.dataset.ficha, item: campo.dataset.uso, uso: campo.value }).catch(() => renderFichas());
     if (campo.dataset.qtd) {
       campo.blur();
       op('item.qtd', { personagem: campo.dataset.ficha, item: campo.dataset.qtd, qtd: Number(campo.value) }).catch(() => renderFichas());
     }
-  });
-  $('#fichas').addEventListener('submit', event => {
+  }
+  $('#fichas').addEventListener('change', aoMudarNaFicha);
+  function aoEnviarNaFicha(event) {
     const instalar = event.target.closest('form.instalar');
     if (instalar) {
       event.preventDefault();
@@ -4015,7 +4281,8 @@
     const dados = new FormData(form);
     op('personagem.ajustar', { personagem: form.dataset.ajuste, campo: dados.get('campo'), delta: Number(dados.get('delta')) || 0, motivo: String(dados.get('motivo') || '') })
       .then(() => { if (form.contains(document.activeElement)) document.activeElement.blur(); renderFichas(); }).catch(() => {});
-  });
+  }
+  $('#fichas').addEventListener('submit', aoEnviarNaFicha);
   // Saiu do campo que segurava a ficha: redesenha com o que chegou enquanto digitava.
   $('#fichas').addEventListener('focusout', () => { if (S.fichasPendentes) setTimeout(() => { if (S.fichasPendentes) renderFichas(); }, 0); });
 
@@ -4705,7 +4972,11 @@
       return;
     }
     if (acao === 'expandir' || acao === 'linha') { store.set('painel:linha', acao === 'linha' ? '1' : '0'); renderPainelTatico(); renderHud(); return; }
-    if (acao === 'ficha') { if (d.token) { selecionar(d.token.id); abrirCartaoNaBarra(); } else abrirAba('fichas'); return; }
+    if (acao === 'ficha') {
+      if (d.ficha && fichaPorId(d.ficha.id)) abrirFichaJanela(d.ficha.id);
+      else if (d.token) { selecionar(d.token.id); abrirCartaoNaBarra(); } else abrirAba('fichas');
+      return;
+    }
     if (acao === 'retrato' && d.ficha) { abrirRetrato(d.ficha.id); return; }
     if (acao === 'estilo') { if (S.estiloRascunho) fecharEstilo(); else abrirEstilo(); return; }
     if (acao === 'fixar') { S.painel.fixo = S.painel.fixo ? null : d.token.id; renderPainelTatico(); return; }
@@ -5989,6 +6260,7 @@
     ao, extras, alvo: fn => alvos.push(fn), renderFichas, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
     // O som desta aba (a prova das duas abas confere qual toca).
     somDaAba: () => ({ calado: Boolean(tocador && tocador.calado), tem: temSom(), dona: (donaDoSom() || {}).nome || null, outras: SOM.outras.size, ganho: tocador ? tocador.estado('musica').ganho : null }),
+    janelas, abrirFichaJanela, abrirNpcFicha, abrirItemJanela,
     abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, obstaculo, verComo
   };
   window.mesaVerComo.ligar(window.Mesa);
