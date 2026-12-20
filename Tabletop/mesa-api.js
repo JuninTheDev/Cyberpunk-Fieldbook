@@ -526,6 +526,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     if (token.fogo) Object.assign(view, { fogo: true, queima: Number(token.fogo.dano) || R.FOGO_POR_TURNO });
     // Os perigos que ficam (mesa-combate.js perigo): todos veem.
     for (const campo of ['eletrocucao', 'semAr', 'radiacao']) if (token[campo]) view[campo] = true;
+    // A cobertura e o HP do trecho (mesa-combate.js, a onda 3): todos veem.
+    if (token.cobertura) view.cobertura = { nome: token.cobertura.nome, hp: token.cobertura.hp, max: token.cobertura.max };
     if (token.efeitos && token.efeitos.length) view.efeitos = token.efeitos.map(({ id, ate }) => ({ id, ate: ate ?? null }));
     if (token.agarrao) {
       const { papel, outro, escudo, apertoDeFerro, escudoHp } = token.agarrao;
@@ -543,6 +545,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         move: token.move ?? null, personagem: token.personagem || null, escondido: Boolean(token.escondido),
         alcance: token.alcance ?? ALCANCE_PADRAO, visao: visaoDoToken(token), luz: token.luz || { claro: 0, penumbra: 0 },
         sp: token.sp || null, armas: (token.armas || []).map(arma => armaParaVer(arma, campaignId)), lesoes: token.lesoes || [], deathSave: token.deathSave || 0,
+        ...(token.corrigidas && token.corrigidas.length ? { corrigidas: [...token.corrigidas] } : {}),
         ...(token.sorte ? { sorte: token.sorte } : {}), ...(token.humanidade ? { humanidade: token.humanidade } : {}), ...(token.cromo ? { cromo: token.cromo } : {})
       });
       // A NET (M13): o rank de Interface, o deck e os programas (o personagem pela ficha; o NPC pela perícia Interface).
@@ -656,7 +659,9 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     }
     const current = combat.ordem[combat.vez];
     const vez = current && ordem.some(entry => entry.token === current.token) ? current.token : null;
-    return { cena: combat.cena, rodada: combat.rodada, vez, ordem, deathSave: combat.deathSave && combat.deathSave === vez ? combat.deathSave : null };
+    // As Ações de quem tem a vez (mesa-combate.js turnoDaVez): o cartão mostra, a mesa não trava.
+    const turno = vez ? combatFlow.turnoDaVez(state, campaignId) : null;
+    return { cena: combat.cena, rodada: combat.rodada, vez, ordem, deathSave: combat.deathSave && combat.deathSave === vez ? combat.deathSave : null, ...(turno && turno.token === vez ? { turno } : {}) };
   }
   // Rolagem secreta: o mestre e quem rolou. Ataque esperando a defesa: o mestre e quem atacou (o alvo decide às cegas).
   // Sussurro (para): o mestre, quem escreveu e as contas da lista.

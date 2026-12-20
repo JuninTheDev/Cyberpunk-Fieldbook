@@ -50,9 +50,9 @@
     return MANUAIS.filter(item => pedidas.has(item.id)).map(item => item.id);
   }
   // As das munições: o fogo (token.fogo) e os efeitos que duram (token.efeitos: sono, flashbang, gás, EMP). E os perigos
-  // do ambiente que ficam (token.eletrocucao, token.semAr, token.radiacao).
+  // do ambiente que ficam (token.eletrocucao, token.semAr, token.radiacao) e a cobertura (token.cobertura).
   const DO_EFEITO = { sono: 'dormindo', flashbang: 'ofuscado', gas: 'ofuscado', emp: 'emp' };
-  const efeitosDe = token => [token.fogo && 'emChamas', token.eletrocucao && 'eletrocutado', token.semAr && 'semAr', token.radiacao && 'radiacao',
+  const efeitosDe = token => [token.fogo && 'emChamas', token.eletrocucao && 'eletrocutado', token.semAr && 'semAr', token.radiacao && 'radiacao', token.cobertura && 'cobertura',
     ...(Array.isArray(token.efeitos) ? token.efeitos : []).map(efeito => DO_EFEITO[efeito && efeito.id])];
   // As condições do token como a pessoa o recebe, com o nome e o desenho: o mapa, o HUD, o cartão e o combate usam esta.
   function doToken(token) {

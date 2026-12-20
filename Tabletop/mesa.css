@@ -300,6 +300,12 @@ body.barra-recolhida .zoom { right: calc(var(--barra) + 344px); }
 .numeros-combate b { color: var(--tx); font-family: var(--ui); }
 .lesoes { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .lesoes small { font: 10px var(--lbl); color: var(--mu); text-transform: uppercase; margin-right: 2px; }
+/* As lesões com a correção e o tratamento (a onda 3 das regras de combate) e as Ações do turno. */
+.lesoes-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; width: 100%; }
+.lesoes-lista li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.turno-acoes { font: 12px var(--lbl); color: var(--mu); margin: 4px 0; }
+.turno-acoes b { color: var(--tx); font-family: var(--ui); }
+.turno-acoes b.erro { color: var(--r); }
 .cartao .armas .erro { color: var(--m-alerta); }
 .atacar { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--y); background: rgba(248, 239, 2, .04); }
 .atacar .segmentado button { font-size: 11px; padding: 6px 8px; }
@@ -914,7 +920,8 @@ input.cresce { flex: 1; }
 #painel-tatico .pt-acoes { display: grid; grid-template-columns: repeat(2, minmax(104px, auto)); justify-content: start; align-content: center; gap: 3px; }
 #painel-tatico .pt-acao { justify-content: flex-start; gap: 6px; height: 27px; padding: 0 8px; border: 1px solid rgba(var(--pt-acento-rgb), .3); background: rgba(var(--pt-acento-rgb), .06); font-size: 11px; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
 #painel-tatico button.pt-acao:hover, #painel-tatico .pt-acao.pt-ativa { border-color: var(--pt-acento); background: rgba(var(--pt-acento-rgb), .17); }
-#painel-tatico .pt-acao.pt-turno { grid-column: 1 / -1; border-color: var(--pt-destaque); color: var(--pt-destaque); }
+/* O Fim do turno numa célula, como as outras ações: o painel não cresce na vez dele (o selo e a borda já dizem a vez). */
+#painel-tatico .pt-acao.pt-turno { border-color: var(--pt-destaque); color: var(--pt-destaque); }
 /* Os ícones do Painel Tático do Foundry nos números (o capacete, o colete, a Humanidade, a Sorte, o Death Save) e nas ações. */
 #painel-tatico .pt-ficha-icone { display: inline-flex; color: var(--pt-acento); }
 #painel-tatico :is(.pt-ficha-icone, .pt-acao) svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

@@ -77,7 +77,7 @@
     visao: null, paredeTipo: 'parede', paredeSel: null, tileSel: null, tilePrevia: null, cartaoMaisAberto: false, luzSel: null, luzPrevia: null,
     // A ficha de jogo: as fichas que o mestre abriu na aba Fichas, a munição escolhida para recarregar cada arma e a
     // ficha que mudou enquanto alguém digitava nela (redesenha quando o campo perde o foco).
-    municaoEscolhida: new Map(), fichasPendentes: false,
+    municaoEscolhida: new Map(), fichasPendentes: false, protegendo: null,
     // A barra lateral aberta (no PC; no celular é a folha de baixo).
     barraAberta: true,
     // As notas no mapa: a escolhida na ferramenta Notas, o arrasto que ainda não voltou do servidor e a nota aberta.
@@ -2510,9 +2510,13 @@
       token.agarrao ? `<span class="tag lesao" title="−2 em todas as ações para os dois.">${esc(textoDoAgarrao(token))}</span>` : '',
       token.fogo ? `<span class="tag falha" title="${esc(`${token.queima || 2} direto no HP no fim de cada turno dele, até uma Ação para apagar.`)}">Em chamas · ${token.queima || 2} por turno</span>` : '',
       ...Object.entries(PERIGOS_QUE_FICAM).filter(([campo]) => token[campo]).map(([, dele]) => `<span class="tag falha" title="${esc(dele.texto)}">${esc(dele.nome)}</span>`),
+      token.cobertura ? `<span class="tag sucesso" title="O tiro acerta a cobertura até ela quebrar (não protege do corpo a corpo nem do ricochete).">Em cobertura · ${esc(token.cobertura.nome)} ${token.cobertura.hp}/${token.cobertura.max} HP</span>` : '',
       ...(token.efeitos || []).map(efeito => { const dele = EFEITOS_DA_MUNICAO[efeito.id] || { nome: efeito.id, texto: '' };
         return `<span class="tag lesao" title="${esc(dele.texto)}">${esc(dele.nome)}${efeito.ate ? ` · até a rodada ${efeito.ate}` : ''}</span>`; })].filter(Boolean);
     if (estados.length) partes.push(`<div>${estados.join('')}</div>`);
+    // As Ações do turno de quem tem a vez (a mesa conta; quem decide é o mestre).
+    const turno = S.combate && S.combate.turno && S.combate.turno.token === token.id ? S.combate.turno : null;
+    if (turno) partes.push(`<div class="turno-acoes" title="1 Ação de Movimento (MOVE × 2 m; correndo, × 4) e 1 Ação por turno. A arma de CDT 2 dispara duas vezes com uma Ação.">Neste turno: <b>${turno.usadas} ${turno.usadas === 1 ? 'Ação' : 'Ações'}</b>${turno.acoes.length ? ` (${esc(turno.acoes.join(', '))})` : ''} · andou <b${turno.metros > turno.limite ? ' class="erro"' : ''}>${turno.metros}</b> de ${turno.limite} m${turno.correu ? ' (correndo)' : ''}${turno.usadas > 1 ? ' <span class="tag falha">mais de 1 Ação</span>' : ''}</div>`);
     if (ganchos.cartao) partes.push(ganchos.cartao(token));
     if (gm() || token.meu) partes.push(htmlDaFichaDeCombate(token));
     if (gm() || token.meu) partes.push(htmlDaNet(token));
@@ -2530,8 +2534,10 @@
     if (efeitos.some(efeito => efeito.id === 'sono') && (gm() || outroMeu)) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="acordar" title="Acordar: uma Ação de outra pessoa; continua caído.">Acordar</button>');
     // Os perigos do ambiente que ficam: quem controla (ou o mestre) diz que acabou.
     if (gm() || token.meu) for (const [campo, dele] of Object.entries(PERIGOS_QUE_FICAM)) if (token[campo]) acoes.push(`<button class="botao vazado pequeno" type="button" data-cartao="encerrar" data-efeito="${campo}" title="${esc(dele.botao)}: tira ${esc(dele.nome)}.">${esc(dele.botao)}</button>`);
+    // A cobertura (onda 3): entrar (o material e a espessura) ou sair.
+    if ((gm() || token.meu) && !token.morto) acoes.push(token.cobertura ? '<button class="botao vazado pequeno" type="button" data-cartao="sair-cobertura" title="Sair da cobertura.">Sair da cobertura</button>' : '<button class="botao vazado pequeno" type="button" data-cartao="proteger" title="Proteger-se: atrás de algo que para uma bala; o tiro acerta a cobertura até ela quebrar.">Proteger-se</button>');
     // Correr (uma Ação, na vez dele) e o Reconhecimento (ao conhecer alguém).
-    if ((gm() || token.meu) && S.combate && S.combate.vez === token.id && !token.morto) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="correr" title="Correr: gasta a Ação para andar outra vez o MOVE × 2 (até MOVE × 4 no turno).">Correr</button>');
+    if ((gm() || token.meu) && meuTurno(token) && !token.morto) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="correr" title="Correr: gasta a Ação para andar outra vez o MOVE × 2 (até MOVE × 4 no turno).">Correr</button>');
     if ((gm() || token.meu) && ['pj', 'npc'].includes(token.tipo)) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="reconhecimento" title="Reconhecimento: ao conhecer alguém, 1d10 abaixo do nível de Reputação.">Reconhecimento</button>');
     if (gm()) for (const efeito of efeitos.filter(item => item.id !== 'sono')) acoes.push(`<button class="botao vazado pequeno" type="button" data-cartao="encerrar" data-efeito="${esc(efeito.id)}">Encerrar ${esc((EFEITOS_DA_MUNICAO[efeito.id] || { nome: efeito.id }).nome)}</button>`);
     const mais = [];
@@ -2546,6 +2552,7 @@
       mais.push('<button class="botao vazado pequeno perigo" type="button" data-cartao="apagar">Tirar da cena</button>');
     }
     if (acoes.length) partes.push(`<div class="cartao-acoes">${acoes.join('')}</div>`);
+    if (S.protegendo === token.id && !token.cobertura) partes.push(htmlDaCobertura());
     const daLuta = htmlDaLuta(token);
     if (daLuta) partes.push(daLuta);
     const doVeiculo = htmlDoVeiculo(token);
@@ -2777,13 +2784,28 @@
     if (token.sorte) numeros.push(`Sorte <b>${token.sorte.atual}</b>/${token.sorte.max}`);
     if (token.deathSave) numeros.push(`Death Save +${token.deathSave}`);
     if (numeros.length) linhas.push(`<div class="numeros-combate">${numeros.join(' · ')}</div>`);
-    if ((token.lesoes || []).length) linhas.push(`<div class="lesoes"><small>Lesões</small>${token.lesoes.map(nome => `<span class="tag lesao">${esc(nome)}</span>`).join('')}</div>`);
+    if ((token.lesoes || []).length) linhas.push(htmlDasLesoes(token));
     const armas = token.armas || [];
     if (armas.length) {
       linhas.push(`<ul class="armas">${armas.map(arma => `<li><b>${esc(arma.nome)}</b><span>${esc(arma.dano)}${arma.pente ? ` · <span class="${arma.pente.atual ? '' : 'erro'}">${arma.pente.atual}/${arma.pente.max}</span>` : ''}${arma.pente && arma.municao ? ` · ${esc(arma.municao)}` : ''}</span>
         ${htmlDaArmaLargada(arma)}${htmlDaRecarga(token, arma)}${htmlDe2077(token, arma)}</li>`).join('')}</ul>`);
     }
     return linhas.length ? `<div class="ficha-combate">${linhas.join('')}</div>` : '';
+  }
+  // As lesões (a onda 3): a corrigida diz até quando, e cada uma tem a correção rápida, o tratamento e o "Voltou". Quem
+  // trata: um token que a pessoa controla nesta cena (o próprio ferido, na correção).
+  function htmlDasLesoes(token) {
+    const corrigidas = token.corrigidas || [];
+    const meus = [...S.tokens.values()].filter(item => (gm() ? ['pj', 'npc'].includes(item.tipo) : item.meu) && !item.morto);
+    const quem = meus.length > 1 ? `<label class="campo">Quem trata <select data-lesao-quem>${meus.map(item => `<option value="${esc(item.id)}"${item.id === token.id ? ' selected' : ''}>${esc(item.nome)}</option>`).join('')}</select></label>` : '';
+    const itens = token.lesoes.map(nome => {
+      const corrigida = corrigidas.includes(nome);
+      const botoes = corrigida
+        ? `<button class="link" type="button" data-lesao="voltou" data-nome="${esc(nome)}" title="Voltou: a correção acabou (o fim do dia), e o efeito volta.">Voltou</button>`
+        : `<button class="link" type="button" data-lesao="correcao" data-nome="${esc(nome)}" title="Correção rápida: TECH + Primeiros Socorros ou Paramédico + 1d10 contra a DV da tabela.">Correção</button>`;
+      return `<li><span class="tag lesao">${esc(nome)}${corrigida ? ' · corrigida' : ''}</span>${botoes}<button class="link" type="button" data-lesao="tratamento" data-nome="${esc(nome)}" title="Tratamento: TECH + Paramédico ou Cirurgia + 1d10; não em si mesmo.">Tratamento</button></li>`;
+    });
+    return `<div class="lesoes"><small>Lesões</small><ul class="lesoes-lista">${itens.join('')}</ul>${quem}</div>`;
   }
   // A arma que saiu da mão (M9b): a arremessada ou a que caiu no desarme fica no chão até pegar (uma Ação); a que ficou com
   // outro, só o mestre devolve.
@@ -3053,6 +3075,14 @@
         }).catch(() => {});
       return;
     }
+    const lesao = event.target.closest('[data-lesao]');
+    if (lesao) {
+      const escolhido = $('#cartao [data-lesao-quem]');
+      const quem = escolhido ? escolhido.value : token.id;
+      if (lesao.dataset.lesao === 'voltou') op('lesao.voltou', { token: token.id, lesao: lesao.dataset.nome }).catch(() => {});
+      else op('lesao.tratar', { token: token.id, lesao: lesao.dataset.nome, modo: lesao.dataset.lesao, ...(quem !== token.id ? { quem } : {}) }).catch(() => {});
+      return;
+    }
     const acaoDaArma = event.target.closest('[data-arma-acao]');
     if (acaoDaArma) { op(`arma.${acaoDaArma.dataset.armaAcao}`, { token: token.id, arma: acaoDaArma.dataset.arma }).catch(() => {}); return; }
     const modo = event.target.closest('[data-at-modo]');
@@ -3110,6 +3140,11 @@
     if (tipo === 'apagar-fogo') op('efeito.encerrar', { token: token.id, efeito: 'fogo' }).catch(() => {});
     if (tipo === 'acordar') op('efeito.encerrar', { token: token.id, efeito: 'sono' }).catch(() => {});
     if (tipo === 'correr') op('correr', { token: token.id }).catch(() => {});
+    if (tipo === 'proteger') { S.protegendo = S.protegendo === token.id ? null : token.id; renderCartao(); }
+    if (tipo === 'sair-cobertura') op('cobertura', { token: token.id, sair: true }).catch(() => {});
+    if (tipo === 'cobrir') {
+      op('cobertura', { token: token.id, material: $('#cartao [data-cb="material"]').value, espessura: $('#cartao [data-cb="espessura"]').value }).then(() => { S.protegendo = null; renderCartao(); }).catch(() => {});
+    }
     if (tipo === 'reconhecimento') op('rolar', { token: token.id, modo: 'reconhecimento' }).catch(() => {});
     if (tipo === 'perigo') {
       const valor = campo => $(`#cartao [data-pg="${campo}"]`);
@@ -3607,6 +3642,12 @@
   }
   const tagsDoCritico = r => [r.critico === 'sucesso' ? '<span class="tag sucesso">Sucesso crítico</span>' : '', r.critico === 'falha' ? '<span class="tag falha">Falha crítica</span>' : ''].filter(Boolean);
   // Os perigos do ambiente (mesa-regras.js PERIGOS e PERIGOS_QUE_FICAM): o que o cartão mostra e o formulário do mestre.
+  // A cobertura (mesa-regras.js COBERTURAS): o material e o HP de cada espessura.
+  const COBERTURAS = [['concreto', 'Concreto', 25, 10], ['aco', 'Aço', 50, 25], ['pedra', 'Pedra', 40, 20], ['vidro', 'Vidro blindado', 30, 15], ['madeira', 'Madeira', 20, 5], ['gesso', 'Gesso, espuma, plástico', 15, 0]];
+  const htmlDaCobertura = () => `<div class="cartao-cobertura campo-linha">
+      <label class="campo cresce">Material <select data-cb="material">${COBERTURAS.map(([id, nome, grossa, fina]) => `<option value="${id}">${esc(nome)} (${grossa}/${fina || '—'} HP)</option>`).join('')}</select></label>
+      <label class="campo">Espessura <select data-cb="espessura"><option value="grossa">Grossa</option><option value="fina">Fina</option></select></label>
+      <button class="botao pequeno principal" type="button" data-cartao="cobrir">Proteger-se</button></div>`;
   const PERIGOS_QUE_FICAM = {
     eletrocucao: { nome: 'Eletrocutado', botao: 'Afastou-se', texto: '6d6 (a armadura absorve) no fim de cada turno dele, até se afastar da fonte.' },
     semAr: { nome: 'Sem ar', botao: 'Respirou', texto: 'O BODY direto no HP no começo de cada turno dele, até respirar.' },
@@ -3691,9 +3732,10 @@
         if (a.modo === 'supressivo') linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: ${defesa} → ${alvo.acertou ? '<span class="tag lesao">Suprimido</span>' : 'resistiu'}</div>`);
         else if (!alvo.acertou) linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: ${defesa} → errou</div>`);
         else if (alvo.atrasDoCorpo && alvo.escudo) linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: atrás do corpo de ${esc(alvo.atrasDoCorpo)} → o escudo segurou ${alvo.escudo.total} (HP ${alvo.escudo.antes} → ${alvo.escudo.depois})${alvo.escudo.quebrou ? '; quebrou, e o agarrão acabou (o resto do dano se perde)' : ''}</div>`);
+        else if (alvo.cobertura && !alvo.cobertura.passa) linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: ${defesa} → acertou a cobertura (${esc(alvo.cobertura.nome)}): ${alvo.cobertura.total} (HP ${alvo.cobertura.antes} → ${alvo.cobertura.depois})${alvo.cobertura.destruida ? '; quebrou, e o resto se perde' : ''}</div>`);
         else if (alvo.efeito) linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: ${defesa} → pegou. ${textoDoEfeito(alvo.efeito)}</div>`);
         else if (a.municao === 'Fumaça') linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: na fumaça.</div>`);
-        else linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: ${defesa} → pegou. ${contaDoDano(alvo.dano, alvo.multiplicador)}${tagsDaMunicao(alvo.dano)}${caiu}</div>${lesoesHtml(alvo.dano && alvo.dano.lesoes)}`);
+        else linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: ${defesa} → ${alvo.cobertura ? `a explosão destruiu a cobertura (${esc(alvo.cobertura.nome)}, HP ${alvo.cobertura.antes} → 0) e pegou inteira. ` : 'pegou. '}${contaDoDano(alvo.dano, alvo.multiplicador)}${tagsDaMunicao(alvo.dano)}${caiu}</div>${lesoesHtml(alvo.dano && alvo.dano.lesoes)}`);
       }
     }
     const tags = r.partes ? tagsDoCritico(r) : [];
@@ -3735,6 +3777,12 @@
     }
     if (entrada.tipo === 'ataque') return htmlAtaque(entrada);
     if (entrada.tipo === 'dano' && entrada.perigo) return htmlDoPerigoNoChat(entrada);
+    if (entrada.tipo === 'tratamento' && entrada.tratamento) {
+      const tr = entrada.tratamento;
+      return `<li class="${entrada.desfeito ? 'desfeito' : ''}" data-id="${esc(entrada.id)}" style="--cor:${esc(entrada.autor.cor)}"><div class="reg-topo"><span><b>${esc(entrada.quem)}</b> · ${tr.modo === 'tratamento' ? 'Tratamento' : 'Correção rápida'}</span><span>${esc(hora(entrada.quando))}</span></div>
+        <div class="reg-conta">${esc(tr.lesao)} · ${esc(tr.tratador)} (${esc(tr.pericia)}): ${contaDoTeste(tr.teste)} = <b>${tr.teste.total}</b> contra DV${tr.teste.dv} <span class="tag ${tr.teste.passou ? 'sucesso' : 'falha'}">${tr.teste.passou ? 'Passou' : 'Falhou'}</span></div>
+        <div class="reg-nota">${esc(tr.resultado)}</div>${entrada.desfeito ? '<div><span class="tag secreta">Desfeito</span></div>' : ''}${botaoDesfazer(entrada)}</li>`;
+    }
     if (entrada.tipo === 'dano') {
       return `<li class="${entrada.desfeito ? 'desfeito' : ''}" data-id="${esc(entrada.id)}" style="--cor:${esc(entrada.autor.cor)}"><div class="reg-topo"><span><b>${esc(entrada.quem)}</b> sofreu dano</span><span>${esc(hora(entrada.quando))}</span></div>
         <div class="reg-alvo">${contaDoDano(entrada.dano)}</div>${lesoesHtml(entrada.dano && entrada.dano.lesoes)}${entrada.desfeito ? '<div><span class="tag secreta">Desfeito</span></div>' : ''}${botaoDesfazer(entrada)}</li>`;
@@ -5194,7 +5242,7 @@
       origem: token ? { token: token.id } : { personagem: ficha.id }
     };
   }
-  const meuTurno = token => Boolean(token && S.combate && S.combate.ordem && S.combate.ordem[S.combate.vez] && S.combate.ordem[S.combate.vez].token === token.id);
+  const meuTurno = token => Boolean(token && S.combate && S.combate.vez === token.id);
   // O painel mostra este token, aberto? (o HUD junto do token some.)
   const painelMostra = id => Boolean(S.painel.mostra) && S.painel.mostra === id && !painelRecolhido();
 

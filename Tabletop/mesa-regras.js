@@ -64,6 +64,15 @@
 // - Reconhecimento: ao conhecer alguém, 1d10 abaixo do nível de Reputação (a má fama conta pelo tamanho); empate falha.
 // - Luneta de precisão (na arma): +1 em tiro único ou mirado contra alvo a 51 m ou mais. TeleOptics: +1 só no mirado, a
 //   51 m ou mais. Não acumulam.
+//
+// A onda 3 (a wiki, "Cobertura", p. 182–183, a tabela de lesões críticas e "Seu turno", p. 168):
+// - Cobertura: atrás de algo que para uma bala, o tiro acerta a cobertura. Cada trecho tem HP pelo material e pela
+//   espessura; em 0 HP é destruído, e o dano que sobra se perde, menos o do explosivo, que passa inteiro a quem estava
+//   atrás. Não protege do corpo a corpo, do ricochete nem da arma Tech carregada (que atravessa a fina; a Nekomata,
+//   também a grossa). Gesso fino não é cobertura.
+// - Correção rápida e tratamento: TECH + a perícia da tabela + 1d10, mais que a DV (o empate falha). A correção tira o
+//   efeito até o "Voltou" (a lesão que a correção resolve de vez sai); o tratamento tira a lesão, e não em si mesmo.
+// - O turno: 1 Ação de Movimento (MOVE × 2 m) e 1 Ação. A arma de CDT 2 dispara duas vezes com uma Ação.
 'use strict';
 
 const MODOS = {
@@ -168,6 +177,57 @@ function bonusDeLuneta({ modo, metros, luneta = false, teleoptics = false }) {
   if (modo === 'mirado' && teleoptics) return { rotulo: 'TeleOptics', valor: 1 };
   if (luneta && ['tiro', 'mirado', 'ricochete'].includes(modo)) return { rotulo: 'Luneta de precisão', valor: 1 };
   return null;
+}
+
+// ---------------- A onda 3 ----------------
+// A cobertura (a tabela da wiki): o HP do trecho pelo material e pela espessura.
+const COBERTURAS = {
+  aco: { nome: 'Aço', grossa: 50, fina: 25 },
+  pedra: { nome: 'Pedra', grossa: 40, fina: 20 },
+  vidro: { nome: 'Vidro blindado', grossa: 30, fina: 15 },
+  concreto: { nome: 'Concreto', grossa: 25, fina: 10 },
+  madeira: { nome: 'Madeira', grossa: 20, fina: 5 },
+  gesso: { nome: 'Gesso, espuma, plástico', grossa: 15, fina: 0 }
+};
+// null: não existe; 0: não é cobertura.
+function hpDaCobertura(material, espessura) {
+  const c = Object.hasOwn(COBERTURAS, material) ? COBERTURAS[material] : null;
+  return c && ['grossa', 'fina'].includes(espessura) ? c[espessura] : null;
+}
+// A cobertura para o ataque? corpo: o ataque é corpo a corpo; atravessa: 'fina' | 'grossa' (a arma Tech carregada).
+function coberturaProtege({ cobertura, modo, corpo = false, atravessa = null }) {
+  if (!cobertura || corpo || modo === 'ricochete' || modo === 'supressivo') return false;
+  if (atravessa === 'grossa' || (atravessa === 'fina' && cobertura.espessura === 'fina')) return false;
+  return true;
+}
+// O dano na cobertura: o que fica, se quebrou e se passa (só o explosivo que a destrói passa inteiro).
+function danoNaCobertura(hp, total, explosivo = false) {
+  const depois = Math.max(0, (Number(hp) || 0) - (Number(total) || 0));
+  return { antes: Number(hp) || 0, depois, destruida: depois <= 0, passa: Boolean(explosivo) && depois <= 0 };
+}
+// As perícias da tabela de lesões (o nome da wiki → o da ficha).
+const PERICIAS_MEDICAS = { 'Primeiros Socorros': 'First Aid', 'Paramédico': 'Paramedic', 'Cirurgia': 'Surgery' };
+// "Paramédico DV15 ou Cirurgia DV13", "Primeiros Socorros ou Paramédico DV13", "—" → [{ nome, pericia, dv }]. A perícia
+// sem DV usa a da seguinte ("Paramédico ou Cirurgia DV13": as duas, DV13).
+function opcoesDeTratamento(texto) {
+  const lidas = String(texto || '').split(/\s+ou\s+/).map(parte => {
+    const m = parte.trim().match(/^(Primeiros Socorros|Paramédico|Cirurgia)(?:\s+DV(\d+))?$/);
+    return m ? { nome: m[1], pericia: PERICIAS_MEDICAS[m[1]], dv: m[2] ? Number(m[2]) : null } : null;
+  });
+  if (lidas.some(item => !item)) return [];
+  for (let i = lidas.length - 1; i >= 0; i -= 1) if (lidas[i].dv === null) lidas[i].dv = lidas[i + 1] ? lidas[i + 1].dv : null;
+  return lidas.filter(item => item.dv);
+}
+// A linha da tabela [2d6, nome, efeito, correção, tratamento] → o que trata.
+const tratamentoDaLesao = linha => ({ correcao: opcoesDeTratamento(linha[3]), tratamento: opcoesDeTratamento(linha[4]), deVez: /correção rápida resolve de vez/i.test(linha[4] || '') });
+// As Ações usadas no turno: [{ nome, arma?, cdt? }]. Os ataques com a mesma arma de CDT 2 contam uma Ação a cada dois.
+function acoesUsadas(lista) {
+  let outras = 0;
+  const ataques = new Map();
+  for (const item of lista || []) {
+    if (item && item.arma) { const antes = ataques.get(item.arma) || { n: 0, cdt: Math.max(1, Number(item.cdt) || 1) }; ataques.set(item.arma, { ...antes, n: antes.n + 1 }); } else outras += 1;
+  }
+  return outras + [...ataques.values()].reduce((soma, a) => soma + Math.ceil(a.n / a.cdt), 0);
 }
 
 // As lesões que as armas de 2077 causam em quem atira (o nome do livro → o da tabela da wiki).
@@ -484,6 +544,7 @@ module.exports = {
   classeDaArma, ehCorpoACorpo, ehExplosivo, autofogoDe, modosDaArma, dvPelaDistancia, podeEsquivar, opcoesDeDefesa, escolhaPadrao, acertou,
   multiplicadorDeAutofogo, lerDados, danoDeBriga, contaDoDano, sobreviveu, spDaFicha, descreverAtaque,
   temSegundaChance, balasDoAtaque, formulaDoDano, cargaValida, naFrente,
+  COBERTURAS, hpDaCobertura, coberturaProtege, danoNaCobertura, PERICIAS_MEDICAS, opcoesDeTratamento, tratamentoDaLesao, acoesUsadas,
   PERIGOS, fogoMaior, dadosDaQueda, metrosCorrendo, metrosAndando, reconhecido, LONGE_DA_LUNETA, bonusDeLuneta,
   PERIGOS_QUE_FICAM, MUNICOES, municaoDoTipo, DURACAO_DO_EFEITO, FOGO_POR_TURNO, INTELIGENTE, EFEITOS, resistiu, podeRepetirComInteligente, fimDoEfeito, efeitoAcabou, hpDaBorracha,
   GOLPES, ehModoCorpo, ARMA_BRANCA, deArremesso, AGARRAO, ALCANCE_ARREMESSO, venceuResistido, danoDoAgarrao, vezesEstrangulando, escudoBloqueia, DUAS_MAOS, maosDaArma,

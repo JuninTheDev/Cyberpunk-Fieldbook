@@ -367,3 +367,28 @@ test('Carnage sem BODY 10 rompe o músculo de quem atira; o ferrolho da Grad tra
   assert.equal((await a.m.op('arma.ferrolho', { token: a.atirador, arma: 'g' }, a.ana.cookie)).status, 200);
   assert.equal((await a.m.op('ataque', { atacante: a.atirador, arma: 'g', modo: 'tiro', alvo: capanga }, a.ana.cookie)).status, 200, 'manejou: atira de novo');
 });
+
+test('Tech: o tiro carregado atravessa a cobertura fina, não a grossa (a onda 3 das regras de combate)', async t => {
+  const a = await arena(t, solo('Tech', [item('w', 'armas-2077:arasaka-jke-x2-kenshin', 'equipado', 'am'), item('am', 'core_ammo:medium-pistol-basic', 'carregando')]));
+  const capanga = await a.npc(950, 150);
+  await a.m.op('cobertura', { token: capanga, material: 'madeira', espessura: 'fina' });
+  await a.m.op('arma.carregar', { token: a.atirador, arma: 'w' }, a.ana.cookie);
+  // 23 contra DV 20. Dano 2d6 = 10 contra metade do SP 7 (4): passam 6, pela madeira fina.
+  a.m.fila.push(8, 5, 5);
+  await a.m.op('ataque', { atacante: a.atirador, arma: 'w', modo: 'tiro', alvo: capanga }, a.ana.cookie);
+  let alvo = await a.token(capanga);
+  assert.deepEqual([alvo.hp.atual, alvo.cobertura.hp], [29, 5], 'atravessou');
+  // O concreto grosso segura os 10.
+  await a.m.op('cobertura', { token: capanga, material: 'concreto', espessura: 'grossa' });
+  await a.m.op('arma.carregar', { token: a.atirador, arma: 'w' }, a.ana.cookie);
+  a.m.fila.push(8, 5, 5);
+  await a.m.op('ataque', { atacante: a.atirador, arma: 'w', modo: 'tiro', alvo: capanga }, a.ana.cookie);
+  alvo = await a.token(capanga);
+  assert.deepEqual([alvo.hp.atual, alvo.cobertura.hp], [29, 15], 'a grossa segurou');
+  // Sem a carga, nem a fina deixa passar.
+  await a.m.op('cobertura', { token: capanga, material: 'madeira', espessura: 'fina' });
+  a.m.fila.push(8, 2, 2);
+  await a.m.op('ataque', { atacante: a.atirador, arma: 'w', modo: 'tiro', alvo: capanga }, a.ana.cookie);
+  alvo = await a.token(capanga);
+  assert.deepEqual([alvo.hp.atual, alvo.cobertura.hp], [29, 1]);
+});
