@@ -400,6 +400,8 @@
     const token = M.tokenEm(mundo);
     if (token) {
       if (!S.selecionados.has(token.id)) M.selecionar(token.id); else escolher([...S.selecionados], token.id);
+      // Um token: o HUD em volta dele, como o botão direito do Foundry (o menu fica no ⋯ do HUD). Vários: o menu.
+      if (S.selecionados.size < 2 && M.abrirHud) { M.abrirHud(token.id); return; }
       abrirMenuDoToken(onde);
       return;
     }

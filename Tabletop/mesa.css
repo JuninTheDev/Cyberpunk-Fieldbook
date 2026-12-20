@@ -241,20 +241,29 @@ body.barra-recolhida .zoom { right: calc(var(--barra) + 344px); }
 /* O cartão do token escolhido, na aba Token da barra. */
 .cartao { display: grid; gap: 10px; padding-top: 10px; border-top: 3px solid var(--cor, var(--c)); }
 /* O HUD do token escolhido, junto dele no mapa (como o Token HUD do Foundry): o nome, o HP e as ações. Some no arrasto. */
-.hud { position: absolute; left: 0; top: 0; z-index: 3; display: grid; gap: 6px; padding: 6px; background: var(--m-vidro); backdrop-filter: var(--m-desfoque); box-shadow: var(--m-sombra-peca); border: 1px solid transparent; border-top: 2px solid var(--cor, var(--c)); }
+/* O HUD do token, como o Token HUD do Foundry 14: a caixa do tamanho do token (que deixa o clique passar), as colunas de
+   quadrados de 35 px dos lados (à esquerda, o que o token faz; à direita, o estado dele), o nome em cima e o HP embaixo,
+   no fundo e na borda do tema do sistema (o amarelo no hover e no que está ligado). */
+.hud { position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none;
+  --hud-fundo: rgba(11, 11, 16, .86); --hud-linha: #3a3a4a; --hud-icone: rgba(255, 255, 255, .72); }
 .hud.arrastando { visibility: hidden; }
-.hud-topo { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
-.hud-topo b { font: 700 12px var(--ui); text-transform: uppercase; letter-spacing: .04em; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.hud-col { position: absolute; top: 0; display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+.hud-esquerda { right: calc(100% + 8px); align-items: flex-end; }
+.hud-direita { left: calc(100% + 8px); align-items: flex-start; }
+.hud-col button { width: 35px; height: 35px; display: grid; place-items: center; padding: 0; background: var(--hud-fundo); border: 1px solid var(--hud-linha); border-radius: 4px; color: var(--hud-icone); box-shadow: 0 0 10px rgba(0, 0, 0, .7); cursor: pointer; }
+.hud-col button:hover, .hud-col button:focus-visible { background: #14141c; border-color: #fcee09; color: #fcee09; outline: none; }
+.hud-col button.ativo { background: #14141c; border-color: #fcee09; color: #fcee09; }
+.hud-col button.perigo { border-color: #ff2a4a; color: #ff2a4a; }
+.hud-meio { position: absolute; inset: 0; pointer-events: none; }
+.hud-topo, .hud-baixo { position: absolute; left: 50%; transform: translateX(-50%); pointer-events: auto; }
+.hud-topo { bottom: calc(100% + 8px); display: flex; align-items: center; gap: 8px; max-width: 260px; padding: 3px 10px; background: var(--hud-fundo); border: 1px solid var(--hud-linha); border-top: 2px solid var(--cor, #fcee09); border-radius: 4px; box-shadow: 0 0 10px rgba(0, 0, 0, .7); white-space: nowrap; }
+.hud-topo b { font: 700 14px Rajdhani, Oxanium, sans-serif; text-transform: uppercase; letter-spacing: .06em; overflow: hidden; text-overflow: ellipsis; }
 .hud-topo .estado { font-size: 11px; }
-.hud-hp { display: flex; align-items: center; gap: 2px; margin-left: auto; font: 12px var(--lbl); color: var(--mu); }
-.hud-hp button { width: 26px; height: 26px; padding: 0; background: var(--w); border: 1px solid var(--l); color: var(--tx); cursor: pointer; }
-.hud-hp button:hover { border-color: var(--c); color: var(--c); }
-.hud-hp input { width: 44px; padding: 3px 2px; text-align: center; font: 13px var(--lbl); }
-.hud-acoes { display: flex; gap: 4px; }
-.hud-acoes button { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; background: var(--w); border: 1px solid var(--l); color: var(--tx); cursor: pointer; }
-.hud-acoes button:hover { border-color: var(--c); color: var(--c); }
-.hud-acoes button.ativo { border-color: var(--y); color: var(--y); }
-.hud-acoes button.perigo { border-color: var(--r); color: var(--r); }
+.hud-baixo { top: calc(100% + 8px); display: grid; justify-items: center; gap: 6px; }
+.hud-hp { display: flex; align-items: center; justify-content: center; gap: 2px; height: 35px; min-width: 96px; padding: 0 8px; background: var(--hud-fundo); border: 1px solid var(--hud-linha); border-radius: 4px; box-shadow: 0 0 10px rgba(0, 0, 0, .7); font: 13px 'Share Tech Mono', Consolas, monospace; color: #8a8d99; white-space: nowrap; }
+.hud-hp b { font: 700 18px Rajdhani, Oxanium, sans-serif; color: #e8e6d9; }
+.hud-hp input { width: 46px; padding: 0; background: none; border: 0; text-align: right; font: 700 18px Rajdhani, Oxanium, sans-serif; color: #e8e6d9; }
+.hud-hp input:focus { outline: 1px solid #02d7f2; }
 .hud svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .cartao-topo { display: flex; gap: 10px; align-items: center; }
 .cartao-topo .avatar { width: 44px; height: 44px; flex: none; }
@@ -579,8 +588,7 @@ body.barra-recolhida .abas-recolher svg { transform: rotate(180deg); }
   .aba-nome { position: static; width: auto; height: auto; clip: auto; font: 10px var(--lbl); text-transform: uppercase; letter-spacing: .04em; }
   .abas svg { width: 18px; height: 18px; }
   .nota-janela { left: 8px; right: 8px; top: 60px; width: auto; transform: none; max-height: calc(100% - 120px); }
-  .hud-acoes button { width: 40px; height: 40px; }
-  .hud-hp button { width: 32px; height: 32px; }
+  .hud-col button { width: 40px; height: 40px; }
   .ferramentas { left: 8px; top: 60px; }
   .ferramentas button { width: 44px; min-height: 44px; }
   .nevoa-opcoes { left: 60px; top: 60px; right: 8px; }

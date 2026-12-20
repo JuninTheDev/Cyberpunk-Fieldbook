@@ -126,3 +126,6 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
   `mesa-onda1` conferem.
 - **A barra lateral do Foundry (2026-12-20):** as abas em quadrados à esquerda do conteúdo, as pastas, as listas com o
   retrato quadrado e o chat com os cartões do sistema (só o estilo, no computador). O passo 6 da `mesa-janelas` confere.
+- **O HUD do token do Foundry (2026-12-20):** o botão direito no token abre o HUD em volta dele (as colunas dos lados, o
+  nome em cima e o HP embaixo), por cima do painel; o combate liga e desliga por ele; o Esc fecha o menu, depois o HUD.
+  O passo 7 da `mesa-janelas` confere.

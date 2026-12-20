@@ -8,6 +8,8 @@
 // - As janelas que já existiam (o Novo NPC) também se arrastam pelo título; no celular, a janela ocupa a tela.
 // - A barra como a do Foundry 14: as abas em quadrados à esquerda do conteúdo, a aberta em ciano, as pastas com o
 //   ícone (aberta e fechada), o chat com o cartão do sistema; recolhida, as abas ficam na beira da tela.
+// - O HUD do token como o do Foundry 14: o botão direito abre o HUD em volta do token, com as colunas dos lados, o nome
+//   em cima e o HP embaixo; a ficha, as condições, o combate, o HP e o Esc.
 // Servidor próprio (modo hospedado), pasta de dados só deste cenário; o mestre em localhost, a Ana em 127.0.0.1.
 const fs = require('fs');
 const os = require('os');
@@ -290,6 +292,68 @@ module.exports = async ({ edge, r }) => {
       await ate(edge, `!document.body.classList.contains('barra-recolhida')`);
       const ok = barra.esquerda && barra.largo === 34 && barra.raio === '4px' && barra.ativa === 'rgb(0, 255, 210)' && barra.outra !== barra.ativa && barra.pasta && barra.trocou && cartao && beira;
       return [ok, `${JSON.stringify(barra)} · cartão do chat ${cartao} · recolhida na beira ${beira}`];
+    });
+
+    // ---------------- 7. O HUD do token como o do Foundry 14 ----------------
+    await r.passo('o HUD como o do Foundry: o botão direito no token abre o HUD em volta dele (mesmo com o painel), as colunas dos lados, o nome em cima e o HP embaixo; a ficha, as condições, o combate que liga e desliga, o HP no campo e o Esc', async () => {
+      // Sem as janelas por cima do mapa, e o capanga no meio da tela.
+      await edge.evaluate(`(() => { for (const chave of Mesa.janelas.chaves()) Mesa.janelas.fechar(chave); Mesa.selecionar(null); const t = Mesa.S.tokens.get(${js(tCapanga)}); Mesa.centrarEm({ x: t.x, y: t.y }); return true; })()`);
+      await esperar(600);
+      const ponto = await edge.evaluate(`(() => { const t = Mesa.S.tokens.get(${js(tCapanga)}); const c = document.querySelector('#tela').getBoundingClientRect(); return { x: Math.round(c.left + (t.vx - Mesa.S.vista.x) * Mesa.S.vista.escala), y: Math.round(c.top + (t.vy - Mesa.S.vista.y) * Mesa.S.vista.escala) }; })()`);
+      await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: ponto.x, y: ponto.y });
+      await edge.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: ponto.x, y: ponto.y, button: 'right', buttons: 2, clickCount: 1 });
+      await edge.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: ponto.x, y: ponto.y, button: 'right', buttons: 0, clickCount: 1 });
+      const abriu = await ate(edge, `!document.querySelector('#hud').hidden && document.querySelector('#hud').dataset.token === ${js(tCapanga)} && document.querySelector('#menu-token, .menu-token')?.hidden !== false`);
+      await esperar(200);
+      const forma = await edge.evaluate(`(() => {
+        const caixa = seletor => { const el = document.querySelector(seletor); if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
+        const hud = caixa('#hud'), esq = caixa('#hud .hud-esquerda'), dir = caixa('#hud .hud-direita'), topo = caixa('#hud .hud-topo'), baixo = caixa('#hud .hud-baixo');
+        const botao = getComputedStyle(document.querySelector('#hud .hud-col button'));
+        const centro = hud && { x: (hud.l + hud.r) / 2, y: (hud.t + hud.b) / 2 };
+        return {
+          noToken: !!centro && Math.abs(centro.x - ${ponto.x}) <= 6 && Math.abs(centro.y - ${ponto.y}) <= 6,
+          centro: centro && [Math.round(centro.x), Math.round(centro.y), ${ponto.x}, ${ponto.y}],
+          lados: !!(esq && dir) && esq.r <= hud.l - 6 && dir.l >= hud.r + 6,
+          cimaBaixo: !!(topo && baixo) && topo.b <= hud.t - 6 && baixo.t >= hud.b + 6,
+          nome: document.querySelector('#hud .hud-topo b')?.textContent || '',
+          hp: !!document.querySelector('#hud .hud-baixo [data-hud-hp]'),
+          botao: [botao.width, botao.borderTopLeftRadius].join(' '),
+          esquerda: [...document.querySelectorAll('#hud .hud-esquerda button')].map(b => b.dataset.cartao || b.dataset.luta || b.dataset.gesto),
+          direita: [...document.querySelectorAll('#hud .hud-direita button')].map(b => b.dataset.cartao || b.dataset.luta || b.dataset.gesto),
+          painel: !!document.querySelector('#painel-tatico .pt-grade-stats'),
+          // Por cima do painel e do mapa: o ponto do meio de cada botão é o próprio botão.
+          alcanca: [...document.querySelectorAll('#hud button')].every(b => { const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && b.contains(e); })
+        };
+      })()`);
+      await edge.shot('hud');
+      // A ficha do NPC pelo HUD.
+      await clicar(edge, '#hud [data-cartao="abrir-ficha"]');
+      const ficha = await ate(edge, `!!document.querySelector(${js(`.janela[data-chave="npc:${tCapanga}"]`)})`);
+      await edge.evaluate(`(() => { for (const chave of Mesa.janelas.chaves()) Mesa.janelas.fechar(chave); return true; })()`);
+      // As condições abrem o menu delas, ao lado do botão.
+      await clicar(edge, '#hud [data-gesto="condicoes"]');
+      const condicoes = await ate(edge, `(() => { const m = document.querySelector('.menu-token'); return !!m && !m.hidden && /Condições/.test(m.textContent); })()`);
+      // O Esc com o foco no menu (como a pessoa aperta; o teclar tira o foco antes, e isso já fecha o menu).
+      await edge.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await edge.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      // O Esc fecha uma coisa só: o menu; o HUD continua.
+      const soOMenu = await ate(edge, `document.querySelector('.menu-token').hidden && !document.querySelector('#hud').hidden`);
+      // O combate liga (começa um, só com ele) e desliga.
+      await clicar(edge, '#hud [data-cartao="combate"]');
+      const entrou = await ate(edge, `!!Mesa.S.combate && Mesa.S.combate.ordem.some(item => item.token === ${js(tCapanga)}) && !!document.querySelector('#hud [data-cartao="sair-combate"].ativo')`);
+      await clicar(edge, '#hud [data-cartao="sair-combate"]');
+      const saiu = await ate(edge, `!(Mesa.S.combate && Mesa.S.combate.ordem.some(item => item.token === ${js(tCapanga)})) && !!document.querySelector('#hud [data-cartao="combate"]')`);
+      // O HP no campo de baixo, como a barra do Foundry: "+1" soma.
+      const hpAntes = await edge.evaluate(`Mesa.S.tokens.get(${js(tCapanga)}).hp.atual`);
+      await edge.evaluate(`(() => { const campo = document.querySelector('#hud [data-hud-hp]'); campo.value = '+1'; campo.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+      const hp = await ate(edge, `Mesa.S.tokens.get(${js(tCapanga)}).hp.atual === ${hpAntes + 1}`);
+      // O Esc fecha o HUD (o painel continua mostrando o token).
+      await teclar(edge, 'Escape', 'Escape');
+      const fechou = await ate(edge, `document.querySelector('#hud').hidden && Mesa.S.selecionado === ${js(tCapanga)}`);
+      const ok = abriu && forma.noToken && forma.lados && forma.cimaBaixo && /Guarda-costas/i.test(forma.nome) && forma.hp && forma.botao === '35px 4px' && forma.alcanca
+        && forma.esquerda.includes('abrir-ficha') && forma.esquerda.includes('atacar') && forma.direita.includes('esconder') && forma.direita.includes('condicoes')
+        && ficha && condicoes && soOMenu && entrou && saiu && hp && fechou;
+      return [ok, `abriu ${abriu} · ficha ${ficha} · condições ${condicoes} · Esc no menu ${soOMenu} · combate ${entrou}/${saiu} · HP ${hp} · Esc ${fechou} · ${JSON.stringify(forma)}`];
     });
   } finally {
     if (edgeAna) await edgeAna.fechar();

@@ -207,7 +207,7 @@
     });
     on('nota.aberta', data => abrirNota(data));
     on('visao.esquecer', data => { if (S.cena && data.cena === S.cena.id) esquecerExplorado(); });
-    on('combate', data => { S.combate = data; renderCombate(); renderVez(); renderPainelTatico(); redesenhar(); });
+    on('combate', data => { S.combate = data; renderCombate(); renderVez(); renderPainelTatico(); renderHud(); redesenhar(); });
     on('registro', data => { S.registro.push(data); if (S.registro.length > 200) S.registro.shift(); adicionarRegistro(data); });
     on('registro.troca', trocarRegistro);
     on('defesa', data => { if (!S.defesas.some(item => item.ataque === data.ataque && item.alvo === data.alvo)) S.defesas.push(data); renderDefesas(); });
@@ -2276,6 +2276,7 @@
       if (!$('#menu').hidden) return menuAberto(false);
       if (S.notaAberta || !$('#nota-janela').hidden) return fecharNota();
       if (janelas.fecharDaFrente()) return;
+      if (S.hudAberto) { S.hudAberto = null; renderHud(); return; }
       if (S.escolhendoAlvo) return escolherAlvoNoMapa(false);
       if (S.notaSel) { S.notaSel = null; renderNotaOpcoes(); redesenhar(); return; }
       if (S.pontoSel) { S.pontoSel = null; renderPontoOpcoes(); redesenhar(); return; }
@@ -2572,6 +2573,7 @@
     cerebro: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a3 3 0 0 0-5.7-1.2A3.5 3.5 0 0 0 4 10a3.5 3.5 0 0 0 1 6.5A3.5 3.5 0 0 0 12 19zM12 5a3 3 0 0 1 5.7-1.2A3.5 3.5 0 0 1 20 10a3.5 3.5 0 0 1-1 6.5A3.5 3.5 0 0 1 12 19z"/></svg>',
     estrela: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>',
     raio: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
+    condicoes: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><path d="M12 8v5M12 16h.01" stroke-width="2.4"/></svg>',
     pessoa: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21c1-4.5 4-6 8-6s7 1.5 8 6"/></svg>',
     lista: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11"/></svg>',
     // As do Painel Tático.
@@ -2584,39 +2586,52 @@
   function renderHud() {
     const hud = $('#hud');
     const token = S.selecionado && S.tokens.get(S.selecionado);
-    // Sem token, ou o Painel Tático aberto mostrando ele: o HUD não aparece.
-    if (!token || painelMostra(token.id)) { hud.hidden = true; hud.dataset.token = ''; return; }
+    if (S.hudAberto && S.hudAberto !== S.selecionado) S.hudAberto = null;
+    // Sem token, ou o Painel Tático aberto mostrando ele: o HUD não aparece (o botão direito no token abre assim mesmo,
+    // como o HUD do Foundry, que convive com o painel).
+    if (!token || (painelMostra(token.id) && S.hudAberto !== token.id)) { hud.hidden = true; hud.dataset.token = ''; return; }
     // Digitando o HP no HUD: não troca o campo debaixo de quem digita.
     if (hud.dataset.token === token.id && hud.contains(document.activeElement) && document.activeElement.matches('input')) return;
     const meu = gm() || token.meu;
     const botao = (tipo, titulo, icone, classe = '') => `<button type="button" data-cartao="${tipo}" class="${classe}" title="${esc(titulo)}" aria-label="${esc(titulo)}">${ICONE[icone]}</button>`;
     const hp = !token.hp ? '' : meu
-      ? `<span class="hud-hp"><button type="button" data-hp="-1" aria-label="Tirar 1 de HP">−</button><input data-hud-hp type="text" inputmode="numeric" value="${token.hp.atual}" aria-label="HP: o número, ou −5 e +5 para somar" title="Escreva o HP, ou −5 e +5 para somar"><span>/${token.hp.max}</span><button type="button" data-hp="1" aria-label="Dar 1 de HP">+</button></span>`
-      : `<span class="hud-hp">${token.hp.atual}/${token.hp.max}</span>`;
+      ? `<label class="hud-hp" title="Escreva o HP, ou −5 e +5 para somar (como a barra do Foundry)"><input data-hud-hp type="text" inputmode="numeric" value="${token.hp.atual}" aria-label="HP: o número, ou −5 e +5 para somar"><span>/${token.hp.max}</span></label>`
+      : `<span class="hud-hp"><b>${token.hp.atual}</b><span>/${token.hp.max}</span></span>`;
     const acesa = Boolean(token.luz && (token.luz.claro || token.luz.penumbra));
-    const acoes = [];
-    if (meu && !token.morto) acoes.push(botao('atacar', 'Atacar', 'mira'));
+    // Como o Token HUD do Foundry: à esquerda, o que o token faz; à direita, o estado dele; em cima, o nome; embaixo, o HP.
+    const esquerda = [];
+    const direita = [];
+    const daFicha = token.personagem || (gm() && token.npc);
+    if (meu && daFicha) esquerda.push(botao('abrir-ficha', 'Abrir a ficha', 'pessoa'));
+    if (meu && !token.morto) esquerda.push(botao('atacar', 'Atacar', 'mira'));
     // A luta (M9b): o que urge no seu token (o resto fica no cartão).
     const daLuta = (acao, titulo, icone) => `<button type="button" data-luta="${acao}" class="ativo" title="${esc(titulo)}" aria-label="${esc(titulo)}">${ICONE[icone]}</button>`;
-    if (meu && !token.morto && !token.inconsciente && token.caido) acoes.push(daLuta('levantar', 'Levantar-se (uma Ação)', 'levantar'));
-    if (meu && !token.morto && !token.inconsciente && token.agarrao && token.agarrao.papel === 'agarrado') acoes.push(daLuta('escapar', 'Escapar do agarrão (uma Ação)', 'corrente'));
-    if (meu) acoes.push(botao('rolar', 'Rolar um teste', 'dado'));
-    if (meu) acoes.push(botao('lanterna', acesa ? 'Apagar a luz' : 'Acender a lanterna', 'lanterna', acesa ? 'ativo' : ''));
-    if (meu && token.hp && token.hp.atual < 1 && !token.morto) acoes.push(botao('deathsave', 'Death Save', 'caveira', 'perigo'));
+    if (meu && !token.morto && !token.inconsciente && token.caido) esquerda.push(daLuta('levantar', 'Levantar-se (uma Ação)', 'levantar'));
+    if (meu && !token.morto && !token.inconsciente && token.agarrao && token.agarrao.papel === 'agarrado') esquerda.push(daLuta('escapar', 'Escapar do agarrão (uma Ação)', 'corrente'));
+    if (meu) esquerda.push(botao('rolar', 'Rolar um teste', 'dado'));
+    if (meu && token.hp && token.hp.atual < 1 && !token.morto) esquerda.push(botao('deathsave', 'Death Save', 'caveira', 'perigo'));
+    esquerda.push(botao('abrir', 'Abrir o cartão: armas, munição, ataque e aparência', 'cartao'));
     if (gm()) {
-      acoes.push(botao('esconder', token.escondido ? 'Mostrar aos jogadores' : 'Esconder dos jogadores', token.escondido ? 'olhoFechado' : 'olho', token.escondido ? 'ativo' : ''));
-      if (S.combate && !S.combate.ordem.some(item => item.token === token.id)) acoes.push(botao('combate', 'Pôr no combate', 'espadas'));
+      direita.push(botao('esconder', token.escondido ? 'Mostrar aos jogadores' : 'Esconder dos jogadores', token.escondido ? 'olhoFechado' : 'olho', token.escondido ? 'ativo' : ''));
+      direita.push(`<button type="button" data-gesto="condicoes" title="Condições" aria-label="Condições" aria-haspopup="menu">${ICONE.condicoes}</button>`);
+      const noCombate = Boolean(S.combate && S.combate.ordem.some(item => item.token === token.id));
+      direita.push(noCombate ? botao('sair-combate', 'Tirar do combate', 'espadas', 'ativo') : botao('combate', S.combate ? 'Pôr no combate' : 'Começar um combate', 'espadas'));
     }
-    acoes.push(botao('abrir', 'Abrir o cartão: armas, munição, ataque e aparência', 'cartao'));
+    if (meu) direita.push(botao('lanterna', acesa ? 'Apagar a luz' : 'Acender a lanterna', 'lanterna', acesa ? 'ativo' : ''));
     const doModulo = ganchos.hud ? ganchos.hud(token) : { acoes: '', linha: '' };
-    hud.innerHTML = `<div class="hud-topo"><b>${esc(token.nome)}</b>${token.estado && token.estado !== 'Sem ferimentos' ? `<small class="estado ${woundClass(token.estado)}">${esc(token.estado)}</small>` : ''}${hp}</div><div class="hud-acoes">${acoes.join('')}${doModulo.acoes}</div>${doModulo.linha}`;
+    hud.innerHTML = `<div class="hud-col hud-esquerda">${esquerda.join('')}</div>
+      <div class="hud-meio"><div class="hud-topo"><b>${esc(token.nome)}</b>${token.estado && token.estado !== 'Sem ferimentos' ? `<small class="estado ${woundClass(token.estado)}">${esc(token.estado)}</small>` : ''}</div>
+        <div class="hud-baixo">${hp}${doModulo.linha}</div></div>
+      <div class="hud-col hud-direita">${direita.join('')}${doModulo.acoes}</div>`;
     hud.style.setProperty('--cor', token.cor);
     hud.dataset.token = token.id;
     hud.hidden = false;
     S.hudPos = null;
     posicionarHud();
   }
-  // Embaixo do token (em cima, se não couber), sempre dentro da área livre do mapa. Chamado a cada quadro desenhado.
+  // Em volta do token, como o do Foundry: a caixa do tamanho do token (96 px no mínimo, para o HP caber entre as colunas),
+  // as colunas dos lados, o nome em cima e o HP embaixo. Por cima do painel; perto da beira do mapa (das ferramentas e da
+  // barra, dos lados), a caixa desliza para o HUD inteiro caber. Chamado a cada quadro desenhado.
   function posicionarHud() {
     const hud = $('#hud');
     if (hud.hidden) return;
@@ -2624,21 +2639,28 @@
     if (!token) return;
     hud.classList.toggle('arrastando', Boolean(S.arrasto && S.arrasto.token === token.id));
     const escala = S.vista.escala;
-    const raio = raioDe(token) * escala;
+    const lado = Math.round(Math.max(raioDe(token) * escala * 2, 96));
     const x = (token.vx - S.vista.x) * escala;
     const y = (token.vy - S.vista.y) * escala;
     const livre = areaLivre();
-    const largura = hud.offsetWidth;
-    const altura = hud.offsetHeight;
-    // Abaixo do nome do token (o rótulo que o mapa desenha embaixo dele).
-    let topo = y + raio + 30;
-    if (topo + altura > livre.y1 - 4) topo = y - raio - 8 - altura;
-    const esquerda = Math.round(Math.min(Math.max(x - largura / 2, livre.x0 + 4), livre.x1 - largura - 4));
-    topo = Math.round(Math.min(Math.max(topo, livre.y0 + 4), livre.y1 - altura - 4));
-    const posicao = `${esquerda},${topo}`;
+    const coluna = 35 + 8;
+    const cima = ($('#hud .hud-topo') || {}).offsetHeight || 0;
+    const baixo = ($('#hud .hud-baixo') || {}).offsetHeight || 0;
+    const esquerda = Math.round(Math.min(Math.max(x - lado / 2, livre.x0 + coluna + 4), livre.x1 - coluna - 4 - lado));
+    const topo = Math.round(Math.min(Math.max(y - lado / 2, livre.y0 + cima + 10), (canvas.clientHeight || 600) - baixo - 10 - lado));
+    const posicao = `${esquerda},${topo},${lado}`;
     if (posicao === S.hudPos) return;
     S.hudPos = posicao;
+    hud.style.width = `${lado}px`;
+    hud.style.height = `${lado}px`;
     hud.style.transform = `translate(${esquerda}px, ${topo}px)`;
+  }
+  // O botão direito no token (o mouse): o HUD em volta dele, mesmo com o painel aberto mostrando o mesmo token.
+  function abrirHud(id) {
+    if (!S.tokens.has(id)) return;
+    if (S.selecionado !== id) selecionar(id);
+    S.hudAberto = id;
+    renderHud();
   }
   // O cartão do token na barra (no celular, a folha de baixo).
   function abrirCartaoNaBarra() {
@@ -2978,7 +3000,9 @@
     if (tipo === 'deathsave') op('deathsave', { token: token.id }).catch(() => {});
     if (tipo === 'esconder') op('token.editar', { token: token.id, escondido: !token.escondido }).catch(() => {});
     if (tipo === 'ficha') op('token.ficha', { token: token.id }).then(() => aviso('Token atualizado com a ficha de agora.')).catch(() => {});
-    if (tipo === 'combate') op('combate.adicionar', { token: token.id }).catch(() => {});
+    if (tipo === 'combate') (S.combate ? op('combate.adicionar', { token: token.id }) : op('tokens.combate', { tokens: [token.id] })).catch(() => {});
+    if (tipo === 'sair-combate') op('tokens.combate', { tokens: [token.id], dentro: false }).catch(() => {});
+    if (tipo === 'abrir-ficha' && ganchos.abrirFicha) ganchos.abrirFicha(token);
     if (tipo === 'embarcar') op('veiculo.embarcar', { token: token.id, veiculo: acao.dataset.veiculo }).catch(() => {});
     if (tipo === 'descer') op('veiculo.descer', { token: acao.dataset.ocupante || token.id }).catch(() => {});
     if (tipo === 'motorista') op('veiculo.motorista', { token: acao.dataset.ocupante || token.id }).catch(() => {});
@@ -6345,7 +6369,7 @@
     ao, extras, alvo: fn => alvos.push(fn), renderFichas, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
     // O som desta aba (a prova das duas abas confere qual toca).
     somDaAba: () => ({ calado: Boolean(tocador && tocador.calado), tem: temSom(), dona: (donaDoSom() || {}).nome || null, outras: SOM.outras.size, ganho: tocador ? tocador.estado('musica').ganho : null }),
-    janelas, abrirFichaJanela, abrirNpcFicha, abrirItemJanela,
+    janelas, abrirFichaJanela, abrirNpcFicha, abrirItemJanela, abrirHud,
     abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, obstaculo, verComo
   };
   window.mesaVerComo.ligar(window.Mesa);

@@ -227,6 +227,12 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     4. as listas com o retrato quadrado e as linhas separadas;
     5. o chat com o cartão do sistema: a linha de cima na cor de quem rolou, o topo em letra de dados, a rolagem em maiúsculas e o total grande em vermelho.
     - **Testado:** a suíte da mesa (186), as provas da mesa (o passo novo da `mesa-janelas`) e 6 mutações que caem (42 no executor das janelas).
+  - [x] **O HUD do token do Foundry** (branch `kouart/mesa-hud-foundry`, o pedido de 2026-12-20, depois da barra):
+    1. o HUD em volta do token, como o Token HUD do Foundry 14: a caixa do token (96 px no mínimo), à esquerda o que o token faz (a ficha, atacar, levantar, escapar, rolar, o Death Save, o cartão), à direita o estado dele (esconder, as condições, o combate que liga e desliga, a lanterna, o ⋯), o nome em cima e o HP embaixo (o campo, como a barra do Foundry: o número, ou +5 e −5); quadrados de 35 px com o canto de 4 px, no tema do sistema;
+    2. o botão direito do mouse no token abre o HUD, mesmo com o painel mostrando o mesmo token (o HUD fica por cima do painel); vários tokens escolhidos e o toque longo continuam com o menu, que também fica no ⋯ do HUD;
+    3. o combate pelo HUD começa um combate quando não há; o HUD se redesenha quando o combate muda;
+    4. o Esc fecha uma coisa só: primeiro o menu do token, depois o HUD, depois a escolha do token.
+    - **Testado:** a suíte da mesa (186), as provas da mesa (o passo 7 novo da `mesa-janelas`, com o botão direito de verdade) e 13 mutações que caem.
   - **Fora:** várias mesas dentro da mesma campanha (a onda 5 do relatório), pela escolha do usuário.
 
 ## Fase 2: o que os módulos fazem hoje
