@@ -417,9 +417,9 @@
   };
   ganchos.segurar = (event, token, mundo) => {
     if (event.pointerType === 'mouse') return false;
-    // O dedo ainda está na tela: o menu abre quando ele sai, para não apertar uma linha sem querer. No vazio, o menu do mapa
-    // (o ping é a primeira linha).
-    canvas.addEventListener('pointerup', () => setTimeout(() => (token ? abrirMenuDoToken({ x: event.clientX, y: event.clientY }) : ganchos.menu(event, mundo)), 0), { once: true });
+    // O dedo ainda está na tela: o HUD (ou o menu, com vários tokens) abre quando ele sai, para não apertar um botão sem
+    // querer; é o botão direito do toque. No vazio, o menu do mapa (o ping é a primeira linha).
+    canvas.addEventListener('pointerup', () => setTimeout(() => (!token ? ganchos.menu(event, mundo) : S.selecionados.size < 2 && M.abrirHud ? M.abrirHud(token.id) : abrirMenuDoToken({ x: event.clientX, y: event.clientY })), 0), { once: true });
     if (navigator.vibrate) navigator.vibrate(15);
     return true;
   };

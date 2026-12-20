@@ -129,3 +129,5 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
 - **O HUD do token do Foundry (2026-12-20):** o botão direito no token abre o HUD em volta dele (as colunas dos lados, o
   nome em cima e o HP embaixo), por cima do painel; o combate liga e desliga por ele; o Esc fecha o menu, depois o HUD.
   O passo 7 da `mesa-janelas` confere.
+- **O HUD só no botão direito (2026-12-20):** o clique esquerdo só escolhe o token e abre o painel dele, mesmo recolhido;
+  o HUD fica para o botão direito (no toque, segurar o dedo). O passo 8 da `mesa-janelas` confere.

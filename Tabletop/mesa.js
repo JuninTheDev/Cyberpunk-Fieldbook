@@ -1991,7 +1991,10 @@
     const token = tokenEm(mundo);
     const alvo = alvoEm(mundo);
     if (token) {
+      // O clique esquerdo só escolhe o token (o teclado move) e abre o painel dele embaixo; o HUD é do botão direito.
+      if (S.hudAberto) { S.hudAberto = null; renderHud(); }
       if (!(ganchos.apertarToken && ganchos.apertarToken(token, event))) selecionar(token.id);
+      if (!celular() && store.get('painel:recolhido') === '1' && token.tipo !== 'livre' && (gm() || token.meu)) painelAberto(true);
       gesto = { tipo: 'token-talvez', alvo, token: token.id, inicio: tela, pode: podeMover(token), desloc: { x: mundo.x - token.vx, y: mundo.y - token.vy }, origem: { x: token.x, y: token.y } };
     } else {
       // Sem token: o clique (sem arrastar) num ponto de acesso conecta; num alfinete, abre a nota.
@@ -2589,7 +2592,8 @@
     if (S.hudAberto && S.hudAberto !== S.selecionado) S.hudAberto = null;
     // Sem token, ou o Painel Tático aberto mostrando ele: o HUD não aparece (o botão direito no token abre assim mesmo,
     // como o HUD do Foundry, que convive com o painel).
-    if (!token || (painelMostra(token.id) && S.hudAberto !== token.id)) { hud.hidden = true; hud.dataset.token = ''; return; }
+    // Só pelo botão direito (ou o dedo segurado), como no Foundry: o clique esquerdo só escolhe o token e abre o painel.
+    if (!token || S.hudAberto !== token.id) { hud.hidden = true; hud.dataset.token = ''; return; }
     // Digitando o HP no HUD: não troca o campo debaixo de quem digita.
     if (hud.dataset.token === token.id && hud.contains(document.activeElement) && document.activeElement.matches('input')) return;
     const meu = gm() || token.meu;
@@ -4722,7 +4726,7 @@
   // barra; o DMG, só do mestre, rola o dano solto: o ataque já rola o dele), a iniciativa, o fim do turno, as perícias
   // (★ favoritas na barra) e o equipamento. Mostra o token fixado, o escolhido (o seu; o mestre, qualquer um) ou, sem
   // nenhum, o personagem do jogador. Shift+H recolhe e abre (o H também, menos para o mestre com um token escolhido); no celular,
-  // fica recolhido (um toque abre a ficha na folha de baixo). Aberto, o HUD junto do token some (o painel faz o mesmo).
+  // fica recolhido (um toque abre a ficha na folha de baixo). O clique esquerdo no token abre o painel; o HUD é do botão direito.
   const ESTADO_CSS = { notWounded: 'ok', lightlyWounded: 'leve', seriouslyWounded: 'grave', mortallyWounded: 'mortal', dead: 'morto' };
   const STATS_DO_PAINEL = ['INT', 'REF', 'DEX', 'TECH', 'COOL', 'WILL', 'LUCK', 'MOVE', 'BODY', 'EMP'];
   const NOME_DO_USO_CURTO = { equipado: 'Equipado', carregando: 'Carregado', guardado: 'Guardado' };

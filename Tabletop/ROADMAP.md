@@ -233,6 +233,11 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     3. o combate pelo HUD começa um combate quando não há; o HUD se redesenha quando o combate muda;
     4. o Esc fecha uma coisa só: primeiro o menu do token, depois o HUD, depois a escolha do token.
     - **Testado:** a suíte da mesa (186), as provas da mesa (o passo 7 novo da `mesa-janelas`, com o botão direito de verdade) e 13 mutações que caem.
+  - [x] **O HUD só no botão direito** (branch `kouart/mesa-hud-direito`, o pedido de 2026-12-20, depois do HUD):
+    1. o clique esquerdo no token só escolhe o token (o teclado move) e abre o painel dele embaixo, mesmo recolhido; o HUD não aparece mais com o clique, nem quando o painel mostra outro token;
+    2. o clique esquerdo no token fecha o HUD aberto pelo botão direito;
+    3. no toque, segurar o dedo num token abre o HUD (o botão direito do toque); com vários tokens, o menu.
+    - **Testado:** as provas da mesa (o passo 8 novo da `mesa-janelas`, com os cliques e o toque de verdade) e 5 mutações que caem.
   - **Fora:** várias mesas dentro da mesma campanha (a onda 5 do relatório), pela escolha do usuário.
 
 ## Fase 2: o que os módulos fazem hoje

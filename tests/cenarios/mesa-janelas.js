@@ -10,6 +10,8 @@
 //   ícone (aberta e fechada), o chat com o cartão do sistema; recolhida, as abas ficam na beira da tela.
 // - O HUD do token como o do Foundry 14: o botão direito abre o HUD em volta do token, com as colunas dos lados, o nome
 //   em cima e o HP embaixo; a ficha, as condições, o combate, o HP e o Esc.
+// - O clique esquerdo só escolhe o token e abre o painel dele (mesmo recolhido), sem o HUD; o clique esquerdo fecha o HUD;
+//   no toque, segurar o dedo no token abre o HUD.
 // Servidor próprio (modo hospedado), pasta de dados só deste cenário; o mestre em localhost, a Ana em 127.0.0.1.
 const fs = require('fs');
 const os = require('os');
@@ -354,6 +356,51 @@ module.exports = async ({ edge, r }) => {
         && forma.esquerda.includes('abrir-ficha') && forma.esquerda.includes('atacar') && forma.direita.includes('esconder') && forma.direita.includes('condicoes')
         && ficha && condicoes && soOMenu && entrou && saiu && hp && fechou;
       return [ok, `abriu ${abriu} · ficha ${ficha} · condições ${condicoes} · Esc no menu ${soOMenu} · combate ${entrou}/${saiu} · HP ${hp} · Esc ${fechou} · ${JSON.stringify(forma)}`];
+    });
+
+    await r.passo('o clique esquerdo só escolhe o token, sem o HUD, e abre o painel dele embaixo, mesmo recolhido (e com o painel fixado em outro, o HUD não aparece); o clique esquerdo fecha o HUD do botão direito; no toque, segurar o dedo no token abre o HUD', async () => {
+      const pontoDe = id => edge.evaluate(`(() => { const t = Mesa.S.tokens.get(${js(id)}); const c = document.querySelector('#tela').getBoundingClientRect(); return { x: Math.round(c.left + (t.vx - Mesa.S.vista.x) * Mesa.S.vista.escala), y: Math.round(c.top + (t.vy - Mesa.S.vista.y) * Mesa.S.vista.escala) }; })()`);
+      const clique = async (ponto, botao) => {
+        const [button, buttons] = botao === 'direito' ? ['right', 2] : ['left', 1];
+        await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: ponto.x, y: ponto.y });
+        await edge.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: ponto.x, y: ponto.y, button, buttons, clickCount: 1 });
+        await edge.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: ponto.x, y: ponto.y, button, buttons: 0, clickCount: 1 });
+      };
+      const hudFechado = `document.querySelector('#hud').hidden`;
+      // O painel recolhido, mostrando o Vex (escolhido pelo código, sem o clique).
+      await edge.evaluate(`(() => { Mesa.store.set('painel:recolhido', '1'); Mesa.S.painel.fixo = null; Mesa.selecionar(null); Mesa.selecionar(${js(tVex)}); const t = Mesa.S.tokens.get(${js(tCapanga)}); Mesa.centrarEm({ x: t.x, y: t.y }); return true; })()`);
+      await esperar(600);
+      const recolhidoAntes = await ate(edge, `document.querySelector('#painel-tatico').classList.contains('pt-recolhido')`, 3000);
+      const ponto = await pontoDe(tCapanga);
+      await clique(ponto, 'esquerdo');
+      const escolheu = await ate(edge, `Mesa.S.selecionado === ${js(tCapanga)}`);
+      await esperar(400);
+      const esquerdo = await edge.evaluate(`({ hud: ${hudFechado}, recolhido: document.querySelector('#painel-tatico').classList.contains('pt-recolhido'), guardado: Mesa.store.get('painel:recolhido'), mostra: Mesa.S.painel.mostra === ${js(tCapanga)}, inteiro: !!document.querySelector('#painel-tatico .pt-grade-stats') })`);
+      // Com o painel fixado no Vex, o capanga escolhido continua sem o HUD.
+      await edge.evaluate(`(() => { Mesa.selecionar(null); Mesa.S.painel.fixo = ${js(tVex)}; return true; })()`);
+      await esperar(300);
+      await clique(ponto, 'esquerdo');
+      await ate(edge, `Mesa.S.selecionado === ${js(tCapanga)}`);
+      await esperar(400);
+      const comFixo = await edge.evaluate(hudFechado);
+      await edge.evaluate(`(() => { Mesa.S.painel.fixo = null; Mesa.selecionar(null); return true; })()`);
+      // O botão direito abre o HUD; o clique esquerdo no token o fecha e o token continua escolhido.
+      await clique(ponto, 'direito');
+      const abriuDireito = await ate(edge, `!document.querySelector('#hud').hidden && document.querySelector('#hud').dataset.token === ${js(tCapanga)}`);
+      await clique(ponto, 'esquerdo');
+      const fechouEsquerdo = await ate(edge, `${hudFechado} && Mesa.S.selecionado === ${js(tCapanga)}`);
+      // No toque: segurar o dedo no token abre o HUD (o botão direito do toque).
+      await edge.evaluate('(() => { Mesa.selecionar(null); return true; })()');
+      await edge.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+      await edge.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: ponto.x, y: ponto.y }] });
+      await esperar(900);
+      await edge.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      const toque = await ate(edge, `!document.querySelector('#hud').hidden && document.querySelector('#hud').dataset.token === ${js(tCapanga)} && document.querySelector('.menu-token').hidden`, 3000);
+      await edge.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+      await edge.evaluate('(() => { Mesa.selecionar(null); return true; })()');
+      const ok = recolhidoAntes && escolheu && esquerdo.hud && !esquerdo.recolhido && esquerdo.guardado === '0' && esquerdo.mostra && esquerdo.inteiro
+        && comFixo && abriuDireito && fechouEsquerdo && toque;
+      return [ok, `recolhido antes ${recolhidoAntes} · escolheu ${escolheu} · ${JSON.stringify(esquerdo)} · com o fixo, sem HUD ${comFixo} · direito ${abriuDireito} · esquerdo fecha ${fechouEsquerdo} · toque ${toque}`];
     });
   } finally {
     if (edgeAna) await edgeAna.fechar();
