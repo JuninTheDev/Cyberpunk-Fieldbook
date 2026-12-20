@@ -6,6 +6,8 @@
 // - O mestre: o Ficha da lista abre a janela (com o ajuste no Registro); o duplo clique no capanga abre a ficha do NPC,
 //   com as armas e as perícias, o HP do token ao vivo e o clique que rola pelo token.
 // - As janelas que já existiam (o Novo NPC) também se arrastam pelo título; no celular, a janela ocupa a tela.
+// - A barra como a do Foundry 14: as abas em quadrados à esquerda do conteúdo, a aberta em ciano, as pastas com o
+//   ícone (aberta e fechada), o chat com o cartão do sistema; recolhida, as abas ficam na beira da tela.
 // Servidor próprio (modo hospedado), pasta de dados só deste cenário; o mestre em localhost, a Ana em 127.0.0.1.
 const fs = require('fs');
 const os = require('os');
@@ -257,6 +259,37 @@ module.exports = async ({ edge, r }) => {
       await tela(edgeAna, 1366, 768);
       const ok = arrastou && noCanto.ok && menor && celular.largura === 390 && celular.esquerda === 0 && celular.topo === 0 && celular.baixo <= celular.dock && celular.dock - celular.baixo <= 2 && celular.minimizar === 'none';
       return [ok, `no canto ${JSON.stringify(noCanto)} · tela menor ${menor} · arrastou ${arrastou} (${JSON.stringify(antes)} → ${JSON.stringify(depois)}) · celular ${JSON.stringify(celular)}`];
+    });
+
+    // ---------------- 6. A barra como a do Foundry 14 ----------------
+    await r.passo('a barra como a do Foundry: os quadrados das abas à esquerda do conteúdo (recolhida, na beira da tela), a aberta em ciano, as pastas com o ícone e o chat com o cartão do sistema', async () => {
+      // A aba aberta, clicada de novo, recolhe a barra: só clica na que não está aberta, e abre a barra se está recolhida.
+      const abrirAba = aba => edge.evaluate(`(() => { const botao = document.querySelector('.abas [data-aba="${aba}"]'); if (!botao.classList.contains('ativa')) botao.click(); if (document.body.classList.contains('barra-recolhida')) document.querySelector('#barra-recolher').click(); return true; })()`);
+      await abrirAba('fichas');
+      await ate(edge, `!!document.querySelector('#fichas .grupo-abre') && !document.body.classList.contains('barra-recolhida')`);
+      const barra = await edge.evaluate(`(() => {
+        const abas = document.querySelector('.abas').getBoundingClientRect();
+        const conteudo = document.querySelector('#painel-conteudo').getBoundingClientRect();
+        const ativa = getComputedStyle(document.querySelector('.abas [data-aba="fichas"]'));
+        const outra = getComputedStyle(document.querySelector('.abas [data-aba="rolagens"]'));
+        const pasta = document.querySelector('#fichas .grupo-abre');
+        const icone = () => { const s = getComputedStyle(pasta, '::before'); return s.maskImage || s.webkitMaskImage || ''; };
+        const fechada = icone();
+        pasta.click();
+        const aberta = icone();
+        pasta.click();
+        return { esquerda: abas.right <= conteudo.left + 1, medidas: [abas.left, abas.right, conteudo.left, conteudo.right, innerWidth].map(Math.round), largo: Math.round(parseFloat(ativa.width)), raio: ativa.borderTopLeftRadius, ativa: ativa.borderTopColor, outra: outra.borderTopColor, pasta: /svg/.test(fechada), trocou: fechada !== aberta && /svg/.test(aberta) };
+      })()`);
+      await edge.shot('barra-fichas');
+      await abrirAba('rolagens');
+      const cartao = await ate(edge, `(() => { const li = document.querySelector('#registro li:not(.sistema)'); if (!li) return false; const s = getComputedStyle(li); return s.borderTopWidth === '3px' && s.borderLeftWidth === '0px'; })()`);
+      await edge.shot('barra-chat');
+      await clicar(edge, '#barra-recolher');
+      const beira = await ate(edge, `document.body.classList.contains('barra-recolhida') && Math.abs(document.querySelector('.abas').getBoundingClientRect().right - innerWidth) <= 1`);
+      await clicar(edge, '#barra-recolher');
+      await ate(edge, `!document.body.classList.contains('barra-recolhida')`);
+      const ok = barra.esquerda && barra.largo === 34 && barra.raio === '4px' && barra.ativa === 'rgb(0, 255, 210)' && barra.outra !== barra.ativa && barra.pasta && barra.trocou && cartao && beira;
+      return [ok, `${JSON.stringify(barra)} · cartão do chat ${cartao} · recolhida na beira ${beira}`];
     });
   } finally {
     if (edgeAna) await edgeAna.fechar();

@@ -124,3 +124,5 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
   (o topo, os indicadores, as abas com ícone, os painéis), a busca nas tabelas, as Roles na ficha, o painel inteiro ao
   escolher o token (como o Painel Tático) e o topo do Foundry nos diálogos antigos. As provas `mesa-janelas` e
   `mesa-onda1` conferem.
+- **A barra lateral do Foundry (2026-12-20):** as abas em quadrados à esquerda do conteúdo, as pastas, as listas com o
+  retrato quadrado e o chat com os cartões do sistema (só o estilo, no computador). O passo 6 da `mesa-janelas` confere.

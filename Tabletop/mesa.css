@@ -1271,6 +1271,57 @@ button.ff-indicador:hover { border-top-color: var(--cp-ciano); background: color
 .ff-item-nome { margin: 0; font: 700 30px/1.05 var(--cp-titulo); letter-spacing: .04em; text-transform: uppercase; }
 .ff-item-resumo { margin: 0; color: var(--cp-amarelo); font: 700 16px var(--cp-titulo); letter-spacing: .04em; }
 
+/* ---------------- A barra lateral, como a do Foundry 14 (no computador) ----------------
+   A faixa de ícones à esquerda do conteúdo (recolhida, fica na beira da tela), cada aba num quadrado com borda (a aberta
+   em ciano, a cor do escolhido da rodada 2; o amarelo é do seu turno); o conteúdo no fundo do tema do sistema; os títulos como os dos painéis da ficha; a busca com a lupa; os
+   grupos como as pastas do Foundry; as listas com o retrato quadrado; o chat com os cartões do sistema. */
+@media (min-width: 821px) {
+  .painel { flex-direction: row-reverse; }
+  .painel-conteudo { background-color: rgba(11, 11, 16, .97); background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, .022) 0 1px, transparent 1px 3px); border-left: 1px solid #23232f; }
+  .painel-titulo { padding: 9px 12px 8px; font: 400 12px 'Share Tech Mono', Consolas, monospace; letter-spacing: .16em; color: #fcee09; border-bottom: 2px solid #fcee09; }
+  .abas { justify-content: flex-start; align-items: center; gap: 6px; padding: 8px 0; background: none; border-left: 0; }
+  .abas-lista { align-items: center; gap: 6px; }
+  .abas button { width: 34px; height: 34px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 4px; background: rgba(11, 11, 16, .9); color: #b9bcc6; box-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
+  .abas svg { width: 18px; height: 18px; }
+  .abas button:hover { border-color: #e8e6d9; color: #e8e6d9; }
+  .abas button.ativa, body.barra-recolhida .abas button.ativa { border-color: var(--c); color: var(--c); box-shadow: 0 0 0 1px rgba(0, 255, 210, .3), 0 0 12px rgba(0, 255, 210, .22); }
+  .abas .selo { top: -5px; right: -5px; }
+
+  .painel-conteudo .bloco + .bloco { border-top-color: #23232f; }
+  .painel-conteudo .bloco h3, .painel-conteudo .combate-topo h3 { padding-left: 8px; border-left: 3px solid #fcee09; font: 400 12px 'Share Tech Mono', Consolas, monospace; letter-spacing: .16em; color: #fcee09; }
+  .painel-conteudo input[type="search"] { padding-left: 30px; background: #0d0d14 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%238a8d99' stroke-width='1.8'%3E%3Ccircle cx='8.5' cy='8.5' r='5.5'/%3E%3Cpath d='M13 13l5 5'/%3E%3C/svg%3E") 9px 50% / 14px no-repeat; border: 1px solid #23232f; }
+  .painel-conteudo input[type="search"]:focus { border-color: #02d7f2; outline: none; }
+
+  .painel-conteudo .lista { gap: 0; }
+  .painel-conteudo .lista li { padding: 6px 4px; background: none; border-bottom: 1px solid #23232f; }
+  .painel-conteudo .lista li:hover { background: rgba(255, 255, 255, .04); }
+  .painel-conteudo .lista .avatar { width: 40px; height: 40px; border-radius: 2px; border-width: 1px; font: 700 14px Rajdhani, Oxanium, sans-serif; color: #02d7f2; background-color: #14141c; }
+  .painel-conteudo .lista .info b, .painel-conteudo .lista .info .item-ver { font: 700 16px Rajdhani, Oxanium, sans-serif; letter-spacing: .02em; }
+  .painel-conteudo .lista .info small { font-family: 'Share Tech Mono', Consolas, monospace; color: #8a8d99; }
+  .painel-conteudo .lista li.ativa { box-shadow: inset 3px 0 0 #fcee09; }
+
+  /* As pastas: a faixa escura com o ícone da pasta (aberta ou fechada), o nome e quantos; a seta vai para a direita. */
+  .painel-conteudo .grupo-abre { gap: 8px; min-height: 32px; margin-top: 4px; padding: 4px 8px; background: #1b1b26; border: 1px solid #23232f; color: #e8e6d9; font: 700 14px Rajdhani, Oxanium, sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+  .painel-conteudo .grupo-abre::before { content: ""; flex: none; order: 0; width: 15px; height: 15px; background: #fcee09; -webkit-mask: var(--pasta) center / contain no-repeat; mask: var(--pasta) center / contain no-repeat;
+    --pasta: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z'/%3E%3C/svg%3E"); }
+  .painel-conteudo .grupo-abre[aria-expanded="true"]::before { --pasta: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 6a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v2H7.5a1 1 0 0 0-.9.6L3 18z'/%3E%3Cpath d='M7.3 11h14.2l-3.3 8H3.8z'/%3E%3C/svg%3E"); }
+  .painel-conteudo .grupo-abre span { order: 1; }
+  .painel-conteudo .grupo-abre small { order: 2; font: 400 11px 'Share Tech Mono', Consolas, monospace; color: #8a8d99; }
+  .painel-conteudo .grupo-abre svg { order: 3; color: #8a8d99; }
+  .painel-conteudo .grupo-abre:hover, .painel-conteudo .grupo-abre:focus-visible { border-color: #fcee09; color: #fcee09; }
+  .painel-conteudo .grupo-abre[aria-expanded="true"] { border-bottom-color: #fcee09; }
+
+  /* O chat: o cartão do sistema (a linha de cima na cor de quem rolou, o topo em letra de dados, o nome da rolagem em
+     maiúsculas e o total grande em vermelho). */
+  .registro li:not(.sistema) { background: #14141c; border-left: 0; border-top: 3px solid var(--cor, #ff2a4a); padding: 8px 12px 10px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%); }
+  .registro li.sistema { font-family: 'Share Tech Mono', Consolas, monospace; border-left-color: #23232f; }
+  .reg-topo { font-family: 'Share Tech Mono', Consolas, monospace; text-transform: uppercase; letter-spacing: .1em; }
+  .reg-topo b { font: 400 12px 'Share Tech Mono', Consolas, monospace; letter-spacing: .1em; color: var(--cor, #ff2a4a); }
+  .reg-rotulo { font: 700 17px Rajdhani, Oxanium, sans-serif; text-transform: uppercase; letter-spacing: .04em; }
+  .reg-total { font: 700 34px/1 Rajdhani, Oxanium, sans-serif; color: #ff2a4a; }
+  .registro-topo { font-family: 'Share Tech Mono', Consolas, monospace; letter-spacing: .14em; }
+}
+
 /* Os diálogos de antes das janelas (a nota, os itens, o inventário, o NPC novo, o retrato, o estilo, o arquivo) com o
    topo das janelas do Foundry: o título em letra de dados, na cor, sobre a linha de 2 px, e o fundo com as linhas. */
 .nota-janela { border: 1px solid #23232f; border-top: 0; padding-top: 0; background-color: #0b0b10; background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, .03) 0 1px, transparent 1px 3px); }

@@ -220,6 +220,13 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     5. o painel do token: como o Painel Tático, o token escolhido abre o painel inteiro embaixo (sem token, a linha de 56 px); o ▴ fixa o inteiro e o ▾ fixa a linha; os ícones do Foundry no SP, na Humanidade, na Sorte, no Death Save, na iniciativa, no Facedown, nas Perícias e no Rolar;
     6. os diálogos de antes (a nota, os itens, o inventário, o NPC, o retrato, o estilo, a arquitetura) com o topo das janelas do Foundry.
     - **Testado:** a suíte da mesa (186), as provas da mesa (`mesa-janelas` com a busca nas tabelas e a Role; `mesa-onda1` com o painel inteiro pelo token) e 36 mutações que caem.
+  - [x] **A barra lateral do Foundry** (branch `kouart/mesa-barra-foundry`, o pedido de 2026-12-20, depois do visual da ficha): só o estilo, no computador (o celular fica como estava):
+    1. a faixa de abas à esquerda do conteúdo, como a do Foundry 14 (recolhida, fica na beira da tela), cada aba num quadrado com borda; a aberta em ciano (a cor do escolhido da rodada 2: o amarelo é do seu turno);
+    2. o conteúdo no fundo do tema do sistema (opaco, .97), o título e os títulos dos blocos como os dos painéis da ficha, a busca com a lupa;
+    3. os grupos de NPC (e as pastas do diário) como as pastas do Foundry: a faixa escura com o ícone da pasta aberta ou fechada, o nome e quantos;
+    4. as listas com o retrato quadrado e as linhas separadas;
+    5. o chat com o cartão do sistema: a linha de cima na cor de quem rolou, o topo em letra de dados, a rolagem em maiúsculas e o total grande em vermelho.
+    - **Testado:** a suíte da mesa (186), as provas da mesa (o passo novo da `mesa-janelas`) e 6 mutações que caem (42 no executor das janelas).
   - **Fora:** várias mesas dentro da mesma campanha (a onda 5 do relatório), pela escolha do usuário.
 
 ## Fase 2: o que os módulos fazem hoje
