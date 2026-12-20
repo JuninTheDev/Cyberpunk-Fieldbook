@@ -772,6 +772,32 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
       const input = await readJson(request, 256 * 1024);
       return json(response, 200, { dono: owner, ...(await preferences.merge(owner, input.valores)) });
     }
+    // O hub (hub.js, a página que abre ao entrar na wiki): as campanhas de quem pede, com o grupo, a próxima sessão e a
+    // chave da mesa de cada uma, e a conta. O jogador vê só as dele, pelo id público e pelo "nome para os jogadores", e o
+    // nome de quem joga com ele (que ele já vê nos personagens da campanha); o mestre vê todas, com o mundo do Foundry, as
+    // contagens, o último acesso de cada jogador e a lista dos jogadores (sem o código), para pôr alguém numa campanha pelo
+    // hub. Quem está em cada mesa vem do /api/estado e do /api/mesa/resumo.
+    if (pathname === '/api/hub') {
+      if (method !== 'GET') return json(response, 405, { erro: 'Use GET.' });
+      if (identity.papel === 'visitante') return json(response, 401, { erro: 'Entre com o seu código.' });
+      const gm = identity.papel === 'mestre';
+      const accounts = readAccounts();
+      const characters = allCharacters();
+      const cards = identity.campanhas.map(id => campaigns.get(id)).filter(Boolean).map(item => {
+        const players = accounts.filter(account => account.campanhas.includes(item.id));
+        const own = characters.filter(doc => campaignOf(doc) === item.id);
+        const card = { ...campaignCard(item, identity), mesa: item.mesa, proxima: campaigns.upcoming(item.id)[0] || null };
+        if (!gm) return { ...card, grupo: players.map(account => ({ nome: account.nome, eu: account.id === identity.conta.id })), meus: own.filter(doc => doc.dono === identity.conta.id).length };
+        return {
+          ...card, nomeJogadores: item.nomeJogadores, mundo: item.mundo, criada: item.criada, personagens: own.length,
+          pedidos: own.reduce((sum, doc) => sum + (doc.pedidos || []).filter(order => order.status === 'pendente').length, 0),
+          jogadores: players.map(account => ({ id: account.id, nome: account.nome, ultimoAcesso: sessions.summary(account.id).ultimoAcesso }))
+        };
+      });
+      if (gm) return json(response, 200, { papel: 'mestre', campanhas: cards, contas: accounts.map(account => ({ id: account.id, nome: account.nome, campanhas: account.campanhas.filter(id => campaigns.get(id)), ...sessions.summary(account.id) })) });
+      const account = identity.conta;
+      return json(response, 200, { papel: 'jogador', campanhas: cards, conta: { id: account.id, nome: account.nome, criado: account.criado || null, ...sessions.summary(account.id), esteAparelho: identity.sessao ? identity.sessao.aparelho : null } });
+    }
 
     if (pathname === '/api/entrar' && method === 'POST') {
       if (attempts.excedeu(clientIp(request))) return json(response, 429, { erro: 'Muitas tentativas. Espere 10 minutos.' });
@@ -1820,7 +1846,7 @@ module.exports = function createCharacterApi({ dataDir, legacyDir = dataDir, doc
   }
   return handle;
 };
-const ROUTES = /^\/api\/(eu|entrar|sair|sair-de-todos|contas|personagens|loja|campanhas|visao|night-city|agenda|netwire|inventario|trocas)(\/|$)/;
+const ROUTES = /^\/api\/(eu|hub|entrar|sair|sair-de-todos|contas|personagens|loja|campanhas|visao|night-city|agenda|netwire|inventario|trocas)(\/|$)/;
 module.exports.ROUTES = ROUTES;
 module.exports.ipDoCliente = ipDoCliente;
 module.exports.limiteDeTentativas = limiteDeTentativas;

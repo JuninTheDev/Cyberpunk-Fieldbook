@@ -74,6 +74,7 @@
   </template>
   <script src="sob-demanda.js"></script>
   <script src="conta.js"></script>
+  <script src="hub.js"></script>
   <script src="mestre-npcs.js"></script>
   <script src="campaign-map.js"></script>
   <script src="nightcity-map.js"></script>
@@ -123,6 +124,7 @@
         { group: 'Bastidores', pages: [
           { id: 'sessao', label: 'Modo sessão', icon: 'M' },
           { id: 'notes', label: 'Estado da campanha', icon: 'N' },
+          { id: 'mesas', label: 'Mesa', icon: 'ME' },
           { id: 'agenda', label: 'Agenda das mesas', icon: 'AG' },
           { id: 'campanhas', label: 'Campanhas', icon: 'CP' }
         ]},
@@ -442,15 +444,17 @@
       window.wikiConfig = {
         campaigns: built.campaigns,
         markdownDocs: { ...markdownDocs, ...built.markdownDocs, ...extras.markdownDocs },
-        pageContent: { ...pageContent, notes: notesPage(), caixa: netwireInbox, ...(window.npcStatBlocks ? window.npcStatBlocks.pages : {}), ...(window.playerManager ? { playerView: window.playerManager.page } : {}), ...built.pages, ...extras.pages },
+        pageContent: { ...pageContent, notes: notesPage(), caixa: netwireInbox, ...(window.npcStatBlocks ? window.npcStatBlocks.pages : {}), ...(window.playerManager ? { playerView: window.playerManager.page } : {}), ...built.pages, ...extras.pages, ...window.wikiHub.paginas('mestre') },
         clocks: base.relogiosDaWiki(),
         // [[Nome]] nos .md: o link do registro da base, com o cartão.
         wikiLink: (nome, texto) => base.linkExplicito(nome, texto),
         // Páginas que viraram parte de outra: o endereço antigo continua abrindo.
         aliases: { docQuemEQuem: { id: 'people', section: 'quem-e-quem' }, campaign: { id: 'docDiario' }, session1: { id: 'sessao01Notas' }, docSessao01: { id: 'sessao01Notas' } },
         gmNotes,
-        pageSetup: { playerView: () => window.playerManager && window.playerManager.setup(), caixa: content => window.netwire && window.netwire.setupGm(content), home: setupHomeDesk, sources: setupSources, ...built.pageSetup, ...extras.pageSetup },
+        pageSetup: { playerView: () => window.playerManager && window.playerManager.setup(), caixa: content => window.netwire && window.netwire.setupGm(content), home: setupHomeDesk, sources: setupSources, ...built.pageSetup, ...extras.pageSetup, ...window.wikiHub.setup },
         homePage: 'home',
+        // O hub das campanhas (hub.js): a página que abre ao entrar na wiki; de lá, a tela de cada campanha.
+        hubPage: 'hub',
         // O modo sessão (wiki-app.js, a tecla M): os painéis com as páginas que se usam durante a sessão.
         modoSessao: true,
         // A Caixa do NetWire (netwire.js): as mensagens dentro do jogo, para revisar, agendar e responder.

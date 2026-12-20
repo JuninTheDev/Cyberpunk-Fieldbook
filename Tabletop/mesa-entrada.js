@@ -78,6 +78,15 @@
   ao('trocada', () => {
     mostrar({ titulo: 'Esta aba saiu da mesa', textos: ['Você abriu a mesa em muitas abas ou aparelhos, e esta era a mais antiga.'], botoes: [{ texto: 'Voltar a usar esta aba', acao: () => location.reload() }, WIKI] });
   });
+  // Saiu pelo hub das mesas da wiki (o "Sair da mesa", em qualquer aparelho), ou o mestre tirou esta pessoa: a página não
+  // reconecta sozinha, e entra de novo só com o botão.
+  ao('saida', data => {
+    mostrar({
+      titulo: data && data.porMestre ? 'O mestre tirou você da mesa' : 'Você saiu da mesa',
+      textos: [data && data.porMestre ? 'Você pode entrar de novo quando quiser.' : 'Você saiu pelo hub das mesas da wiki.'],
+      botoes: [{ texto: 'Entrar de novo', acao: () => location.reload() }, WIKI]
+    });
+  });
 
   // Saiu da página: a conexão fecha na hora (o navegador guarda a página para o "voltar" com ela aberta, e a pessoa
   // continuava contada na mesa). Voltou para a guardada: começa de novo.

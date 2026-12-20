@@ -521,7 +521,7 @@
         { group: 'Campanha', pages: [{ id: home, label: 'Resumo', icon: '00' }] },
         ...(scripts.length ? [{ group: 'Roteiros (só você vê)', pages: scripts }] : []),
         { group: 'Mensagens', pages: [{ id: 'caixa', label: 'Caixa do NetWire', icon: 'NW' }, { id: 'playerView', label: 'Visão dos jogadores', icon: 'PV' }] },
-        { group: 'Bastidores', pages: [{ id: 'sessao', label: 'Modo sessão', icon: 'M' }, { id: 'notas', label: 'Estado da campanha', icon: 'N' }, { id: 'agenda', label: 'Agenda das mesas', icon: 'AG' }, { id: 'campanhas', label: 'Campanhas', icon: 'CP' }] },
+        { group: 'Bastidores', pages: [{ id: 'sessao', label: 'Modo sessão', icon: 'M' }, { id: 'notas', label: 'Estado da campanha', icon: 'N' }, { id: 'mesas', label: 'Mesa', icon: 'ME' }, { id: 'agenda', label: 'Agenda das mesas', icon: 'AG' }, { id: 'campanhas', label: 'Campanhas', icon: 'CP' }] },
         { group: 'Personagens dos jogadores', pages: [{ id: 'personagens', label: 'Personagens e códigos', icon: 'PC' }, { id: 'loja', label: 'Loja', icon: 'EB' }] },
         ...(own.length ? [{ group: 'Documentos', pages: own }] : []),
         ...sharedGroup

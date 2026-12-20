@@ -2,7 +2,16 @@
 const { abrir, clicarChip, ondeParou } = require('../lib/wiki');
 
 module.exports = async ({ edge, servidores, r }) => {
+  // Sem página no endereço, a wiki abre no hub das campanhas (hub.js); o Início fica no #home.
   await edge.ir(`${servidores.local}/`);
+  await r.passo('sem página no endereço, a wiki abre no hub: as campanhas, sem a barra lateral', async () => {
+    const hub = await edge.evaluate(`({ pagina: wikiApp.currentPage(), cartoes: document.querySelectorAll('#content .hub-cartao').length, nova: !!document.querySelector('#content .hub-nova'), barra: !!document.querySelector('.shell > aside')?.offsetParent })`);
+    return [hub.pagina === 'hub' && hub.cartoes >= 1 && hub.nova && !hub.barra, JSON.stringify(hub)];
+  });
+  // Os recentes do mestre ficam na conta (sincronizam entre aparelhos): os cenários de antes deixam os deles. O Início
+  // começa sem nenhum, para conferir o aviso e depois os que este cenário abre.
+  await edge.evaluate(`(() => { wikiApp.prefs.rawSet('recentes', null); localStorage.removeItem('night-city-recentes'); })()`);
+  await edge.ir(`${servidores.local}/#home`);
   const bloco = () => edge.evaluate(`document.querySelector('#content .home-desk')?.textContent.replace(/\\s+/g, ' ') || ''`);
 
   await r.passo('início mostra os quadros (próxima sessão, mesa, Caixa) e os atalhos', async () => {

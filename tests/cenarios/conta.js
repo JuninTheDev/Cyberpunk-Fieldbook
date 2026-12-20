@@ -55,6 +55,9 @@ module.exports = async ({ edge, r }) => {
       await edge.ir(`${base}/jogadores.html`, 1200);
       await esperar(`/Rin/.test(document.querySelector('.account-button b')?.textContent || '')`);
       const recarregado = await texto('.account-button b');
+      // Recarregar sem página abre o hub; o Resumo é a página de entrada da campanha.
+      await edge.evaluate(`wikiApp.openPage('pvHome')`);
+      await esperar(`!!document.querySelector('#pv-me')`);
       return [lista.length === 2 && agora.nome === 'Rin' && agora.retrato && recarregado === 'Rin', `lista ${lista.join(' | ')} · agora ${JSON.stringify(agora)} · depois de recarregar ${recarregado}`];
     });
     await r.passo('Ficha e Loja (no menu lateral) abrem no personagem em uso; o Resumo mostra "Seu personagem"', async () => {
@@ -271,6 +274,8 @@ module.exports = async ({ edge, r }) => {
       await edge.evaluate(`wikiApp.openPage('pvHome')`);
       await edge.evaluate(`[...document.querySelectorAll('.nav-group-toggle')].find(b => b.textContent.trim().startsWith('Personagens')).click()`);
       await edge.ir(`${base}/jogadores.html`, 1200);
+      await edge.evaluate(`wikiApp.openPage('pvHome')`);
+      await edge.sleep(300);
       const recolhido = await edge.evaluate(`[...document.querySelectorAll('.nav-group')].find(g => g.querySelector('.nav-group-toggle').textContent.trim().startsWith('Personagens')).classList.contains('collapsed')`);
       const escondido = await edge.evaluate(`document.querySelector('.nav-item[data-page="loja"]').offsetParent === null`);
       await edge.evaluate(`wikiApp.openPage('loja')`);
@@ -286,6 +291,8 @@ module.exports = async ({ edge, r }) => {
       const compacta = await largura();
       const titulo = await edge.evaluate(`document.querySelector('.nav-item[data-page="pvPeople"]').title`);
       await edge.ir(`${base}/jogadores.html`, 1200);
+      await edge.evaluate(`wikiApp.openPage('pvHome')`);
+      await edge.sleep(300);
       const lembrou = await edge.evaluate(`document.body.classList.contains('sidebar-compact')`);
       await edge.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true }))`);
       await edge.sleep(300);

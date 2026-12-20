@@ -328,6 +328,8 @@
       const pages = pagesOf(activeCampaign()).filter(id => pageContent[id]);
       return pages.includes(config.homePage) || !pages.length ? config.homePage || 'home' : pages[0];
     }
+    // O hub das campanhas (hub.js): fora do menu de cada campanha, para quem tem campanha. '' sem ele.
+    const hubPage = () => (!EMBED && config.hubPage && pageContent[config.hubPage] ? config.hubPage : '');
     function showCampaign() {
       const campaign = activeCampaign();
       if (!campaign) return;
@@ -409,13 +411,15 @@
       const campaignPicker = currentWorkspace === 'campaigns' && campaigns.length > 1
         ? `<label class="campaign-picker"><span class="nav-label">Campanha ativa</span><select id="campaign-picker">${campaigns.map(item => `<option value="${escapeHtml(item.id)}" ${item.id === campaign.id ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select></label>`
         : '';
+      // A volta para o hub das campanhas, em cima da campanha (as duas wikis, para quem tem o hub).
+      const hubLink = hubPage() && currentWorkspace === 'campaigns' ? `<button class="nav-item nav-hub${currentPage === hubPage() ? ' active' : ''}" data-page="${hubPage()}" type="button"${compact() ? ' title="Todas as campanhas"' : ''}><span class="nav-icon" aria-hidden="true">◂</span><span class="nav-text">Todas as campanhas</span></button>` : '';
       const closed = closedGroups();
       const opened = openedGroups();
       const rail = compact();
       const item = page => `<button class="nav-item ${page.className || ''}" data-page="${page.id}" type="button"${rail ? ` title="${escapeHtml(String(page.label).replace(/<[^>]+>/g, ''))}"` : ''}><span class="nav-icon">${page.icon}</span><span class="nav-text">${page.label}</span>${badges[page.id] ? `<span class="nav-badge" aria-label="${badges[page.id]} novidade(s)">${badges[page.id]}</span>` : ''}</button>`;
       // A fixada também abre ao lado (a tela dividida, nas telas largas: o CSS mostra o botão).
       const pinItem = page => `<div class="nav-pin-linha">${item(page)}<button type="button" class="nav-lado" data-lado-abrir="${page.id}" aria-label="Abrir ${escapeHtml(String(page.label).replace(/<[^>]+>/g, ''))} ao lado" title="Abrir ao lado">◫</button></div>`;
-      navigation.innerHTML = `${campaignPicker}${visibleGroups.map(group => {
+      navigation.innerHTML = `${hubLink}${campaignPicker}${visibleGroups.map(group => {
         const key = group.key;
         const shut = isClosed(key, closed, opened) && !group.pages.some(page => page.id === navIdOf(currentPage));
         const news = group.pages.reduce((sum, page) => sum + (badges[page.id] || 0), 0);
@@ -729,7 +733,7 @@
     }
     // Guarda a página (e a seção, quando há) entre as 8 últimas abertas neste aparelho.
     function rememberRecent(id, unit) {
-      if (!pageContent[id] || id === homePage()) return;
+      if (!pageContent[id] || id === homePage() || id === hubPage()) return;
       const title = String(pageContent[id].title).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
       const list = recentPages().filter(item => item.id !== id);
       list.unshift({ id, hash: pageHash(id, unit), title, section: unit ? unitTitle(unit) : '' });
@@ -2564,9 +2568,11 @@
     showCampaign();
     buildNavigation();
     labelMenuButton();
-    // Abre a página do endereço (link direto, recarregar) ou a inicial.
+    // Abre a página do endereço (link direto, recarregar) ou a inicial. Quem entra na wiki sem uma página no endereço (logo
+    // depois de entrar com o código ou a senha, ou abrindo o endereço da wiki) cai no hub das campanhas (config.hubPage,
+    // hub.js), e de lá abre a campanha. O painel do modo sessão abre direto na página dele.
     if (pageContent[readHash().id] || aliases[readHash().id]) routeFromHash();
-    else openPage(homePage(), undefined, 'replace');
+    else openPage(hubPage() || homePage(), undefined, 'replace');
     // A mesa do mestre e as preferências da conta chegam do servidor depois da primeira página.
     document.addEventListener('wiki:mesa', () => { if (currentPage === 'home' && !search.value.trim()) openPage('home', undefined, 'none'); });
     document.addEventListener('wiki:preferencias', () => {
@@ -2805,7 +2811,7 @@
     // switchCampaign: troca a campanha ativa (pergunta antes, se a página pedir). setBadges: selos de novidade no menu.
     // status: o último /api/estado. hasPage: a página existe nesta wiki (a do mestre tem páginas que a dos jogadores não tem).
     // loadMarkdownDoc(id): o texto do .md de uma página, com o mesmo cache da busca (o "Citado em" da base da campanha).
-    window.wikiApp = { openPage, updatePages, escapeHtml, renderMarkdown, loadMarkdownDoc, setupMap: setupCampaignMap, setupNotes, currentPage: () => currentPage, activeCampaign, campaigns: () => campaigns, switchCampaign, setBadges, prefs, theme, shell, reading, hasPage: id => Boolean(pageContent[id]), status: () => lastState, wikiTable, install, toggleSidebar, recentPages, clockState, rollTable, rollDice, showRoll, linkGlossary, sessionTime, downloadSession };
+    window.wikiApp = { openPage, homePage, hubPage, updatePages, escapeHtml, renderMarkdown, loadMarkdownDoc, setupMap: setupCampaignMap, setupNotes, currentPage: () => currentPage, activeCampaign, campaigns: () => campaigns, switchCampaign, setBadges, prefs, theme, shell, reading, hasPage: id => Boolean(pageContent[id]), status: () => lastState, wikiTable, install, toggleSidebar, recentPages, clockState, rollTable, rollDice, showRoll, linkGlossary, sessionTime, downloadSession };
     // Quem depende da wiki montada (o menu da conta) começa aqui.
     document.dispatchEvent(new Event('wiki:pronta'));
 })();

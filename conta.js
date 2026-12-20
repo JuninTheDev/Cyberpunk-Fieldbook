@@ -142,7 +142,7 @@
     }
     if (me.papel === 'mestre') {
       const active = app.activeCampaign() || {};
-      const shortcuts = [['personagens', 'Personagens e códigos'], ['playerView', 'Visão dos jogadores'], ['campanhas', 'Campanhas'], ['agenda', 'Agenda das mesas']].filter(([id]) => app.hasPage(id));
+      const shortcuts = [['hub', 'Todas as campanhas'], ['personagens', 'Personagens e códigos'], ['playerView', 'Visão dos jogadores'], ['campanhas', 'Campanhas'], ['agenda', 'Agenda das mesas']].filter(([id]) => app.hasPage(id));
       const version = state.versao ? `<p class="account-note">No ar: ${esc(state.versao.commit)} · ${new Date(state.versao.data).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</p>` : '';
       return `<p class="account-head">Mestre<small>${esc(active.name || '')}</small></p>
         ${campaignList(app.campaigns(), active.id)}
@@ -159,6 +159,7 @@
       ${section('Personagem', `${rows || `<p class="account-note">Nenhum personagem${here ? ` em ${esc(here.name)}` : ''} ainda.</p>`}<button type="button" class="account-item account-new" data-account-new>+ Novo personagem</button>`)}
       ${doc ? `<div class="account-actions"><button type="button" class="action" data-account-open="ficha">Ficha</button><button type="button" class="action" data-account-open="criador">Editar</button><button type="button" class="action" data-account-open="loja">Loja</button></div>` : ''}
       ${campaignList(me.campanhas || [], here && here.id)}
+      ${app.hasPage('hub') ? '<div class="account-section"><button type="button" class="account-item" data-account-page="hub">Todas as campanhas e personagens</button></div>' : ''}
       ${themeList()}
       <div class="account-section">${install()}<button type="button" class="account-item account-danger" data-account-logout>Sair</button><button type="button" class="account-item account-quiet" data-account-logout-all>Sair de todos os aparelhos</button></div>`;
   }
@@ -236,8 +237,9 @@
     event.preventDefault();
     const message = root.querySelector('[data-account-msg]');
     const answer = await api('api/entrar', { method: 'POST', body: { codigo: event.target.elements.codigo.value.trim() } });
-    // Recarrega: o menu e a wiki passam a ter as campanhas do jogador (e o que foi publicado nelas).
-    if (answer.status === 200) { location.reload(); return; }
+    // Recarrega: o menu e a wiki passam a ter as campanhas do jogador (e o que foi publicado nelas). Sem a página no
+    // endereço: quem entra cai no hub das campanhas (hub.js).
+    if (answer.status === 200) { location.assign(location.pathname + location.search); return; }
     if (message) message.textContent = answer.data.erro || 'Não deu certo.';
   }
 

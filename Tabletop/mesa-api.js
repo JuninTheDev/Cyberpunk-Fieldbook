@@ -2355,6 +2355,33 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     });
   }
 
+  // ---------------- O hub das mesas (hub.js, na wiki) ----------------
+  // O resumo da mesa de uma campanha, sem entrar nela: a chave, quem está, a cena aberta e o combate. O jogador só vê a mesa
+  // com a chave na wiki (a do Foundry, com o mestre preparando as cenas, fica vazia para ele) e, da cena, só o nome da
+  // aberta, que ele vê ao entrar. O mestre vê também as cenas (para abrir outra pelo hub).
+  function resumoPara(identity, campaignId) {
+    const viewer = viewerOf(identity);
+    const ligada = campaigns.mesaNaWiki(campaignId);
+    if (!isGm(viewer) && !ligada) return { ligada, pessoas: [], cena: null, combate: null };
+    const state = tableOf(campaignId).state;
+    const ativa = sceneById(state, state.cenaAtiva);
+    const combate = state.combate && (isGm(viewer) || state.combate.cena === state.cenaAtiva) ? { rodada: state.combate.rodada || 1, naCenaAberta: state.combate.cena === state.cenaAtiva } : null;
+    const pessoas = presenceOf(campaignId).map(pessoa => ({ nome: pessoa.nome, papel: pessoa.papel, cor: pessoa.cor, eu: pessoa.papel === viewer.papel && pessoa.conta === viewer.conta, ...(isGm(viewer) ? { conta: pessoa.conta } : {}) }));
+    return { ligada, pessoas, cena: ativa ? { nome: ativa.nome } : null, combate, ...(isGm(viewer) ? { cenas: state.cenas.map(scene => ({ id: scene.id, nome: scene.nome, ativa: scene.id === state.cenaAtiva, ...(scene.pasta ? { pasta: scene.pasta } : {}) })) } : {}) };
+  }
+  // Sair da mesa pelo hub: as abas desta pessoa nesta campanha recebem "saida" e fecham (a página não reconecta sozinha). O
+  // mestre também tira alguém (conta: o id da conta do jogador), que pode entrar de novo quando quiser: não é um banimento.
+  async function sair(request, response, identity, campaignId) {
+    const body = await readJson(request, 2048);
+    const viewer = viewerOf(identity);
+    const outro = body.conta !== undefined && body.conta !== null && body.conta !== viewer.conta;
+    if (outro && !isGm(viewer)) return json(response, 403, { erro: 'Só o mestre tira alguém da mesa.' });
+    const alvo = outro ? { papel: 'jogador', conta: String(body.conta) } : { papel: viewer.papel, conta: viewer.conta };
+    const delas = [...connections.values()].filter(connection => connection.campanha === campaignId && connection.viewer.papel === alvo.papel && connection.viewer.conta === alvo.conta);
+    for (const connection of delas) { sendEvent(connection, 'saida', { porMestre: outro }); connection.response.end(); }
+    return json(response, 200, { ok: true, abas: delas.length });
+  }
+
   async function route(request, response, pathname) {
     const identity = who(request);
     if (identity.papel === 'visitante') return json(response, 401, { erro: 'Entre com o seu código para usar a mesa.' });
@@ -2362,6 +2389,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const query = new URL(request.url, 'http://localhost').searchParams;
     const campaignId = campaignFor(identity, query.get('campanha'));
     if (!campaignId) return json(response, 404, { erro: 'Campanha não encontrada.' });
+    if (pathname === '/api/mesa/resumo' && request.method === 'GET') return json(response, 200, resumoPara(identity, campaignId));
+    if (pathname === '/api/mesa/sair' && request.method === 'POST') return sair(request, response, identity, campaignId);
     if (!podeEntrar(identity, campaignId)) return json(response, 403, { erro: SEM_CHAVE, foundry: true });
     const method = request.method;
     if (pathname === '/api/mesa/estado' && method === 'GET') {

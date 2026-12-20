@@ -997,3 +997,77 @@ main:has(> .content[data-largura="tela"]) { --w-pagina: none; }
    clique. Com "menos movimento" no sistema, o tempo vira 1 ms (tokens.css). */
 @keyframes shop-momento { 0% { box-shadow: 0 0 0 0 transparent; } 40% { box-shadow: 0 0 0 2px var(--st-aprovado), 0 0 18px color-mix(in srgb, var(--st-aprovado) 45%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .shop-momento { animation: shop-momento var(--t-momento) var(--curva) 1; }
+
+/* ================= 20. O hub das campanhas e o das mesas (hub.js, pedido de 2026-12-20) ================= */
+/* O hub é o saguão: abre ao entrar na wiki, antes de escolher a campanha. Sem a barra lateral, as abas do topo e a coluna
+   da direita (são da campanha aberta); a barra de cima fica, com a busca e a conta. Cada cartão leva a cor da campanha
+   (--hub-cor) na borda da esquerda. */
+body:has(#content [data-hub]) :is(.shell > aside, .top-tabs, .nw-side, .nav-backdrop, .nav-toggle) { display: none; }
+body:has(#content [data-hub]) .shell { grid-template-columns: minmax(0, 1fr); }
+body:has(#content [data-hub]) .content { max-width: 1280px; margin-inline: auto; }
+.hub { display: grid; gap: 28px; }
+.hub-secao > h3 { margin: 0 0 12px; }
+.hub-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; align-items: stretch; }
+.hub-cartao, .hub-mesa, .hub-pc, .hub-conta { position: relative; display: grid; align-content: start; gap: 8px; margin: 0; padding: 14px 16px 16px; border: 1px solid var(--nw-border); border-left: 4px solid var(--hub-cor, var(--nw-secondary)); background: var(--nw-surface); clip-path: var(--nw-notch-path); }
+.hub-cartao-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.hub-tag, .hub-pc-campanha { color: var(--hub-cor, var(--nw-secondary)); font: 400 .9333rem var(--nw-font-label); letter-spacing: .08em; text-transform: uppercase; }
+.hub-nome { margin: 0; color: var(--tx); font: 700 1.4rem/1.15 var(--nw-font); letter-spacing: .03em; }
+.hub-sub { margin: 0; color: var(--mu); font: 500 .9333rem/1.35 var(--nw-font); }
+.hub-linha { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; }
+.hub-linha small { color: var(--mu); }
+.hub-valor { flex: 1 1 12em; min-width: 0; }
+.hub-rotulo { flex: none; min-width: 9.5em; color: var(--mu); font: 400 .9333rem var(--nw-font-label); letter-spacing: .06em; text-transform: uppercase; }
+.hub-selo { display: inline-flex; align-items: center; gap: 6px; color: var(--mu); font: 400 .9333rem var(--nw-font-label); letter-spacing: .06em; text-transform: uppercase; }
+.hub-selo::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--mu); }
+.hub-selo.on { color: var(--nw-active); }
+.hub-selo.on::before { background: var(--nw-active); box-shadow: 0 0 8px var(--nw-active); }
+.hub-grupo, .hub-jogadores, .hub-outras, .hub-marcar, .hub-cenas ul { margin: 0; padding: 0; list-style: none; }
+.hub-grupo { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.hub-grupo li { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1px solid var(--nw-border); color: var(--tx); font: 500 .9333rem var(--nw-font); }
+.hub-grupo li.eu { border-color: var(--nw-secondary); color: var(--nw-secondary); }
+.hub-pessoas li { border-left: 3px solid var(--hub-cor, var(--nw-border)); }
+.hub-tirar { padding: 0 4px; border: 0; background: none; color: var(--mu); cursor: pointer; font: 700 1rem/1 var(--nw-font); }
+.hub-tirar:hover { color: var(--nw-primary); }
+.hub-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.hub-acoes .nw-btn:disabled { opacity: .45; cursor: not-allowed; }
+.hub-perigo { border-color: var(--nw-primary-dim, var(--nw-border)); color: var(--mu); }
+.hub-perigo:hover:not(:disabled) { border-color: var(--nw-primary); color: var(--nw-primary); }
+.hub-nova { place-content: center; justify-items: center; min-height: 180px; border-style: dashed; border-left-style: dashed; color: var(--nw-secondary); cursor: pointer; font: 700 1.1rem var(--nw-font); letter-spacing: .06em; text-transform: uppercase; }
+.hub-nova span { font-size: 2.4rem; line-height: 1; }
+.hub-nova:hover { background: var(--nw-secondary-deep); }
+/* Os personagens: o retrato, a campanha, o nome e os números. */
+.hub-pc { grid-template-columns: 64px minmax(0, 1fr); column-gap: 14px; }
+.hub-pc > .hub-acoes { grid-column: 1 / -1; }
+.hub-pc-retrato { width: 64px; height: 64px; object-fit: cover; border: 1px solid var(--hub-cor, var(--nw-border)); }
+.hub-pc-iniciais { display: grid; place-items: center; background: var(--nw-well); color: var(--nw-tertiary); font: 700 1.4rem var(--nw-font); }
+.hub-pc-texto { display: grid; gap: 4px; min-width: 0; }
+.hub-pc h3 { margin: 0; font: 700 1.2rem/1.2 var(--nw-font); }
+.hub-pc h3 small { color: var(--mu); font-weight: 500; }
+.hub-nums { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 2px; }
+.hub-num small { display: block; color: var(--mu); font: 400 .8667rem var(--nw-font-label); letter-spacing: .06em; text-transform: uppercase; }
+.hub-num b { font: 700 1.05rem var(--nw-font); }
+.hub-num.ferido b { color: var(--nw-primary); }
+/* Os jogadores (só o mestre) e as listas de marcar das janelas. */
+.hub-jogador { display: grid; grid-template-columns: minmax(9em, auto) minmax(0, 1fr) auto auto; align-items: center; gap: 6px 12px; padding: 8px 0; border-bottom: 1px solid var(--nw-border); }
+.hub-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.hub-chip { display: inline-block; padding: 0 8px; border-left: 3px solid var(--hub-cor, var(--nw-border)); background: var(--nw-well); color: var(--tx); font: 500 .9333rem var(--nw-font); }
+.hub-marcar { display: grid; gap: 6px; margin: 0 0 12px; }
+.hub-marcar label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.hub-form { margin-bottom: 8px; }
+/* A mesa da campanha: a chave, as cenas e as outras mesas. */
+.hub-mesa { max-width: 860px; }
+.hub-chave { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--nw-border); }
+.hub-chave .cp-table-keys button[aria-pressed="true"] { border-color: var(--hub-cor, var(--nw-secondary)); background: var(--hub-cor, var(--nw-secondary)); color: #090b0c; }
+.hub-cenas { margin-top: 6px; }
+.hub-cenas summary { cursor: pointer; color: var(--mu); font: 400 .9333rem var(--nw-font-label); letter-spacing: .06em; text-transform: uppercase; }
+.hub-cenas li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 6px 0; border-bottom: 1px solid var(--nw-border); }
+.hub-cenas li.ativa span:first-child { color: var(--nw-active); }
+.hub-cenas small { color: var(--mu); }
+.hub-outras li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px 14px; padding: 8px 0 8px 12px; border-bottom: 1px solid var(--nw-border); border-left: 3px solid var(--hub-cor, var(--nw-border)); }
+/* O caminho de volta ao hub, em cima da campanha na barra lateral. */
+.nav-hub { margin-bottom: 6px; color: var(--mu); }
+.nav-hub .nav-icon { color: var(--nw-secondary); }
+@media (max-width: 820px) {
+  .hub-rotulo { min-width: 0; flex-basis: 100%; }
+  .hub-jogador, .hub-outras li { grid-template-columns: minmax(0, 1fr); }
+}

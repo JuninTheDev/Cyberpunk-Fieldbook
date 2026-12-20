@@ -74,6 +74,7 @@
   </template>
   <script src="sob-demanda.js"></script>
   <script src="conta.js"></script>
+  <script src="hub.js"></script>
   <script src="nightcity-map.js"></script>
   <script src="wiki-nomes.js"></script>
   <script src="netwire.js"></script>
@@ -125,6 +126,8 @@
     };
     const playerGroups = [{ group: 'O que o grupo sabe', pages: [
       { id: 'pvHome', label: 'Resumo', icon: '00' },
+      // A mesa da campanha (hub.js): quem está nela, a cena, entrar e sair. Só para quem entrou com o código.
+      { id: 'mesas', label: 'Mesa', icon: 'ME' },
       { id: 'pvMensagens', label: 'Mensagens', icon: 'MSG' },
       { id: 'pvSessions', label: 'Sessões', icon: 'S' },
       { id: 'pvPeople', label: 'Pessoas', icon: 'P' },
@@ -146,6 +149,8 @@
       const wanted = new URLSearchParams(location.search).get('campanha');
       if (list && wanted && list.some(item => item.id === wanted)) { try { localStorage.setItem('night-city-jogadores-active-campaign', wanted); } catch { /* sem armazenamento */ } }
       window.playerIdentity = me;
+      // O hub das campanhas (hub.js): a página que abre ao entrar, para quem tem código. O visitante fica na tela de entrada.
+      const hub = list && me.papel === 'jogador' && window.wikiHub ? window.wikiHub : null;
       window.wikiConfig = {
         storagePrefix: 'night-city-jogadores',
         // Quem ainda não escolheu o tema começa no menu do jogo (o 2077); o Fieldbook continua no menu da conta.
@@ -153,9 +158,10 @@
         // As Mensagens do NetWire (netwire.js): canais da cidade e conversas com os NPCs.
         netwire: 'jogador',
         homePage: 'pvHome',
+        hubPage: hub ? 'hub' : '',
         // Sem campanha (sem código, ou sem servidor): uma de mentira, só para o menu (real: false).
         campaigns: list ? list.map(item => ({ id: item.id, name: item.nome, color: item.cor, groups: playerGroups })) : [{ id: 'grupo', name: 'Night City, 2077', real: false, groups: playerGroups }],
-        pageContent: { pvMensagens: messagesPage, pvHome: waiting('Resumo'), pvSessions: waiting('Sessões'), pvPeople: waiting('Pessoas'), pvArquivo: waiting('Arquivo'), pvMap: waiting('Mapa'), pvNews: waiting('Notícias e handouts'), pvNightCity: waiting('Notícias de Night City'), pvGuia: playerGuide },
+        pageContent: { pvMensagens: messagesPage, pvHome: waiting('Resumo'), pvSessions: waiting('Sessões'), pvPeople: waiting('Pessoas'), pvArquivo: waiting('Arquivo'), pvMap: waiting('Mapa'), pvNews: waiting('Notícias e handouts'), pvNightCity: waiting('Notícias de Night City'), pvGuia: playerGuide, ...(hub ? hub.paginas('jogador') : {}) },
         mapPages: ['pvMap'],
         // As abas do topo (a casca NetWire): o menu do jogo. Mensagens, por enquanto, são as notícias e os handouts.
         // O Escudo do mestre, para os jogadores, é a página das tabelas de consulta (a fase 4 da reestruturação de UX).
@@ -167,11 +173,12 @@
           { id: 'personagem', label: 'Personagem', curto: 'Ficha', paginas: ['ficha', 'personagens', 'loja', 'criador'] },
           { id: 'mensagens', label: 'Mensagens', curto: 'Msgs', paginas: ['pvMensagens', 'pvNews', 'pvNightCity'] },
           { id: 'campanha', label: 'Campanha', paginas: ['pvSessions', 'pvPeople', 'pvArquivo'] },
+          { id: 'mesa', label: 'Mesa', paginas: ['mesas'] },
           { id: 'mapa', label: 'Mapa', paginas: ['pvMap'] },
           { id: 'regras', label: 'Regras', area: 'system', pagina: 'combat' }
         ],
         mapData: () => window.playerMapData,
-        pageSetup: { pvHome: content => window.playerView && window.playerView.setupHome(content), pvMensagens: (content, helpers) => window.netwire && window.netwire.setupPlayer(content, helpers) },
+        pageSetup: { pvHome: content => window.playerView && window.playerView.setupHome(content), pvMensagens: (content, helpers) => window.netwire && window.netwire.setupPlayer(content, helpers), ...(hub ? hub.setup : {}) },
         // A coluna da direita (casca NetWire, telas largas): a próxima sessão e os relógios.
         sidePanel: page => (window.playerView && window.playerView.side ? window.playerView.side(page) : ''),
         topMeta: campaign => `${campaign.real === false ? 'Night City 2077' : campaign.name} / visão dos jogadores`.toUpperCase(),
@@ -442,7 +449,8 @@
             message.textContent = '';
             try {
               const response = await fetch('api/entrar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ codigo: code }) });
-              if (response.ok) return location.reload();
+              // Entrou: a wiki abre de novo sem a página no endereço, e cai no hub das campanhas (hub.js).
+              if (response.ok) return location.assign(location.pathname + location.search);
               message.textContent = (await response.json().catch(() => ({}))).erro || 'Não deu certo.';
             } catch { message.textContent = 'Sem conexão com o servidor da wiki.'; }
             button.disabled = false;

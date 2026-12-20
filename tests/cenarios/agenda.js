@@ -121,7 +121,7 @@ module.exports = async ({ edge, r }) => {
     await edge.send('Network.setExtraHTTPHeaders', { headers: TUNEL });
     await edge.evaluate(`fetch('api/entrar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ codigo: ${JSON.stringify(conta.codigo)} }) })`);
     await edge.sleep(400);
-    await edge.ir(`${base}/jogadores.html`, 1500);
+    await edge.ir(`${base}/jogadores.html#pvHome`, 1500);
     await r.passo('jogador: o Resumo mostra a próxima sessão (data, horário, título, nota) e as seguintes numa linha', async () => {
       await esperar(`!!document.querySelector('.pv-next')`);
       const cartao = await texto('.pv-next');

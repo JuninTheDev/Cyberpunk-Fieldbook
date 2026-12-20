@@ -159,10 +159,14 @@ module.exports = async ({ edge, servidores, r }) => {
     const conta = (await (await fetch(`${servidores.local}/api/contas`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nome: 'Jogador da visão' }) })).json()).conta;
     await r.passo('jogador: entra pela página inicial e vê o resumo publicado', async () => {
       await edge.evaluate(`(() => { document.getElementById('pv-code').value = ${JSON.stringify(conta.codigo)}; document.querySelector('[data-pv-login]').requestSubmit(); })()`);
-      for (let i = 0; i < 40 && !(await edge.evaluate(`!!(window.wikiApp && !document.querySelector('[data-pv-login]') && /Wakako/.test(document.getElementById('content').textContent))`).catch(() => false)); i++) await edge.sleep(250);
+      // Depois do código, a wiki abre no hub (as campanhas dele); o Abrir do cartão leva ao Resumo da campanha.
+      for (let i = 0; i < 40 && !(await edge.evaluate(`!!(window.wikiApp && !document.querySelector('[data-pv-login]') && document.querySelector('#content .hub-cartao'))`).catch(() => false)); i++) await edge.sleep(250);
+      const hub = await edge.evaluate(`({ pagina: wikiApp.currentPage(), cartoes: [...document.querySelectorAll('#content .hub-cartao h3')].map(h => h.textContent), texto: document.getElementById('content').textContent })`);
+      await edge.evaluate(`document.querySelector('#content .hub-cartao [data-hub-abrir]').click()`);
+      for (let i = 0; i < 40 && !(await edge.evaluate(`/Wakako/.test(document.getElementById('content').textContent)`).catch(() => false)); i++) await edge.sleep(250);
       const estado = await edge.evaluate(`({ pagina: wikiApp.currentPage(), wakako: /Wakako/.test(document.getElementById('content').textContent), topo: document.querySelector('.top-meta').textContent })`);
-      // O nome do mestre ("Protocolo Morana") entrega o vírus: o jogador vê o "nome para os jogadores".
-      return [estado.pagina === 'pvHome' && estado.wakako && /NIGHT CITY, 2077/.test(estado.topo) && !/MORANA/.test(estado.topo), JSON.stringify(estado)];
+      // O nome do mestre ("Protocolo Morana") entrega o vírus: o jogador vê o "nome para os jogadores", no hub também.
+      return [hub.pagina === 'hub' && hub.cartoes.join('|') === 'Night City, 2077' && !/morana/i.test(hub.texto) && estado.pagina === 'pvHome' && estado.wakako && /NIGHT CITY, 2077/.test(estado.topo) && !/MORANA/.test(estado.topo), JSON.stringify({ hub: hub.cartoes, ...estado })];
     });
     await r.passo('jogador: mapa mostra os lugares revelados', async () => {
       await abrir(edge, 'pvMap', 900);

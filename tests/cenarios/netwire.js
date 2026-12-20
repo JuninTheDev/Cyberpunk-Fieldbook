@@ -58,7 +58,7 @@ module.exports = async ({ edge, r }) => {
     await ev(`fetch('api/entrar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ codigo: ${JSON.stringify(conta.codigo)} }) })`);
     await esperar(`fetch('api/eu').then(r => r.json()).then(eu => eu.papel === 'jogador')`);
     // Outro endereço: só trocar o "#" não recarregaria a página (e ela ficaria com a identidade de visitante).
-    await edge.ir(`${base}/jogadores.html?entrou=1`, 1500);
+    await edge.ir(`${base}/jogadores.html?entrou=1#pvHome`, 1500);
     await esperar('!!window.netwire');
     await edge.sleep(1200); // a primeira leitura marca tudo como lido
 

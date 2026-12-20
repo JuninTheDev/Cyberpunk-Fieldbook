@@ -131,7 +131,7 @@ module.exports = async ({ edge, r }) => {
     });
     await r.passo('no celular (400x860): a gaveta tem o botão, e a mesa cabe na tela', async () => {
       await tela(400, 860, true);
-      await edge.ir(`${doJogador}/`, 800);
+      await edge.ir(`${doJogador}/#pvHome`, 800);
       await edge.evaluate(`document.querySelector('#menu-toggle, [aria-controls][aria-expanded="false"]')?.click()`);
       await edge.sleep(500);
       const botao = await edge.evaluate(`(() => { const caixa = document.querySelector('#side-status .table-link').getBoundingClientRect(); return [Math.round(caixa.left), Math.round(caixa.right), Math.round(caixa.height), caixa.bottom <= innerHeight]; })()`);
