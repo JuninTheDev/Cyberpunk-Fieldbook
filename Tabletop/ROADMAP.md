@@ -271,6 +271,12 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     4. o cartão da aba Token enxuto: a Aparência e a nota saem (a nota aparece só para ler, em violeta); à mostra, as ações de toda hora (Atacar, Rolar, a lanterna, Esconder, e as da hora: Pôr no combate, Estabilizar, Tirar Suprimido, Death Save); as do mestre de pouco uso (Atualizar da ficha, Marcar morto, as dos módulos e Tirar da cena) num "Mais" recolhido;
     - **Fora, por ora:** tirar a aba Token (ela ainda leva o ataque, a luta, o veículo e o Dano à mão); a pergunta fica para o usuário. O cartão da jogadora não muda (ela não tem as ações do mestre).
     - **Testado:** a suíte da mesa (186), as provas da mesa (o passo 13 novo da `mesa-janelas`) e 17 mutações que caem.
+  - [x] **O Combate como o Combat Tracker do Foundry** (a onda 4 do mesmo pedido, na mesma branch):
+    1. sem combate, a aba fica vazia: o ícone, o **Começar combate** e o "com os tokens escondidos" (a jogadora lê que não há combate);
+    2. com combate, a rodada e a ordem com o retrato maior, o nome, as condições e a iniciativa (o mestre corrige no número); o olho (esconder e mostrar) e a caveira (morto) do mestre aparecem com o mouse (no toque, sempre; ligados, ficam à mostra); o morto fica apagado e riscado;
+    3. no pé, ◀ (volta a vez), **Próximo ▶** e o parar (encerra, com a pergunta); o × de cada linha e a nota de ajuda saem;
+    4. o botão direito na linha (no toque, segurar o dedo): Ir até o token, Esconder ou Mostrar, Marcar morto e Tirar do combate;
+    - **Testado:** a suíte da mesa (186), as provas da mesa (o passo 14 novo da `mesa-janelas`, com o botão direito do mouse de verdade) e 13 mutações que caem.
   - **Fora:** várias mesas dentro da mesma campanha (a onda 5 do relatório), pela escolha do usuário.
 
 ## Fase 2: o que os módulos fazem hoje

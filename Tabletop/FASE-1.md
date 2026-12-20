@@ -143,3 +143,5 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
 - **O token como a Token Config do Foundry (2026-12-20):** a janela Configurar o token (Identidade, Aparência, Visão e
   Luz), pela engrenagem do cartão e pelo ⋯ do HUD; o Salvar grava e fecha; o cartão enxuto, com o "Mais" recolhido. O
   passo 13 da `mesa-janelas` confere.
+- **O Combate como o Combat Tracker do Foundry (2026-12-20):** vazio, só o Começar combate; a ordem com o olho e a
+  caveira do mestre; o pé com ◀, Próximo ▶ e o parar; o botão direito na linha. O passo 14 da `mesa-janelas` confere.

@@ -23,6 +23,8 @@
 // - O token como a Token Config do Foundry: a engrenagem do cartão (e o ⋯ do HUD) abre a janela com Identidade, Aparência,
 //   Visão e Luz; o Salvar manda tudo e fecha, o Cancelar não muda nada; o cartão fica enxuto (a aparência e a nota saem,
 //   as ações do mestre de pouco uso vão para o "Mais"); a jogadora não tem a engrenagem.
+// - O Combate como o Combat Tracker do Foundry: vazio, só o Começar combate; a ordem com o olho e a caveira do mestre (com
+//   o mouse), o pé com ◀, Próximo ▶ e o parar, e o botão direito na linha (Ir até o token, Esconder, Morto, Tirar).
 // Servidor próprio (modo hospedado), pasta de dados só deste cenário; o mestre em localhost, a Ana em 127.0.0.1.
 const fs = require('fs');
 const os = require('os');
@@ -722,6 +724,62 @@ module.exports = async ({ edge, r }) => {
         && inicio && inicio.titulo === `Token: ${nomeAntes}` && inicio.abas === 'Identidade*,Aparência,Visão,Luz' && inicio.paginas === 'identidade' && naAparencia.paginas === 'aparencia' && naLuz.paginas === 'luz' && naLuz.abas.includes('Luz*')
         && luzNoCampo === '6,12' && salvou && nota && cancelou && peloHud && abriuLivre && fechouLivre && daAna;
       return [ok, `cartão ${JSON.stringify(cartao)} · janela ${JSON.stringify(inicio)} ${JSON.stringify(naAparencia)} ${JSON.stringify(naLuz)} luz ${luzNoCampo} · salvou ${salvou} nota ${nota} · cancelou ${cancelou} · pelo HUD ${peloHud} · o livre ${abriuLivre}/${fechouLivre} · a Ana ${daAna}`];
+    });
+
+    // ---------------- 14. O Combate como o Combat Tracker do Foundry ----------------
+    await r.passo('o Combate como o Combat Tracker do Foundry: vazio, só o Começar combate; com combate, a ordem com o olho e a caveira do mestre (que aparecem com o mouse) e o pé com ◀, Próximo ▶ e o parar; o botão direito na linha tira do combate; a jogadora vê só a ordem', async () => {
+      await edge.evaluate(`(() => { for (const chave of Mesa.janelas.chaves()) Mesa.janelas.fechar(chave); window.__confirmar = window.confirm; window.confirm = () => true; Mesa.abrirAba('combate'); return true; })()`);
+      await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+      if (await edge.evaluate('!!Mesa.S.combate')) await op('combate.encerrar');
+      await ate(edge, `!Mesa.S.combate && !!document.querySelector('#combate [data-combate="iniciar"]')`);
+      const vazio = await edge.evaluate(`({ vazio: !!document.querySelector('#combate .combate-vazio [data-combate="iniciar"]'), ordem: !!document.querySelector('#combate .ordem'), botoes: document.querySelectorAll('#combate button').length })`);
+      await clicar(edge, '#combate [data-combate="iniciar"]');
+      await ate(edge, `!!Mesa.S.combate && document.querySelectorAll('#combate .ordem [data-token]').length === Mesa.S.combate.ordem.length && !!document.querySelector(${js(`#combate .ordem [data-token="${tCapanga}"]`)})`);
+      await esperar(300);
+      const daLinha = `#combate .ordem [data-token="${tCapanga}"]`;
+      const ordem = await edge.evaluate(`(() => { const linhas = [...document.querySelectorAll('#combate .ordem [data-token]')]; const rodape = document.querySelector('#combate .combate-rodape'); return {
+        linhas: linhas.length, tirar: document.querySelectorAll('#combate .tirar, #combate [data-combate="remover"]').length, controles: linhas.every(li => li.querySelector('[data-combate="olho"]') && li.querySelector('[data-combate="morto"]')),
+        escondidos: linhas.filter(li => getComputedStyle(li.querySelector('.ordem-ctl')).opacity === '0').length, alturas: linhas.map(li => Math.round(li.getBoundingClientRect().height)),
+        rodape: rodape ? [...rodape.querySelectorAll('[data-combate]')].map(b => b.dataset.combate).join() : '', velhas: document.querySelectorAll('#combate .combate-acoes').length }; })()`);
+      await edge.shot('combate-foundry');
+      // O olho e a caveira na linha do capanga, indo e voltando.
+      const doCapanga = `(Mesa.S.combate.ordem.find(item => item.token === ${js(tCapanga)}) || {})`;
+      await clicar(edge, `${daLinha} [data-combate="olho"]`);
+      const escondeu = await ate(edge, `${doCapanga}.escondido === true && Mesa.S.tokens.get(${js(tCapanga)}).escondido === true && document.querySelector(${js(`${daLinha} [data-combate="olho"]`)}).getAttribute('aria-pressed') === 'true'`);
+      await clicar(edge, `${daLinha} [data-combate="olho"]`);
+      const mostrou = await ate(edge, `!${doCapanga}.escondido && !Mesa.S.tokens.get(${js(tCapanga)}).escondido`);
+      await clicar(edge, `${daLinha} [data-combate="morto"]`);
+      const morreu = await ate(edge, `${doCapanga}.morto === true && document.querySelector(${js(daLinha)}).classList.contains('morto')`);
+      await clicar(edge, `${daLinha} [data-combate="morto"]`);
+      const viveu = await ate(edge, `!${doCapanga}.morto && !document.querySelector(${js(daLinha)}).classList.contains('morto')`);
+      // O pé: o Próximo passa a vez e o ◀ volta.
+      const vez = await edge.evaluate('Mesa.S.combate.vez');
+      await clicar(edge, '#combate [data-combate="proximo"]');
+      const passou = await ate(edge, `Mesa.S.combate.vez !== ${js(vez)}`);
+      await clicar(edge, '#combate [data-combate="anterior"]');
+      const voltou = await ate(edge, `Mesa.S.combate.vez === ${js(vez)}`);
+      // A jogadora: a ordem, sem os controles do mestre nem o pé.
+      await edgeAna.evaluate(`Mesa.abrirAba('combate')`);
+      await ate(edgeAna, `!!document.querySelector('#combate .ordem [data-token]')`);
+      const daAna = await edgeAna.evaluate(`({ ini: document.querySelectorAll('#combate .ordem .ini').length, controles: document.querySelectorAll('#combate .ordem-ctl, #combate [data-iniciativa]').length, rodape: !!document.querySelector('#combate .combate-rodape') })`);
+      // O botão direito (o mouse de verdade) na linha do capanga: o menu, e o Tirar do combate.
+      const ponto = await edge.evaluate(`(() => { const r = document.querySelector(${js(daLinha)}).getBoundingClientRect(); return { x: Math.round(r.left + 60), y: Math.round(r.top + r.height / 2) }; })()`);
+      await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: ponto.x, y: ponto.y });
+      await edge.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: ponto.x, y: ponto.y, button: 'right', buttons: 2, clickCount: 1 });
+      await edge.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: ponto.x, y: ponto.y, button: 'right', buttons: 0, clickCount: 1 });
+      const doMenu = `[...document.querySelectorAll('.menu-token:not([hidden]) [data-linha]')].map(b => (b.querySelector('span') || b).textContent.trim())`;
+      await ate(edge, `${doMenu}.length > 0`, 3000);
+      const menu = await edge.evaluate(doMenu);
+      await edge.evaluate(`(() => { const b = [...document.querySelectorAll('.menu-token:not([hidden]) [data-linha]')].find(item => (item.querySelector('span') || item).textContent.trim() === 'Tirar do combate'); if (b) b.click(); return !!b; })()`);
+      const tirou = await ate(edge, `!!Mesa.S.combate && !Mesa.S.combate.ordem.some(item => item.token === ${js(tCapanga)}) && !document.querySelector(${js(daLinha)})`);
+      // O parar encerra, e a aba volta vazia.
+      await clicar(edge, '#combate [data-combate="encerrar"]');
+      const encerrou = await ate(edge, `!Mesa.S.combate && !!document.querySelector('#combate .combate-vazio [data-combate="iniciar"]')`);
+      await edge.evaluate(`(() => { window.confirm = window.__confirmar; return true; })()`);
+      const ok = vazio.vazio && !vazio.ordem && vazio.botoes === 1 && ordem.linhas >= 2 && ordem.tirar === 0 && ordem.controles && ordem.escondidos === ordem.linhas && ordem.alturas.every(h => h >= 44)
+        && ordem.rodape === 'anterior,proximo,encerrar' && ordem.velhas === 0 && escondeu && mostrou && morreu && viveu && passou && voltou
+        && daAna.ini >= 2 && daAna.controles === 0 && !daAna.rodape && ['Ir até o token', 'Esconder dos jogadores', 'Marcar morto', 'Tirar do combate'].every(nome => menu.includes(nome)) && tirou && encerrou;
+      return [ok, `vazio ${JSON.stringify(vazio)} · ordem ${JSON.stringify(ordem)} · olho ${escondeu}/${mostrou} · morto ${morreu}/${viveu} · vez ${passou}/${voltou} · a Ana ${JSON.stringify(daAna)} · menu ${JSON.stringify(menu)} tirou ${tirou} · encerrou ${encerrou}`];
     });
   } finally {
     if (edgeAna) await edgeAna.fechar();

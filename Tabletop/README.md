@@ -176,10 +176,10 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
 - **Cartão do token** (aba Token): mexa no HP (−5, −1, +1, +5 ou o número), esconda ou mostre e veja as armas do NPC. **Atualizar da ficha**, Marcar morto e Tirar da cena ficam no **Mais**.
   - **Configurar o token** (a engrenagem do cartão, ou o ⋯ do HUD): uma janela como a do Foundry, em abas. Identidade: o nome, o HP máximo (do NPC e do token livre), escondido e a nota (só sua). Aparência: a imagem, o tamanho (1 × 1 a 4 × 4) e a cor. Visão: o alcance e se enxerga no escuro (o que está no alcance aparece claro, em tom frio). Luz: a luz que o token leva. O Salvar grava tudo e fecha. O personagem usa o retrato da ficha.
 - **Névoa** (ferramenta N): pinte para revelar; com Alt, cobre. Revelar tudo e Cobrir tudo ficam em Configurar → Névoa.
-- **Combate:** a iniciativa (REF + 1d10) sai para todos os tokens não escondidos.
+- **Combate** (aba Combate, como o Combat Tracker do Foundry): **Começar combate** rola a iniciativa (REF + 1d10) para todos os tokens não escondidos.
   - Empates rolam de novo.
-  - **Próximo** passa a vez e conta as rodadas. Quem morreu perde a vez; o Mortalmente Ferido faz o Death Save no começo da vez.
-  - Para corrigir uma iniciativa, mude o número.
+  - **Próximo ▶** (no pé da aba) passa a vez e conta as rodadas; o ◀ volta a vez e o quadrado encerra. Quem morreu perde a vez; o Mortalmente Ferido faz o Death Save no começo da vez.
+  - Para corrigir uma iniciativa, mude o número. O olho e a caveira de cada linha escondem e marcam morto; o botão direito na linha tem Ir até o token e Tirar do combate.
 - **Ataque do NPC:** pelo cartão do token, como o jogador. Quando o NPC é atacado, a pergunta da defesa abre para você.
   - A defesa que um jogador ainda não decidiu aparece na aba Chat, com o total, e você pode decidir por ele.
   - **Dano à mão**, **Estabilizar**, **Marcar morto** e **Tirar Suprimido** ficam no cartão.

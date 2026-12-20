@@ -3817,6 +3817,13 @@
   });
 
   // ---------------- Combate ----------------
+  // A aba Combate (o Combat Tracker do Foundry): sem combate, só o Começar combate; com combate, a rodada, a ordem (o
+  // retrato, o nome, as condições e a iniciativa; o olho e a caveira do mestre aparecem com o mouse) e, no pé, ◀, Próximo ▶
+  // e o parar. O resto de cada linha fica no botão direito (no toque, segurar o dedo).
+  const ICONE_COMBATE = {
+    anterior: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+    parar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1"/></svg>'
+  };
   function renderCombate() {
     const caixa = $('#combate');
     const c = S.combate;
@@ -3824,38 +3831,65 @@
     document.body.classList.toggle('com-combate', Boolean(c));
     if (!c) {
       caixa.innerHTML = gm()
-        ? `<div class="bloco"><h3>Combate</h3><p class="nota">Iniciativa = REF + 1d10 (RED p. 168), rolada pelo servidor para cada token da cena. Empates rolam de novo.</p>
-           <label class="marcar"><input type="checkbox" id="combate-escondidos"> Incluir os tokens escondidos</label>
-           <button class="botao" type="button" data-combate="iniciar"${S.cena ? '' : ' disabled'}>Começar combate</button></div>`
-        : '<div class="bloco"><h3>Combate</h3><p class="nota">Sem combate agora. Quando o mestre começar, a ordem aparece aqui.</p></div>';
+        ? `<div class="combate-vazio"><span class="combate-icone">${ICONE.espadas}</span><p>Nenhum combate agora.</p>
+           <button class="botao principal" type="button" data-combate="iniciar"${S.cena ? '' : ' disabled'}>Começar combate</button>
+           <label class="marcar"><input type="checkbox" id="combate-escondidos"> Com os tokens escondidos</label>
+           <p class="nota">A iniciativa (REF + 1d10, RED p. 168) sai para cada token da cena; os empates rolam de novo.</p></div>`
+        : `<div class="combate-vazio"><span class="combate-icone">${ICONE.espadas}</span><p>Sem combate agora. Quando o mestre começar, a ordem aparece aqui.</p></div>`;
       return;
     }
     const outraCena = gm() && S.cena && c.cena !== S.cena.id;
     const linhas = c.ordem.map(item => {
       const foto = item.imagem ? `style="--cor:${esc(item.cor)};background-image:url('${esc(item.imagem)}')"` : `style="--cor:${esc(item.cor)}"`;
-      return `<li class="${item.token === c.vez ? 'na-vez' : ''}${item.escondido ? ' oculto' : ''}" style="--cor:${esc(item.cor)}" data-token="${esc(item.token)}">
-        <span class="avatar" ${foto}>${item.imagem ? '' : esc(initials(item.nome))}</span><span class="nome">${esc(item.nome)}${item.meu ? ' <small>(você)</small>' : ''}${item.escondido ? ' <small>(escondido)</small>' : ''}${item.morto ? ' <span class="tag falha">Morto</span>' : item.mortal ? ' <span class="tag falha" title="Mortalmente Ferido">Mortal</span>' : ''}</span>${ganchos.combate ? ganchos.combate(item) : ''}
-        ${gm() ? `<input type="number" value="${item.iniciativa}" data-iniciativa aria-label="Iniciativa"><button class="tirar" type="button" data-combate="remover" title="Tirar do combate">×</button>` : `<span class="ini">${item.iniciativa}</span>`}</li>`;
+      const controles = gm() ? `<span class="ordem-ctl"><button type="button" data-combate="olho" aria-pressed="${Boolean(item.escondido)}" title="${item.escondido ? 'Mostrar aos jogadores' : 'Esconder dos jogadores'}" aria-label="${item.escondido ? 'Mostrar' : 'Esconder'} ${esc(item.nome)}">${item.escondido ? ICONE.olhoFechado : ICONE.olho}</button>
+        <button type="button" data-combate="morto" aria-pressed="${Boolean(item.morto)}" title="${item.morto ? 'Não está morto' : 'Marcar morto'}" aria-label="${item.morto ? 'Desmarcar morto' : 'Marcar morto'}: ${esc(item.nome)}">${ICONE.caveira}</button></span>` : '';
+      return `<li class="${item.token === c.vez ? 'na-vez' : ''}${item.escondido ? ' oculto' : ''}${item.morto ? ' morto' : ''}" style="--cor:${esc(item.cor)}" data-token="${esc(item.token)}">
+        <span class="avatar" ${foto}>${item.imagem ? '' : esc(initials(item.nome))}</span><span class="nome">${esc(item.nome)}${item.meu ? ' <small>(você)</small>' : ''}${item.morto ? ' <span class="tag falha">Morto</span>' : item.mortal ? ' <span class="tag falha" title="Mortalmente Ferido">Mortal</span>' : ''}</span>${ganchos.combate ? ganchos.combate(item) : ''}
+        ${controles}${gm() ? `<input type="number" value="${item.iniciativa}" data-iniciativa aria-label="Iniciativa de ${esc(item.nome)}" title="A iniciativa: mude o número para corrigir">` : `<span class="ini">${item.iniciativa}</span>`}</li>`;
     }).join('');
     caixa.innerHTML = `<div class="combate-topo"><h3>Combate</h3><span class="rodada">Rodada ${c.rodada}</span></div>
       ${outraCena ? '<p class="nota">O combate é de outra cena.</p>' : ''}
       <ol class="ordem">${linhas}</ol>
-      ${gm() ? `<div class="combate-acoes"><button class="botao vazado pequeno" type="button" data-combate="anterior">◀ Anterior</button><button class="botao" type="button" data-combate="proximo">Próximo ▶</button><button class="botao vazado pequeno perigo" type="button" data-combate="encerrar">Encerrar</button></div>
-        <p class="nota">Mude o número para corrigir uma iniciativa. Token novo: selecione e use "Pôr no combate".</p>` : ''}`;
+      ${gm() ? `<div class="combate-rodape"><button class="combate-bt" type="button" data-combate="anterior" title="Volta a vez" aria-label="Voltar a vez">${ICONE_COMBATE.anterior}</button>
+        <button class="botao principal" type="button" data-combate="proximo" title="Passa a vez (.)">Próximo ▶</button>
+        <button class="combate-bt perigo" type="button" data-combate="encerrar" title="Encerrar o combate" aria-label="Encerrar o combate">${ICONE_COMBATE.parar}</button></div>` : ''}`;
+  }
+  const combatente = id => (S.combate ? S.combate.ordem.find(item => item.token === id) : null);
+  const esconderNoCombate = item => op('token.editar', { token: item.token, escondido: !item.escondido }).catch(() => {});
+  const mortoNoCombate = item => op('token.estado', { token: item.token, morto: !item.morto }).catch(() => {});
+  function irAoCombatente(id) {
+    const token = S.tokens.get(id);
+    if (!token) return;
+    selecionar(id);
+    centrarEm({ x: token.x, y: token.y });
   }
   $('#combate').addEventListener('click', event => {
     const botao = event.target.closest('[data-combate]');
     if (!botao) {
       const linha = event.target.closest('[data-token]');
-      if (linha && S.tokens.has(linha.dataset.token) && !event.target.matches('input')) { selecionar(linha.dataset.token); const t = S.tokens.get(linha.dataset.token); centrarEm({ x: t.x, y: t.y }); }
+      if (linha && !event.target.matches('input')) irAoCombatente(linha.dataset.token);
       return;
     }
     const acao = botao.dataset.combate;
+    const item = botao.closest('[data-token]') && combatente(botao.closest('[data-token]').dataset.token);
     if (acao === 'iniciar') op('combate.iniciar', { cena: S.cena && S.cena.id, escondidos: $('#combate-escondidos') && $('#combate-escondidos').checked }).catch(() => {});
     if (acao === 'proximo') passarVez();
     if (acao === 'anterior') op('combate.anterior').catch(() => {});
     if (acao === 'encerrar' && confirm('Encerrar o combate?')) op('combate.encerrar').catch(() => {});
-    if (acao === 'remover') op('combate.remover', { token: botao.closest('[data-token]').dataset.token }).catch(() => {});
+    if (acao === 'olho' && item) esconderNoCombate(item);
+    if (acao === 'morto' && item) mortoNoCombate(item);
+  });
+  // O botão direito na linha (o menu do combatente do Foundry): ir até o token, esconder, morto e tirar do combate.
+  menuNasLinhas($('#combate'), '.ordem [data-token]', (li, onde) => {
+    const item = combatente(li.dataset.token);
+    const mostrar = window.Mesa.mostrarMenu;
+    if (!item || !gm() || !mostrar) return;
+    const linhas = [];
+    if (S.tokens.has(item.token)) linhas.push({ nome: 'Ir até o token', fazer: () => irAoCombatente(item.token) });
+    linhas.push({ nome: item.escondido ? 'Mostrar aos jogadores' : 'Esconder dos jogadores', fazer: () => esconderNoCombate(item) },
+      { nome: item.morto ? 'Não está morto' : 'Marcar morto', fazer: () => mortoNoCombate(item) },
+      null, { nome: 'Tirar do combate', perigo: true, fazer: () => op('combate.remover', { token: item.token }).catch(() => {}) });
+    mostrar(item.nome, linhas, onde);
   });
   $('#combate').addEventListener('change', event => {
     if (event.target.matches('[data-iniciativa]')) op('combate.iniciativa', { token: event.target.closest('[data-token]').dataset.token, valor: Number(event.target.value) }).catch(() => {});
