@@ -405,7 +405,7 @@ module.exports = async ({ edge, r }) => {
       return [ok, `recolhido antes ${recolhidoAntes} · escolheu ${escolheu} · ${JSON.stringify(esquerdo)} · com o fixo, sem HUD ${comFixo} · direito ${abriuDireito} · esquerdo fecha ${fechouEsquerdo} · toque ${toque}`];
     });
 
-    await r.passo('o painel como o do Foundry: duas linhas (o retrato, os vitais e os atributos em cima; as armas e as ações embaixo), compacto, a Rajdhani, os números só com o ícone, uma arma por linha e a iniciativa num selo no topo', async () => {
+    await r.passo('o painel como o do Foundry: numa linha só na tela larga (o retrato, os vitais, os atributos, as armas e as ações lado a lado); sem largura, duas linhas (em cima o retrato, os vitais e os atributos; embaixo as armas e as ações); a Rajdhani, os números só com o ícone, uma arma por linha e a iniciativa num selo no topo', async () => {
       await edge.evaluate(`(() => { for (const chave of Mesa.janelas.chaves()) Mesa.janelas.fechar(chave); Mesa.store.set('painel:recolhido', '0'); Mesa.store.tirar('painel:linha'); Mesa.S.painel.fixo = null; Mesa.selecionar(null); Mesa.selecionar(${js(tCapanga)}); return true; })()`);
       await ate(edge, `!!document.querySelector('#painel-tatico .pt-grade-stats') && !!document.querySelector('#painel-tatico .pt-arma')`);
       await op('tokens.combate', { tokens: [tCapanga] });
@@ -426,14 +426,31 @@ module.exports = async ({ edge, r }) => {
           soIcone: pequenos.length > 0 && pequenos.every(el => getComputedStyle(el).display === 'none') && pequenos.some(el => /SP/.test(el.textContent)),
           armasLinhas, ladoALado,
           inicNasAcoes: !!document.querySelector('#painel-tatico .pt-acoes .pt-iniciativa'),
-          linha: !!document.querySelector('#painel-tatico [data-pt="linha"] svg')
+          linha: !!document.querySelector('#painel-tatico [data-pt="linha"] svg'),
+          duas: document.querySelector('#painel-tatico').classList.contains('pt-duas-linhas')
         };
       })()`);
       await edge.shot('painel-foundry');
+      // Na tela larga (1920), numa linha só, como no Foundry.
+      await tela(edge, 1920, 1080);
+      await esperar(700);
+      const larga = await edge.evaluate(`(() => {
+        const caixa = seletor => { const el = document.querySelector('#painel-tatico ' + seletor); if (!el) return null; const r = el.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; };
+        const barra = caixa('.pt-barra'), secoes = ['.pt-moldura-caixa', '.pt-vitais', '.pt-atributos', '.pt-armas', '.pt-acoes'].map(caixa);
+        return {
+          duas: document.querySelector('#painel-tatico').classList.contains('pt-duas-linhas'),
+          barra: barra && [barra.w, barra.h],
+          ladoALado: secoes.every(Boolean) && secoes.every((s, i) => i === 0 || (s.l >= secoes[i - 1].r - 1 && Math.abs(s.t - secoes[1].t) <= 2))
+        };
+      })()`);
+      await edge.shot('painel-foundry-larga');
+      await edge.send('Emulation.clearDeviceMetricsOverride');
+      await esperar(500);
       await op('tokens.combate', { tokens: [tCapanga], dentro: false });
       const ok = selo && forma.barra && forma.barra[0] <= 640 && forma.barra[1] <= 220 && forma.emCima && forma.embaixo && /^Rajdhani/.test(forma.fonte) && forma.soIcone
-        && forma.armasLinhas.length >= 2 && forma.armasLinhas.every(h => h <= 30) && forma.ladoALado && !forma.inicNasAcoes && forma.linha;
-      return [ok, `selo da iniciativa ${selo} · ${JSON.stringify(forma)}`];
+        && forma.armasLinhas.length >= 2 && forma.armasLinhas.every(h => h <= 30) && forma.ladoALado && !forma.inicNasAcoes && forma.linha && forma.duas
+        && !larga.duas && larga.ladoALado && larga.barra && larga.barra[1] <= 170;
+      return [ok, `selo da iniciativa ${selo} · na tela larga ${JSON.stringify(larga)} · ${JSON.stringify(forma)}`];
     });
   } finally {
     if (edgeAna) await edgeAna.fechar();

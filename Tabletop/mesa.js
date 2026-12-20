@@ -4826,6 +4826,10 @@
       zoom && zoom.offsetParent ? zoom.getBoundingClientRect().left - tela.left - 8 : canvas.clientWidth);
     const estilo = estiloDoPainel();
     el.style.setProperty('--pt-largura-max', `${Math.max(360, Math.floor((barra - ferramentas - 24) / (estilo.escala / 100)))}px`);
+    // Numa linha só, como no Foundry; sem largura para ela (o que passa da largura máxima), as duas linhas.
+    const corpo = el.querySelector('.pt-barra > .pt-corpo');
+    el.classList.remove('pt-duas-linhas');
+    if (corpo && corpo.scrollWidth > corpo.clientWidth + 1) el.classList.add('pt-duas-linhas');
     // Onde o jogador arrastou (dentro do mapa), ou na base, no meio da área livre.
     if (estilo.posicao === 'livre' && estilo.x !== null && estilo.y !== null) {
       const caixa = el.getBoundingClientRect();
