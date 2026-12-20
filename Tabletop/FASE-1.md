@@ -145,3 +145,6 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
   passo 13 da `mesa-janelas` confere.
 - **O Combate como o Combat Tracker do Foundry (2026-12-20):** vazio, só o Começar combate; a ordem com o olho e a
   caveira do mestre; o pé com ◀, Próximo ▶ e o parar; o botão direito na linha. O passo 14 da `mesa-janelas` confere.
+- **O Áudio como as Playlists do Foundry (2026-12-20):** o Criar playlist numa janela, o Parar tudo e a busca; o Tocando
+  agora só com o canal que toca; as playlists recolhidas; o botão direito e o ⋯; as janelas Configurar da playlist e da
+  música. O passo 15 da `mesa-janelas` confere.

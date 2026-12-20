@@ -84,7 +84,7 @@
     notaSel: null, notaPrevia: null, notaAberta: null,
     // O áudio: o que o servidor mandou (o que toca e, para o mestre, as playlists), as playlists abertas na aba Áudio e a
     // faixa com as opções abertas.
-    audio: null, playlistsAbertas: new Set(), faixaAberta: null
+    audio: null, playlistsAbertas: new Set()
   };
   const gm = () => S.eu && S.eu.papel === 'mestre';
   const grade = () => S.previaGrade || (S.cena && S.cena.grade) || { tamanho: 100, metros: 2, x: 0, y: 0, visivel: true };
@@ -6232,6 +6232,7 @@
     if (tocador) { tocador.aplicar(data); somMudou(); }
     renderAudio();
     renderSom();
+    fecharConfigsDeAudio();
     if (gm()) renderCenaPainel();
   }
   // O botão do topo: "Ligar o som" quando o navegador segurou; senão, o que toca (abre a aba Áudio).
@@ -6283,74 +6284,116 @@
   }
   setInterval(atualizarProgresso, 1000);
 
+  // A aba Áudio como as Playlists do Foundry: no alto, o Criar playlist, o Parar tudo e a busca (do mestre); o Tocando
+  // agora mostra só o canal que toca (a música, o tempo, o seu volume e, do mestre, ❚❚ ⏭ ■); embaixo, as playlists
+  // recolhidas. O resto (canal, ordem, repetir, renomear, mover, apagar) fica no botão direito (ou no ⋯) e nas janelas
+  // Configurar.
+  const ICONE_AUDIO = {
+    tocar: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
+    pausar: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13M15.5 5.5v13"/></svg>',
+    proxima: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.5l9 6.5-9 6.5zM18 5.5v13"/></svg>',
+    parar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1"/></svg>',
+    volume: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>',
+    enviar: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4.5M7.5 9 12 4.5 16.5 9M5 15v4.5h14V15"/></svg>'
+  };
+  const AUDIO = { busca: '' };
+  const playlistsDoAudio = () => (S.audio && S.audio.playlists) || [];
+  const canalTocando = canal => (S.audio && S.audio.canais ? S.audio.canais[canal] : null);
+  const playlistDoAudio = id => playlistsDoAudio().find(item => item.id === id);
+  function faixaDoAudio(id) {
+    for (const playlist of playlistsDoAudio()) {
+      const faixa = playlist.faixas.find(item => item.id === id);
+      if (faixa) return { playlist, faixa };
+    }
+    return null;
+  }
+  const faixaTocando = faixa => CANAIS.find(canal => { const alvo = canalTocando(canal); return Boolean(alvo && alvo.faixa.id === faixa.id); });
+  // O servidor manda o nome da playlist que toca, não o id: a que toca é a que tem a música que toca.
+  const playlistTocando = playlist => { const alvo = canalTocando(playlist.canal); return Boolean(alvo && playlist.faixas.some(item => item.id === alvo.faixa.id)); };
   function htmlDoCanal(canal) {
-    const alvo = S.audio && S.audio.canais ? S.audio.canais[canal] : null;
+    const alvo = canalTocando(canal);
     const nivel = tocador ? tocador.estado(canal).nivel : 0.8;
     const pausada = Boolean(alvo && alvo.pausa !== null);
-    return `<div class="canal" data-canal="${canal}">
-        <div class="canal-topo"><b>${NOME_DO_CANAL[canal]}</b>${alvo ? `<span class="canal-faixa" title="${esc(alvo.faixa.nome)}">${esc(alvo.faixa.nome)}</span><small>${esc(alvo.playlist)}${alvo.faixa.youtube ? ' · YouTube' : ''}${alvo.faixa.repetir ? ' · repete' : ''}${pausada ? ' · pausada' : ''}</small>` : '<small>Nada tocando</small>'}</div>
-        ${alvo ? `<div class="canal-barra"><input type="range" min="0" max="1" step="0.1" value="0" data-ir="${canal}" aria-label="Posição da música"${gm() ? '' : ' disabled'}><output data-tempo="${canal}">0:00</output></div>` : ''}
-        ${gm() && alvo ? `<div class="combate-acoes"><button class="botao vazado pequeno" type="button" data-audio="${pausada ? 'continuar' : 'pausar'}" data-canal="${canal}">${pausada ? '▶ Continuar' : '❚❚ Pausar'}</button><button class="botao vazado pequeno" type="button" data-audio="proxima" data-canal="${canal}"${alvo.fila ? '' : ' title="É a última da fila: para depois dela"'}>⏭ Próxima</button><button class="botao vazado pequeno perigo" type="button" data-audio="parar" data-canal="${canal}">■ Parar</button></div>` : ''}
-        <label class="campo">Seu volume <span class="faixa"><input type="range" min="0" max="1" step="0.01" value="${nivel}" data-volume="${canal}"><output>${Math.round(nivel * 100)}%</output></span></label>
+    const bt = (acao, icone, titulo, classe = '') => `<button class="canal-bt${classe}" type="button" data-audio="${acao}" data-canal="${canal}" title="${titulo}" aria-label="${titulo}: ${NOME_DO_CANAL[canal]}">${icone}</button>`;
+    return `<div class="canal${pausada ? ' pausada' : ''}" data-canal="${canal}">
+        <div class="canal-topo"><span class="canal-rotulo">${NOME_DO_CANAL[canal]}</span><span class="canal-faixa" title="${esc(alvo.faixa.nome)}">${esc(alvo.faixa.nome)}</span>
+          ${gm() ? `<span class="canal-bts">${pausada ? bt('continuar', ICONE_AUDIO.tocar, 'Continuar') : bt('pausar', ICONE_AUDIO.pausar, 'Pausar')}${bt('proxima', ICONE_AUDIO.proxima, alvo.fila ? 'Próxima' : 'Próxima (é a última da fila: para depois dela)')}${bt('parar', ICONE_AUDIO.parar, 'Parar', ' perigo')}</span>` : ''}</div>
+        <small class="canal-de">${esc(alvo.playlist)}${alvo.faixa.youtube ? ' · YouTube' : ''}${alvo.faixa.repetir ? ' · repete' : ''}${pausada ? ' · pausada' : ''}</small>
+        <div class="canal-barra"><input type="range" min="0" max="1" step="0.1" value="0" data-ir="${canal}" aria-label="Posição da música"${gm() ? '' : ' disabled'}><output data-tempo="${canal}">0:00</output></div>
+        <label class="canal-volume" title="O seu volume: fica só neste aparelho">${ICONE_AUDIO.volume}<input type="range" min="0" max="1" step="0.01" value="${nivel}" data-volume="${canal}" aria-label="Seu volume: ${NOME_DO_CANAL[canal]}"><output>${Math.round(nivel * 100)}%</output></label>
       </div>`;
   }
-  function htmlDaFaixa(playlist, faixa, tocando) {
-    const aberta = S.faixaAberta === faixa.id;
-    const outras = ((S.audio && S.audio.playlists) || []).filter(item => item.id !== playlist.id);
-    return `<li class="${tocando.has(faixa.id) ? 'tocando' : ''}${aberta ? ' aberta' : ''}">
-        <div class="musica-linha"><button class="musica-tocar" type="button" data-tocar-faixa="${esc(faixa.id)}" title="Tocar para todos" aria-label="Tocar ${esc(faixa.nome)}">▶</button>
+  function htmlDaFaixa(faixa) {
+    const canal = faixaTocando(faixa);
+    const tocar = canal ? `<button class="musica-tocar parar" type="button" data-audio="parar" data-canal="${canal}" title="Parar" aria-label="Parar ${esc(faixa.nome)}">${ICONE_AUDIO.parar}</button>`
+      : `<button class="musica-tocar" type="button" data-tocar-faixa="${esc(faixa.id)}" title="Tocar para todos" aria-label="Tocar ${esc(faixa.nome)}">${ICONE_AUDIO.tocar}</button>`;
+    return `<li class="${canal ? 'tocando' : ''}" data-faixa-linha="${esc(faixa.id)}"><div class="musica-linha">${tocar}
         <span class="musica-nome" title="${esc(faixa.nome)}">${esc(faixa.nome)}</span><small>${faixa.youtube ? 'YouTube' : 'arquivo'}${faixa.repetir ? ' · ⟲' : ''}</small>
-        <button class="musica-mais" type="button" data-faixa-abrir="${esc(faixa.id)}" aria-expanded="${aberta}" title="Volume, repetir, mover e apagar">⋯</button></div>
-        ${aberta ? `<div class="musica-opcoes">
-          <label class="campo">Volume da música (para todos) <span class="faixa"><input type="range" min="0" max="1" step="0.01" value="${faixa.volume}" data-faixa-volume="${esc(faixa.id)}"><output>${Math.round(faixa.volume * 100)}%</output></span></label>
-          <label class="marcar"><input type="checkbox" data-faixa-repetir="${esc(faixa.id)}"${faixa.repetir ? ' checked' : ''}> Repetir esta música (ambiente, tema)</label>
-          <div class="combate-acoes"><button class="botao vazado pequeno" type="button" data-faixa-mover="cima" data-faixa="${esc(faixa.id)}" title="Para cima">↑</button><button class="botao vazado pequeno" type="button" data-faixa-mover="baixo" data-faixa="${esc(faixa.id)}" title="Para baixo">↓</button>
-          ${outras.length ? `<select data-faixa-playlist="${esc(faixa.id)}" aria-label="Mover para outra playlist"><option value="">Mover para…</option>${outras.map(item => `<option value="${esc(item.id)}">${esc(item.nome)}</option>`).join('')}</select>` : ''}
-          <button class="link" type="button" data-faixa-renomear="${esc(faixa.id)}">renomear</button><button class="link perigo" type="button" data-faixa-apagar="${esc(faixa.id)}">apagar</button></div>
-        </div>` : ''}
-      </li>`;
+        <button class="musica-mais" type="button" data-faixa-menu="${esc(faixa.id)}" title="Repetir, mover, configurar e tirar (o mesmo do botão direito)" aria-label="Mais: ${esc(faixa.nome)}">⋯</button></div></li>`;
   }
   function htmlDasPlaylists() {
-    const playlists = (S.audio && S.audio.playlists) || [];
-    const tocando = new Set(CANAIS.map(canal => S.audio && S.audio.canais && S.audio.canais[canal] && S.audio.canais[canal].faixa.id).filter(Boolean));
-    const opcao = (valor, atual, texto) => `<option value="${valor}"${valor === atual ? ' selected' : ''}>${texto}</option>`;
-    return `<div class="bloco"><h3>Playlists</h3>
-      ${playlists.length ? playlists.map(playlist => `<details class="playlist" data-playlist="${esc(playlist.id)}"${S.playlistsAbertas.has(playlist.id) ? ' open' : ''}>
-        <summary><span class="info"><b>${esc(playlist.nome)}</b><small>${NOME_DO_CANAL[playlist.canal]} · ${playlist.modo === 'aleatorio' ? 'aleatória' : 'em ordem'}${playlist.repetir ? ' · repete' : ''} · ${playlist.faixas.length} ${playlist.faixas.length === 1 ? 'música' : 'músicas'}</small></span>
-          <button class="botao pequeno" type="button" data-tocar-playlist="${esc(playlist.id)}" title="Tocar a playlist para todos"${playlist.faixas.length ? '' : ' disabled'}>▶</button></summary>
-        <ol class="musicas">${playlist.faixas.map(faixa => htmlDaFaixa(playlist, faixa, tocando)).join('')}</ol>
-        <div class="campo-linha"><input type="text" class="cresce" data-yt-link="${esc(playlist.id)}" placeholder="Link do YouTube (vídeo ou playlist)" aria-label="Link do YouTube"><button class="botao vazado pequeno" type="button" data-yt-adicionar="${esc(playlist.id)}">Adicionar</button></div>
-        <label class="botao vazado pequeno arquivo">Enviar música (MP3, OGG, M4A, WAV ou FLAC) <input type="file" accept="audio/*,.mp3,.ogg,.opus,.m4a,.wav,.flac" multiple data-enviar-audio="${esc(playlist.id)}"></label>
-        <div class="form-grade">
-          <label>Canal <select data-playlist-canal="${esc(playlist.id)}">${opcao('musica', playlist.canal, 'Música')}${opcao('ambiente', playlist.canal, 'Ambiente')}</select></label>
-          <label>Ordem <select data-playlist-modo="${esc(playlist.id)}">${opcao('sequencia', playlist.modo, 'Em ordem')}${opcao('aleatorio', playlist.modo, 'Aleatória')}</select></label>
-          <label class="marcar inteiro"><input type="checkbox" data-playlist-repetir="${esc(playlist.id)}"${playlist.repetir ? ' checked' : ''}> No fim, começar de novo</label>
-        </div>
-        <div class="combate-acoes"><button class="link" type="button" data-playlist-renomear="${esc(playlist.id)}">renomear</button><button class="link perigo" type="button" data-playlist-apagar="${esc(playlist.id)}">apagar a playlist</button></div>
-      </details>`).join('') : '<p class="nota">Nenhuma playlist ainda. As do Foundry e a biblioteca do yt-jukebox vêm pelo importador.</p>'}
-      <div class="campo-linha"><input id="nova-playlist" class="cresce" type="text" maxlength="60" placeholder="Nova playlist" aria-label="Nome da playlist nova"><select id="nova-playlist-canal" aria-label="Canal"><option value="musica">Música</option><option value="ambiente">Ambiente</option></select><button class="botao pequeno" type="button" data-nova-playlist>Criar</button></div>
-      <p class="nota">Cada playlist toca no canal dela: a música e o ambiente tocam juntos. Tocar outra música no mesmo canal troca a que tocava.</p>
-    </div>`;
+    const playlists = playlistsDoAudio();
+    if (!playlists.length) return '<div class="dir-corpo"><p class="nota dir-dica">Nenhuma playlist ainda. <b>Criar playlist</b> pede o nome e o canal; as do Foundry e a biblioteca do yt-jukebox vêm pelo importador.</p></div>';
+    return `<div class="dir-corpo"><ul class="dir-lista audio-lista">${playlists.map(playlist => {
+      const tocando = playlistTocando(playlist);
+      const tocar = tocando ? `<button class="pl-tocar parar" type="button" data-audio="parar" data-canal="${playlist.canal}" title="Parar" aria-label="Parar ${esc(playlist.nome)}">${ICONE_AUDIO.parar}</button>`
+        : `<button class="pl-tocar" type="button" data-tocar-playlist="${esc(playlist.id)}" title="Tocar a playlist para todos" aria-label="Tocar ${esc(playlist.nome)}"${playlist.faixas.length ? '' : ' disabled'}>${ICONE_AUDIO.tocar}</button>`;
+      return `<li class="audio-pl${tocando ? ' tocando' : ''}"><details class="playlist" data-playlist="${esc(playlist.id)}"${S.playlistsAbertas.has(playlist.id) ? ' open' : ''}>
+        <summary data-playlist-linha="${esc(playlist.id)}">${tocar}<span class="info"><b>${esc(playlist.nome)}</b><small>${NOME_DO_CANAL[playlist.canal]} · ${playlist.faixas.length} ${playlist.faixas.length === 1 ? 'música' : 'músicas'}${playlist.modo === 'aleatorio' ? ' · aleatória' : ''}${playlist.repetir ? ' · repete' : ''}</small></span>
+          <button class="pl-mais" type="button" data-playlist-menu="${esc(playlist.id)}" title="Configurar e apagar (o mesmo do botão direito)" aria-label="Mais: ${esc(playlist.nome)}">⋯</button></summary>
+        <ol class="musicas">${playlist.faixas.map(htmlDaFaixa).join('')}</ol>
+        <div class="pl-adicionar"><input type="text" data-yt-link="${esc(playlist.id)}" placeholder="Link do YouTube (vídeo ou playlist)" aria-label="Link do YouTube: ${esc(playlist.nome)}"><button class="pl-bt" type="button" data-yt-adicionar="${esc(playlist.id)}" title="Adicionar o link" aria-label="Adicionar o link">${DIR.mais}</button>
+          <label class="pl-bt pl-enviar" title="Enviar música (MP3, OGG, M4A, WAV ou FLAC)">${ICONE_AUDIO.enviar}<input type="file" accept="audio/*,.mp3,.ogg,.opus,.m4a,.wav,.flac" multiple data-enviar-audio="${esc(playlist.id)}" aria-label="Enviar música: ${esc(playlist.nome)}"></label></div>
+      </details></li>`;
+    }).join('')}</ul></div>`;
+  }
+  function topoDoAudio() {
+    const tocando = CANAIS.some(canal => canalTocando(canal));
+    return `<div class="dir-topo">
+        <div class="dir-acoes"><button class="botao pequeno" type="button" data-audio-criar title="O nome e o canal (a música ou o ambiente)">${DIR.mais}<span>Criar playlist</span></button>
+          <button class="botao vazado pequeno" type="button" data-audio-parar-tudo title="Para a música e o ambiente"${tocando ? '' : ' disabled'}>${ICONE_AUDIO.parar}<span>Parar tudo</span></button></div>
+        ${playlistsDoAudio().length ? `<input id="audio-busca" class="busca" type="search" placeholder="Buscar música ou playlist" aria-label="Buscar música ou playlist" value="${esc(AUDIO.busca)}">` : ''}</div>`;
+  }
+  // A busca esconde as playlists e as músicas que não batem (pelo nome, sem acento) e abre as que batem pela música.
+  function filtrarAudio() {
+    const caixa = $('#audio-painel');
+    const termo = planoDe(AUDIO.busca.trim());
+    caixa.classList.toggle('buscando', Boolean(termo));
+    for (const detalhe of $$('details[data-playlist]', caixa)) {
+      const playlist = playlistDoAudio(detalhe.dataset.playlist);
+      if (!playlist) continue;
+      const peloNome = !termo || planoDe(playlist.nome).includes(termo);
+      let musicas = 0;
+      for (const li of $$('[data-faixa-linha]', detalhe)) {
+        const achou = faixaDoAudio(li.dataset.faixaLinha);
+        const bate = peloNome || Boolean(achou && planoDe(achou.faixa.nome).includes(termo));
+        li.hidden = !bate;
+        if (bate && !peloNome) musicas += 1;
+      }
+      detalhe.closest('li').hidden = !peloNome && !musicas;
+      detalhe.open = termo && musicas ? true : S.playlistsAbertas.has(playlist.id);
+    }
   }
   function renderAudio() {
     const caixa = $('#audio-painel');
     // Arrastando um controle: refaz quando soltar.
     if (segurando) { audioPendente = true; return; }
     audioPendente = false;
-    // O que o mestre está digitando (o link, o nome da playlist nova) continua lá depois de refazer.
-    const digitado = $$('input[type=text]', caixa).map(campo => [campo.dataset.ytLink ? `[data-yt-link="${campo.dataset.ytLink}"]` : `#${campo.id}`, campo.value, campo === document.activeElement]);
+    // O que o mestre está digitando (o link, a busca) continua lá depois de refazer.
+    const digitado = $$('input[type=text], input[type=search]', caixa).map(campo => [campo.dataset.ytLink ? `[data-yt-link="${campo.dataset.ytLink}"]` : `#${campo.id}`, campo.value, campo === document.activeElement]);
     const segurado = tocador && tocador.bloqueado && CANAIS.some(canal => { const estado = tocador.estado(canal); return estado.alvo && !estado.pausado; });
-    caixa.innerHTML = `<div class="bloco"><h3>Tocando agora</h3>
+    const canais = CANAIS.filter(canal => canalTocando(canal));
+    caixa.innerHTML = `${gm() ? topoDoAudio() : ''}<div class="bloco audio-agora"><h3${gm() ? ' title="A música avança sozinha pela sua página: deixe a mesa aberta enquanto toca."' : ''}>Tocando agora</h3>
         ${segurado ? '<button class="botao pequeno" type="button" data-ligar-som>♪ Ligar o som</button><p class="nota">O navegador só toca som depois de um clique na página.</p>' : ''}
-        ${CANAIS.map(htmlDoCanal).join('')}
-        <p class="nota">O seu volume fica só neste aparelho.${gm() ? ' A música avança sozinha pela sua página: deixe a mesa aberta enquanto toca.' : ''}</p></div>
+        ${canais.length ? canais.map(htmlDoCanal).join('') : '<p class="nota audio-nada">Nada tocando.</p>'}</div>
       ${gm() ? htmlDasPlaylists() : ''}`;
     for (const [seletor, valor, focado] of digitado) {
       const campo = caixa.querySelector(seletor);
       if (!campo) continue;
       campo.value = valor;
-      if (focado) campo.focus();
+      if (focado) { campo.focus(); if (campo.type === 'search') campo.setSelectionRange(valor.length, valor.length); }
     }
+    filtrarAudio();
     atualizarProgresso();
   }
   const soltar = () => { if (!segurando) return; segurando = false; if (audioPendente) renderAudio(); };
@@ -6359,77 +6402,156 @@
   window.addEventListener('pointercancel', soltar);
   $('#audio-painel').addEventListener('toggle', event => {
     const detalhe = event.target.closest('details[data-playlist]');
-    if (!detalhe) return;
+    // Aberta pela busca: não conta como aberta pelo mestre.
+    if (!detalhe || $('#audio-painel').classList.contains('buscando')) return;
     if (detalhe.open) S.playlistsAbertas.add(detalhe.dataset.playlist); else S.playlistsAbertas.delete(detalhe.dataset.playlist);
   }, true);
   $('#audio-painel').addEventListener('input', event => {
     const alvo = event.target;
+    if (alvo.id === 'audio-busca') { AUDIO.busca = alvo.value; filtrarAudio(); return; }
     if (alvo.dataset.volume && tocador) {
       tocador.volume(alvo.dataset.volume, Number(alvo.value));
       store.set(`som:${alvo.dataset.volume}`, alvo.value);
     }
-    if (alvo.matches('.faixa input[type=range]')) alvo.nextElementSibling.textContent = `${Math.round(Number(alvo.value) * 100)}%`;
+    if (alvo.matches('.canal-volume input[type=range]')) alvo.nextElementSibling.textContent = `${Math.round(Number(alvo.value) * 100)}%`;
     if (alvo.dataset.ir) { const saida = $(`#audio-painel [data-tempo="${alvo.dataset.ir}"]`); if (saida) saida.textContent = `${tempo(Number(alvo.value))} / ${tempo(Number(alvo.max))}`; }
   });
   $('#audio-painel').addEventListener('change', event => {
     const alvo = event.target;
     if (alvo.dataset.ir) op('audio.ir', { canal: alvo.dataset.ir, posicao: Number(alvo.value) }).catch(() => {});
-    if (alvo.dataset.faixaVolume) op('audio.faixa.editar', { faixa: alvo.dataset.faixaVolume, volume: Number(alvo.value) }).catch(() => {});
-    if (alvo.dataset.faixaRepetir) op('audio.faixa.editar', { faixa: alvo.dataset.faixaRepetir, repetir: alvo.checked }).catch(() => {});
-    if (alvo.dataset.faixaPlaylist && alvo.value) op('audio.faixa.editar', { faixa: alvo.dataset.faixaPlaylist, playlist: alvo.value }).then(() => { S.playlistsAbertas.add(alvo.value); }).catch(() => {});
-    if (alvo.dataset.playlistCanal) op('audio.playlist.editar', { playlist: alvo.dataset.playlistCanal, canal: alvo.value }).catch(() => {});
-    if (alvo.dataset.playlistModo) op('audio.playlist.editar', { playlist: alvo.dataset.playlistModo, modo: alvo.value }).catch(() => {});
-    if (alvo.dataset.playlistRepetir) op('audio.playlist.editar', { playlist: alvo.dataset.playlistRepetir, repetir: alvo.checked }).catch(() => {});
     if (alvo.dataset.enviarAudio && alvo.files.length) enviarMusicas(alvo.dataset.enviarAudio, [...alvo.files]);
   });
   $('#audio-painel').addEventListener('keydown', event => {
     if (event.key !== 'Enter') return;
     if (event.target.dataset.ytLink) { event.preventDefault(); adicionarYoutube(event.target.dataset.ytLink, event.target); }
-    if (event.target.id === 'nova-playlist') { event.preventDefault(); criarPlaylist(); }
   });
+  const pararTudo = () => { for (const canal of CANAIS) if (canalTocando(canal)) op('audio.parar', { canal }).catch(() => {}); };
+  const pertoDe = botao => { const r = botao.getBoundingClientRect(); return { x: r.left, y: r.bottom, acima: r.top }; };
   $('#audio-painel').addEventListener('click', event => {
     const botao = event.target.closest('button');
     if (!botao) return;
-    // O botão de tocar fica dentro do summary: tocar não abre nem fecha a playlist.
+    // Os botões do summary (tocar e ⋯) não abrem nem fecham a playlist.
     if (botao.closest('summary')) event.preventDefault();
     const d = botao.dataset;
     if (botao.hasAttribute('data-ligar-som') && tocador) tocador.liberar();
     if (d.audio) op(`audio.${d.audio}`, { canal: d.canal }).catch(() => {});
     if (d.tocarFaixa) op('audio.tocar', { faixa: d.tocarFaixa }).catch(() => {});
     if (d.tocarPlaylist) op('audio.tocar', { playlist: d.tocarPlaylist }).catch(() => {});
-    if (d.faixaAbrir) { S.faixaAberta = S.faixaAberta === d.faixaAbrir ? null : d.faixaAbrir; renderAudio(); }
-    if (d.faixaMover) op('audio.faixa.editar', { faixa: d.faixa, mover: d.faixaMover }).catch(() => {});
-    if (d.faixaRenomear) {
-      const faixa = ((S.audio && S.audio.playlists) || []).flatMap(item => item.faixas).find(item => item.id === d.faixaRenomear);
-      const nome = faixa && prompt('Nome da música:', faixa.nome);
-      if (nome && nome.trim()) op('audio.faixa.editar', { faixa: faixa.id, nome: nome.trim() }).catch(() => {});
-    }
-    if (d.faixaApagar) {
-      const faixa = ((S.audio && S.audio.playlists) || []).flatMap(item => item.faixas).find(item => item.id === d.faixaApagar);
-      if (faixa && confirm(`Tirar "${faixa.nome}" da playlist?`)) op('audio.faixa.apagar', { faixa: faixa.id }).catch(() => {});
-    }
-    if (d.playlistRenomear) {
-      const playlist = S.audio.playlists.find(item => item.id === d.playlistRenomear);
-      const nome = playlist && prompt('Nome da playlist:', playlist.nome);
-      if (nome && nome.trim()) op('audio.playlist.editar', { playlist: playlist.id, nome: nome.trim() }).catch(() => {});
-    }
-    if (d.playlistApagar) {
-      const playlist = S.audio.playlists.find(item => item.id === d.playlistApagar);
-      if (playlist && confirm(`Apagar a playlist "${playlist.nome}" e as ${playlist.faixas.length} músicas dela?`)) op('audio.playlist.apagar', { playlist: playlist.id }).catch(() => {});
-    }
+    if (d.faixaMenu) menuDaFaixa(botao.closest('[data-faixa-linha]'), pertoDe(botao));
+    if (d.playlistMenu) menuDaPlaylist(botao.closest('[data-playlist-linha]'), pertoDe(botao));
     if (d.ytAdicionar) adicionarYoutube(d.ytAdicionar, $(`#audio-painel [data-yt-link="${d.ytAdicionar}"]`));
-    if (botao.hasAttribute('data-nova-playlist')) criarPlaylist();
+    if (botao.hasAttribute('data-audio-criar')) abrirCriarPlaylist();
+    if (botao.hasAttribute('data-audio-parar-tudo')) pararTudo();
   });
+  // O botão direito na playlist (no toque, segurar o dedo) e o ⋯ dela.
+  function menuDaPlaylist(linha, onde) {
+    const mostrar = window.Mesa.mostrarMenu;
+    const playlist = linha && playlistDoAudio(linha.dataset.playlistLinha);
+    if (!mostrar || !gm() || !playlist) return;
+    const linhas = [];
+    if (playlistTocando(playlist)) linhas.push({ nome: 'Parar', fazer: () => op('audio.parar', { canal: playlist.canal }).catch(() => {}) });
+    else if (playlist.faixas.length) linhas.push({ nome: 'Tocar a playlist', fazer: () => op('audio.tocar', { playlist: playlist.id }).catch(() => {}) });
+    linhas.push({ nome: 'Configurar…', fazer: () => abrirConfigPlaylist(playlist.id) }, null,
+      { nome: 'Apagar a playlist', perigo: true, fazer: () => { if (confirm(`Apagar a playlist "${playlist.nome}" e as ${playlist.faixas.length} músicas dela?`)) op('audio.playlist.apagar', { playlist: playlist.id }).catch(() => {}); } });
+    mostrar(playlist.nome, linhas, onde);
+  }
+  // O botão direito na música e o ⋯ dela.
+  function menuDaFaixa(linha, onde) {
+    const mostrar = window.Mesa.mostrarMenu;
+    const achou = linha && faixaDoAudio(linha.dataset.faixaLinha);
+    if (!mostrar || !gm() || !achou) return;
+    const { playlist, faixa } = achou;
+    const i = playlist.faixas.indexOf(faixa);
+    const editar = mudanca => op('audio.faixa.editar', { faixa: faixa.id, ...mudanca }).catch(() => {});
+    const canal = faixaTocando(faixa);
+    const outras = playlistsDoAudio().filter(item => item.id !== playlist.id);
+    const linhas = [canal ? { nome: 'Parar', fazer: () => op('audio.parar', { canal }).catch(() => {}) } : { nome: 'Tocar para todos', fazer: () => op('audio.tocar', { faixa: faixa.id }).catch(() => {}) },
+      { nome: faixa.repetir ? 'Não repetir' : 'Repetir esta música', fazer: () => editar({ repetir: !faixa.repetir }) }];
+    if (i > 0) linhas.push({ nome: 'Para cima', fazer: () => editar({ mover: 'cima' }) });
+    if (i < playlist.faixas.length - 1) linhas.push({ nome: 'Para baixo', fazer: () => editar({ mover: 'baixo' }) });
+    if (outras.length) linhas.push({ nome: 'Mover para', abre: true, fazer: lugar => mostrar(`Mover "${faixa.nome}" para`, outras.map(item => ({ nome: item.nome, fazer: () => editar({ playlist: item.id }).then(() => { S.playlistsAbertas.add(item.id); renderAudio(); }) })), lugar) });
+    linhas.push({ nome: 'Configurar…', fazer: () => abrirConfigFaixa(faixa.id) }, null,
+      { nome: 'Tirar da playlist', perigo: true, fazer: () => { if (confirm(`Tirar "${faixa.nome}" da playlist?`)) op('audio.faixa.apagar', { faixa: faixa.id }).catch(() => {}); } });
+    mostrar(faixa.nome, linhas, onde);
+  }
+  menuNasLinhas($('#audio-painel'), '[data-playlist-linha]', menuDaPlaylist);
+  menuNasLinhas($('#audio-painel'), '[data-faixa-linha]', menuDaFaixa);
+
+  // As janelas do Áudio: Criar playlist (o nome e o canal), Configurar a playlist e Configurar a música (o Salvar grava
+  // tudo de uma vez e fecha; o Cancelar não muda nada).
+  function abrirCriarPlaylist() {
+    if (!gm()) return;
+    const { corpo, nova } = janelas.abrir({ chave: 'criar-playlist', tipo: 'criar-playlist', titulo: 'Criar playlist', largura: 360, altura: 250, classe: 'audio-config-janela', cor: 'var(--c, #00ffd2)' });
+    if (nova) {
+      corpo.innerHTML = `<div class="form-grade"><label class="inteiro">Nome <input id="nova-playlist" type="text" maxlength="60" placeholder="Tiroteio, Afterlife, chuva…"></label>
+        <label class="inteiro">Canal <select id="nova-playlist-canal"><option value="musica">Música</option><option value="ambiente">Ambiente</option></select></label></div>
+        <p class="nota">A música e o ambiente tocam juntos; tocar outra no mesmo canal troca a que tocava.</p>
+        <div class="config-rodape"><button class="botao pequeno principal" type="button" data-nova-playlist>Criar</button></div>`;
+      corpo.addEventListener('click', event => { if (event.target.closest('[data-nova-playlist]')) criarPlaylist(); });
+      corpo.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.id === 'nova-playlist') { event.preventDefault(); criarPlaylist(); } });
+    }
+    setTimeout(() => { const campo = $('#nova-playlist'); if (campo) campo.focus(); }, 0);
+  }
   async function criarPlaylist() {
     const campo = $('#nova-playlist');
     const nome = campo.value.trim();
     if (!nome) { campo.focus(); return; }
     try {
       const { resultado } = await op('audio.playlist.criar', { nome, canal: $('#nova-playlist-canal').value });
-      campo.value = '';
       S.playlistsAbertas.add(resultado.playlist);
+      janelas.fechar('criar-playlist');
       renderAudio();
     } catch { /* o aviso já saiu */ }
+  }
+  const opcaoDe = (valor, atual, texto) => `<option value="${valor}"${valor === atual ? ' selected' : ''}>${texto}</option>`;
+  function abrirConfigPlaylist(id) {
+    const playlist = playlistDoAudio(id);
+    if (!gm() || !playlist) return;
+    const { corpo, nova } = janelas.abrir({ chave: `playlist-config:${id}`, tipo: 'playlist-config', titulo: `Playlist: ${playlist.nome}`, largura: 380, altura: 320, classe: 'audio-config-janela', cor: 'var(--c, #00ffd2)' });
+    if (!nova) return;
+    corpo.innerHTML = `<div class="form-grade"><label class="inteiro">Nome <input data-pc="nome" type="text" maxlength="60" value="${esc(playlist.nome)}"></label>
+      <label>Canal <select data-pc="canal">${opcaoDe('musica', playlist.canal, 'Música')}${opcaoDe('ambiente', playlist.canal, 'Ambiente')}</select></label>
+      <label>Ordem <select data-pc="modo">${opcaoDe('sequencia', playlist.modo, 'Em ordem')}${opcaoDe('aleatorio', playlist.modo, 'Aleatória')}</select></label>
+      <label class="marcar inteiro"><input data-pc="repetir" type="checkbox"${playlist.repetir ? ' checked' : ''}> No fim, começar de novo</label></div>
+      <div class="config-rodape"><button class="botao pequeno principal" type="button" data-pc-salvar>Salvar</button><button class="botao vazado pequeno" type="button" data-pc-cancelar>Cancelar</button></div>`;
+    corpo.addEventListener('click', event => {
+      const chave = `playlist-config:${id}`;
+      if (event.target.closest('[data-pc-cancelar]')) janelas.fechar(chave);
+      if (!event.target.closest('[data-pc-salvar]')) return;
+      const campo = nome => corpo.querySelector(`[data-pc="${nome}"]`);
+      const mudanca = { playlist: id, canal: campo('canal').value, modo: campo('modo').value, repetir: campo('repetir').checked };
+      if (campo('nome').value.trim()) mudanca.nome = campo('nome').value.trim();
+      op('audio.playlist.editar', mudanca).then(() => { aviso(`${mudanca.nome || playlist.nome}: playlist salva.`); janelas.fechar(chave); }).catch(() => {});
+    });
+  }
+  function abrirConfigFaixa(id) {
+    const achou = faixaDoAudio(id);
+    if (!gm() || !achou) return;
+    const { playlist, faixa } = achou;
+    const { corpo, nova } = janelas.abrir({ chave: `faixa-config:${id}`, tipo: 'faixa-config', titulo: `Música: ${faixa.nome}`, largura: 380, altura: 300, classe: 'audio-config-janela', cor: 'var(--c, #00ffd2)' });
+    if (!nova) return;
+    corpo.innerHTML = `<div class="form-grade"><label class="inteiro">Nome <input data-fc="nome" type="text" maxlength="120" value="${esc(faixa.nome)}"></label>
+      <label class="inteiro">Volume (para todos) <span class="faixa"><input data-fc="volume" type="range" min="0" max="1" step="0.01" value="${faixa.volume}"><output>${Math.round(faixa.volume * 100)}%</output></span></label>
+      <label class="marcar inteiro"><input data-fc="repetir" type="checkbox"${faixa.repetir ? ' checked' : ''}> Repetir esta música (ambiente, tema)</label></div>
+      <p class="nota">${faixa.youtube ? 'Do YouTube' : 'Arquivo enviado'}, na playlist ${esc(playlist.nome)}.</p>
+      <div class="config-rodape"><button class="botao pequeno principal" type="button" data-fc-salvar>Salvar</button><button class="botao vazado pequeno" type="button" data-fc-cancelar>Cancelar</button></div>`;
+    corpo.addEventListener('input', event => { if (event.target.dataset.fc === 'volume') event.target.nextElementSibling.textContent = `${Math.round(Number(event.target.value) * 100)}%`; });
+    corpo.addEventListener('click', event => {
+      const chave = `faixa-config:${id}`;
+      if (event.target.closest('[data-fc-cancelar]')) janelas.fechar(chave);
+      if (!event.target.closest('[data-fc-salvar]')) return;
+      const campo = nome => corpo.querySelector(`[data-fc="${nome}"]`);
+      const mudanca = { faixa: id, volume: Number(campo('volume').value), repetir: campo('repetir').checked };
+      if (campo('nome').value.trim()) mudanca.nome = campo('nome').value.trim();
+      op('audio.faixa.editar', mudanca).then(() => { aviso(`${mudanca.nome || faixa.nome}: música salva.`); janelas.fechar(chave); }).catch(() => {});
+    });
+  }
+  // A playlist ou a música que sumiu (apagada aqui ou por outra aba) fecha a janela dela.
+  function fecharConfigsDeAudio() {
+    for (const chave of janelas.chaves()) {
+      const [tipo, id] = chave.split(':');
+      if ((tipo === 'playlist-config' && !playlistDoAudio(id)) || (tipo === 'faixa-config' && !faixaDoAudio(id))) janelas.fechar(chave);
+    }
   }
   // O link de um vídeo vira uma música; o de uma playlist (list=), todas as músicas dela (o navegador abre a playlist
   // num player escondido). O título vem do servidor, um pouco depois.

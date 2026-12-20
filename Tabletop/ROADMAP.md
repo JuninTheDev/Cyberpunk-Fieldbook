@@ -277,6 +277,14 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     3. no pé, ◀ (volta a vez), **Próximo ▶** e o parar (encerra, com a pergunta); o × de cada linha e a nota de ajuda saem;
     4. o botão direito na linha (no toque, segurar o dedo): Ir até o token, Esconder ou Mostrar, Marcar morto e Tirar do combate;
     - **Testado:** a suíte da mesa (186), as provas da mesa (o passo 14 novo da `mesa-janelas`, com o botão direito do mouse de verdade) e 13 mutações que caem.
+  - [x] **O Áudio como as Playlists do Foundry** (a onda 5 do mesmo pedido, na mesma branch):
+    1. no alto, **Criar playlist** (uma janela: o nome e o canal), **Parar tudo** e a busca (pela música ou pela playlist, sem acento; abre a playlist da música achada sem guardar como aberta);
+    2. **Tocando agora** só com o canal que toca, numa linha: o rótulo, a música, ❚❚ ⏭ ■ (do mestre), o tempo e o seu volume; sem nada tocando, "Nada tocando";
+    3. as playlists recolhidas, com o ▶ (■ na que toca), o nome, o canal e o número de músicas, e o ⋯; aberta, as músicas (o ▶ vira ■ na que toca) e o + do link e do arquivo;
+    4. o botão direito (ou o ⋯) na música: Tocar ou Parar, Repetir, Para cima, Para baixo, **Mover para ▸**, Configurar… e Tirar da playlist; na playlist: Tocar ou Parar, Configurar… e Apagar;
+    5. as janelas **Configurar a playlist** (o nome, o canal, a ordem e o repetir) e **Configurar a música** (o nome, o volume para todos e o repetir): o Salvar grava tudo de uma vez e fecha, o Cancelar não muda nada, e a janela da que sumiu fecha sozinha;
+    6. a jogadora vê só o que toca e o volume dela; os seletores, o "renomear" e o "apagar" soltos de cada playlist e de cada música saem;
+    - **Testado:** a suíte da mesa (186), as provas da mesa (o passo 15 novo da `mesa-janelas`, com o botão direito do mouse de verdade) e 23 mutações que caem.
   - **Fora:** várias mesas dentro da mesma campanha (a onda 5 do relatório), pela escolha do usuário.
 
 ## Fase 2: o que os módulos fazem hoje

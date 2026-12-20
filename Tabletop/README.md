@@ -185,17 +185,19 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - **Dano à mão**, **Estabilizar**, **Marcar morto** e **Tirar Suprimido** ficam no cartão.
   - **Desfazer** no cartão do ataque volta o HP, o SP, as lesões, a bala, a carga Tech e o ferrolho.
 - **Áudio** (aba Áudio), como as playlists do Foundry e o yt-jukebox:
-  - **Playlists:** crie a playlist e ponha as músicas.
+  - **Playlists:** **Criar playlist** (no alto da aba) pede o nome e o canal; aberta, a playlist tem o campo do link e o botão de enviar. A busca acha a música ou a playlist.
     - **Enviar música:** MP3, OGG, M4A, WAV ou FLAC.
     - **Link do YouTube:** o link de um vídeo vira uma música (o título chega sozinho, um pouco depois). O link de uma playlist do YouTube, ou de um mix, traz todas as músicas dela.
   - **Canais:** cada playlist toca no canal dela, **Música** ou **Ambiente**, e os dois tocam juntos (a trilha e a chuva).
-  - **Tocar:** **▶** na música toca para todos; **▶** na playlist toca a playlist inteira.
-    - **Ordem:** em ordem ou aleatória, e **No fim, começar de novo**.
-    - **Controle:** em **Tocando agora**, pausar, continuar, ir para um ponto (arrastando a barra), próxima e parar.
-  - **Cada música (⋯):**
-    - o volume dela, para todos;
+  - **Tocar:** **▶** na música toca para todos; **▶** na playlist toca a playlist inteira. O que toca fica com **■**, que para.
+    - **Ordem** (Configurar a playlist): em ordem ou aleatória, e **No fim, começar de novo**.
+    - **Controle:** em **Tocando agora** (só o canal que toca), pausar, continuar, ir para um ponto (arrastando a barra), próxima e parar. **Parar tudo** (no alto) para a música e o ambiente.
+  - **Cada música** (o botão direito ou o ⋯):
     - **Repetir esta música** (o ambiente, um tema);
-    - subir, descer, mover para outra playlist, renomear e apagar.
+    - para cima, para baixo e **Mover para** outra playlist;
+    - **Configurar…**: o nome e o volume dela, para todos;
+    - **Tirar da playlist**.
+  - **Cada playlist** (o botão direito ou o ⋯): **Configurar…** (o nome, o canal e a ordem) e **Apagar a playlist**.
   - **Música da cena** (Configurar → Som): a música, ou a playlist inteira, que toca quando a cena abre. Se ela já está tocando, continua de onde está.
   - **Quem avança:** a sua página. Quando a música acaba, ela pede a próxima; deixe a mesa aberta enquanto toca.
   - **Quem chega no meio** ouve do mesmo ponto que os outros.
@@ -232,7 +234,7 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
 - **Som:** ouve o que o mestre toca.
   - **Ligar:** o navegador só toca som depois de um clique na página. Até lá, o canto de baixo mostra **♪ Ligar o som**, e o primeiro clique liga. No celular também.
   - **Topo:** o botão mostra a música que toca e abre a aba Áudio.
-  - **Volume:** a aba Áudio tem o volume da música e o do ambiente, que ficam só no aparelho dele.
+  - **Volume:** a aba Áudio mostra o que toca, com o volume dele (o da música e o do ambiente), que fica só no aparelho dele.
   - **Vídeo:** o do YouTube aparece num quadro no canto da tela. O **–** esconde o quadro, e a música continua.
   - **O que ele não vê:** as playlists do mestre; recebe só o que está tocando.
 

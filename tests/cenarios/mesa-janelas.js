@@ -25,6 +25,9 @@
 //   as ações do mestre de pouco uso vão para o "Mais"); a jogadora não tem a engrenagem.
 // - O Combate como o Combat Tracker do Foundry: vazio, só o Começar combate; a ordem com o olho e a caveira do mestre (com
 //   o mouse), o pé com ◀, Próximo ▶ e o parar, e o botão direito na linha (Ir até o token, Esconder, Morto, Tirar).
+// - O Áudio como as Playlists do Foundry: o Criar playlist (uma janela), o Parar tudo e a busca; o Tocando agora só com o
+//   canal que toca; as playlists recolhidas, com o ▶ (■ na que toca); o botão direito e o ⋯ (repetir, mover, configurar,
+//   apagar) e as janelas Configurar da playlist e da música; a jogadora vê só o que toca e o volume dela.
 // Servidor próprio (modo hospedado), pasta de dados só deste cenário; o mestre em localhost, a Ana em 127.0.0.1.
 const fs = require('fs');
 const os = require('os');
@@ -780,6 +783,118 @@ module.exports = async ({ edge, r }) => {
         && ordem.rodape === 'anterior,proximo,encerrar' && ordem.velhas === 0 && escondeu && mostrou && morreu && viveu && passou && voltou
         && daAna.ini >= 2 && daAna.controles === 0 && !daAna.rodape && ['Ir até o token', 'Esconder dos jogadores', 'Marcar morto', 'Tirar do combate'].every(nome => menu.includes(nome)) && tirou && encerrou;
       return [ok, `vazio ${JSON.stringify(vazio)} · ordem ${JSON.stringify(ordem)} · olho ${escondeu}/${mostrou} · morto ${morreu}/${viveu} · vez ${passou}/${voltou} · a Ana ${JSON.stringify(daAna)} · menu ${JSON.stringify(menu)} tirou ${tirou} · encerrou ${encerrou}`];
+    });
+
+    // ---------------- 15. O Áudio como as Playlists do Foundry ----------------
+    await r.passo('o Áudio como as Playlists do Foundry: o Criar playlist numa janela, a busca, o Tocando agora só com o canal que toca, o ▶ que vira ■, o botão direito e o ⋯ (repetir, mover, configurar, apagar) e as janelas Configurar; a jogadora vê só o que toca', async () => {
+      await edge.evaluate(`(() => { for (const chave of Mesa.janelas.chaves()) Mesa.janelas.fechar(chave); window.__confirmar = window.confirm; window.confirm = () => true; Mesa.abrirAba('audio'); return true; })()`);
+      for (const canal of ['musica', 'ambiente']) if (await edge.evaluate(`!!(Mesa.S.audio && Mesa.S.audio.canais && Mesa.S.audio.canais[${js(canal)}])`)) await op('audio.parar', { canal });
+      await ate(edge, `!!document.querySelector('#audio-painel .audio-nada') && !!document.querySelector('#audio-painel [data-audio-criar]')`);
+      const vazio = await edge.evaluate(`({ nada: !!document.querySelector('#audio-painel .audio-agora .audio-nada'), canais: document.querySelectorAll('#audio-painel .canal').length, pararTudo: document.querySelector('#audio-painel [data-audio-parar-tudo]').disabled, velhos: document.querySelectorAll('#audio-painel #nova-playlist, #audio-painel [data-faixa-abrir], #audio-painel [data-playlist-canal]').length })`);
+      // O Criar playlist abre a janela; o Criar fecha e deixa a playlist aberta.
+      await clicar(edge, '#audio-painel [data-audio-criar]');
+      await ate(edge, `Mesa.janelas.aberta('criar-playlist') && !!document.querySelector('#nova-playlist')`);
+      await edge.evaluate(`(() => { document.querySelector('#nova-playlist').value = 'Tiroteio J'; return true; })()`);
+      await clicar(edge, '[data-nova-playlist]');
+      const criou = await ate(edge, `!Mesa.janelas.aberta('criar-playlist') && Mesa.S.audio.playlists.some(item => item.nome === 'Tiroteio J')`);
+      const pl1 = await edge.evaluate(`Mesa.S.audio.playlists.find(item => item.nome === 'Tiroteio J').id`);
+      const { resultado: { playlist: pl2 } } = await op('audio.playlist.criar', { nome: 'Chuva J', canal: 'ambiente' });
+      const MP3 = Buffer.concat([Buffer.from('ID3'), Buffer.from([3, 0, 0, 0, 0, 0, 10]), Buffer.alloc(2000, 0x55)]);
+      const envio = await fetch(`${doMestre}/api/mesa/midia?campanha=morana`, { method: 'POST', headers: { 'Content-Type': 'audio/mpeg', cookie }, body: MP3 });
+      const { midia } = await envio.json();
+      const { resultado: { faixas: [rajada, fuga] } } = await op('audio.faixa.criar', { playlist: pl1, faixas: [{ midia, nome: 'Rajada' }, { midia, nome: 'Fuga' }] });
+      const { resultado: { faixas: [garoa] } } = await op('audio.faixa.criar', { playlist: pl2, faixas: [{ midia, nome: 'Garoa' }] });
+      const doPl = id => `document.querySelector('#audio-painel details[data-playlist="${id}"]')`;
+      await ate(edge, `${doPl(pl1)} && ${doPl(pl1)}.open && ${doPl(pl1)}.querySelectorAll('[data-faixa-linha]').length === 2 && !!${doPl(pl2)}`);
+      const aberta = await edge.evaluate(`({ pl1: ${doPl(pl1)}.open, pl2: ${doPl(pl2)}.open })`);
+      // A busca pela música: a outra playlist some e a da música abre só com ela; sem busca, volta como estava.
+      const buscar = texto => edge.evaluate(`(() => { const campo = document.querySelector('#audio-busca'); campo.value = ${js(texto)}; campo.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      await buscar('garoa');
+      await esperar(150);
+      const busca = await edge.evaluate(`({ pl1: ${doPl(pl1)}.closest('li').hidden, pl2: ${doPl(pl2)}.closest('li').hidden, aberta: ${doPl(pl2)}.open, garoa: !${doPl(pl2)}.querySelector('[data-faixa-linha="${garoa}"]').hidden })`);
+      await buscar('');
+      await esperar(150);
+      const semBusca = await edge.evaluate(`({ pl1: ${doPl(pl1)}.closest('li').hidden, pl2: ${doPl(pl2)}.open, guardou: Mesa.S.playlistsAbertas.has(${js(pl2)}) })`);
+      // O ▶ da música toca: o Tocando agora só com a Música; a música e a playlist marcadas, com o ■.
+      await clicar(edge, `#audio-painel [data-tocar-faixa="${rajada}"]`);
+      await ate(edge, `!!Mesa.S.audio.canais.musica && Mesa.S.audio.canais.musica.faixa.id === ${js(rajada)} && !!document.querySelector('#audio-painel .audio-agora .canal[data-canal="musica"]')`);
+      await esperar(200);
+      const tocando = await edge.evaluate(`(() => { const canal = document.querySelector('#audio-painel .canal[data-canal="musica"]'); const li = document.querySelector('#audio-painel [data-faixa-linha="${rajada}"]'); return {
+        canais: document.querySelectorAll('#audio-painel .audio-agora .canal').length, nada: !!document.querySelector('#audio-painel .audio-nada'), botoes: [...canal.querySelectorAll('[data-audio]')].map(b => b.dataset.audio).join(), volume: !!canal.querySelector('[data-volume="musica"]'),
+        faixa: li.classList.contains('tocando') && !!li.querySelector('.musica-tocar.parar'), playlist: ${doPl(pl1)}.closest('li').classList.contains('tocando') && !!${doPl(pl1)}.querySelector('summary .pl-tocar.parar'), pararTudo: !document.querySelector('#audio-painel [data-audio-parar-tudo]').disabled }; })()`);
+      await edge.shot('audio-foundry');
+      await clicar(edge, '#audio-painel .canal[data-canal="musica"] [data-audio="pausar"]');
+      const pausou = await ate(edge, `Mesa.S.audio.canais.musica.pausa !== null && !!document.querySelector('#audio-painel .canal.pausada [data-audio="continuar"]')`);
+      // A jogadora: o que toca e o volume dela, sem os botões do mestre nem as playlists.
+      await edgeAna.evaluate(`Mesa.abrirAba('audio')`);
+      await ate(edgeAna, `!!document.querySelector('#audio-painel .audio-agora .canal[data-canal="musica"]')`);
+      const daAna = await edgeAna.evaluate(`({ volume: !!document.querySelector('#audio-painel [data-volume="musica"]'), mestre: document.querySelectorAll('#audio-painel .canal-bts, #audio-painel .dir-topo, #audio-painel .audio-lista').length })`);
+      // O botão direito (o mouse de verdade) na Fuga: o menu, e o Repetir.
+      const doMenu = `[...document.querySelectorAll('.menu-token:not([hidden]) [data-linha]')].map(b => (b.querySelector('span') || b).textContent.trim())`;
+      const noMenu = async nome => { await ate(edge, `${doMenu}.includes(${js(nome)})`, 3000); return edge.evaluate(`(() => { const b = [...document.querySelectorAll('.menu-token:not([hidden]) [data-linha]')].find(item => (item.querySelector('span') || item).textContent.trim() === ${js(nome)}); if (b) b.click(); return !!b; })()`); };
+      const direito = async seletor => {
+        const ponto = await edge.evaluate(`(() => { const r = document.querySelector(${js(seletor)}).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+        await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: ponto.x, y: ponto.y });
+        await edge.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: ponto.x, y: ponto.y, button: 'right', buttons: 2, clickCount: 1 });
+        await edge.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: ponto.x, y: ponto.y, button: 'right', buttons: 0, clickCount: 1 });
+        await ate(edge, `${doMenu}.length > 0`, 3000);
+        return edge.evaluate(doMenu);
+      };
+      const faixa = id => `(Mesa.S.audio.playlists.flatMap(item => item.faixas).find(item => item.id === ${js(id)}) || {})`;
+      const menuFaixa = await direito(`#audio-painel [data-faixa-linha="${fuga}"] .musica-nome`);
+      await noMenu('Repetir esta música');
+      const repetiu = await ate(edge, `${faixa(fuga)}.repetir === true`);
+      // O ⋯ da Fuga: Mover para ▸ Chuva J.
+      await clicar(edge, `#audio-painel [data-faixa-menu="${fuga}"]`);
+      await noMenu('Mover para');
+      await noMenu('Chuva J');
+      const moveu = await ate(edge, `Mesa.S.audio.playlists.find(item => item.id === ${js(pl2)}).faixas.some(item => item.id === ${js(fuga)}) && !!${doPl(pl2)}.querySelector('[data-faixa-linha="${fuga}"]')`);
+      // O ⋯ da Rajada: Configurar…; o Salvar grava o nome, o volume e o repetir de uma vez e fecha.
+      await clicar(edge, `#audio-painel [data-faixa-menu="${rajada}"]`);
+      await noMenu('Configurar…');
+      await ate(edge, `Mesa.janelas.aberta(${js(`faixa-config:${rajada}`)}) && !!document.querySelector('[data-fc="nome"]')`);
+      const tituloFaixa = await edge.evaluate(`document.querySelector('.janela[data-tipo="faixa-config"] .janela-titulo').textContent`);
+      await edge.evaluate(`(() => { document.querySelector('[data-fc="nome"]').value = 'Rajada 2'; document.querySelector('[data-fc="volume"]').value = '0.4'; document.querySelector('[data-fc="repetir"]').checked = true; return true; })()`);
+      await clicar(edge, '[data-fc-salvar]');
+      const salvouFaixa = await ate(edge, `${faixa(rajada)}.nome === 'Rajada 2' && Math.abs(${faixa(rajada)}.volume - 0.4) < 0.01 && ${faixa(rajada)}.repetir === true && !Mesa.janelas.aberta(${js(`faixa-config:${rajada}`)})`);
+      // O botão direito na playlist: Parar (ela toca), Configurar… e Apagar; o Cancelar não muda nada; o Salvar grava.
+      const menuPlaylist = await direito(`#audio-painel [data-playlist-linha="${pl1}"] .info`);
+      await noMenu('Configurar…');
+      const chavePl = `playlist-config:${pl1}`;
+      await ate(edge, `Mesa.janelas.aberta(${js(chavePl)}) && !!document.querySelector('[data-pc="modo"]')`);
+      await edge.evaluate(`(() => { document.querySelector('[data-pc="nome"]').value = 'Não salva'; return true; })()`);
+      await clicar(edge, '[data-pc-cancelar]');
+      // Um Cancelar que salvasse mandaria o nome ao servidor: espera a volta dele antes de conferir.
+      const cancelou = await ate(edge, `!Mesa.janelas.aberta(${js(chavePl)})`) && await esperar(1000).then(() => true) && await edge.evaluate(`Mesa.S.audio.playlists.find(item => item.id === ${js(pl1)}).nome === 'Tiroteio J'`);
+      await clicar(edge, `#audio-painel [data-playlist-menu="${pl1}"]`);
+      await noMenu('Configurar…');
+      await ate(edge, `Mesa.janelas.aberta(${js(chavePl)}) && !!document.querySelector('[data-pc="modo"]')`);
+      await edge.evaluate(`(() => { document.querySelector('[data-pc="nome"]').value = 'Tiroteio K'; document.querySelector('[data-pc="modo"]').value = 'aleatorio'; document.querySelector('[data-pc="repetir"]').checked = true; return true; })()`);
+      await clicar(edge, '[data-pc-salvar]');
+      const doPl1 = `(Mesa.S.audio.playlists.find(item => item.id === ${js(pl1)}) || {})`;
+      const salvouPl = await ate(edge, `${doPl1}.nome === 'Tiroteio K' && ${doPl1}.modo === 'aleatorio' && ${doPl1}.repetir === true && !Mesa.janelas.aberta(${js(chavePl)})`);
+      // O Parar tudo; depois, apagar a Chuva J com a janela da Garoa aberta: a janela fecha junto.
+      await clicar(edge, '#audio-painel [data-audio-parar-tudo]');
+      const parou = await ate(edge, `!Mesa.S.audio.canais.musica && !Mesa.S.audio.canais.ambiente && !!document.querySelector('#audio-painel .audio-nada')`);
+      await clicar(edge, `#audio-painel [data-faixa-menu="${garoa}"]`);
+      await noMenu('Configurar…');
+      const abriuGaroa = await ate(edge, `Mesa.janelas.aberta(${js(`faixa-config:${garoa}`)})`);
+      await clicar(edge, `#audio-painel [data-playlist-menu="${pl2}"]`);
+      await noMenu('Apagar a playlist');
+      const apagou = await ate(edge, `!Mesa.S.audio.playlists.some(item => item.id === ${js(pl2)}) && !${doPl(pl2)} && !Mesa.janelas.aberta(${js(`faixa-config:${garoa}`)})`);
+      await op('audio.playlist.apagar', { playlist: pl1 });
+      await edge.evaluate(`(() => { window.confirm = window.__confirmar; return true; })()`);
+      // Cada checagem com nome: o relatório diz quais falharam (a linha inteira não cabe nele).
+      const checagens = {
+        vazio: vazio.nada && vazio.canais === 0 && vazio.pararTudo && vazio.velhos === 0, criou, aberta: aberta.pl1 && !aberta.pl2,
+        busca: busca.pl1 && !busca.pl2 && busca.aberta && busca.garoa, semBusca: !semBusca.pl1 && !semBusca.pl2 && !semBusca.guardou,
+        tocando: tocando.canais === 1 && !tocando.nada && tocando.botoes === 'pausar,proxima,parar' && tocando.volume && tocando.faixa && tocando.playlist && tocando.pararTudo, pausou,
+        daAna: daAna.volume && daAna.mestre === 0,
+        menuFaixa: ['Tocar para todos', 'Repetir esta música', 'Para cima', 'Mover para', 'Configurar…', 'Tirar da playlist'].every(nome => menuFaixa.includes(nome)) && !menuFaixa.includes('Para baixo'), repetiu, moveu,
+        tituloFaixa: tituloFaixa === 'Música: Rajada', salvouFaixa, menuPlaylist: ['Parar', 'Configurar…', 'Apagar a playlist'].every(nome => menuPlaylist.includes(nome)), cancelou, salvouPl, parou, abriuGaroa, apagou
+      };
+      const falhas = Object.keys(checagens).filter(nome => !checagens[nome]);
+      return [!falhas.length, `${falhas.length ? `falharam: ${falhas.join(', ')} · ` : ''}tocando ${JSON.stringify(tocando)} · a Ana ${JSON.stringify(daAna)} · menu da música ${JSON.stringify(menuFaixa)} · ${tituloFaixa} · menu da playlist ${JSON.stringify(menuPlaylist)}`];
     });
   } finally {
     if (edgeAna) await edgeAna.fechar();
