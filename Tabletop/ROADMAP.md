@@ -212,6 +212,14 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     5. as entradas: o Ficha da lista do mestre, o Abrir a ficha da jogadora, o nome do NPC na lista, o retrato do painel, o duplo clique e o menu do token ("Abrir a ficha" também no token de NPC do mestre);
     6. as janelas que já existiam (a nota, os itens, o inventário, o NPC, o retrato, o estilo e a arquitetura) se arrastam pelo título; no celular, a janela ocupa a tela acima do dock.
     - **Testado:** a suíte da mesa (186 testes, com o `mesa-janelas.test.js` novo), as provas da mesa e a nova `mesa-janelas` (a jogadora, o mestre, a tela menor e o celular), e 29 mutações que caem.
+  - [x] **O visual do Foundry** (branch `kouart/mesa-visual-foundry`, o pedido de 2026-12-20: "quanto mais próximo do Foundry, melhor"; a ficha e o painel do sistema do Foundry 14, `foundry-sistema/styles/tema.css` e `templates/personagem/`, como base):
+    1. a ficha na janela como a do Foundry 14: o topo (o retrato com o canto cortado, ATOR:// a Role // Rank, a busca, o nome grande, o apelido, os indicadores HP, Sorte, Humanidade, Eurodólares, IP e Reputação), as abas com ícone (a ativa em amarelo), os painéis com a borda à esquerda, os STATs em grade, as perícias em colunas (Perícia, STAT, Nív., Base) e o rodapé NIGHT CITY //; as cores e as letras do tema (Rajdhani e Share Tech Mono, da wiki);
+    2. a busca do topo vale nas perícias, no inventário e nas tabelas, e continua depois de cada redesenho (a rolagem também);
+    3. o item ("ITEM:// categoria") e o NPC ("NPC:// grupo // livro", HP e SP nos indicadores, Atributos, Notas, Armas e Perícias) no mesmo visual; os títulos "Personagem:", "Item:" e "NPC:", como os do Foundry;
+    4. o servidor manda as Roles com o Rank na ficha (`roles`);
+    5. o painel do token: como o Painel Tático, o token escolhido abre o painel inteiro embaixo (sem token, a linha de 56 px); o ▴ fixa o inteiro e o ▾ fixa a linha; os ícones do Foundry no SP, na Humanidade, na Sorte, no Death Save, na iniciativa, no Facedown, nas Perícias e no Rolar;
+    6. os diálogos de antes (a nota, os itens, o inventário, o NPC, o retrato, o estilo, a arquitetura) com o topo das janelas do Foundry.
+    - **Testado:** a suíte da mesa (186), as provas da mesa (`mesa-janelas` com a busca nas tabelas e a Role; `mesa-onda1` com o painel inteiro pelo token) e 36 mutações que caem.
   - **Fora:** várias mesas dentro da mesma campanha (a onda 5 do relatório), pela escolha do usuário.
 
 ## Fase 2: o que os módulos fazem hoje

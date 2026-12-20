@@ -376,6 +376,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const sheet = sheetOf(doc, ficha);
     // painel: o retrato do Painel Tático (uma imagem por estado de ferimento), que fica na mesa da campanha.
     return { id: doc.id, nome: line(doc.nome, 80) || 'Sem nome', apelido: line(doc.apelido, 80), retrato: portraitOf(doc), painel: retratos[doc.id] || null, hp: sheet.hp, stats: sheet.stats, pericias: sheet.pericias, fonte: sheet.fonte,
+      // As Roles (a principal primeiro) com o Rank, para o topo da ficha (ATOR:// SOLO // RANK 4, como a do Foundry).
+      roles: (doc.mesa && (Array.isArray(doc.mesa.roles) ? doc.mesa.roles.length : doc.mesa.role) ? characterRoles.listaMesa(doc) : characterRoles.lista(doc)).map(role => ({ nome: role.nome || characterRoles.nome(role.id) || role.id, rank: role.rank })),
       jogo: { humanidade: ficha.humanidade, dinheiro: ficha.dinheiro, ip: ficha.ip, reputacao: ficha.reputacao, sorte: ficha.sorte, sp: ficha.sp, penalidade: ficha.penalidade,
         itens: ficha.itens.map(({ variedade, ...item }) => item), extrato: ficha.extrato.slice(-10), mesa: characterGame.viva(doc) || Boolean(characterGame.jogoValido(doc)),
         // O cyberware da loja, com os lugares em que pode ser instalado (do mínimo da peça ao hospital; nenhum: chipware).

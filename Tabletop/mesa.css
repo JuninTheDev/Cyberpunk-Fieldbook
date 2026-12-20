@@ -889,6 +889,11 @@ input.cresce { flex: 1; }
 #painel-tatico .pt-acao { justify-content: flex-start; gap: 6px; height: 27px; padding: 0 8px; border: 1px solid rgba(var(--pt-acento-rgb), .3); background: rgba(var(--pt-acento-rgb), .06); font-size: 11px; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
 #painel-tatico button.pt-acao:hover, #painel-tatico .pt-acao.pt-ativa { border-color: var(--pt-acento); background: rgba(var(--pt-acento-rgb), .17); }
 #painel-tatico .pt-acao.pt-turno { border-color: var(--pt-destaque); color: var(--pt-destaque); }
+/* Os ícones do Painel Tático do Foundry nos números (o capacete, o colete, a Humanidade, a Sorte, o Death Save) e nas ações. */
+#painel-tatico .pt-ficha-icone { display: inline-flex; color: var(--pt-acento); }
+#painel-tatico :is(.pt-ficha-icone, .pt-acao) svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#painel-tatico .pt-acao svg { color: var(--pt-acento); }
+#painel-tatico .pt-ficha.pt-death .pt-ficha-icone { color: #ff3158; }
 #painel-tatico .pt-iniciativa { display: inline-flex; align-items: center; color: var(--pt-destaque); }
 #painel-tatico .pt-favoritas { display: flex; flex-wrap: wrap; gap: 3px; padding-top: 5px; border-top: 1px solid var(--pt-linha-fraca); }
 #painel-tatico .pt-favorita { gap: 5px; height: 22px; padding: 0 7px; border: 1px solid rgba(var(--pt-destaque-rgb), .35); font-size: 11px; }
@@ -1131,53 +1136,148 @@ input.cresce { flex: 1; }
 .net-log li.ok { border-left-color: var(--g); }
 .net-log li.falha { border-left-color: var(--r); }
 .net-log small { color: var(--mu); }
-/* ---------------- As janelas (como as do Foundry) ----------------
-   Por cima do mapa, à esquerda da barra: a ficha, a ficha do NPC e o item. O título arrasta (duplo clique minimiza), o
-   canto de baixo muda o tamanho, o clique traz para a frente, o × e o Esc fecham. No celular, ocupa a tela. */
+/* ---------------- As janelas (como as do Foundry 14) ----------------
+   Por cima do mapa, à esquerda da barra: a ficha, a ficha do NPC e o item, no visual da ficha do sistema do Foundry 14
+   (foundry-sistema/styles/tema.css): o fundo quase preto com as linhas de varredura, o título em letra de dados com a
+   linha amarela embaixo, o retrato com o canto cortado, os indicadores, as abas com ícone (a escolhida amarela) e o
+   rodapé. O título arrasta (duplo clique minimiza), o canto de baixo muda o tamanho, o clique traz para a frente, o × e
+   o Esc fecham. No celular, ocupa a tela. */
+@font-face { font-family: Rajdhani; font-style: normal; font-weight: 500; font-display: swap; src: url(/cyberpunk-css-main/cyberpunk-css-main/fonts/Rajdhani-500.woff2) format('woff2'); }
+@font-face { font-family: Rajdhani; font-style: normal; font-weight: 700; font-display: swap; src: url(/cyberpunk-css-main/cyberpunk-css-main/fonts/Rajdhani-700.woff2) format('woff2'); }
 .janelas { position: absolute; top: 0; left: 0; right: var(--barra); bottom: 0; z-index: 6; pointer-events: none; }
-.janela { position: absolute; display: flex; flex-direction: column; min-width: 280px; min-height: 160px; max-width: 100%; max-height: 100%; background: var(--p); border: 1px solid var(--l); border-top: 2px solid var(--cor, var(--c)); box-shadow: 0 12px 34px rgba(0, 0, 0, .6); pointer-events: auto; resize: both; overflow: hidden; }
-.janela.na-frente { box-shadow: 0 16px 44px rgba(0, 0, 0, .75), 0 0 0 1px rgba(77, 208, 255, .18); }
-.janela-topo { flex: none; display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 4px 0 12px; background: var(--w); border-bottom: 1px solid var(--l); cursor: grab; user-select: none; touch-action: none; }
+.janela {
+  --cp-fundo: #0b0b10; --cp-painel: #14141c; --cp-poco: #0d0d14; --cp-linha: #23232f;
+  --cp-texto: #e8e6d9; --cp-fraco: #8a8d99;
+  --cp-amarelo: #fcee09; --cp-ciano: #02d7f2; --cp-vermelho: #ff2a4a;
+  --cp-titulo: Rajdhani, Oxanium, sans-serif; --cp-dados: 'Share Tech Mono', Consolas, monospace;
+  --cp-corte: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  position: absolute; display: flex; flex-direction: column; min-width: 280px; min-height: 160px; max-width: 100%; max-height: 100%;
+  background-color: var(--cp-fundo); background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, .03) 0 1px, transparent 1px 3px);
+  border: 1px solid var(--cp-linha); box-shadow: 0 12px 34px rgba(0, 0, 0, .65); pointer-events: auto; resize: both; overflow: hidden;
+  color: var(--cp-texto); font: 500 15px var(--cp-titulo);
+}
+.janela.na-frente { box-shadow: 0 16px 44px rgba(0, 0, 0, .8), 0 0 0 1px rgba(252, 238, 9, .14); }
+.janela-topo { flex: none; display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 4px 0 10px; background: var(--cp-fundo); border-bottom: 2px solid var(--cor, var(--cp-amarelo)); cursor: grab; user-select: none; touch-action: none; }
 .janela.arrastando .janela-topo, .nota-janela.arrastando .nota-janela-topo { cursor: grabbing; }
-.janela-titulo { flex: 1; min-width: 0; margin: 0; font: 700 13px var(--ui); text-transform: uppercase; letter-spacing: .08em; color: var(--mu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.janela.na-frente .janela-titulo { color: var(--tx); }
-.janela-botao { flex: none; width: 28px; height: 26px; padding: 0; background: none; border: 0; color: var(--mu); font-size: 18px; line-height: 1; cursor: pointer; }
-.janela-botao:hover, .janela-botao:focus-visible { color: var(--tx); }
-.janela-corpo { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 16px; display: grid; align-content: start; gap: 12px; }
+.janela-titulo { flex: 1; min-width: 0; margin: 0; font: 400 13px var(--cp-dados); text-transform: uppercase; letter-spacing: .1em; color: var(--cor, var(--cp-amarelo)); opacity: .72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.janela.na-frente .janela-titulo { opacity: 1; }
+.janela-botao { flex: none; width: 28px; height: 26px; padding: 0; background: none; border: 0; color: var(--cp-texto); font-size: 18px; line-height: 1; cursor: pointer; }
+.janela-botao:hover, .janela-botao:focus-visible { color: var(--cor, var(--cp-amarelo)); }
+.janela-corpo { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 16px; display: grid; align-content: start; gap: 12px; }
 .janela.minimizada { resize: none; min-height: 0; height: auto !important; }
 .janela.minimizada .janela-corpo { display: none; }
+.janela :is(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--cp-ciano); outline-offset: 2px; }
 /* As janelas que já existiam (a nota, o NPC, o inventário…) também se arrastam pelo título. */
 .nota-janela-topo { cursor: grab; touch-action: none; }
 .nota-janela.arrastando, .janela.arrastando { user-select: none; }
 
-/* A ficha na janela: o topo (o retrato, o nome, o HP), os STATs numa linha, as abas e o conteúdo da aba. */
-.ficha-topo { display: flex; gap: 12px; align-items: center; }
-.ficha-topo .avatar { width: 64px; height: 64px; flex: none; }
-.ficha-topo-nome { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.ficha-topo-nome h3 { margin: 0; font: 700 18px var(--ui); text-transform: uppercase; letter-spacing: .03em; line-height: 1.1; }
-.ficha-topo-nome small { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; letter-spacing: .04em; }
-.ficha-hp { display: flex; align-items: center; gap: 8px; font: 700 13px var(--ui); }
-.ficha-hp-barra { flex: 1; max-width: 220px; height: 6px; background: var(--w); }
-.ficha-hp-barra i { display: block; height: 100%; background: var(--c); }
-.janela .ficha-stats { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); }
-.ficha-abas { position: sticky; top: -12px; z-index: 1; display: flex; gap: 2px; margin: 0 -14px; padding: 0 14px; overflow-x: auto; scrollbar-width: none; background: var(--p); border-bottom: 1px solid var(--l); }
-.ficha-abas button { flex: none; white-space: nowrap; padding: 9px 10px 7px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--mu); font: 12px var(--lbl); text-transform: uppercase; letter-spacing: .06em; cursor: pointer; }
-.ficha-abas button:hover { color: var(--tx); }
-.ficha-abas button[aria-selected="true"] { color: var(--c); border-bottom-color: var(--c); }
-.janela .pericias { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
-.janela-busca { width: 100%; }
-.janela-tabela { width: 100%; border-collapse: collapse; font: 13px var(--ui); }
-.janela-tabela th { padding: 4px 6px; text-align: left; font: 10px var(--lbl); color: var(--mu); text-transform: uppercase; letter-spacing: .06em; border-bottom: 1px solid var(--l); }
-.janela-tabela td { padding: 6px; border-bottom: 1px solid rgba(241, 240, 223, .06); vertical-align: top; }
-.janela-tabela td small { display: block; font: 11px var(--lbl); color: var(--mu); }
+/* ---------- A ficha (ff-): o topo e as abas ficam; a aba rola por dentro, e o rodapé fica embaixo ---------- */
+.janela-corpo:has(> .ff) { display: block; padding: 0; overflow: hidden; }
+.ff { display: flex; flex-direction: column; height: 100%; container-type: inline-size; }
+.ff-corte { clip-path: var(--cp-corte); }
+.ff-topo { flex: none; display: flex; gap: 16px; padding: 14px 16px 12px; }
+.ff-retrato { flex: none; display: grid; place-items: center; width: 118px; height: 134px; background: repeating-linear-gradient(135deg, #1c1c28 0 8px, var(--cp-painel) 8px 16px) center / cover no-repeat; color: var(--cp-ciano); font: 700 38px var(--cp-titulo); }
+.ff-retrato.com-foto { background-size: cover; background-position: center top; }
+.ff-identidade { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.ff-linha-id { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0; font: 400 12px var(--cp-dados); letter-spacing: .18em; color: var(--cp-ciano); text-transform: uppercase; }
+.ff-linha-id .ff-onde { color: var(--cp-fraco); letter-spacing: .1em; }
+.ff-linha-id .ff-acao { margin-left: auto; }
+.ff-nome-linha { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin: 0 0 8px; }
+.ff-nome { margin: 0; min-width: 0; font: 700 38px/1.05 var(--cp-titulo); letter-spacing: .04em; text-transform: uppercase; color: var(--cp-texto); overflow-wrap: anywhere; }
+.ff-apelido { color: var(--cp-amarelo); font: 700 24px/1 var(--cp-titulo); text-transform: uppercase; }
+.ff-indicadores { display: flex; flex-wrap: wrap; gap: 8px; }
+.ff-indicador { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 78px; padding: 6px 12px 7px; background: var(--cp-painel); border: 0; border-top: 2px solid var(--cp-amarelo); color: var(--cp-texto); font: inherit; text-align: center; }
+button.ff-indicador { cursor: pointer; }
+button.ff-indicador:hover { border-top-color: var(--cp-ciano); background: color-mix(in srgb, var(--cp-ciano) 10%, var(--cp-painel)); }
+.ff-valor { display: flex; align-items: baseline; justify-content: center; }
+.ff-valor b { color: var(--cp-amarelo); font: 700 26px/1 var(--cp-titulo); }
+.ff-valor small { font: 400 13px var(--cp-dados); color: var(--cp-fraco); }
+.ff-indicador i { margin-top: 3px; font: normal 400 10px var(--cp-dados); letter-spacing: .15em; color: var(--cp-fraco); text-transform: uppercase; }
+.ff-indicador.hp { border-top-color: var(--cp-vermelho); }
+.ff-indicador.hp .ff-valor b { color: var(--cp-vermelho); }
+.ff-indicador.hp:is(.grave, .mortal, .morto) { background: color-mix(in srgb, var(--cp-vermelho) 18%, var(--cp-painel)); }
+.ff-indicador.ciano { border-top-color: var(--cp-ciano); }
+.ff-indicador.ciano .ff-valor b { color: var(--cp-ciano); }
+.ff-penalidade { margin: 6px 0 0; font: 400 12px var(--cp-dados); color: var(--cp-vermelho); letter-spacing: .04em; }
+/* O botão do modelo: contorno amarelo, cheio ao passar o mouse. */
+.ff-acao { flex: none; padding: 3px 9px; border: 1px solid var(--cp-amarelo); background: transparent; color: var(--cp-amarelo); font: 400 12px var(--cp-dados); letter-spacing: .1em; text-transform: uppercase; cursor: pointer; }
+.ff-acao:hover { background: var(--cp-amarelo); color: var(--cp-fundo); }
+.ff-busca { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--cp-fraco); }
+.ff-busca input { width: 22ch; padding: 1px 2px; background: transparent; border: 0; border-bottom: 1px solid var(--cp-linha); border-radius: 0; color: var(--cp-texto); font: 400 13px var(--cp-dados); letter-spacing: .04em; }
+.ff-busca input:is(:hover, :focus) { border-bottom-color: var(--cp-ciano); outline: none; }
+.ff-abas { flex: none; display: flex; gap: 4px; margin: 0 16px; overflow-x: auto; scrollbar-width: none; border-bottom: 2px solid var(--cp-amarelo); }
+.ff-abas button { flex: none; display: flex; align-items: center; gap: 7px; padding: 9px 11px; background: var(--cp-painel); border: 0; color: #c9c7bb; font: 700 14px var(--cp-titulo); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; cursor: pointer; }
+.ff-abas button svg { width: 15px; height: 15px; flex: none; }
+.ff-abas button:hover { color: var(--cp-amarelo); }
+.ff-abas button[aria-selected="true"] { background: var(--cp-amarelo); color: var(--cp-fundo); }
+.ff-aba { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; }
+.ff-colunas { display: grid; grid-template-columns: minmax(220px, 260px) minmax(0, 1fr); gap: 14px; align-items: start; }
+@container (max-width: 620px) { .ff-colunas { grid-template-columns: minmax(0, 1fr); } .ff-retrato { width: 84px; height: 96px; } .ff-nome { font-size: 30px; } }
+.ff-coluna { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ff-rodape { flex: none; display: flex; justify-content: space-between; gap: 12px; padding: 7px 16px 8px; border-top: 1px solid var(--cp-linha); font: 400 11px var(--cp-dados); letter-spacing: .2em; color: var(--cp-fraco); text-transform: uppercase; }
+.ff-rodape span:first-child { color: var(--cp-ciano); }
+
+/* Os painéis do modelo: o fundo de painel, a borda amarela à esquerda e o título em letra de dados. */
+.ff-painel { min-width: 0; padding: 12px 14px; background: var(--cp-painel); border-left: 3px solid var(--cp-amarelo); }
+.ff-painel.vermelho { border-left-color: var(--cp-vermelho); }
+.ff-painel.ciano { border-left-color: var(--cp-ciano); }
+.ff-titulo { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 10px; font: 400 12px var(--cp-dados); letter-spacing: .2em; color: var(--cp-amarelo); text-transform: uppercase; }
+.ff-painel.vermelho .ff-titulo { color: var(--cp-vermelho); }
+.ff-titulo span { color: var(--cp-fraco); letter-spacing: .08em; }
+.ff-dica { margin: 8px 0 0; font: 400 12px/1.5 var(--cp-dados); color: var(--cp-fraco); }
+.ff-vazio { margin: 0; color: var(--cp-fraco); font-style: italic; }
+/* Os STATs: 5 por linha, a borda ciano em cima e o número amarelo. */
+.ff-atributos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ff-atributos li { display: flex; flex-direction: column; align-items: center; padding: 6px 0 4px; background: var(--cp-poco); border-top: 2px solid var(--cp-ciano); }
+.ff-atributos b { color: var(--cp-amarelo); font: 700 26px/1 var(--cp-titulo); }
+.ff-atributos small { padding-top: 2px; font: 400 10px var(--cp-dados); letter-spacing: .15em; color: var(--cp-fraco); }
+.ff-medida { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 10px 0 3px; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; }
+.ff-medida b { font: 400 14px var(--cp-dados); }
+.ff-barra { height: 10px; background: var(--cp-poco); }
+.ff-barra > i { display: block; height: 100%; background: var(--cp-vermelho); }
+.ff-barra.ciano > i { background: var(--cp-ciano); }
+/* As perícias: o nome, o STAT, o nível e a base (o clique rola); a busca esconde as que não batem. */
+.ff .pericias { display: block; margin: 0; padding: 0; list-style: none; }
+.ff .pericias li { display: block; padding: 0; background: none; }
+.ff .pericias li[hidden] { display: none; }
+.ff .pericias button { display: grid; grid-template-columns: minmax(0, 1fr) 46px 40px 46px; align-items: center; gap: 6px; width: 100%; padding: 5px 2px; background: none; border: 0; border-bottom: 1px solid var(--cp-linha); color: var(--cp-texto); font: 500 16px var(--cp-titulo); text-align: left; cursor: pointer; }
+.ff .pericias button:disabled { cursor: default; }
+.ff .pericias button > :nth-child(n+2) { text-align: center; font: 400 14px var(--cp-dados); color: var(--cp-fraco); }
+.ff .pericias button > b { color: var(--cp-amarelo); font-size: 16px; }
+.ff .pericias button:not(:disabled):hover > span:first-child { color: var(--cp-amarelo); }
+.ff .pericias-cabeca { display: grid; grid-template-columns: minmax(0, 1fr) 46px 40px 46px; gap: 6px; padding: 0 2px 4px; font: 400 10px var(--cp-dados); letter-spacing: .15em; color: var(--cp-fraco); text-transform: uppercase; }
+.ff .pericias-cabeca span:nth-child(n+2) { text-align: center; }
+/* As armas e as armaduras: a tabela do modelo; o SP em caixas vermelhas. */
+.janela-tabela { width: 100%; border-collapse: collapse; font: 500 15px var(--cp-titulo); }
+.janela-tabela th { padding: 4px 6px; text-align: left; font: 400 10px var(--cp-dados); color: var(--cp-fraco); text-transform: uppercase; letter-spacing: .15em; border-bottom: 1px solid var(--cp-linha); }
+.janela-tabela td { padding: 6px; border-bottom: 1px solid var(--cp-linha); vertical-align: top; }
+.janela-tabela td:nth-child(n+2) { font-family: var(--cp-dados); font-size: 14px; }
+.janela-tabela td small { display: block; font: 400 11px var(--cp-dados); color: var(--cp-fraco); letter-spacing: .04em; }
+.ff-sp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ff-sp > div { padding: 8px; background: var(--cp-poco); border-top: 2px solid var(--cp-vermelho); text-align: center; font: 400 11px var(--cp-dados); letter-spacing: .12em; color: var(--cp-fraco); }
+.ff-sp b { display: block; color: var(--cp-vermelho); font: 700 32px/1 var(--cp-titulo); }
 .item-ver { padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.item-ver:hover b, .item-ver:focus-visible b { color: var(--c); text-decoration: underline; text-underline-offset: 3px; }
-/* O item e o NPC: o resumo em cima, os números em pares (rótulo e valor) e o texto do livro. */
-.janela-dados { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font: 13px var(--ui); }
-.janela-dados dt { font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; letter-spacing: .05em; padding-top: 2px; }
+.item-ver:hover b, .item-ver:focus-visible b { color: var(--cp-amarelo, var(--y)); }
+/* O inventário, o cyberware e o registro dentro dos painéis: os botões e os campos no jeito da ficha. */
+.ff-painel :is(.botao, button.botao) { border-radius: 0; }
+.ff-painel :is(input:not([type="checkbox"]), select) { background: var(--cp-poco); border-color: var(--cp-linha); border-radius: 0; color: var(--cp-texto); }
+
+/* O item: o nome grande, a categoria em ciano e os números em pares (rótulo e valor). */
+.janela-dados { display: grid; grid-template-columns: max-content 1fr; gap: 5px 14px; margin: 0; font: 500 15px var(--cp-titulo); }
+.janela-dados dt { font: 400 11px var(--cp-dados); color: var(--cp-fraco); text-transform: uppercase; letter-spacing: .12em; padding-top: 3px; }
 .janela-dados dd { margin: 0; }
-.janela-texto { margin: 0; line-height: 1.55; white-space: pre-line; }
-.janela-fonte { font: 11px var(--lbl); color: var(--mu); }
+.janela-texto { margin: 0; line-height: 1.5; white-space: pre-line; }
+.janela-fonte { margin: 0; font: 400 11px var(--cp-dados); color: var(--cp-fraco); letter-spacing: .08em; }
+.ff-item-nome { margin: 0; font: 700 30px/1.05 var(--cp-titulo); letter-spacing: .04em; text-transform: uppercase; }
+.ff-item-resumo { margin: 0; color: var(--cp-amarelo); font: 700 16px var(--cp-titulo); letter-spacing: .04em; }
+
+/* Os diálogos de antes das janelas (a nota, os itens, o inventário, o NPC novo, o retrato, o estilo, o arquivo) com o
+   topo das janelas do Foundry: o título em letra de dados, na cor, sobre a linha de 2 px, e o fundo com as linhas. */
+.nota-janela { border: 1px solid #23232f; border-top: 0; padding-top: 0; background-color: #0b0b10; background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, .03) 0 1px, transparent 1px 3px); }
+.nota-janela-topo { position: sticky; top: 0; z-index: 1; align-items: center; margin: 0 -14px; padding: 0 6px 0 12px; min-height: 32px; background: #0b0b10; border-bottom: 2px solid var(--cor, #fcee09); }
+.nota-janela h2 { font: 400 13px 'Share Tech Mono', Consolas, monospace; letter-spacing: .1em; color: var(--cor, #fcee09); }
+.nota-janela-fechar { color: #8a8d99; font-size: 18px; }
+.nota-janela-fechar:hover { color: #ff2a4a; }
 
 @media (max-width: 820px) {
   .janelas { right: 0; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 9; }

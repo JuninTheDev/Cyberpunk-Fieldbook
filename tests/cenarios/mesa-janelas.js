@@ -66,7 +66,7 @@ module.exports = async ({ edge, r }) => {
     // ---------------- A mesa: a Vex (da Ana, com uma pistola pesada) e um capanga ----------------
     await api('/api/campanhas/morana', 'PUT', { mesa: 'wiki' });
     const { conta: ana } = await api('/api/contas', 'POST', { nome: 'Ana', campanhas: ['morana'] });
-    const { personagem: vex } = await api('/api/personagens', 'POST', { nome: 'Vex Moreno', campanha: 'morana', dono: ana.id, resultado: {
+    const { personagem: vex } = await api('/api/personagens', 'POST', { nome: 'Vex Moreno', role: 'solo', rankRole: 4, campanha: 'morana', dono: ana.id, resultado: {
       stats: { INT: 5, REF: 9, DEX: 6, TECH: 5, COOL: 5, WILL: 6, LUCK: 4, MOVE: 5, BODY: 6, EMP: 5 }, derivados: { hp: 40 },
       pericias: [{ nome: 'Handgun', stat: 'REF', nivel: 6 }, { nome: 'Evasion', stat: 'DEX', nivel: 4 }, { nome: 'Perception', stat: 'INT', nivel: 5 }, { nome: 'Stealth', stat: 'DEX', nivel: 3 }],
       dinheiro: { saldo: 100 },
@@ -105,13 +105,13 @@ module.exports = async ({ edge, r }) => {
       await edgeAna.evaluate(`(() => { Mesa.abrirAba('fichas'); return true; })()`);
       await ate(edgeAna, `!!document.querySelector('#fichas [data-abrir-ficha]')`);
       await clicar(edgeAna, '#fichas [data-abrir-ficha]');
-      const abriu = await ate(edgeAna, `!!document.querySelector(${js(`${daFicha} .ficha-stats`)})`);
+      const abriu = await ate(edgeAna, `!!document.querySelector(${js(`${daFicha} .ff-atributos`)})`);
       const leitura = await edgeAna.evaluate(`(() => {
         const janela = document.querySelector(${js(daFicha)});
         const r = janela.getBoundingClientRect();
         const area = document.querySelector('#janelas').getBoundingClientRect();
-        return { titulo: janela.querySelector('.janela-titulo').textContent, stats: janela.querySelectorAll('.ficha-stats > div').length, abas: [...janela.querySelectorAll('.ficha-abas [data-ficha-aba]')].map(b => b.textContent),
-          ativa: janela.querySelector('.ficha-abas [aria-selected="true"]')?.dataset.fichaAba, hp: janela.querySelector('.ficha-hp b')?.textContent, pericias: janela.querySelectorAll('.pericias li').length,
+        return { titulo: janela.querySelector('.janela-titulo').textContent, stats: janela.querySelectorAll('.ff-atributos li').length, abas: [...janela.querySelectorAll('.ff-abas [data-ficha-aba]')].map(b => b.textContent),
+          ativa: janela.querySelector('.ff-abas [aria-selected="true"]')?.dataset.fichaAba, hp: janela.querySelector('.ff-indicador.hp .ff-valor')?.textContent, role: janela.querySelector('.ff-linha-id')?.textContent.replace(/\s+/g, ' '), pericias: janela.querySelectorAll('.pericias li').length,
           dentro: r.left >= area.left && r.right <= area.right && r.top >= area.top && r.bottom <= area.bottom, largo: Math.round(r.width) };
       })()`);
       await edgeAna.evaluate(`document.querySelector(${js(`${daFicha} [data-ficha-busca]`)}).focus(), true`);
@@ -122,7 +122,7 @@ module.exports = async ({ edge, r }) => {
       const antes = await registros();
       await edgeAna.evaluate(`[...document.querySelectorAll(${js(`${daFicha} .pericias li`)})].find(li => !li.hidden).querySelector('button').click(), true`);
       const rolou = await ate(edge, `document.querySelectorAll('#registro li').length > ${antes}`);
-      const ok = abriu && leitura.titulo === 'Ficha · Vex Moreno' && leitura.stats === 10 && leitura.abas.length === 5 && leitura.ativa === 'pericias' && /\/40$/.test(leitura.hp || '')
+      const ok = abriu && leitura.titulo === 'Personagem: Vex Moreno' && /Ator:\/\/ ?Solo \/\/ Rank 4/i.test(leitura.role) && leitura.stats === 10 && leitura.abas.length === 5 && leitura.ativa === 'pericias' && /\/40$/.test(leitura.hp || '')
         && leitura.pericias === 4 && leitura.dentro && leitura.largo >= 600 && filtrou && /Evas|Esquiv/i.test(sobrou) && rolou;
       return [ok, `${JSON.stringify(leitura)} · filtrou ${filtrou} (${sobrou}) · rolou ${rolou}`];
     });
@@ -131,9 +131,13 @@ module.exports = async ({ edge, r }) => {
     await r.passo('a janela se arrasta pelo título sem sair do mapa, a clicada vem para a frente, o – minimiza, o Esc fecha a da frente e o lugar fica lembrado', async () => {
       const antes = await caixaDe(edgeAna, daFicha);
       const titulo = await caixaDe(edgeAna, `${daFicha} .janela-titulo`);
-      await arrastar(edgeAna, { x: titulo.x + 40, y: titulo.y + 10 }, -120, 70);
+      // Para onde há lugar (a janela é grande: o passo tem de caber dentro do mapa).
+      const area = await caixaDe(edgeAna, '#janelas');
+      const dx = antes.x - area.x >= 60 ? -60 : Math.min(60, area.x + area.w - antes.x - antes.w);
+      const dy = antes.y - area.y >= 40 ? -40 : Math.min(40, area.y + area.h - antes.y - antes.h);
+      await arrastar(edgeAna, { x: titulo.x + 40, y: titulo.y + 10 }, dx, dy);
       const depois = await caixaDe(edgeAna, daFicha);
-      const moveu = depois.x - antes.x === -120 && depois.y - antes.y === 70;
+      const moveu = Math.abs(dx) + Math.abs(dy) > 0 && depois.x - antes.x === dx && depois.y - antes.y === dy;
       // Para muito longe: para na borda do mapa.
       const titulo2 = await caixaDe(edgeAna, `${daFicha} .janela-titulo`);
       await arrastar(edgeAna, { x: titulo2.x + 40, y: titulo2.y + 10 }, 2000, 2000);
@@ -143,12 +147,17 @@ module.exports = async ({ edge, r }) => {
       // A do item abre na frente; o clique na ficha traz a ficha de volta.
       await clicar(edgeAna, `${daFicha} [data-ficha-aba="combate"]`);
       await ate(edgeAna, `!!document.querySelector(${js(`${daFicha} [data-item-ver]`)})`);
+      // A busca do topo vale também nas tabelas (como a da ficha do Foundry): EVAS esconde a pistola; pistola a mostra.
+      const linhaDaArma = `document.querySelector(${js(`${daFicha} .ff-armas tbody tr`)})`;
+      const escondeuArma = await edgeAna.evaluate(`${linhaDaArma}?.hidden === true`);
+      await edgeAna.evaluate(`(() => { const campo = document.querySelector(${js(`${daFicha} [data-ficha-busca]`)}); campo.value = 'pistola'; campo.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      const mostrouArma = await ate(edgeAna, `${linhaDaArma}?.hidden === false`);
       // A tabela das armas: o dano e o CDT vêm do catálogo da loja.
-      const danoNaTabela = await ate(edgeAna, `/^\\dd6$/.test(document.querySelector(${js(`${daFicha} .janela-tabela tbody td:nth-child(2)`)})?.textContent || '')`);
+      const danoNaTabela = await ate(edgeAna, `/^\\dd6$/.test(document.querySelector(${js(`${daFicha} .ff-armas tbody td:nth-child(2)`)})?.textContent || '')`);
       await clicar(edgeAna, `${daFicha} [data-item-ver]`);
       await ate(edgeAna, `document.querySelectorAll('.janela').length === 2`);
       const itemNaFrente = await edgeAna.evaluate(`document.querySelector('.janela[data-tipo="item"]').classList.contains('na-frente')`);
-      const corpo = await caixaDe(edgeAna, `${daFicha} .ficha-topo`);
+      const corpo = await caixaDe(edgeAna, `${daFicha} .ff-topo`);
       await clicarEm(edgeAna, { x: corpo.x + 200, y: corpo.y + 10 });
       const fichaNaFrente = await ate(edgeAna, `document.querySelector(${js(daFicha)}).classList.contains('na-frente') && Number(document.querySelector(${js(daFicha)}).style.zIndex) > Number(document.querySelector('.janela[data-tipo="item"]').style.zIndex)`);
       await edgeAna.shot('duas-janelas');
@@ -168,8 +177,8 @@ module.exports = async ({ edge, r }) => {
       // De novo a mesma ficha: traz a que está aberta (não abre outra).
       await clicar(edgeAna, '#fichas [data-abrir-ficha]');
       const umaSo = await edgeAna.evaluate(`document.querySelectorAll(${js(daFicha)}).length`);
-      const ok = danoNaTabela && moveu && presa && itemNaFrente && fichaNaFrente && minimizada.classe && minimizada.alto <= 40 && minimizada.corpo === 'none' && voltou > 300 && fechouUma && fechouTodas && lembrou && umaSo === 1;
-      return [ok, `dano na tabela ${danoNaTabela} · moveu ${moveu} (${JSON.stringify(antes)} → ${JSON.stringify(depois)}) · presa ${JSON.stringify(longe)} · frente item ${itemNaFrente}/ficha ${fichaNaFrente} · minimizada ${JSON.stringify(minimizada)} voltou ${voltou} · Esc ${fechouUma}/${fechouTodas} · uma só ${umaSo} · lembrou ${lembrou} (${JSON.stringify(lugar)} → ${JSON.stringify(reaberta)})`];
+      const ok = escondeuArma && mostrouArma && danoNaTabela && moveu && presa && itemNaFrente && fichaNaFrente && minimizada.classe && minimizada.alto <= 40 && minimizada.corpo === 'none' && voltou > 300 && fechouUma && fechouTodas && lembrou && umaSo === 1;
+      return [ok, `busca na tabela ${escondeuArma}/${mostrouArma} · dano na tabela ${danoNaTabela} · moveu ${moveu} (${JSON.stringify(antes)} → ${JSON.stringify(depois)}) · presa ${JSON.stringify(longe)} · frente item ${itemNaFrente}/ficha ${fichaNaFrente} · minimizada ${JSON.stringify(minimizada)} voltou ${voltou} · Esc ${fechouUma}/${fechouTodas} · uma só ${umaSo} · lembrou ${lembrou} (${JSON.stringify(lugar)} → ${JSON.stringify(reaberta)})`];
     });
 
     // ---------------- 3. A janela do item ----------------
@@ -178,7 +187,7 @@ module.exports = async ({ edge, r }) => {
       await ate(edgeAna, `[...document.querySelectorAll(${js(`${daFicha} [data-item-ver]`)})].some(b => /Pistola/.test(b.textContent))`);
       await edgeAna.evaluate(`[...document.querySelectorAll(${js(`${daFicha} [data-item-ver]`)})].find(b => /Pistola/.test(b.textContent)).click(), true`);
       const pronta = await ate(edgeAna, `(() => { const j = document.querySelector('.janela[data-tipo="item"]'); return j && !/Carregando/.test(j.textContent) && j.querySelectorAll('.janela-dados dt').length > 3; })()`);
-      const item = await edgeAna.evaluate(`(() => { const j = document.querySelector('.janela[data-tipo="item"]'); const dados = Object.fromEntries([...j.querySelectorAll('.janela-dados dt')].map(dt => [dt.textContent, dt.nextElementSibling.textContent])); return { titulo: j.querySelector('.janela-titulo').textContent, fonte: j.querySelector('.janela-fonte')?.textContent || '', dados }; })()`);
+      const item = await edgeAna.evaluate(`(() => { const j = document.querySelector('.janela[data-tipo="item"]'); const dados = Object.fromEntries([...j.querySelectorAll('.janela-dados dt')].map(dt => [dt.textContent, dt.nextElementSibling.textContent])); return { titulo: j.querySelector('.janela-titulo').textContent, fonte: j.querySelector('.ff-linha-id')?.textContent || '', dados }; })()`);
       await edgeAna.shot('janela-do-item');
       const d = item.dados;
       const ok = pronta && /Pistola pesada/.test(item.titulo) && /Armas/.test(item.fonte) && /^\dd6$/.test(d.Dano || '') && d.CDT && /^\d+\/\d+/.test(d.Pente || '') && d['Perícia'] && /eb$/.test(d['Preço'] || '');
@@ -198,20 +207,20 @@ module.exports = async ({ edge, r }) => {
       await edge.evaluate(`Mesa.ganchos.abrirFicha(Mesa.S.tokens.get(${js(tCapanga)})), true`);
       const doNpc = `.janela[data-chave="npc:${tCapanga}"]`;
       const npcPronto = await ate(edge, `!!document.querySelector(${js(`${doNpc} .janela-tabela tbody tr`)})`);
-      const npc = await edge.evaluate(`(() => { const j = document.querySelector(${js(doNpc)}); return { armas: j.querySelectorAll('.janela-tabela tbody tr').length, pericias: j.querySelectorAll('.pericias li').length, stats: j.querySelectorAll('.ficha-stats > div').length, hp: j.querySelector('.ficha-hp b')?.textContent }; })()`);
+      const npc = await edge.evaluate(`(() => { const j = document.querySelector(${js(doNpc)}); return { armas: j.querySelectorAll('.janela-tabela tbody tr').length, pericias: j.querySelectorAll('.pericias li').length, stats: j.querySelectorAll('.ff-atributos li').length, hp: j.querySelector('.ff-indicador.hp .ff-valor')?.textContent }; })()`);
       const max = Number((npc.hp || '0/0').split('/')[1]);
       await op('token.editar', { token: tCapanga, hp: { atual: max - 5, max } });
-      const hp1 = await ate(edge, `document.querySelector(${js(`${doNpc} .ficha-hp b`)})?.textContent === ${js(`${max - 5}/${max}`)}`);
+      const hp1 = await ate(edge, `document.querySelector(${js(`${doNpc} .ff-indicador.hp .ff-valor`)})?.textContent === ${js(`${max - 5}/${max}`)}`);
       // De novo (a segunda mudança não troca a lista de fichas: só o aviso do token redesenha a janela).
       await op('token.editar', { token: tCapanga, hp: { atual: max - 9, max } });
-      const hpAoVivo = hp1 && await ate(edge, `document.querySelector(${js(`${doNpc} .ficha-hp b`)})?.textContent === ${js(`${max - 9}/${max}`)}`);
+      const hpAoVivo = hp1 && await ate(edge, `document.querySelector(${js(`${doNpc} .ff-indicador.hp .ff-valor`)})?.textContent === ${js(`${max - 9}/${max}`)}`);
       await edge.shot('ficha-do-npc');
       const antes = await registros();
       await clicar(edge, `${doNpc} .pericias li button`);
       const rolou = await ate(edge, `document.querySelectorAll('#registro li').length > ${antes}`);
       // O nome do NPC na lista abre a ficha do livro (sem token: sem rolar).
       await clicar(edge, '#fichas [data-npc-ver="mooks:0"]');
-      const daLista = await ate(edge, `!!document.querySelector('.janela[data-chave="npc:mooks:0"] .ficha-stats') && document.querySelector('.janela[data-chave="npc:mooks:0"] .pericias li button').disabled`);
+      const daLista = await ate(edge, `!!document.querySelector('.janela[data-chave="npc:mooks:0"] .ff-atributos') && document.querySelector('.janela[data-chave="npc:mooks:0"] .pericias li button').disabled`);
       // Muitas janelas: a nona fecha a mais antiga (a ficha da Vex), e ficam 8.
       await edge.evaluate(`Mesa.S.npcs.slice(1, 8).forEach(npc => Mesa.abrirNpcFicha(npc.id)), true`);
       const oito = await ate(edge, `document.querySelectorAll('.janela').length === 8 && !document.querySelector(${js(daFicha)}) && !!document.querySelector(${js(doNpc)})`);
@@ -230,7 +239,11 @@ module.exports = async ({ edge, r }) => {
       const depois = await caixaDe(edge, '#npc-janela');
       const arrastou = depois.x - antes.x === -180 && depois.y - antes.y === 40 && depois.w === antes.w;
       await clicar(edge, '#npc-janela [data-npc-fechar]');
-      // A tela menor: a janela aberta volta para dentro (e encolhe até caber).
+      // A tela menor: a janela aberta volta para dentro (e encolhe até caber). Antes, ela vai para o canto de baixo à
+      // direita (no canto de cima à esquerda, ela já caberia sem voltar).
+      const tituloDaFicha = await caixaDe(edgeAna, `${daFicha} .janela-titulo`);
+      await arrastar(edgeAna, { x: tituloDaFicha.x + 40, y: tituloDaFicha.y + 10 }, 900, 700);
+      const noCanto = await edgeAna.evaluate(`(() => { const j = document.querySelector(${js(daFicha)}).getBoundingClientRect(); const a = document.querySelector('#janelas').getBoundingClientRect(); return { ok: Math.round(a.right - j.right) <= 1 && Math.round(a.bottom - j.bottom) <= 1 && j.left - a.left > 100, j: [j.left, j.top, j.right, j.bottom].map(Math.round), a: [a.left, a.top, a.right, a.bottom].map(Math.round) }; })()`);
       await tela(edgeAna, 1000, 560);
       const menor = await ate(edgeAna, `(() => { const j = document.querySelector(${js(daFicha)}).getBoundingClientRect(); const a = document.querySelector('#janelas').getBoundingClientRect(); return a.width > 0 && j.left >= a.left && j.right <= a.right + 0.5 && j.top >= a.top && j.bottom <= a.bottom + 0.5; })()`);
       await tela(edgeAna, 390, 844, true);
@@ -238,12 +251,12 @@ module.exports = async ({ edge, r }) => {
       await aoVivo(edgeAna);
       await ate(edgeAna, `Mesa.S.meus.length === 1`);
       await edgeAna.evaluate(`Mesa.abrirFichaJanela(${js(vex.id)}), true`);
-      await ate(edgeAna, `!!document.querySelector(${js(`${daFicha} .ficha-stats`)})`);
+      await ate(edgeAna, `!!document.querySelector(${js(`${daFicha} .ff-atributos`)})`);
       const celular = await edgeAna.evaluate(`(() => { const j = document.querySelector(${js(daFicha)}).getBoundingClientRect(); const dock = document.querySelector('#dock').getBoundingClientRect(); return { largura: Math.round(j.width), esquerda: Math.round(j.left), topo: Math.round(j.top), baixo: Math.round(j.bottom), dock: Math.round(dock.top), minimizar: getComputedStyle(document.querySelector(${js(`${daFicha} [data-janela="minimizar"]`)})).display }; })()`);
       await edgeAna.shot('ficha-no-celular');
       await tela(edgeAna, 1366, 768);
-      const ok = arrastou && menor && celular.largura === 390 && celular.esquerda === 0 && celular.topo === 0 && celular.baixo <= celular.dock && celular.dock - celular.baixo <= 2 && celular.minimizar === 'none';
-      return [ok, `tela menor ${menor} · arrastou ${arrastou} (${JSON.stringify(antes)} → ${JSON.stringify(depois)}) · celular ${JSON.stringify(celular)}`];
+      const ok = arrastou && noCanto.ok && menor && celular.largura === 390 && celular.esquerda === 0 && celular.topo === 0 && celular.baixo <= celular.dock && celular.dock - celular.baixo <= 2 && celular.minimizar === 'none';
+      return [ok, `no canto ${JSON.stringify(noCanto)} · tela menor ${menor} · arrastou ${arrastou} (${JSON.stringify(antes)} → ${JSON.stringify(depois)}) · celular ${JSON.stringify(celular)}`];
     });
   } finally {
     if (edgeAna) await edgeAna.fechar();

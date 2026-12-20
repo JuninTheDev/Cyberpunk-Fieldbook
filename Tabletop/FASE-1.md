@@ -120,3 +120,7 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
   (arrastar pelo título, o tamanho pelo canto, minimizar, várias ao mesmo tempo, o Esc fecha a da frente, o lugar
   lembrado), no lugar da ficha aberta dentro da barra. O `Tabletop/mesa-janelas.test.js` confere as contas e o
   servidor (a op `npc.ver` e o id do catálogo nos itens), e a prova `tests/cenarios/mesa-janelas.js`, no Edge.
+- **O visual do Foundry (2026-12-20):** a ficha, o item e o NPC na janela com o visual da ficha do sistema do Foundry 14
+  (o topo, os indicadores, as abas com ícone, os painéis), a busca nas tabelas, as Roles na ficha, o painel inteiro ao
+  escolher o token (como o Painel Tático) e o topo do Foundry nos diálogos antigos. As provas `mesa-janelas` e
+  `mesa-onda1` conferem.

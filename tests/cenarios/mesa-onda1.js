@@ -214,30 +214,26 @@ module.exports = async ({ edge, r }) => {
     });
 
     // ---------------- 4. O painel ----------------
-    await r.passo('o painel: a roda não muda o HP, a Sorte e o MOVE não rolam, o DMG é só do mestre', async () => {
-      // Desde a onda 3 da rodada 2, o painel abre numa linha: o ▴ abre o inteiro, que este passo confere.
+    await r.passo('o painel: o token escolhido abre o inteiro, a roda não muda o HP, a Sorte e o MOVE não rolam, o DMG é só do mestre', async () => {
+      // Como o Painel Tático do Foundry, o token escolhido abre o painel inteiro (sem o ▴).
       await edgeAna.evaluate(`(() => { Mesa.selecionar(${js(tVex)}); return true; })()`);
-      await ate(edgeAna, `!!document.querySelector('#painel-tatico .pt-uma-linha [data-pt="expandir"]')`);
-      await edgeAna.evaluate(`document.querySelector('#painel-tatico [data-pt="expandir"]').click(), true`);
-      await ate(edgeAna, `!!document.querySelector('#painel-tatico .pt-grade-stats')`);
+      const inteiroDaAna = await ate(edgeAna, `!!document.querySelector('#painel-tatico .pt-grade-stats') && !document.querySelector('#painel-tatico .pt-uma-linha')`);
       const hpAntes = await edgeAna.evaluate(`Mesa.S.tokens.get(${js(tVex)}).hp.atual`);
       await edgeAna.evaluate(`(() => { const barra = document.querySelector('#painel-tatico .pt-hp-barra'); if (barra) for (let i = 0; i < 4; i += 1) barra.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true })); return !!barra; })()`);
       await esperar(900);
       const hpDepois = await edgeAna.evaluate(`Mesa.S.tokens.get(${js(tVex)}).hp.atual`);
       const daAna = await edgeAna.evaluate(`({ rolam: [...document.querySelectorAll('#painel-tatico button[data-pt="atributo"]')].map(botao => botao.dataset.stat), fixos: [...document.querySelectorAll('#painel-tatico .pt-stat-fixo small')].map(item => item.textContent), dmg: document.querySelectorAll('#painel-tatico [data-pt="dano"]').length })`);
       await edgeAna.shot('painel');
-      // O painel do mestre começa recolhido: abre para conferir e recolhe de novo.
-      await edge.evaluate(`(() => { Mesa.selecionar(${js(tVex)}); const mini = document.querySelector('#painel-tatico .pt-mini [data-pt="recolher"]'); if (mini) mini.click(); return !!mini; })()`);
-      await ate(edge, `!!document.querySelector('#painel-tatico .pt-uma-linha [data-pt="expandir"]')`);
-      await edge.evaluate(`document.querySelector('#painel-tatico [data-pt="expandir"]').click(), true`);
-      await ate(edge, `!!document.querySelector('#painel-tatico .pt-grade-stats')`);
+      // O mestre também: o token escolhido abre o painel inteiro; no fim, o Shift+H recolhe.
+      await edge.evaluate(`(() => { Mesa.selecionar(${js(tVex)}); return true; })()`);
+      const inteiroDoMestre = await ate(edge, `!!document.querySelector('#painel-tatico .pt-grade-stats') && !document.querySelector('#painel-tatico .pt-uma-linha')`);
       await ate(edge, `/Vex/.test(document.querySelector('#painel-tatico .pt-nome')?.textContent || '')`);
       const dmgDoMestre = await edge.evaluate(`document.querySelectorAll('#painel-tatico [data-pt="dano"]').length`);
       const armasDoMestre = await edge.evaluate(`[...document.querySelectorAll('#painel-tatico .pt-arma')].map(item => item.textContent.replace(/\\s+/g, ' ').trim()).join(' | ') || document.querySelector('#painel-tatico')?.textContent.slice(0, 200)`);
       await edge.shot('painel-mestre');
       await tecla(edge, 'H', true);
-      return [hpAntes === hpDepois && !daAna.rolam.includes('LUCK') && !daAna.rolam.includes('MOVE') && daAna.rolam.includes('REF') && daAna.fixos.join() === 'LUCK,MOVE' && daAna.dmg === 0 && dmgDoMestre > 0,
-        `HP ${hpAntes} → ${hpDepois} · ${JSON.stringify(daAna)} · DMG do mestre ${dmgDoMestre} (${armasDoMestre})`];
+      return [inteiroDaAna && inteiroDoMestre && hpAntes === hpDepois && !daAna.rolam.includes('LUCK') && !daAna.rolam.includes('MOVE') && daAna.rolam.includes('REF') && daAna.fixos.join() === 'LUCK,MOVE' && daAna.dmg === 0 && dmgDoMestre > 0,
+        `inteiro: Ana ${inteiroDaAna}, mestre ${inteiroDoMestre} · HP ${hpAntes} → ${hpDepois} · ${JSON.stringify(daAna)} · DMG do mestre ${dmgDoMestre} (${armasDoMestre})`];
     });
     await r.passo('a Sorte soma no teste: um clique arma +1 no painel; a bandeja tem o campo Sorte para o token da Vex', async () => {
       const sorte = () => edgeAna.evaluate(`Mesa.S.tokens.get(${js(tVex)}).sorte.atual`);
