@@ -74,7 +74,7 @@
     saindo: [],
     // Quantos passos meus de cada token o servidor ainda não respondeu.
     passosNoAr: new Map(),
-    visao: null, paredeTipo: 'parede', paredeSel: null, tileSel: null, tilePrevia: null, aparenciaAberta: false, luzSel: null, luzPrevia: null,
+    visao: null, paredeTipo: 'parede', paredeSel: null, tileSel: null, tilePrevia: null, cartaoMaisAberto: false, luzSel: null, luzPrevia: null,
     // A ficha de jogo: as fichas que o mestre abriu na aba Fichas, a munição escolhida para recarregar cada arma e a
     // ficha que mudou enquanto alguém digitava nela (redesenha quando o campo perde o foco).
     municaoEscolhida: new Map(), fichasPendentes: false,
@@ -2496,7 +2496,7 @@
     const tipo = token.tipo === 'pj' ? 'Personagem' : token.tipo === 'npc' ? 'NPC' : 'Token';
     const foto = token.imagem ? `style="--cor:${token.cor};background-image:url('${esc(token.imagem)}')"` : `style="--cor:${token.cor}"`;
     const npc = gm() && token.tipo === 'npc' ? S.npcs.find(item => item.id === token.npc) : null;
-    const partes = [`<div class="cartao-topo"><span class="avatar" ${foto}>${token.imagem ? '' : esc(initials(token.nome))}</span><div><h3>${esc(token.nome)}</h3><small>${tipo}${npc ? ` · ${esc(npc.grupo)}${npc.pagina ? ` · p. ${npc.pagina}` : ''}` : ''}${token.escondido ? ' · escondido' : ''}</small></div><button class="cartao-fechar" type="button" data-cartao="fechar" aria-label="Fechar">×</button></div>`];
+    const partes = [`<div class="cartao-topo"><span class="avatar" ${foto}>${token.imagem ? '' : esc(initials(token.nome))}</span><div><h3>${esc(token.nome)}</h3><small>${tipo}${npc ? ` · ${esc(npc.grupo)}${npc.pagina ? ` · p. ${npc.pagina}` : ''}` : ''}${token.escondido ? ' · escondido' : ''}</small></div>${gm() ? `<button class="cartao-config" type="button" data-cartao="configurar" title="Configurar o token: o nome, a imagem, o tamanho, a visão e a luz" aria-label="Configurar o token">${ICONE.engrenagem}</button>` : ''}<button class="cartao-fechar" type="button" data-cartao="fechar" aria-label="Fechar">×</button></div>`];
     if (token.hp) {
       const fracao = token.hp.max ? Math.max(0, Math.min(1, token.hp.atual / token.hp.max)) : 0;
       partes.push(`<div class="hp"><div class="hp-linha">${editaHp ? '<button class="botao vazado pequeno" data-hp="-5" type="button">−5</button><button class="botao vazado pequeno" data-hp="-1" type="button">−1</button>' : ''}
@@ -2518,15 +2518,16 @@
     const acesa = Boolean(token.luz && (token.luz.claro || token.luz.penumbra));
     if (gm() || token.meu) acoes.push(`<button class="botao vazado pequeno" type="button" data-cartao="lanterna">${acesa ? 'Apagar a luz' : 'Acender a lanterna'}</button>`);
     if ((gm() || token.meu) && token.hp && token.hp.atual < 1 && !token.morto) acoes.push('<button class="botao pequeno perigo" type="button" data-cartao="deathsave">Death Save</button>');
+    const mais = [];
     if (gm()) {
       acoes.push(`<button class="botao vazado pequeno" type="button" data-cartao="esconder">${token.escondido ? 'Mostrar' : 'Esconder'}</button>`);
-      if (token.tipo === 'pj') acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="ficha">Atualizar da ficha</button>');
       if (S.combate && !S.combate.ordem.some(item => item.token === token.id)) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="combate">Pôr no combate</button>');
       if (token.hp && token.hp.atual < 1 && !token.morto) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="estabilizar">Estabilizar</button>');
       if (token.suprimido) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="suprimido">Tirar Suprimido</button>');
-      acoes.push(`<button class="botao vazado pequeno" type="button" data-cartao="morto">${token.morto ? 'Não está morto' : 'Marcar morto'}</button>`);
-      if (extras.acoesDoToken) acoes.push(extras.acoesDoToken(token));
-      acoes.push('<button class="botao vazado pequeno perigo" type="button" data-cartao="apagar">Tirar da cena</button>');
+      if (token.tipo === 'pj') mais.push('<button class="botao vazado pequeno" type="button" data-cartao="ficha">Atualizar da ficha</button>');
+      mais.push(`<button class="botao vazado pequeno" type="button" data-cartao="morto">${token.morto ? 'Não está morto' : 'Marcar morto'}</button>`);
+      if (extras.acoesDoToken) mais.push(extras.acoesDoToken(token));
+      mais.push('<button class="botao vazado pequeno perigo" type="button" data-cartao="apagar">Tirar da cena</button>');
     }
     if (acoes.length) partes.push(`<div class="cartao-acoes">${acoes.join('')}</div>`);
     const daLuta = htmlDaLuta(token);
@@ -2535,26 +2536,103 @@
     if (doVeiculo) partes.push(doVeiculo);
     if (S.ataque && S.ataque.token === token.id) partes.push(htmlDoAtaque(token));
     if (gm()) {
+      partes.push(`<details class="cartao-mais"${S.cartaoMaisAberto ? ' open' : ''}><summary>Mais</summary><div class="cartao-acoes">${mais.join('')}</div></details>`);
       partes.push(`<details class="dano-mestre"><summary>Dano à mão</summary><div class="campo-linha">
         <label class="campo cresce">Dano <input data-dm="valor" type="text" placeholder="12 ou 3d6" maxlength="10"></label>
         <label class="campo">Local <select data-dm="local"><option value="corpo">Corpo</option><option value="cabeca">Cabeça</option></select></label></div>
         <div class="campo-linha"><label class="marcar"><input data-dm="metade" type="checkbox"> Metade do SP</label><label class="marcar"><input data-dm="sem" type="checkbox"> Sem armadura</label>
         <button class="botao pequeno principal" type="button" data-cartao="dano">Aplicar</button></div></details>`);
-      partes.push(`<details class="aparencia"${S.aparenciaAberta ? ' open' : ''}><summary>Aparência</summary><div class="campo-linha">
-        <label class="campo cresce">Nome <input data-ap="nome" type="text" maxlength="40" value="${esc(token.nome)}"></label>
-        <label class="campo">Tamanho <select data-ap="tamanho">${[1, 2, 3, 4].map(n => `<option value="${n}"${(token.tamanho || 1) === n ? ' selected' : ''}>${n} × ${n}</option>`).join('')}</select></label>
-        <label class="campo">Cor <input data-ap="cor" type="color" value="${esc(token.cor)}"></label></div>
-        <div class="campo-linha"><label class="campo">Visão (m) <input data-ap="alcance" type="number" min="0" max="1000" step="1" value="${token.alcance ?? 30}" title="Até onde vê sem luz nenhuma"></label>
-        <label class="campo">No escuro <select data-ap="modo-visao" title="Visão no escuro: o que está no alcance aparece claro, em tom frio"><option value="normal">normal</option><option value="escuro"${token.visao && token.visao.modo === 'escuro' ? ' selected' : ''}>enxerga</option></select></label>
-        <label class="campo">Luz clara (m) <input data-ap="luz-claro" type="number" min="0" max="60" step="0.5" value="${(token.luz && token.luz.claro) || 0}"></label>
-        <label class="campo">Penumbra (m) <input data-ap="luz-penumbra" type="number" min="0" max="60" step="0.5" value="${(token.luz && token.luz.penumbra) || 0}"></label></div>
-        ${token.tipo === 'pj' ? '<p class="nota">A imagem do personagem é o retrato da ficha.</p>' : `<div class="campo-linha"><label class="campo cresce">Imagem <input data-ap="imagem" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>${token.imagem ? '<button class="link" type="button" data-cartao="sem-imagem">tirar a imagem</button>' : ''}</div>`}</details>`);
-      partes.push(`<label>Nota do mestre<textarea data-cartao-notas placeholder="Só você vê.">${esc(token.notas || '')}</textarea></label>`);
+      if (token.notas) partes.push(`<p class="cartao-nota" title="A nota do mestre (só você vê); muda em Configurar">${esc(token.notas)}</p>`);
     }
     caixa.style.setProperty('--cor', token.cor);
     caixa.innerHTML = partes.join('');
     caixa.hidden = false;
   }
+  // A janela Configurar o token (a Token Config do Foundry), do mestre, uma por token: Identidade (o nome, o HP máximo do
+  // NPC e do token livre, escondido e a nota), Aparência (a imagem, o tamanho e a cor), Visão e Luz. O Salvar manda tudo
+  // num token.editar e fecha (como o "Atualizar o token" do Foundry); a imagem vai na hora.
+  const ABA_DO_TOKEN = { aba: 'identidade' };
+  function abrirConfigToken(id) {
+    const token = S.tokens.get(id);
+    if (!gm() || !token) return;
+    const chave = `token-config:${id}`;
+    const { corpo, nova } = janelas.abrir({ chave, tipo: 'token-config', titulo: `Token: ${token.nome}`, largura: 440, altura: 430, classe: 'token-config-janela', cor: token.cor });
+    if (!nova) return;
+    corpo.dataset.token = id;
+    corpo.addEventListener('click', event => aoClicarNaConfigToken(event, corpo));
+    corpo.addEventListener('change', event => aoMudarNaConfigToken(event, corpo));
+    desenharConfigToken(corpo, token);
+  }
+  function desenharConfigToken(corpo, token) {
+    const aba = (id, nome) => `<button type="button" role="tab" data-tc-aba="${id}" aria-selected="${ABA_DO_TOKEN.aba === id}">${nome}</button>`;
+    const pagina = (id, html) => `<div class="criar-pagina" data-tc-pagina="${id}"${ABA_DO_TOKEN.aba === id ? '' : ' hidden'}>${html}</div>`;
+    const foto = token.imagem ? `style="--cor:${esc(token.cor)};background-image:url('${esc(token.imagem)}')"` : `style="--cor:${esc(token.cor)}"`;
+    const luz = token.luz || {};
+    corpo.innerHTML = `<nav class="criar-abas" role="tablist" aria-label="Configurar o token">${aba('identidade', 'Identidade')}${aba('aparencia', 'Aparência')}${aba('visao', 'Visão')}${aba('luz', 'Luz')}</nav>
+      ${pagina('identidade', `<div class="form-grade"><label class="inteiro">Nome <input data-tc="nome" type="text" maxlength="40" value="${esc(token.nome)}"></label>
+        ${token.tipo === 'pj' ? '' : `<label>HP máximo <input data-tc="hp-max" type="number" min="0" max="999" value="${token.hp ? token.hp.max : 0}"></label>`}
+        <label class="marcar inteiro"><input data-tc="escondido" type="checkbox"${token.escondido ? ' checked' : ''}> Escondido dos jogadores</label>
+        <label class="inteiro">Nota do mestre <textarea data-tc="notas" rows="3" maxlength="2000" placeholder="Só você vê.">${esc(token.notas || '')}</textarea></label></div>
+        ${token.tipo === 'pj' ? '<p class="nota">O HP máximo do personagem é o da ficha.</p>' : ''}`)}
+      ${pagina('aparencia', `<div class="tc-previa"><span class="avatar" data-tc-foto ${foto}>${token.imagem ? '' : esc(initials(token.nome))}</span>
+        ${token.tipo === 'pj' ? '<p class="nota">A imagem do personagem é o retrato da ficha.</p>' : `<div class="tc-imagem"><label>Imagem <input data-tc="imagem" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>${token.imagem ? '<button class="link" type="button" data-tc-sem-imagem>tirar a imagem</button>' : ''}</div>`}</div>
+        <div class="form-grade"><label>Tamanho <select data-tc="tamanho">${[1, 2, 3, 4].map(n => `<option value="${n}"${(token.tamanho || 1) === n ? ' selected' : ''}>${n} × ${n} quadrados</option>`).join('')}</select></label>
+        <label>Cor <input data-tc="cor" type="color" value="${esc(token.cor)}"></label></div>`)}
+      ${pagina('visao', `<div class="form-grade"><label>Alcance (m) <input data-tc="alcance" type="number" min="0" max="1000" step="1" value="${token.alcance ?? 30}"></label>
+        <label>No escuro <select data-tc="modo"><option value="normal">normal</option><option value="escuro"${token.visao && token.visao.modo === 'escuro' ? ' selected' : ''}>enxerga</option></select></label></div>
+        <p class="nota">O alcance é até onde o token vê sem luz nenhuma. Quem enxerga no escuro vê claro, em tom frio, o que está no alcance.</p>`)}
+      ${pagina('luz', `<div class="form-grade"><label>Luz clara (m) <input data-tc="claro" type="number" min="0" max="60" step="0.5" value="${luz.claro || 0}"></label>
+        <label>Penumbra (m) <input data-tc="penumbra" type="number" min="0" max="60" step="0.5" value="${luz.penumbra || 0}"></label></div>
+        <div class="combate-acoes"><button class="botao vazado pequeno" type="button" data-tc-luz="0,0">Apagada</button><button class="botao vazado pequeno" type="button" data-tc-luz="6,12">Lanterna (6 e 12 m)</button><button class="botao vazado pequeno" type="button" data-tc-luz="12,24">Holofote (12 e 24 m)</button></div>
+        <p class="nota">A luz que o token leva: ilumina para todos, e a visão pelas paredes a respeita.</p>`)}
+      <div class="config-rodape"><button class="botao pequeno principal" type="button" data-tc-salvar>Salvar</button><button class="botao vazado pequeno" type="button" data-tc-cancelar>Cancelar</button></div>`;
+  }
+  function aoClicarNaConfigToken(event, corpo) {
+    const botao = event.target.closest('button');
+    const id = corpo.dataset.token;
+    const token = S.tokens.get(id);
+    if (!botao) return;
+    if (botao.dataset.tcAba) {
+      ABA_DO_TOKEN.aba = botao.dataset.tcAba;
+      for (const item of corpo.querySelectorAll('[data-tc-aba]')) item.setAttribute('aria-selected', String(item === botao));
+      for (const pagina of corpo.querySelectorAll('[data-tc-pagina]')) pagina.hidden = pagina.dataset.tcPagina !== ABA_DO_TOKEN.aba;
+      return;
+    }
+    if (botao.hasAttribute('data-tc-cancelar')) { janelas.fechar(`token-config:${id}`); return; }
+    if (!token) return;
+    if (botao.dataset.tcLuz) { const [claro, penumbra] = botao.dataset.tcLuz.split(','); corpo.querySelector('[data-tc="claro"]').value = claro; corpo.querySelector('[data-tc="penumbra"]').value = penumbra; return; }
+    if (botao.hasAttribute('data-tc-sem-imagem')) { op('token.editar', { token: id, midia: '' }).then(() => { botao.remove(); const foto = corpo.querySelector('[data-tc-foto]'); if (foto) foto.style.backgroundImage = ''; }).catch(() => {}); return; }
+    if (botao.hasAttribute('data-tc-salvar')) salvarConfigToken(corpo, token);
+  }
+  function aoMudarNaConfigToken(event, corpo) {
+    const campo = event.target;
+    if (campo.dataset.tc !== 'imagem' || !campo.files[0]) return;
+    const id = corpo.dataset.token;
+    enviarMidia(campo.files[0]).then(({ midia }) => op('token.editar', { token: id, midia })).then(() => {
+      const token = S.tokens.get(id);
+      const foto = corpo.querySelector('[data-tc-foto]');
+      if (foto && token && token.imagem) { foto.style.backgroundImage = `url('${token.imagem}')`; foto.textContent = ''; }
+    }).catch(error => { if (error.message && !/^\d+$/.test(error.message)) aviso(error.message, 'erro'); });
+  }
+  function salvarConfigToken(corpo, token) {
+    const campo = nome => corpo.querySelector(`[data-tc="${nome}"]`);
+    const dados = {
+      token: token.id, nome: campo('nome').value, escondido: campo('escondido').checked, notas: campo('notas').value,
+      tamanho: Number(campo('tamanho').value) || 1, cor: campo('cor').value, alcance: Number(campo('alcance').value) || 0, visao: { modo: campo('modo').value },
+      luz: { claro: Number(campo('claro').value) || 0, penumbra: Number(campo('penumbra').value) || 0 }
+    };
+    // O HP máximo só vai se mudou (o atual não passa do máximo novo; sem HP antes, começa cheio).
+    const max = campo('hp-max') ? Math.max(0, Number(campo('hp-max').value) || 0) : null;
+    if (max !== null && max !== (token.hp ? token.hp.max : 0)) dados.hp = { atual: token.hp ? Math.min(token.hp.atual, max) : max, max };
+    op('token.editar', dados).then(() => { aviso(`${dados.nome || token.nome}: token salvo.`); janelas.fechar(`token-config:${token.id}`); }).catch(() => {});
+  }
+  // O token que saiu da cena (ou a cena que trocou) fecha a janela dele.
+  function fecharConfigsSemToken() {
+    for (const janela of $$('.janela[data-tipo="token-config"]')) if (!S.tokens.has(janela.dataset.chave.slice('token-config:'.length))) janelas.fechar(janela.dataset.chave);
+  }
+  ao('token.sumir', fecharConfigsSemToken);
+  ao('cena', fecharConfigsSemToken);
+
   // ---------------- O HUD do token ----------------
   // Junto do token escolhido no mapa, como o Token HUD do Foundry: o nome, o HP (−, o número ou "−5"/"+5", +) e as ações
   // do momento. O resto (armas, munição, o ataque, a aparência, a nota) fica no cartão, na aba Token da barra.
@@ -2584,7 +2662,8 @@
     alfinete: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l-1 6 3 3H7l3-3zM12 12v9"/></svg>',
     retrato: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><circle cx="12" cy="10" r="3"/><path d="M7 19c1-3 2.8-4 5-4s4 1 5 4"/></svg>',
     chave: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5a4 4 0 0 0 5 5l-9 9a2.1 2.1 0 0 1-3-3l9-9a4 4 0 0 0-2-2z"/></svg>',
-    paleta: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.6-.9 1.2-1.8-.5-1-.2-2.2 1.3-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14.5" cy="7" r="1"/></svg>'
+    paleta: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.6-.9 1.2-1.8-.5-1-.2-2.2 1.3-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14.5" cy="7" r="1"/></svg>',
+    engrenagem: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg>'
   };
   function renderHud() {
     const hud = $('#hud');
@@ -3019,7 +3098,7 @@
       op('dano.aplicar', { token: token.id, ...(/d/i.test(valor) ? { expressao: valor } : { valor: Number(valor) }), local: $('#cartao [data-dm="local"]').value, metade: $('#cartao [data-dm="metade"]').checked, semArmadura: $('#cartao [data-dm="sem"]').checked }).catch(() => {});
     }
     if (tipo === 'apagar' && confirm(`Tirar ${token.nome} da cena?`)) op('token.apagar', { token: token.id }).catch(() => {});
-    if (tipo === 'sem-imagem') op('token.editar', { token: token.id, midia: '' }).catch(() => {});
+    if (tipo === 'configurar') abrirConfigToken(token.id);
     if (tipo === 'lanterna') {
       const acesa = Boolean(token.luz && (token.luz.claro || token.luz.penumbra));
       op('token.editar', { token: token.id, luz: acesa ? { claro: 0, penumbra: 0 } : { claro: 6, penumbra: 12 } }).catch(() => {});
@@ -3044,24 +3123,12 @@
     const token = tokenEm(telaParaMundo(event.clientX - caixa.left, event.clientY - caixa.top));
     if (token && token.id === S.selecionado) (ganchos.abrirFicha || abrirCartaoNaBarra)(token);
   });
-  // O <details> da aparência fica aberto quando o cartão é refeito (o toggle não sobe: pega na captura).
-  $('#cartao').addEventListener('toggle', event => { if (event.target.matches('.aparencia')) S.aparenciaAberta = event.target.open; }, true);
+  // O "Mais" fica aberto quando o cartão é refeito (o toggle não sobe: pega na captura).
+  $('#cartao').addEventListener('toggle', event => { if (event.target.matches('.cartao-mais')) S.cartaoMaisAberto = event.target.open; }, true);
   $('#cartao').addEventListener('change', event => {
     const token = S.selecionado && S.tokens.get(S.selecionado);
     if (!token) return;
     if (event.target.matches('[data-hp-atual]') && token.hp) op('token.editar', { token: token.id, hp: { atual: Number(event.target.value), max: token.hp.max } }).catch(() => {});
-    if (event.target.matches('[data-cartao-notas]')) op('token.editar', { token: token.id, notas: event.target.value }).catch(() => {});
-    const aparencia = event.target.dataset.ap;
-    if (aparencia === 'alcance') { op('token.editar', { token: token.id, alcance: Number(event.target.value) || 0 }).catch(() => {}); event.target.blur(); }
-    if (aparencia === 'modo-visao') op('token.editar', { token: token.id, visao: { modo: event.target.value } }).catch(() => {});
-    if (aparencia === 'luz-claro' || aparencia === 'luz-penumbra') {
-      op('token.editar', { token: token.id, luz: { claro: Number($('#cartao [data-ap="luz-claro"]').value) || 0, penumbra: Number($('#cartao [data-ap="luz-penumbra"]').value) || 0 } }).catch(() => {});
-      event.target.blur();
-    }
-    if (aparencia === 'nome' || aparencia === 'cor' || aparencia === 'tamanho') { op('token.editar', { token: token.id, [aparencia]: aparencia === 'tamanho' ? Number(event.target.value) : event.target.value }).catch(() => {}); event.target.blur(); }
-    if (aparencia === 'imagem' && event.target.files[0]) {
-      enviarMidia(event.target.files[0]).then(({ midia }) => op('token.editar', { token: token.id, midia })).catch(error => { if (error.message && !/^\d+$/.test(error.message)) aviso(error.message, 'erro'); });
-    }
     const campo = event.target.dataset.at;
     if (campo && S.ataque) {
       S.ataque[campo] = event.target.value;
@@ -6717,7 +6784,7 @@
     ao, extras, alvo: fn => alvos.push(fn), renderFichas, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
     // O som desta aba (a prova das duas abas confere qual toca).
     somDaAba: () => ({ calado: Boolean(tocador && tocador.calado), tem: temSom(), dona: (donaDoSom() || {}).nome || null, outras: SOM.outras.size, ganho: tocador ? tocador.estado('musica').ganho : null }),
-    janelas, abrirFichaJanela, abrirNpcFicha, abrirItemJanela, abrirHud, abrirCriarNpc, trazerOGrupo, menuNasLinhas, abrirCriarCena, abrirConfigCena,
+    janelas, abrirFichaJanela, abrirNpcFicha, abrirItemJanela, abrirHud, abrirCriarNpc, trazerOGrupo, menuNasLinhas, abrirCriarCena, abrirConfigCena, abrirConfigToken,
     abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, obstaculo, verComo
   };
   window.mesaVerComo.ligar(window.Mesa);

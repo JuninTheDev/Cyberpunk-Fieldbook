@@ -20,6 +20,9 @@
 // - A Cena como as Cenas do Foundry: os cartões com a miniatura (sem os formulários na aba), o Criar cena numa janela curta
 //   (o nome e o fundo: um mapa ou sem mapa), o Configurar em cinco abas que segue a cena vista, e o botão direito no
 //   cartão com Ver, Abrir para os jogadores, Configurar, Fixar e Apagar.
+// - O token como a Token Config do Foundry: a engrenagem do cartão (e o ⋯ do HUD) abre a janela com Identidade, Aparência,
+//   Visão e Luz; o Salvar manda tudo e fecha, o Cancelar não muda nada; o cartão fica enxuto (a aparência e a nota saem,
+//   as ações do mestre de pouco uso vão para o "Mais"); a jogadora não tem a engrenagem.
 // Servidor próprio (modo hospedado), pasta de dados só deste cenário; o mestre em localhost, a Ana em 127.0.0.1.
 const fs = require('fs');
 const os = require('os');
@@ -652,6 +655,73 @@ module.exports = async ({ edge, r }) => {
         && ['Ver a cena (só você)', 'Abrir para os jogadores', 'Configurar', 'Fixar no alto da tela', 'Apagar a cena'].every(nome => menuDoGalpao.includes(nome)) && configurou && !menuVendo.includes('Ver a cena (só você)')
         && fixou && abriu && apagou;
       return [ok, `antes ${JSON.stringify(antes)} · criar ${JSON.stringify(comMapa)} sem arquivo ${semArquivo} sem mapa ${JSON.stringify(semMapa)} criou ${criou} · depois ${JSON.stringify(depois)} · busca ${busca.join('|')} · config ${JSON.stringify(basico)} prévia ${previa} salvou ${salvou} ${JSON.stringify(naGrade)} névoa ${JSON.stringify(naNevoa)} ${nevoou} seguiu ${seguiu} · menu ${JSON.stringify(menuDoGalpao)} configurou ${configurou} vendo ${JSON.stringify(menuVendo)} · fixou ${fixou} abriu ${abriu} apagou ${apagou}`];
+    });
+
+    // ---------------- 13. O token como a Token Config do Foundry ----------------
+    await r.passo('o token como a Token Config do Foundry: a engrenagem do cartão abre a janela com Identidade, Aparência, Visão e Luz; o Salvar manda o nome, o HP máximo, o escondido, a nota, o tamanho, a cor, a visão e a luz e fecha; o Cancelar não muda nada; o ⋯ do HUD abre a mesma janela; o token que sai fecha a dele; o cartão enxuto e a jogadora sem a engrenagem', async () => {
+      await edge.evaluate(`(() => { for (const chave of Mesa.janelas.chaves()) Mesa.janelas.fechar(chave); Mesa.selecionar(${js(tCapanga)}); Mesa.abrirCartaoNaBarra(); return true; })()`);
+      await ate(edge, `!!document.querySelector('#cartao [data-cartao="configurar"]')`);
+      const cartao = await edge.evaluate(`(() => { const c = document.querySelector('#cartao'); const mais = c.querySelector('details.cartao-mais'); return { velhos: c.querySelectorAll('[data-ap], [data-cartao-notas], details.aparencia').length, mais: !!mais && !mais.open,
+        noMais: mais ? [...mais.querySelectorAll('[data-cartao]')].map(b => b.dataset.cartao).join() : '', aMostra: [...c.querySelectorAll(':scope > .cartao-acoes [data-cartao]')].map(b => b.dataset.cartao).join() }; })()`);
+      const daJanela = `.janela[data-chave="token-config:${tCapanga}"]`;
+      await clicar(edge, '#cartao [data-cartao="configurar"]');
+      await ate(edge, `!!document.querySelector('${daJanela} [data-tc="nome"]')`);
+      const estado = `(() => { const j = document.querySelector('${daJanela}'); if (!j) return null; return { titulo: j.querySelector('.janela-titulo').textContent, abas: [...j.querySelectorAll('[data-tc-aba]')].map(b => b.textContent + (b.getAttribute('aria-selected') === 'true' ? '*' : '')).join(','), paginas: [...j.querySelectorAll('[data-tc-pagina]')].filter(p => !p.hidden).map(p => p.dataset.tcPagina).join() }; })()`;
+      const nomeAntes = await edge.evaluate(`Mesa.S.tokens.get(${js(tCapanga)}).nome`);
+      const maxAntes = await edge.evaluate(`Mesa.S.tokens.get(${js(tCapanga)}).hp.max`);
+      const inicio = await edge.evaluate(estado);
+      const por = (campo, valor) => edge.evaluate(`(() => { const el = document.querySelector('${daJanela} [data-tc="${campo}"]'); if (el.type === 'checkbox') el.checked = ${js(valor)}; else el.value = ${js(valor)}; return true; })()`);
+      await por('nome', 'Capanga ferido');
+      await por('hp-max', String(maxAntes + 5));
+      await por('escondido', true);
+      await por('notas', 'Tem a chave do cofre');
+      await clicar(edge, `${daJanela} [data-tc-aba="aparencia"]`);
+      const naAparencia = await edge.evaluate(estado);
+      await por('tamanho', '2');
+      await por('cor', '#ff8800');
+      await clicar(edge, `${daJanela} [data-tc-aba="visao"]`);
+      await por('alcance', '12');
+      await por('modo', 'escuro');
+      await clicar(edge, `${daJanela} [data-tc-aba="luz"]`);
+      await clicar(edge, `${daJanela} [data-tc-luz="6,12"]`);
+      const luzNoCampo = await edge.evaluate(`[document.querySelector('${daJanela} [data-tc="claro"]').value, document.querySelector('${daJanela} [data-tc="penumbra"]').value].join()`);
+      const naLuz = await edge.evaluate(estado);
+      await edge.shot('token-config');
+      await clicar(edge, `${daJanela} [data-tc-salvar]`);
+      const salvou = await ate(edge, `(t => t.nome === 'Capanga ferido' && t.hp.max === ${maxAntes + 5} && t.hp.atual <= t.hp.max && t.escondido === true && t.notas === 'Tem a chave do cofre' && t.tamanho === 2 && t.cor === '#ff8800' && t.alcance === 12 && t.visao.modo === 'escuro' && t.luz.claro === 6 && t.luz.penumbra === 12)(Mesa.S.tokens.get(${js(tCapanga)})) && !document.querySelector('${daJanela}')`);
+      const nota = await ate(edge, `(document.querySelector('#cartao .cartao-nota') || {}).textContent === 'Tem a chave do cofre'`, 3000);
+      // O Cancelar fecha sem mudar.
+      await clicar(edge, '#cartao [data-cartao="configurar"]');
+      await ate(edge, `!!document.querySelector('${daJanela} [data-tc="nome"]')`);
+      await por('nome', 'Outro nome');
+      await clicar(edge, `${daJanela} [data-tc-cancelar]`);
+      await esperar(500);
+      const cancelou = await edge.evaluate(`!document.querySelector('${daJanela}') && Mesa.S.tokens.get(${js(tCapanga)}).nome === 'Capanga ferido'`);
+      // O ⋯ do HUD: o Configurar o token… abre a mesma janela.
+      await edge.evaluate(`(() => { Mesa.selecionar(${js(tCapanga)}); Mesa.abrirHud(${js(tCapanga)}); return true; })()`);
+      await ate(edge, `!document.querySelector('#hud').hidden && !!document.querySelector('#hud [data-gesto="menu"]')`);
+      await clicar(edge, '#hud [data-gesto="menu"]');
+      const doMenu = `[...document.querySelectorAll('.menu-token:not([hidden]) [data-linha]')].map(b => (b.querySelector('span') || b).textContent.trim())`;
+      await ate(edge, `${doMenu}.includes('Configurar o token…')`, 3000);
+      await edge.evaluate(`(() => { const b = [...document.querySelectorAll('.menu-token:not([hidden]) [data-linha]')].find(item => (item.querySelector('span') || item).textContent.trim() === 'Configurar o token…'); if (b) b.click(); return !!b; })()`);
+      const peloHud = await ate(edge, `!!document.querySelector('${daJanela} [data-tc="nome"]') && document.querySelector('${daJanela} [data-tc="nome"]').value === 'Capanga ferido'`, 3000);
+      await clicar(edge, `${daJanela} [data-tc-cancelar]`);
+      // O token que sai da cena fecha a janela dele.
+      const { resultado: { token: tLivre } } = await op('token.criar', { cena, livre: { nome: 'Drone', hp: 10 }, ...no(14, 6) });
+      await ate(edge, `Mesa.S.tokens.has(${js(tLivre)})`);
+      await edge.evaluate(`Mesa.abrirConfigToken(${js(tLivre)})`);
+      const abriuLivre = await ate(edge, `!!document.querySelector('.janela[data-chave="token-config:${tLivre}"]')`, 3000);
+      await op('token.apagar', { token: tLivre });
+      const fechouLivre = await ate(edge, `!Mesa.S.tokens.has(${js(tLivre)}) && !document.querySelector('.janela[data-chave="token-config:${tLivre}"]')`);
+      // A jogadora: o cartão do token dela sem a engrenagem.
+      await edgeAna.evaluate(`(() => { Mesa.selecionar(${js(tVex)}); Mesa.abrirCartaoNaBarra(); return true; })()`);
+      await ate(edgeAna, `!!document.querySelector('#cartao [data-cartao="atacar"]')`);
+      const daAna = await edgeAna.evaluate(`!document.querySelector('#cartao [data-cartao="configurar"]') && !document.querySelector('#cartao details.cartao-mais')`);
+      await op('token.editar', { token: tCapanga, nome: nomeAntes, escondido: false });
+      const ok = cartao.velhos === 0 && cartao.mais && /apagar/.test(cartao.noMais) && /morto/.test(cartao.noMais) && !/apagar|morto/.test(cartao.aMostra) && /esconder/.test(cartao.aMostra)
+        && inicio && inicio.titulo === `Token: ${nomeAntes}` && inicio.abas === 'Identidade*,Aparência,Visão,Luz' && inicio.paginas === 'identidade' && naAparencia.paginas === 'aparencia' && naLuz.paginas === 'luz' && naLuz.abas.includes('Luz*')
+        && luzNoCampo === '6,12' && salvou && nota && cancelou && peloHud && abriuLivre && fechouLivre && daAna;
+      return [ok, `cartão ${JSON.stringify(cartao)} · janela ${JSON.stringify(inicio)} ${JSON.stringify(naAparencia)} ${JSON.stringify(naLuz)} luz ${luzNoCampo} · salvou ${salvou} nota ${nota} · cancelou ${cancelou} · pelo HUD ${peloHud} · o livre ${abriuLivre}/${fechouLivre} · a Ana ${daAna}`];
     });
   } finally {
     if (edgeAna) await edgeAna.fechar();

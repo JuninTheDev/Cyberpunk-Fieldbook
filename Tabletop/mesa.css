@@ -1458,3 +1458,21 @@ button.ff-indicador:hover { border-top-color: var(--cp-ciano); background: color
 .cena-config-janela .criar-pagina { padding-top: 12px; }
 .config-rodape { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #2a2a38; }
 .config-rodape small { flex-basis: 100%; font-size: 11px; color: #8a8d99; }
+
+/* O cartão do token enxuto: a engrenagem do mestre no topo (abre a janela Configurar o token), o "Mais" recolhido e a nota
+   do mestre só para ler. A janela: as quatro abas da Token Config do Foundry, a prévia da imagem e o Salvar no rodapé. */
+.cartao-config { display: grid; place-items: center; width: 28px; height: 28px; flex: none; margin-left: auto; padding: 0; background: none; border: 1px solid #2a2a38; border-radius: 3px; color: #8a8d99; cursor: pointer; }
+.cartao-config:hover { color: var(--c); border-color: rgba(0, 255, 210, .45); }
+.cartao-config + .cartao-fechar { margin-left: 4px; }
+.cartao-config svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.cartao-mais { font-size: 13px; }
+.cartao-mais summary { cursor: pointer; font: 11px var(--lbl); color: var(--mu); text-transform: uppercase; letter-spacing: .06em; }
+.cartao-mais > .cartao-acoes { margin-top: 8px; }
+.cartao-nota { margin: 0; padding: 6px 8px; border-left: 2px solid #b48cff; background: rgba(180, 140, 255, .06); color: #c9c2e8; font-size: 12px; white-space: pre-wrap; }
+.token-config-janela .criar-pagina { padding-top: 12px; }
+.token-config-janela textarea { width: 100%; resize: vertical; }
+.token-config-janela input[type="color"] { height: 32px; padding: 2px; }
+.tc-previa { display: flex; align-items: center; gap: 12px; }
+.tc-previa .avatar { width: 64px; height: 64px; flex: none; border-radius: 3px; background-size: cover; background-position: center; font: 700 20px Rajdhani, Oxanium, sans-serif; }
+.tc-imagem { display: grid; gap: 4px; min-width: 0; }
+.tc-imagem label { display: grid; gap: 4px; }

@@ -375,6 +375,7 @@
       linhas.push({ nome: principal.travado ? 'Destravar' : 'Travar (só o mestre move)', fazer: () => editar({ travado: !principal.travado }) });
       linhas.push({ nome: 'Condições', abre: true, fica: true, fazer: menuDasCondicoes });
       linhas.push({ nome: 'Tamanho', abre: true, fica: true, fazer: menuDoTamanho });
+      if (um && M.abrirConfigToken) linhas.push({ nome: 'Configurar o token…', fazer: () => M.abrirConfigToken(principal.id) });
     }
     const viraveis = tokens.filter(token => token.imagem && (mestre || token.meu));
     if (viraveis.length) linhas.push({ nome: 'Virar a imagem', fazer: () => op('tokens.editar', { tokens: viraveis.map(token => token.id), virado: !principal.virado }).catch(nada) });

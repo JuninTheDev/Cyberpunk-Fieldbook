@@ -264,6 +264,13 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     5. **Configurar** numa janela com cinco abas: Básico (o nome e a margem), Grade, Luz e visão, Névoa e Som; o Salvar (no Básico e na Grade) guarda o nome, a margem e a grade, e o resto vale na hora; a janela segue a cena que o mestre vê e não apaga o que ele está digitando nem a grade que ele ainda não salvou; o Configurar de outra cena vai até ela e abre;
     6. o "Mostrar meu cursor" fica no pé da aba.
     - **Testado:** a suíte da mesa (186), as provas da mesa (o passo 12 novo da `mesa-janelas`, com o botão direito do mouse de verdade; o "Copiar para" da `mesa-r2-onda4` passa pelo menu do cartão) e 23 mutações que caem.
+  - [x] **O token como a Token Config do Foundry** (a onda 3 do mesmo pedido, na mesma branch):
+    1. a janela **Configurar o token** (do mestre, uma por token), com as quatro abas da Token Config do Foundry 14: Identidade (o nome, o HP máximo do NPC e do token livre, escondido e a nota do mestre), Aparência (a imagem com a prévia, o tamanho e a cor), Visão (o alcance e o enxergar no escuro) e Luz (a clara e a penumbra, com Apagada, Lanterna e Holofote);
+    2. o Salvar manda tudo num `token.editar` e fecha (como o "Atualizar o token" do Foundry); o Cancelar fecha sem mudar; a imagem vai na hora; o token que sai da cena (ou a cena que troca) fecha a janela dele;
+    3. abre pela engrenagem no topo do cartão e pelo ⋯ do HUD (Configurar o token…);
+    4. o cartão da aba Token enxuto: a Aparência e a nota saem (a nota aparece só para ler, em violeta); à mostra, as ações de toda hora (Atacar, Rolar, a lanterna, Esconder, e as da hora: Pôr no combate, Estabilizar, Tirar Suprimido, Death Save); as do mestre de pouco uso (Atualizar da ficha, Marcar morto, as dos módulos e Tirar da cena) num "Mais" recolhido;
+    - **Fora, por ora:** tirar a aba Token (ela ainda leva o ataque, a luta, o veículo e o Dano à mão); a pergunta fica para o usuário. O cartão da jogadora não muda (ela não tem as ações do mestre).
+    - **Testado:** a suíte da mesa (186), as provas da mesa (o passo 13 novo da `mesa-janelas`) e 17 mutações que caem.
   - **Fora:** várias mesas dentro da mesma campanha (a onda 5 do relatório), pela escolha do usuário.
 
 ## Fase 2: o que os módulos fazem hoje

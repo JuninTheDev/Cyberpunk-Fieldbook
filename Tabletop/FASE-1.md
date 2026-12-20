@@ -140,3 +140,6 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
 - **A Cena como as Cenas do Foundry (2026-12-20):** um cartão de 100 px por cena, com a miniatura; Criar cena numa janela
   curta (o nome e o fundo, mapa ou sem mapa); Configurar numa janela com cinco abas, que segue a cena vista; o resto no
   botão direito do cartão. O passo 12 da `mesa-janelas` confere.
+- **O token como a Token Config do Foundry (2026-12-20):** a janela Configurar o token (Identidade, Aparência, Visão e
+  Luz), pela engrenagem do cartão e pelo ⋯ do HUD; o Salvar grava e fecha; o cartão enxuto, com o "Mais" recolhido. O
+  passo 13 da `mesa-janelas` confere.
