@@ -786,7 +786,7 @@ input.cresce { flex: 1; }
 #painel-tatico .pt-casca { position: relative; display: flex; align-items: flex-end; pointer-events: auto; }
 
 /* A barra */
-#painel-tatico .pt-barra { position: relative; display: flex; flex-direction: column; gap: 5px; max-width: var(--pt-largura-max, calc(100vw - 32px)); padding: 6px 14px 8px 12px;
+#painel-tatico .pt-barra { position: relative; display: flex; flex-direction: column; gap: 4px; max-width: var(--pt-largura-max, calc(100vw - 32px)); padding: 5px 12px 7px 10px;
   background: linear-gradient(180deg, rgba(var(--pt-fundo-rgb), calc(var(--pt-opacidade) * .92)) 0%, var(--pt-fundo) 100%); backdrop-filter: blur(var(--pt-desfoque));
   border: 1px solid var(--pt-linha); border-bottom: 3px solid var(--pt-acento); }
 #painel-tatico .pt-casca-livre .pt-barra { padding-left: calc(var(--pt-retrato-largura) + 6px); }
@@ -808,11 +808,11 @@ input.cresce { flex: 1; }
 #painel-tatico.pt-retrato-direita .pt-casca-livre .pt-retrato { left: auto; right: 0; }
 #painel-tatico .pt-retrato-alvo { position: absolute; z-index: 3; left: 0; bottom: 0; height: var(--pt-retrato-altura); width: var(--pt-retrato-largura); }
 #painel-tatico.pt-retrato-direita .pt-retrato-alvo { left: auto; right: 0; }
-#painel-tatico .pt-moldura-caixa { position: relative; flex: 0 0 auto; align-self: stretch; width: 92px; min-height: 92px; overflow: hidden; border: 1px solid var(--pt-linha); background: rgba(0, 0, 0, .4); clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+#painel-tatico .pt-moldura-caixa { position: relative; align-self: stretch; width: 74px; min-height: 74px; margin-right: 10px; overflow: hidden; border: 1px solid var(--pt-linha); background: rgba(0, 0, 0, .4); clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
 
 /* O topo */
-#painel-tatico .pt-topo { display: flex; align-items: center; gap: 8px; min-height: 24px; padding-bottom: 5px; border-bottom: 1px solid var(--pt-linha-fraca); }
-#painel-tatico .pt-nome { font-size: 16px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--pt-acento); white-space: nowrap; }
+#painel-tatico .pt-topo { display: flex; align-items: center; gap: 8px; min-height: 22px; padding-bottom: 4px; border-bottom: 1px solid var(--pt-linha-fraca); }
+#painel-tatico .pt-nome { font-size: 17px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--pt-acento); white-space: nowrap; }
 #painel-tatico.pt-brilho .pt-nome { text-shadow: 0 0 8px rgba(var(--pt-acento-rgb), .55); }
 #painel-tatico .pt-sub { overflow: hidden; max-width: 260px; color: var(--pt-apagado); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
 #painel-tatico .pt-estado { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border: 1px solid currentColor; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
@@ -824,31 +824,41 @@ input.cresce { flex: 1; }
 #painel-tatico .pt-selo { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border: 1px solid var(--pt-linha); background: rgba(var(--pt-acento-rgb), .08); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
 #painel-tatico .pt-selo-turno { border-color: var(--pt-destaque); color: var(--pt-destaque); }
 #painel-tatico .pt-selo-alerta { border-color: var(--pt-acento2); color: var(--pt-acento2); }
+/* A iniciativa no combate, um selo no topo (como no Foundry). */
+#painel-tatico .pt-selo-inic { border-color: rgba(var(--pt-destaque-rgb), .6); background: rgba(var(--pt-destaque-rgb), .08); color: var(--pt-destaque); font-weight: 700; }
+#painel-tatico .pt-selo svg { width: 11px; height: 11px; }
 #painel-tatico .pt-ferramentas { display: flex; gap: 2px; margin-left: auto; padding-left: 10px; }
 #painel-tatico .pt-ferramentas button { width: 26px; height: 24px; color: var(--pt-apagado); border: 1px solid transparent; font-size: 11px; }
 #painel-tatico .pt-ferramentas button:hover, #painel-tatico .pt-ferramentas button.pt-ativa { color: var(--pt-acento); border-color: var(--pt-linha); }
+@media (pointer: fine) { #painel-tatico .pt-ferramentas button { width: 22px; height: 20px; } }
 
 /* O corpo e as seções */
-#painel-tatico .pt-corpo { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px 12px; }
-#painel-tatico .pt-secao { display: flex; flex-direction: column; justify-content: center; gap: 6px; min-width: 0; }
-#painel-tatico .pt-secao + .pt-secao { padding-left: 12px; border-left: 1px solid var(--pt-linha-fraca); }
+/* Duas linhas, como no Foundry: em cima o retrato e as duas primeiras seções (os vitais e os atributos), embaixo as outras
+   duas (as armas, da largura do retrato e dos vitais, e as ações), na ordem do estilo. Sem o retrato (o livre), 2×2. */
+#painel-tatico .pt-corpo { display: grid; grid-template-columns: repeat(2, auto); align-items: stretch; row-gap: 5px; }
+#painel-tatico .pt-corpo:has(> .pt-moldura-caixa) { grid-template-columns: auto repeat(2, auto); }
+#painel-tatico .pt-corpo:has(> .pt-moldura-caixa) > .pt-secao:nth-of-type(3) { grid-column: 1 / span 2; }
+#painel-tatico .pt-secao { display: flex; flex-direction: column; justify-content: center; gap: 5px; min-width: 0; }
+#painel-tatico .pt-corpo > .pt-secao:nth-of-type(odd) { padding-right: 10px; }
+#painel-tatico .pt-corpo > .pt-secao:nth-of-type(even) { padding-left: 10px; border-left: 1px solid var(--pt-linha-fraca); }
+#painel-tatico .pt-corpo > .pt-secao:nth-of-type(n+3) { padding-top: 5px; border-top: 1px solid var(--pt-linha-fraca); }
 #painel-tatico .pt-hp { display: flex; align-items: center; gap: 3px; }
-#painel-tatico .pt-passo { min-width: 28px; height: 28px; padding: 0 4px; border: 1px solid; font-weight: 700; font-size: 12px; }
+#painel-tatico .pt-passo { min-width: 26px; height: 26px; padding: 0 4px; border: 1px solid; font-weight: 700; font-size: 12px; }
 #painel-tatico .pt-menos { color: var(--pt-acento2); border-color: rgba(var(--pt-acento2-rgb), .5); background: rgba(var(--pt-acento2-rgb), .08); }
 #painel-tatico .pt-mais { color: var(--pt-verde); border-color: rgba(87, 227, 137, .45); background: rgba(87, 227, 137, .07); }
 #painel-tatico .pt-menos:hover { background: rgba(var(--pt-acento2-rgb), .25); }
 #painel-tatico .pt-mais:hover { background: rgba(87, 227, 137, .22); }
-#painel-tatico .pt-hp-barra { position: relative; width: 140px; height: 28px; overflow: hidden; border: 1px solid var(--pt-linha); background: rgba(0, 0, 0, .5); }
+#painel-tatico .pt-hp-barra { position: relative; flex: 1 1 auto; min-width: 120px; height: 26px; overflow: hidden; border: 1px solid var(--pt-linha); background: rgba(0, 0, 0, .5); }
 #painel-tatico .pt-hp-cheio { position: absolute; top: 0; bottom: 0; left: 0; background: linear-gradient(90deg, rgba(var(--pt-acento-rgb), .45), rgba(var(--pt-acento-rgb), .85)); transition: width .35s ease-out; }
 #painel-tatico.pt-ferimento-grave .pt-hp-cheio { background: linear-gradient(90deg, rgba(255, 159, 64, .45), rgba(255, 159, 64, .9)); }
 #painel-tatico.pt-ferimento-mortal .pt-hp-cheio, #painel-tatico.pt-ferimento-morto .pt-hp-cheio { background: linear-gradient(90deg, rgba(var(--pt-acento2-rgb), .5), rgba(var(--pt-acento2-rgb), .95)); }
 #painel-tatico .pt-hp-marca { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255, 255, 255, .35); }
-#painel-tatico .pt-hp-texto { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; height: 100%; font-weight: 700; font-size: 14px; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+#painel-tatico .pt-hp-texto { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; height: 100%; font-weight: 700; font-size: 15px; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 #painel-tatico .pt-hp-texto em { font-style: normal; font-weight: 400; color: rgba(var(--pt-texto-rgb), .8); }
 #painel-tatico .pt-hp-campo { width: 36px; height: 22px; padding: 0; border: none; background: transparent; text-align: right; font-weight: 700; }
 #painel-tatico .pt-hp-campo:focus { outline: 1px solid var(--pt-acento); background: rgba(0, 0, 0, .5); }
-#painel-tatico .pt-fichas { display: flex; flex-wrap: wrap; gap: 4px; max-width: 320px; }
-#painel-tatico .pt-ficha { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; border: 1px solid rgba(var(--pt-acento-rgb), .26); background: rgba(var(--pt-acento-rgb), .06); }
+#painel-tatico .pt-fichas { display: flex; flex-wrap: wrap; gap: 3px; }
+#painel-tatico .pt-ficha { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border: 1px solid rgba(var(--pt-acento-rgb), .26); background: rgba(var(--pt-acento-rgb), .06); }
 #painel-tatico .pt-ficha small { color: var(--pt-acento); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
 #painel-tatico .pt-ficha-valor { font-weight: 700; white-space: nowrap; }
 #painel-tatico .pt-ficha-valor em { color: var(--pt-apagado); font-style: normal; font-weight: 400; font-size: 10px; }
@@ -857,46 +867,48 @@ input.cresce { flex: 1; }
 #painel-tatico .pt-ficha.pt-alerta { border-color: rgba(var(--pt-acento2-rgb), .7); }
 #painel-tatico .pt-ficha.pt-armada { border-color: var(--pt-acento); background: rgba(var(--pt-acento-rgb), .16); }
 #painel-tatico .pt-ficha.pt-armada small { color: var(--pt-acento); }
+/* Só o ícone e o número, como no Foundry (o nome fica na dica); a Sorte armada mostra o "Sorte +N". */
+#painel-tatico .pt-ficha:not(.pt-armada) small { display: none; }
 #painel-tatico .pt-ficha.pt-alerta small, #painel-tatico .pt-death small { color: var(--pt-acento2); }
 #painel-tatico button.pt-death:hover { border-color: var(--pt-acento2); background: rgba(var(--pt-acento2-rgb), .15); }
 #painel-tatico .pt-pulsa { animation: pt-pulso 1s ease-in-out infinite; }
-#painel-tatico .pt-grade-stats { display: grid; grid-template-columns: repeat(5, 42px); gap: 3px; }
-#painel-tatico .pt-stat { flex-direction: column; gap: 2px; height: 40px; border: 1px solid rgba(var(--pt-acento-rgb), .2); background: rgba(var(--pt-acento-rgb), .05); }
+#painel-tatico .pt-grade-stats { display: grid; grid-template-columns: repeat(5, 40px); gap: 3px; }
+#painel-tatico .pt-stat { flex-direction: column; gap: 1px; height: 34px; border: 1px solid rgba(var(--pt-acento-rgb), .2); background: rgba(var(--pt-acento-rgb), .05); }
 #painel-tatico .pt-stat small { color: var(--pt-apagado); font-size: 9px; letter-spacing: .1em; text-transform: uppercase; }
-#painel-tatico .pt-stat b { font-size: 17px; }
+#painel-tatico .pt-stat b { font-size: 16px; }
 #painel-tatico .pt-stat:hover { border-color: var(--pt-acento); background: rgba(var(--pt-acento-rgb), .16); }
 #painel-tatico.pt-brilho .pt-stat:hover { box-shadow: 0 0 8px rgba(var(--pt-acento-rgb), .45); }
 #painel-tatico .pt-stat:hover b { color: var(--pt-acento); }
 #painel-tatico .pt-stat-fixo { display: flex; align-items: center; justify-content: center; cursor: default; }
 #painel-tatico .pt-stat-fixo:hover { border-color: rgba(var(--pt-acento-rgb), .2); background: rgba(var(--pt-acento-rgb), .05); box-shadow: none; }
 #painel-tatico .pt-stat-fixo:hover b { color: inherit; }
-#painel-tatico .pt-armas { min-width: 280px; max-width: 420px; justify-content: flex-start; }
-#painel-tatico .pt-armas-topo { display: flex; align-items: center; gap: 6px; color: var(--pt-apagado); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+#painel-tatico .pt-armas { min-width: 260px; contain: inline-size; justify-content: flex-start; }
+#painel-tatico .pt-armas-topo { display: flex; align-items: center; gap: 6px; height: 14px; color: var(--pt-apagado); font-size: 9px; letter-spacing: .12em; text-transform: uppercase; }
 #painel-tatico .pt-titulo { color: var(--pt-acento); }
-#painel-tatico .pt-icone { width: 24px; height: 24px; border: 1px solid transparent; color: var(--pt-apagado); }
+#painel-tatico .pt-icone { width: 22px; height: 22px; border: 1px solid transparent; color: var(--pt-apagado); }
 #painel-tatico .pt-icone:hover { border-color: var(--pt-linha); color: var(--pt-acento); }
-#painel-tatico .pt-lista-armas { display: flex; flex-direction: column; gap: 4px; max-height: 110px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--pt-linha) transparent; }
-#painel-tatico .pt-arma { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 6px; border-left: 2px solid rgba(var(--pt-acento-rgb), .45); background: rgba(var(--pt-acento-rgb), .045); }
-#painel-tatico .pt-arma-info { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
-#painel-tatico .pt-arma-nome { overflow: hidden; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
-#painel-tatico .pt-arma-sub { color: var(--pt-apagado); font-size: 11px; white-space: nowrap; }
+#painel-tatico .pt-lista-armas { display: flex; flex-direction: column; gap: 3px; max-height: 92px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--pt-linha) transparent; }
+#painel-tatico .pt-arma { display: flex; flex: none; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 6px; border-left: 2px solid rgba(var(--pt-acento-rgb), .45); background: rgba(var(--pt-acento-rgb), .045); }
+#painel-tatico .pt-arma-info { display: flex; flex: 1 1 auto; align-items: center; gap: 6px; min-width: 0; }
+#painel-tatico .pt-arma-nome { flex: 0 1 auto; min-width: 0; overflow: hidden; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+#painel-tatico .pt-arma-sub { flex: none; color: var(--pt-apagado); font-size: 11px; white-space: nowrap; }
 #painel-tatico .pt-sem-bala { color: var(--pt-acento2); font-weight: 700; }
-#painel-tatico .pt-pilulas { display: flex; flex-wrap: wrap; gap: 3px; }
+#painel-tatico .pt-pilulas { display: flex; flex: none; gap: 3px; }
 #painel-tatico .pt-pilula { padding: 1px 5px; border: 1px solid rgba(var(--pt-acento-rgb), .5); color: var(--pt-acento); font-size: 9px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 #painel-tatico .pt-classe-power { border-color: #ff9e3d; color: #ffbf7a; }
 #painel-tatico .pt-classe-tech { border-color: #5ec8ff; color: #9fdcff; }
 #painel-tatico .pt-classe-smart { border-color: #b26bff; color: #d7b4ff; }
 #painel-tatico .pt-arma-botoes { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; }
-#painel-tatico .pt-atk, #painel-tatico .pt-dmg { height: 24px; padding: 0 7px; font-weight: 700; font-size: 11px; letter-spacing: .08em; }
+#painel-tatico .pt-atk, #painel-tatico .pt-dmg { height: 22px; padding: 0 7px; font-weight: 700; font-size: 11px; letter-spacing: .08em; }
 #painel-tatico .pt-atk { border: 1px solid var(--pt-acento2); background: rgba(var(--pt-acento2-rgb), .85); color: #fff; text-shadow: 0 0 2px rgba(0, 0, 0, .8); }
 #painel-tatico .pt-atk:hover { background: var(--pt-acento2); box-shadow: 0 0 10px rgba(var(--pt-acento2-rgb), .6); }
 #painel-tatico .pt-dmg { border: 1px solid rgba(var(--pt-acento2-rgb), .7); color: var(--pt-acento2); }
 #painel-tatico .pt-dmg:hover { background: rgba(var(--pt-acento2-rgb), .18); }
 #painel-tatico .pt-vazio-texto { margin: 4px 0; color: var(--pt-apagado); font-size: 11px; font-style: italic; }
-#painel-tatico .pt-acoes { display: grid; grid-template-columns: repeat(2, minmax(84px, auto)); align-content: center; gap: 3px; }
-#painel-tatico .pt-acao { justify-content: flex-start; gap: 6px; height: 27px; padding: 0 8px; border: 1px solid rgba(var(--pt-acento-rgb), .3); background: rgba(var(--pt-acento-rgb), .06); font-size: 11px; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
+#painel-tatico .pt-acoes { display: grid; grid-template-columns: repeat(2, minmax(84px, auto)); justify-content: start; align-content: center; gap: 3px; }
+#painel-tatico .pt-acao { justify-content: flex-start; gap: 6px; height: 24px; padding: 0 8px; border: 1px solid rgba(var(--pt-acento-rgb), .3); background: rgba(var(--pt-acento-rgb), .06); font-size: 11px; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
 #painel-tatico button.pt-acao:hover, #painel-tatico .pt-acao.pt-ativa { border-color: var(--pt-acento); background: rgba(var(--pt-acento-rgb), .17); }
-#painel-tatico .pt-acao.pt-turno { border-color: var(--pt-destaque); color: var(--pt-destaque); }
+#painel-tatico .pt-acao.pt-turno { grid-column: 1 / -1; border-color: var(--pt-destaque); color: var(--pt-destaque); }
 /* Os ícones do Painel Tático do Foundry nos números (o capacete, o colete, a Humanidade, a Sorte, o Death Save) e nas ações. */
 #painel-tatico .pt-ficha-icone { display: inline-flex; color: var(--pt-acento); }
 #painel-tatico :is(.pt-ficha-icone, .pt-acao) svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

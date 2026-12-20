@@ -4927,6 +4927,9 @@
   function topoDoPainel(d, vista, mostra) {
     const selos = [];
     if (meuTurno(d.token)) selos.push('<span class="pt-selo pt-selo-turno">▶ Seu turno</span>');
+    // A iniciativa no combate: um selo no topo, como no Foundry (não ocupa o lugar de uma ação).
+    const naOrdem = d.token && S.combate && S.combate.ordem ? S.combate.ordem.find(item => item.token === d.token.id) : null;
+    if (naOrdem) selos.push(`<span class="pt-selo pt-selo-inic pt-iniciativa" title="A iniciativa no combate">${ICONE.raio}Inic. ${naOrdem.iniciativa ?? '—'}</span>`);
     if (d.token && d.token.suprimido) selos.push('<span class="pt-selo pt-selo-alerta" title="Suprimido: sai no fim do seu próximo turno.">Suprimido</span>');
     // A luta (M9b): caído, inconsciente e o agarrão.
     if (d.token && d.token.caido) selos.push('<span class="pt-selo pt-selo-alerta" title="Caído: levante-se (uma Ação) antes de andar.">Caído</span>');
@@ -4942,7 +4945,7 @@
         ${d.token ? ferramenta('fixar', S.painel.fixo ? 'Soltar: o painel volta a seguir o token escolhido' : 'Fixar este personagem no painel', ICONE.alfinete, Boolean(S.painel.fixo)) : ''}
         ${d.ficha ? ferramenta('retrato', 'Retrato de cada estado', ICONE.retrato) : ''}
         ${ferramenta('estilo', 'Estilo do painel', ICONE.paleta, Boolean(S.estiloRascunho))}
-        ${ferramenta('linha', 'Numa linha', '▾')}
+        ${ferramenta('linha', 'Numa linha: só o que se usa a toda hora', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M12 3v7M9 7l3 3 3-3"/></svg>')}
         ${ferramenta('recolher', 'Recolher (Shift+H)', '▼')}
       </span>
     </header>`;
@@ -4997,7 +5000,7 @@
       const pilulas = arma.kit ? [`<span class="pt-pilula pt-classe-${esc(arma.kit.classe)}" title="${esc(DICA_2077[arma.kit.classe] || '')}">${esc(CLASSE_2077[arma.kit.classe] || arma.kit.classe)}</span>`] : [];
       return `<div class="pt-arma" data-arma="${esc(arma.id)}">
         <div class="pt-arma-info">
-          <span class="pt-arma-nome">${esc(arma.nome)}</span>
+          <span class="pt-arma-nome" title="${esc(arma.nome)}">${esc(arma.nome)}</span>
           <span class="pt-arma-sub">${esc(arma.dano || '')}${arma.cdt ? ` · CdT ${arma.cdt}` : ''}${pente ? ` · <span class="${pente.atual === 0 ? 'pt-sem-bala' : ''}" title="${esc(arma.municao || 'Sem munição carregada')}">${pente.atual}/${pente.max}</span>` : ''}</span>
           ${pilulas.length ? `<span class="pt-pilulas">${pilulas.join('')}</span>` : ''}
         </div>
@@ -5015,10 +5018,10 @@
   }
   function acoesDoPainel(d) {
     const botao = (acao, rotulo, titulo, { painel = '', classe = '', icone = '' } = {}) => `<button type="button" class="pt-acao ${classe}${painel && painel === S.painel.aberto ? ' pt-ativa' : ''}" data-pt="${acao}"${painel ? ` data-painel="${painel}"` : ''} title="${esc(titulo)}">${icone ? ICONE[icone] : ''}<span>${rotulo}</span></button>`;
+    // A iniciativa fica no topo (um selo); aqui, só o Pôr no combate de quem ainda não entrou.
     const entrada = d.token && S.combate && S.combate.ordem ? S.combate.ordem.find(item => item.token === d.token.id) : null;
     const partes = [];
-    if (entrada) partes.push(`<span class="pt-acao pt-iniciativa" title="A iniciativa no combate">${ICONE.raio}<span>Inic. ${entrada.iniciativa ?? '—'}</span></span>`);
-    else if (gm() && d.token && S.combate) partes.push(botao('combate', 'Pôr no combate', 'Entra no combate com REF + 1d10', { icone: 'raio' }));
+    if (!entrada && gm() && d.token && S.combate) partes.push(botao('combate', 'Pôr no combate', 'Entra no combate com REF + 1d10', { icone: 'raio' }));
     if (meuTurno(d.token) && (gm() || d.token.meu)) partes.push(botao('fimDoTurno', 'Fim do turno', 'Passar a vez', { classe: 'pt-turno' }));
     if (d.stats.COOL !== undefined) partes.push(botao('facedown', 'Facedown', `Encarada: COOL + Reputação (${d.reputacao}) + 1d10`, { icone: 'pessoa' }));
     if (d.pericias.length) partes.push(botao('painel', 'Perícias', 'Todas as perícias (★ favorita fica no painel)', { painel: 'pericias', icone: 'lista' }));

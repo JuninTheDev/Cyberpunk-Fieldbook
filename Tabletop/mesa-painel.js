@@ -91,8 +91,9 @@
     mono: { nome: 'Monocromático', acento: '#f0f0f0', acento2: '#ff4d4d', destaque: '#bdbdbd', fundo: '#080808', texto: '#f0f0f0' }
   };
   // Só as fontes que a wiki já tem (cyberpunk-css-main/fonts): nada baixado da internet. O código de estilo do Foundry
-  // traz as fontes dele (Tektur, Jost…): elas viram a padrão.
+  // traz as fontes dele (Tektur, Jost…): elas viram a padrão. A padrão é a Rajdhani, a do Painel Tático do Foundry.
   const FONTES = {
+    rajdhani: { nome: 'Rajdhani (a do Foundry)', css: 'Rajdhani, Oxanium, "Segoe UI", sans-serif' },
     oxanium: { nome: 'Oxanium', css: 'Oxanium, "Segoe UI", sans-serif' },
     blender: { nome: 'Blender Pro (a do 2077)', css: '"Blender Pro", Oxanium, sans-serif' },
     mono: { nome: 'Share Tech Mono', css: '"Share Tech Mono", Consolas, monospace' },
@@ -122,7 +123,7 @@
     opacidade: 90,
     desfoque: 4,
     cantos: 'chanfrado',
-    fonte: 'oxanium',
+    fonte: 'rajdhani',
     brilho: true,
     scanlines: true,
     animacoes: true,

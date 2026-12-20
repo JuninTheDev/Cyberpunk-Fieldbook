@@ -131,3 +131,6 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
   O passo 7 da `mesa-janelas` confere.
 - **O HUD só no botão direito (2026-12-20):** o clique esquerdo só escolhe o token e abre o painel dele, mesmo recolhido;
   o HUD fica para o botão direito (no toque, segurar o dedo). O passo 8 da `mesa-janelas` confere.
+- **O painel tático do Foundry, compacto (2026-12-20):** duas linhas como no Foundry, a Rajdhani, os números só com o
+  ícone, uma arma por linha e a iniciativa num selo no topo; ~565×210 em vez de ~1190×300. O passo 9 da `mesa-janelas`
+  confere.

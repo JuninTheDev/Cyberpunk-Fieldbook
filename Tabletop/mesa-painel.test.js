@@ -44,7 +44,7 @@ test('estilo: o padrão da mesa por baixo, o tema, os botões de HP e o código 
   // Um código feito no módulo do Foundry (com a fonte Tektur e peças que a mesa não tem).
   const doFoundry = 'PT1:' + Buffer.from(JSON.stringify({ tema: 'militech', fonte: 'tektur', ocultos: ['escudo', 'sorte'], retratoAltura: 400 })).toString('base64');
   const lido = P.lerCodigo(doFoundry, { ...P.ESTILO_PADRAO, posicao: 'livre', x: 10, y: 20 });
-  assert.deepEqual([lido.tema, lido.fonte, lido.ocultos, lido.retratoAltura, lido.posicao, lido.x], ['militech', 'oxanium', ['sorte'], 400, 'livre', 10], 'a posição fica a de agora');
+  assert.deepEqual([lido.tema, lido.fonte, lido.ocultos, lido.retratoAltura, lido.posicao, lido.x], ['militech', 'rajdhani', ['sorte'], 400, 'livre', 10], 'a posição fica a de agora');
   assert.deepEqual(P.lerCodigo(P.codigoDoEstilo(meu)).escala, 80, 'ida e volta');
   assert.throws(() => P.lerCodigo('PT1:lixo'), /não é válido/);
   assert.equal(P.variaveisDoEstilo(meu)['--pt-acento-rgb'], '255, 31, 61');
@@ -104,7 +104,7 @@ test('o estilo padrão da mesa: o mestre escolhe (sem a posição), todos recebe
   const feito = await m.op('painel.estiloDaMesa', { estilo: { ...P.aplicarTema({}, 'netrunner'), escala: 120, posicao: 'livre', x: 300, y: 40, fonte: 'tektur' } });
   assert.equal(feito.status, 200, feito.text);
   const evento = await ouvido.esperar(item => item.evento === 'estiloDaMesa');
-  assert.deepEqual([evento.data.estilo.tema, evento.data.estilo.escala, evento.data.estilo.posicao, evento.data.estilo.x, evento.data.estilo.fonte], ['netrunner', 120, 'base', null, 'oxanium']);
+  assert.deepEqual([evento.data.estilo.tema, evento.data.estilo.escala, evento.data.estilo.posicao, evento.data.estilo.x, evento.data.estilo.fonte], ['netrunner', 120, 'base', null, 'rajdhani']);
   assert.deepEqual((await m.pedir('/api/mesa/estado', { cookie: ana.cookie })).json.estiloDaMesa, evento.data.estilo);
   assert.equal((await m.op('painel.estiloDaMesa', { estilo: null })).status, 200);
   assert.equal((await m.pedir('/api/mesa/estado', { cookie: ana.cookie })).json.estiloDaMesa, null);

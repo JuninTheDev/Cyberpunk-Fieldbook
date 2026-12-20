@@ -12,6 +12,8 @@
 //   em cima e o HP embaixo; a ficha, as condições, o combate, o HP e o Esc.
 // - O clique esquerdo só escolhe o token e abre o painel dele (mesmo recolhido), sem o HUD; o clique esquerdo fecha o HUD;
 //   no toque, segurar o dedo no token abre o HUD.
+// - O painel como o do Foundry: duas linhas, compacto, a Rajdhani, os números só com o ícone, uma arma por linha e a
+//   iniciativa num selo no topo.
 // Servidor próprio (modo hospedado), pasta de dados só deste cenário; o mestre em localhost, a Ana em 127.0.0.1.
 const fs = require('fs');
 const os = require('os');
@@ -401,6 +403,37 @@ module.exports = async ({ edge, r }) => {
       const ok = recolhidoAntes && escolheu && esquerdo.hud && !esquerdo.recolhido && esquerdo.guardado === '0' && esquerdo.mostra && esquerdo.inteiro
         && comFixo && abriuDireito && fechouEsquerdo && toque;
       return [ok, `recolhido antes ${recolhidoAntes} · escolheu ${escolheu} · ${JSON.stringify(esquerdo)} · com o fixo, sem HUD ${comFixo} · direito ${abriuDireito} · esquerdo fecha ${fechouEsquerdo} · toque ${toque}`];
+    });
+
+    await r.passo('o painel como o do Foundry: duas linhas (o retrato, os vitais e os atributos em cima; as armas e as ações embaixo), compacto, a Rajdhani, os números só com o ícone, uma arma por linha e a iniciativa num selo no topo', async () => {
+      await edge.evaluate(`(() => { for (const chave of Mesa.janelas.chaves()) Mesa.janelas.fechar(chave); Mesa.store.set('painel:recolhido', '0'); Mesa.store.tirar('painel:linha'); Mesa.S.painel.fixo = null; Mesa.selecionar(null); Mesa.selecionar(${js(tCapanga)}); return true; })()`);
+      await ate(edge, `!!document.querySelector('#painel-tatico .pt-grade-stats') && !!document.querySelector('#painel-tatico .pt-arma')`);
+      await op('tokens.combate', { tokens: [tCapanga] });
+      const selo = await ate(edge, `/Inic\\. \\d+/.test(document.querySelector('#painel-tatico .pt-topo .pt-selo-inic')?.textContent || '')`);
+      await esperar(300);
+      const forma = await edge.evaluate(`(() => {
+        const caixa = seletor => { const el = document.querySelector('#painel-tatico ' + seletor); if (!el) return null; const r = el.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; };
+        const barra = caixa('.pt-barra'), retrato = caixa('.pt-moldura-caixa'), vitais = caixa('.pt-vitais'), atributos = caixa('.pt-atributos'), armas = caixa('.pt-armas'), acoes = caixa('.pt-acoes');
+        const armasLinhas = [...document.querySelectorAll('#painel-tatico .pt-arma')].map(el => Math.round(el.getBoundingClientRect().height));
+        // O nome e o dano lado a lado, na mesma linha.
+        const ladoALado = [...document.querySelectorAll('#painel-tatico .pt-arma')].every(el => { const n = el.querySelector('.pt-arma-nome').getBoundingClientRect(), s = el.querySelector('.pt-arma-sub').getBoundingClientRect(); return s.left >= n.right && Math.abs((s.top + s.bottom) / 2 - (n.top + n.bottom) / 2) <= 4; });
+        const pequenos = [...document.querySelectorAll('#painel-tatico .pt-ficha small')];
+        return {
+          barra: barra && [barra.w, barra.h],
+          emCima: !!(retrato && vitais && atributos) && Math.abs(vitais.t - atributos.t) <= 2 && vitais.l > retrato.r && atributos.l > vitais.r - 2,
+          embaixo: !!(armas && acoes && vitais) && armas.t >= vitais.b - 2 && Math.abs(armas.t - acoes.t) <= 2 && Math.abs(armas.l - retrato.l) <= 12 && Math.abs(acoes.l - atributos.l) <= 2,
+          fonte: getComputedStyle(document.querySelector('#painel-tatico')).fontFamily,
+          soIcone: pequenos.length > 0 && pequenos.every(el => getComputedStyle(el).display === 'none') && pequenos.some(el => /SP/.test(el.textContent)),
+          armasLinhas, ladoALado,
+          inicNasAcoes: !!document.querySelector('#painel-tatico .pt-acoes .pt-iniciativa'),
+          linha: !!document.querySelector('#painel-tatico [data-pt="linha"] svg')
+        };
+      })()`);
+      await edge.shot('painel-foundry');
+      await op('tokens.combate', { tokens: [tCapanga], dentro: false });
+      const ok = selo && forma.barra && forma.barra[0] <= 640 && forma.barra[1] <= 220 && forma.emCima && forma.embaixo && /^Rajdhani/.test(forma.fonte) && forma.soIcone
+        && forma.armasLinhas.length >= 2 && forma.armasLinhas.every(h => h <= 30) && forma.ladoALado && !forma.inicNasAcoes && forma.linha;
+      return [ok, `selo da iniciativa ${selo} · ${JSON.stringify(forma)}`];
     });
   } finally {
     if (edgeAna) await edgeAna.fechar();

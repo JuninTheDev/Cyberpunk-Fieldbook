@@ -238,6 +238,15 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     2. o clique esquerdo no token fecha o HUD aberto pelo botão direito;
     3. no toque, segurar o dedo num token abre o HUD (o botão direito do toque); com vários tokens, o menu.
     - **Testado:** as provas da mesa (o passo 8 novo da `mesa-janelas`, com os cliques e o toque de verdade) e 5 mutações que caem.
+  - [x] **O painel tático do Foundry, compacto** (branch `kouart/mesa-painel-foundry`, o pedido de 2026-12-20; o desenho dos agentes mesa-layout e mesa-visual, julgado pelo mesa-juiz):
+    1. duas linhas, como no Foundry: em cima o retrato (74 px), os vitais e os atributos; embaixo as armas (da largura do retrato e dos vitais) e as ações, na ordem do estilo; sem o retrato (o livre), 2×2. Sai a quebra de linha, que deixava 1/3 vazio nas telas largas: o painel do NPC passa de ~1190×300 para ~565×210;
+    2. a fonte padrão é a Rajdhani, a do Foundry (quem salvou outra fica com ela);
+    3. o SP, a Humanidade, a Sorte e o Death Save só com o ícone e o número (o nome na dica); a Sorte armada continua com o "Sorte +N";
+    4. uma arma por linha de 28 px (o nome com reticências e a dica, o dano ao lado), cabem 3 antes de rolar;
+    5. a iniciativa vira um selo no topo ("⚡ Inic. 15"), em vez de ocupar o lugar de uma ação; o Fim do turno ocupa as duas colunas;
+    6. os atributos 40×34, o HP 26 px com a barra que enche a coluna, o topo 22 px, as ferramentas 22×20 no mouse; o "Numa linha" ganha um ícone (o ▾ se confundia com o ▼ de Recolher).
+    - **Fora (o juiz):** a faixa de uma linha de 128 px, as ações só com ícone (no toque não há dica), tirar o LUCK e trocar sozinho para o modo em linha no tablet.
+    - **Testado:** a suíte da mesa (186), as provas da mesa (o passo 9 novo da `mesa-janelas`) e 8 mutações que caem.
   - **Fora:** várias mesas dentro da mesma campanha (a onda 5 do relatório), pela escolha do usuário.
 
 ## Fase 2: o que os módulos fazem hoje
