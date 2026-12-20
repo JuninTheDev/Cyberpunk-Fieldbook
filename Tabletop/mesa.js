@@ -2440,6 +2440,8 @@
   // ---------------- Seleção e cartão do token ----------------
   function selecionar(id) {
     S.selecionado = id && S.tokens.has(id) ? id : null;
+    // A aba Token da jogadora só aparece com um token escolhido (o cartão dele).
+    document.body.classList.toggle('com-escolhido', Boolean(S.selecionado));
     const token = S.selecionado && S.tokens.get(S.selecionado);
     if (token && (gm() || token.meu)) { const valor = `token:${token.id}`; if ([...$('#rolar-quem').options].some(option => option.value === valor)) { $('#rolar-quem').value = valor; renderPericias(); } }
     avisarModulos('selecao', S.selecionado);
@@ -3090,6 +3092,8 @@
     });
   }
   $('#barra-recolher').addEventListener('click', () => barraAberta(!S.barraAberta));
+  // O som e o volume da jogadora (a aba Áudio dela saiu da faixa): pelo ≡ e pelo ♪ do rodapé quando algo toca.
+  $('#menu-som').addEventListener('click', () => { menuAberto(false); abrirAba('audio'); abrirPainel(true); });
   function abrirPainel(aberto) {
     $('#painel').classList.toggle('aberto', aberto);
     $('#painel-abrir').setAttribute('aria-expanded', String(aberto));
@@ -3349,6 +3353,8 @@
       + `<button class="presenca-n" type="button" aria-expanded="${$('#rodape').classList.contains('presenca-lista')}" title="${esc(nomes)}">${S.presenca.length} na mesa</button>`;
     renderChatPara();
     cortarPresenca();
+    // Quem entra alarga o rodapé: o painel na base confere de novo se precisa subir acima dele.
+    posicionarPainelTatico();
   }
   // A ordem de corte, quando falta lugar no rodapé: 1) quem está na mesa vira o chip "N na mesa" (o clique abre a lista).
   // A barra do combate e os pips de Sorte do painel são os próximos (a onda 3). Nunca recolhem: a vez, Próximo e Fim do
@@ -3363,6 +3369,7 @@
     if (!chip) return;
     const aberta = $('#rodape').classList.toggle('presenca-lista');
     chip.setAttribute('aria-expanded', String(aberta));
+    posicionarPainelTatico();
   });
   // Para quem: todos, só o mestre, ou um sussurro a um jogador que está na mesa.
   function renderChatPara() {
@@ -3709,6 +3716,8 @@
   function renderCombate() {
     const caixa = $('#combate');
     const c = S.combate;
+    // A aba Combate da jogadora só aparece com um combate (fora dele, a aba só diria "Sem combate agora").
+    document.body.classList.toggle('com-combate', Boolean(c));
     if (!c) {
       caixa.innerHTML = gm()
         ? `<div class="bloco"><h3>Combate</h3><p class="nota">Iniciativa = REF + 1d10 (RED p. 168), rolada pelo servidor para cada token da cena. Empates rolam de novo.</p>
@@ -4513,8 +4522,7 @@
       ${arma && podeAgir ? `<button type="button" class="pt-ul-botao pt-ul-atacar" data-pt="atacar" data-arma="${esc(arma.id)}" title="Atacar com ${esc(arma.nome)}">Atacar</button>` : ''}
       ${d.token && d.mexeHp ? '<button type="button" class="pt-ul-botao" data-pt="rolar" title="A bandeja de rolagem">Rolar</button>' : ''}
       ${meuTurno(d.token) && (gm() || d.token.meu) ? '<button type="button" class="pt-ul-botao pt-ul-turno" data-pt="fimDoTurno" title="Passar a vez (.)">Fim do turno</button>' : ''}
-      <button type="button" class="pt-ul-seta" data-pt="expandir" title="Abrir o painel inteiro" aria-label="Abrir o painel inteiro">▴</button>
-      <button type="button" class="pt-ul-seta" data-pt="recolher" title="Recolher (Shift+H)" aria-label="Recolher o painel">▾</button>
+      <button type="button" class="pt-ul-seta" data-pt="expandir" title="Abrir o painel inteiro (Shift+H recolhe)" aria-label="Abrir o painel inteiro">▴</button>
     </div>`;
   }
   function htmlDoPainel(d, vista, estilo, trocou) {

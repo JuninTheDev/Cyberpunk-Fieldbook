@@ -112,3 +112,7 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
   cópia independente (ids novos, o estado zerado, as imagens em bytes), sem os personagens, o explorado e os desenhos dos
   jogadores. O `Tabletop/mesa-copiar.test.js` confere no servidor (com o canário das fichas), e a prova
   `tests/cenarios/mesa-r2-onda4.js`, no Edge, com o mestre em duas abas.
+- **O visual, rodada 2, a jogadora com 15 controles (2026-12-19, o M25):** a caixa do chat do canto só com a mensagem (os
+  botões quando ela escreve), as abas Combate e Token só quando há o que mostrar, o Áudio no ≡, sem o ⟩ e o Ping (segurar
+  o clique) e sem o ▾ da linha do painel; o painel sobe acima de quem está na mesa quando alguém entra. A prova
+  `tests/cenarios/mesa-r2-onda3.js` conta 15 e confere que ela acha o que saiu da vista.

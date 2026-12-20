@@ -187,7 +187,14 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     6. a defesa como cartão: embaixo, acima do painel, sem escurecer o mapa, com a moldura amarela; no celular, a largura toda com botões de 56 px.
     - **Testado:** a suíte da mesa (179 testes), as provas `mesa`, `sessao`, `mesa-onda1` (o passo do painel abre o inteiro pelo ▴ antes de conferir), `mesa-r2-onda0`, `mesa-r2-onda1`, `mesa-r2-onda2` e a nova `mesa-r2-onda3`, e 21 mutações que caem nas provas.
     - **A contagem do juiz (1366, explorando, só o mapa):** o mestre com 20 controles (a meta era 20); a jogadora com 25 (a meta era 15). A caixa do chat no canto fica para a jogadora (a barra dela começa recolhida, e sem a caixa ela não teria onde escrever).
-  - [ ] **Para a jogadora chegar a 15 controles:** as abas Combate, Token e Áudio dela (o volume no ≡ › Tela, o ataque e as condições fora da aba Token). Não feito na onda 3.
+  - [x] **A jogadora com 15 controles à vista** (branch `kouart/mesa-r2-jogadora15`; eram 25 na onda 3), sem perder função:
+    1. a caixa do chat no canto mostra só a mensagem: o Rolar, o Para quem, o Enviar e o Fixar aparecem quando ela escreve (o foco na caixa) ou com a bandeja aberta; o Enter manda;
+    2. as abas que só aparecem quando há o que mostrar: o Combate num combate, o Token com um token escolhido (o retrato do painel, o Atacar e o clique no token abrem o cartão); o Áudio sai da faixa e fica no ≡ (**O som e o volume**) e no ♪ do rodapé quando algo toca;
+    3. sem o ⟩ da faixa (o ícone da aba aberta recolhe a barra, e o de outra abre) e sem o botão do Ping (segurar o clique faz o ping, e o P continua);
+    4. o ▾ da linha do painel sai para todos (o Shift+H e o ≡ › Tela › Painel recolhem; o ▴ continua);
+    5. de quebra: o painel na base sobe acima de quem está na mesa também quando alguém entra (antes, só ao abrir a página).
+    - **O mestre continua como estava** (20 controles), com o ⟩, o Ping, as abas todas e o Fixar à vista.
+    - **Testado:** a `mesa-r2-onda3` conta 15 e ganhou três passos (a jogadora acha o que saiu da vista; o painel sobe quando alguém entra, em 1600; a aba Combate aparece no combate), as provas da mesa e 14 mutações que caem.
   - [x] **Onda 4, Copiar para ▸ outra campanha** (branch `kouart/mesa-r2-onda4`; a cena e a ficha de NPC primeiro, como o juiz ordenou):
     1. `cena.copiarPara` ({ cena, para }) e `npc.copiarPara` ({ id, para }) no `mesa-api.js`: só o mestre, só para outra campanha dele; uma cópia independente, com ids novos e `copiadaDe` só para informar;
     2. a cena leva o mapa, os tiles, as paredes, as luzes, as notas, os desenhos do mestre, os montes do mestre e os tokens de NPC e livres com o estado zerado (o HP e a armadura cheios, sem lesão, condição, agarrão nem supressão; o veículo vazio); a névoa vai ligada, sem o que o mestre revelou;

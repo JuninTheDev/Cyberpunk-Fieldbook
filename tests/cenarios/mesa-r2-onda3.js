@@ -38,6 +38,7 @@ module.exports = async ({ edge, r }) => {
 
   let servidor = null;
   let edgeAna = null;
+  let canalDaBia = null;
   try {
     servidor = await subir(porta, { HOST: '127.0.0.1', MODO: 'hospedado', GM_KEY: SENHA, DADOS: dados });
     const entrada = await fetch(`${doMestre}/api/mestre/entrar`, { method: 'POST', headers: json, body: js({ senha: SENHA }) });
@@ -89,10 +90,11 @@ module.exports = async ({ edge, r }) => {
     await ate(edgeAna, `Mesa.S.tokens.has(${js(tVex)}) && Mesa.S.tokens.has(${js(tCapanga2)})`);
 
     // ---------------- 0. Quantos botões à vista ----------------
-    // A meta do juiz da equipe (1366, explorando): o mestre com até 20 controles à vista no mapa, a jogadora com até 15. A
-    // jogadora fica em 25: a caixa do chat no canto (5 controles) fica, porque a barra dela começa recolhida e sem a caixa
-    // não teria onde escrever; para chegar a 15 faltam as abas Combate, Token e Áudio da jogadora (anotado no ROADMAP). Não
-    // conta o conteúdo da barra aberta (o chat do mestre).
+    // A meta do juiz da equipe (1366, explorando): o mestre com até 20 controles à vista no mapa, a jogadora com até 15.
+    // A jogadora chega a 15 sem perder nada: a caixa do chat no canto mostra só a mensagem (os botões aparecem quando ela
+    // escreve), as abas Combate, Token e Áudio aparecem quando há o que mostrar, o ⟩ e o Ping saem (o ícone da aba aberta
+    // recolhe; segurar o clique faz o ping) e o ▾ do painel sai (Shift+H e o ≡ › Tela). Não conta o conteúdo da barra
+    // aberta (o chat do mestre).
     const controles = pagina => pagina.evaluate(`(() => {
       const fora = '#painel-conteudo, #menu, .sobreposto, .nota-janela, #dock-mais';
       return [...document.querySelectorAll('button, a[href], select, input:not([type="hidden"])')].filter(el => {
@@ -103,13 +105,82 @@ module.exports = async ({ edge, r }) => {
         return estilo.visibility !== 'hidden' && estilo.display !== 'none' && Number(estilo.opacity) > 0;
       }).map(el => el.dataset.ferramenta || el.dataset.acao || el.dataset.aba || el.dataset.pt || el.dataset.dock || el.id || el.className || el.tagName);
     })()`);
-    await r.passo('fora do combate, em 1366, o mestre tem até 20 controles à vista no mapa e a jogadora até 25', async () => {
+    await r.passo('fora do combate, em 1366, o mestre tem até 20 controles à vista no mapa e a jogadora até 15', async () => {
       if (!vivaAna || !vivoMestre) return [false, `ao vivo: Ana ${vivaAna}, mestre ${vivoMestre}`];
       await ate(edgeAna, `!!document.querySelector('#painel-tatico .pt-uma-linha')`);
       const doMestre = await controles(edge);
       const daAna = await controles(edgeAna);
       await edgeAna.shot('jogadora-explorando');
-      return [doMestre.length <= 20 && daAna.length <= 25, `Ana ${daAna.length} (${daAna.join(', ')}) · mestre ${doMestre.length} (${doMestre.join(', ')})`];
+      return [doMestre.length <= 20 && daAna.length <= 15, `Ana ${daAna.length} (${daAna.join(', ')}) · mestre ${doMestre.length} (${doMestre.join(', ')})`];
+    });
+
+    await r.passo('com 15 controles, a jogadora acha o que saiu da vista: os botões do chat quando escreve, o Token com um token escolhido, o som pelo ≡, o ping segurando o clique; o painel fica acima de quem está na mesa', async () => {
+      if (!vivaAna || !vivoMestre) return [false, `ao vivo: Ana ${vivaAna}, mestre ${vivoMestre}`];
+      const visivel = seletor => edgeAna.evaluate(`(() => { const el = document.querySelector(${js(seletor)}); if (!el) return false; const r = el.getBoundingClientRect(); const e = getComputedStyle(el); return r.width > 1 && r.height > 1 && e.display !== 'none' && e.visibility !== 'hidden'; })()`);
+      // O chat: só a mensagem; escrevendo, o Rolar, o Para quem, o Enviar e o Fixar; o Enter manda; sem o foco, somem.
+      const antes = { linha: await visivel('#chat-flutuante .chat-linha button[type="submit"]'), fixar: await visivel('#chat-fixar'), texto: await visivel('#chat-texto') };
+      await edgeAna.evaluate(`document.querySelector('#chat-texto').focus(), true`);
+      const escrevendo = await ate(edgeAna, `(() => { const el = document.querySelector('#chat-flutuante .chat-linha button[type="submit"]'); const r = el.getBoundingClientRect(); return r.height > 1 && getComputedStyle(el).visibility === 'visible' && getComputedStyle(document.querySelector('#chat-para')).visibility === 'visible' && getComputedStyle(document.querySelector('#chat-fixar')).visibility === 'visible'; })()`);
+      await edgeAna.shot('jogadora-escrevendo');
+      await edgeAna.send('Input.insertText', { text: 'Tem alguém no beco?' });
+      await edgeAna.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+      await edgeAna.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+      const chegou = await ate(edge, `[...document.querySelectorAll('#registro li')].some(li => li.textContent.includes('Tem alguém no beco?'))`);
+      await edgeAna.evaluate(`document.activeElement.blur(), true`);
+      const sumiu = await ate(edgeAna, `getComputedStyle(document.querySelector('#chat-flutuante .chat-linha')).visibility === 'hidden'`);
+      // As abas: o Token aparece com um token escolhido; o Áudio sai pelo ≡; o ⟩ e o Combate (sem combate) não aparecem.
+      const abas = async () => ({ token: await visivel('.abas [data-aba="token"]'), audio: await visivel('.abas [data-aba="audio"]'), combate: await visivel('.abas [data-aba="combate"]'), recolher: await visivel('#barra-recolher') });
+      const semNada = await abas();
+      await edgeAna.evaluate(`Mesa.selecionar(${js(tDuda)}), true`);
+      const comToken = await ate(edgeAna, `getComputedStyle(document.querySelector('.abas [data-aba="token"]')).display !== 'none'`);
+      await edgeAna.evaluate(`Mesa.selecionar(null), true`);
+      const semToken = await ate(edgeAna, `getComputedStyle(document.querySelector('.abas [data-aba="token"]')).display === 'none'`);
+      await clicar(edgeAna, '#menu-abrir');
+      await clicar(edgeAna, '#menu-som');
+      const som = await ate(edgeAna, `document.querySelector('.abas [data-aba="audio"]').classList.contains('ativa') && !document.body.classList.contains('barra-recolhida') && document.querySelector('#menu').hidden && !!document.querySelector('#audio-painel .bloco')`);
+      await edgeAna.shot('jogadora-som');
+      await clicar(edgeAna, '.abas [data-aba="audio"]');
+      const fechouSom = await ate(edgeAna, `document.body.classList.contains('barra-recolhida') && getComputedStyle(document.querySelector('.abas [data-aba="audio"]')).display === 'none'`);
+      await clicar(edgeAna, '.abas [data-aba="rolagens"]');
+      await clicar(edgeAna, '.abas [data-aba="rolagens"]');
+      await ate(edgeAna, `document.body.classList.contains('barra-recolhida')`);
+      // O ping: sem o botão; segurar o clique no vazio faz o ping.
+      const botaoPing = await visivel('#ferramentas [data-ferramenta="ping"]');
+      const pings = await edgeAna.evaluate('Mesa.S.pings.length');
+      const ponto = await edgeAna.evaluate(`(() => { const r = document.querySelector('#tela').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+      await edgeAna.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: ponto.x, y: ponto.y });
+      await edgeAna.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: ponto.x, y: ponto.y, button: 'left', buttons: 1, clickCount: 1 });
+      await esperar(800);
+      await edgeAna.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: ponto.x, y: ponto.y, button: 'left', buttons: 0, clickCount: 1 });
+      const pingou = await ate(edgeAna, `Mesa.S.pings.length > ${pings}`, 3000);
+      // O painel na base: sem o ▾ (Shift+H e o ≡ › Tela recolhem) e acima de quem está na mesa.
+      const painel = await edgeAna.evaluate(`(() => { const p = document.querySelector('#painel-tatico .pt-uma-linha').getBoundingClientRect(); const rodape = document.querySelector('#rodape').getBoundingClientRect(); return { seta: !!document.querySelector('#painel-tatico .pt-uma-linha [data-pt="recolher"]'), cobre: p.left < rodape.right && p.bottom > rodape.top, presenca: Mesa.S.presenca.length }; })()`);
+      const ok = !antes.linha && !antes.fixar && antes.texto && escrevendo && chegou && sumiu
+        && !semNada.token && !semNada.audio && !semNada.combate && !semNada.recolher && comToken && semToken && som && fechouSom
+        && !botaoPing && pingou && !painel.seta && !painel.cobre && painel.presenca === 2;
+      return [ok, `chat ${JSON.stringify(antes)} escrevendo ${escrevendo} chegou ${chegou} sumiu ${sumiu} · abas ${JSON.stringify(semNada)} token ${comToken}/${semToken} som ${som}/${fechouSom} · ping ${botaoPing}/${pingou} · painel ${JSON.stringify(painel)}`];
+    });
+
+    await r.passo('quem entra na mesa alarga o rodapé, e o painel na base sobe acima dele (em 1600, ele começa embaixo)', async () => {
+      await tela(edgeAna, 1600, 768);
+      const ler = () => edgeAna.evaluate(`(() => { const p = document.querySelector('#painel-tatico .pt-uma-linha').getBoundingClientRect(); const rodape = document.querySelector('#rodape').getBoundingClientRect(); return { cobre: p.left < rodape.right && p.bottom > rodape.top, embaixo: p.bottom > rodape.top, junta: document.querySelector('#rodape').classList.contains('presenca-junta'), presenca: Mesa.S.presenca.length }; })()`);
+      await esperar(300);
+      const antes = await ler();
+      // A Bia entra pelo canal de eventos, sem página.
+      const { conta: bia } = await api('/api/contas', 'POST', { nome: 'Beatriz Montenegro', campanhas: ['morana'] });
+      const login = await fetch(`${doJogador}/api/entrar`, { method: 'POST', headers: json, body: js({ codigo: bia.codigo }) });
+      const daBia = (login.headers.get('set-cookie') || '').split(';')[0];
+      canalDaBia = new AbortController();
+      fetch(`${doJogador}/api/mesa/eventos?campanha=morana`, { headers: { cookie: daBia }, signal: canalDaBia.signal }).then(resposta => resposta.body.getReader().read()).catch(() => {});
+      const tres = await ate(edgeAna, 'Mesa.S.presenca.length === 3');
+      await esperar(300);
+      const depois = await ler();
+      await edgeAna.shot('jogadora-presenca-1600');
+      canalDaBia.abort();
+      await ate(edgeAna, 'Mesa.S.presenca.length === 2');
+      await tela(edgeAna, 1366, 768);
+      const ok = antes.embaixo && !antes.cobre && tres && !depois.junta && !depois.cobre;
+      return [ok, `antes ${JSON.stringify(antes)} · três ${tres} · depois ${JSON.stringify(depois)}`];
     });
 
     // ---------------- 1. A barra do combate ----------------
@@ -150,6 +221,11 @@ module.exports = async ({ edge, r }) => {
       const separou = await ate(edge, `!document.querySelector('#vez').classList.contains('junta')`);
       const ok = juntou && fechada.ordem === 'none' && fechada.alto <= 44 && /Vez de|Sua vez/.test(fechada.texto) && aberta && separou;
       return [ok, `juntou ${juntou} · ${JSON.stringify(fechada)} · abriu ${aberta} · separou ${separou}`];
+    });
+
+    await r.passo('no combate, a aba Combate da jogadora aparece (fora dele, ela não tem o que mostrar)', async () => {
+      const aparece = await ate(edgeAna, `!!Mesa.S.combate && getComputedStyle(document.querySelector('.abas [data-aba="combate"]')).display !== 'none'`);
+      return [aparece, `aparece ${aparece}`];
     });
 
     // ---------------- 2. O painel numa linha ----------------
@@ -272,6 +348,7 @@ module.exports = async ({ edge, r }) => {
       return [ok, `${JSON.stringify(leitura)} · mais ${mais.join(',')} · régua ${regua} · chat ${chat}`];
     });
   } finally {
+    if (canalDaBia) canalDaBia.abort();
     if (edgeAna) await edgeAna.fechar();
     await edge.send('Emulation.clearDeviceMetricsOverride');
     if (servidor) { servidor.kill(); await new Promise(resolve => (servidor.exitCode !== null ? resolve() : servidor.once('exit', resolve))); }
