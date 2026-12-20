@@ -36,7 +36,10 @@
     { id: 'caido', nome: 'Caído', cor: '#f8ef02', estado: true, d: 'M5.5 16.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9.5 16h5l2.5-3.5 3.5 3.5M3 20.5h18M12 4v5M9.5 7l2.5 2.5L14.5 7' },
     { id: 'agarrado', nome: 'Agarrado', cor: '#ff3158', d: 'M9.5 7.5H7.5a4.5 4.5 0 0 0 0 9h2M14.5 7.5h2a4.5 4.5 0 0 1 0 9h-2M8.5 12h7' },
     { id: 'agarrando', nome: 'Agarrando', cor: '#f8ef02', d: 'M9.5 7.5H7.5a4.5 4.5 0 0 0 0 9h2M14.5 7.5h2a4.5 4.5 0 0 1 0 9h-2' },
-    { id: 'suprimido', nome: 'Suprimido', cor: '#ff8a3d', d: 'M12 3v9M8 8.5l4 4 4-4M4 16.5h16M4 20.5h16' }
+    { id: 'suprimido', nome: 'Suprimido', cor: '#ff8a3d', d: 'M12 3v9M8 8.5l4 4 4-4M4 16.5h16M4 20.5h16' },
+    // Os efeitos das munições (mesa-combate.js): o flashbang e o gás nos olhos, e o EMP. O fogo e o sono usam as de mão.
+    { id: 'ofuscado', nome: 'Ofuscado', cor: '#f8ef02', d: 'M3 12s3.5-5.5 9-5.5 9 5.5 9 5.5-3.5 5.5-9 5.5S3 12 3 12zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM12 2.5v2M4.5 4.5l1.5 1.5M19.5 4.5L18 6' },
+    { id: 'emp', nome: 'EMP', cor: '#4cc9ff', d: 'M13.5 3L5 13.5h6L10 21l9-11h-6.5zM3 3l3 3M21 21l-3-3' }
   ];
   const TODAS = new Map([...DA_MESA, ...MANUAIS].map(item => [item.id, item]));
   const ehManual = id => MANUAIS.some(item => item.id === id);
@@ -46,6 +49,9 @@
     const pedidas = new Set((Array.isArray(lista) ? lista : []).map(String));
     return MANUAIS.filter(item => pedidas.has(item.id)).map(item => item.id);
   }
+  // As das munições: o fogo (token.fogo) e os efeitos que duram (token.efeitos: sono, flashbang, gás, EMP).
+  const DO_EFEITO = { sono: 'dormindo', flashbang: 'ofuscado', gas: 'ofuscado', emp: 'emp' };
+  const efeitosDe = token => [token.fogo && 'emChamas', ...(Array.isArray(token.efeitos) ? token.efeitos : []).map(efeito => DO_EFEITO[efeito && efeito.id])];
   // As condições do token como a pessoa o recebe, com o nome e o desenho: o mapa, o HUD, o cartão e o combate usam esta.
   function doToken(token) {
     if (!token) return [];
@@ -53,9 +59,9 @@
     const ligadas = [
       token.morto ? 'morto' : token.estado === 'Mortalmente Ferido' ? 'mortal' : token.estado === 'Gravemente Ferido' ? 'grave' : '',
       token.inconsciente && 'inconsciente', token.caido && 'caido', papel === 'agarrado' && 'agarrado', papel === 'agarrando' && 'agarrando',
-      token.suprimido && 'suprimido', ...limpar(token.condicoes)
+      token.suprimido && 'suprimido', ...efeitosDe(token), ...limpar(token.condicoes)
     ];
-    return ligadas.filter(Boolean).map(id => TODAS.get(id));
+    return [...new Set(ligadas.filter(Boolean))].map(id => TODAS.get(id));
   }
   // O ícone em HTML. Sem cor, o da condição; com titulo, quem lê a tela ouve o nome.
   function svg(id, { titulo = false } = {}) {

@@ -521,6 +521,9 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     if (token.netConexao) view.naNet = true;
     if (token.caido) view.caido = true;
     if (token.inconsciente) view.inconsciente = true;
+    // As munições (mesa-combate.js): o fogo e os efeitos que duram (a rodada em que acabam), que todos veem.
+    if (token.fogo) view.fogo = true;
+    if (token.efeitos && token.efeitos.length) view.efeitos = token.efeitos.map(({ id, ate }) => ({ id, ate: ate ?? null }));
     if (token.agarrao) {
       const { papel, outro, escudo, apertoDeFerro, escudoHp } = token.agarrao;
       view.agarrao = { papel, outro, ...(escudo ? { escudo: true } : {}), ...(apertoDeFerro ? { apertoDeFerro: true } : {}), ...(Number.isFinite(escudoHp) ? { escudoHp } : {}) };
@@ -663,7 +666,9 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const { conta, ...autor } = entry.autor;
     const { desfazer, ...resto } = entry;
     if (resto.ataque && Array.isArray(resto.ataque.alvos)) {
-      resto.ataque = { ...resto.ataque, alvos: resto.ataque.alvos.map(({ dono, ...alvo }) => (hpVisivel(viewer, alvo.tipo, dono) ? alvo : { ...alvo, dano: semHp(alvo.dano) })) };
+      // O dano direto da munição (a biotoxina, a venenosa) também traz o HP: sai junto.
+      const semHpNoEfeito = efeito => (efeito && efeito.direto ? { ...efeito, direto: { ...efeito.direto, hp: null } } : efeito);
+      resto.ataque = { ...resto.ataque, alvos: resto.ataque.alvos.map(({ dono, ...alvo }) => (hpVisivel(viewer, alvo.tipo, dono) ? alvo : { ...alvo, dano: semHp(alvo.dano), ...(alvo.efeito ? { efeito: semHpNoEfeito(alvo.efeito) } : {}) })) };
     }
     if (resto.tipo === 'dano' && !hpVisivel(viewer, resto.alvoTipo, resto.alvoDono)) resto.dano = semHp(resto.dano);
     if (resto.tipo === 'luta' && resto.luta && resto.luta.hp && !hpVisivel(viewer, resto.alvoTipo, resto.alvoDono)) resto.luta = { ...resto.luta, hp: null };
@@ -1948,7 +1953,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     } },
     // Passar a vez: o mestre, sempre; o jogador, só na vez do token dele (o Fim do turno do Painel Tático). Quem passa
     // diz de quem é a vez (o clique que chega depois da vez já passada não pula ninguém).
-    'combate.proximo': { run({ state, viewer, body }) {
+    'combate.proximo': { async run({ state, viewer, body, campaignId }) {
       const combat = state.combate;
       if (!combat) throw fail(400, 'Não há combate.');
       const anterior = combat.ordem[combat.vez] && combat.ordem[combat.vez].token;
@@ -1970,7 +1975,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         }
         if (!morto(combat.ordem[combat.vez])) break;
       }
-      combatFlow.aoPassarAVez(state, anterior);
+      // O fogo de quem acabou a vez e os efeitos das munições que acabaram (mesa-combate.js).
+      await combatFlow.depoisDaVez(state, campaignId, combatFlow.aoPassarAVez(state, anterior));
       netFlow.aoPassarAVez(state);
       const atual = combat.deathSave && scene && scene.tokens.find(item => item.id === combat.deathSave);
       const aviso = atual ? systemEntry(state, `${atual.nome} está Mortalmente Ferido: Death Save no começo da vez.`) : null;

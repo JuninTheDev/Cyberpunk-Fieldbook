@@ -47,13 +47,22 @@ const rebuildEntre = nomes => {
   for (const nome of nomes) { const achado = String(nome || '').trim().match(REBUILD); if (achado) return achado[1].toLowerCase(); }
   return null;
 };
-// A munição carregada: é cartucho de espingarda (null quando não se sabe) e é Smart melhorada? A Smart do RED (para o
-// Smartgun Link) não conta: a melhorada é a do Kit.
+// A munição carregada: é cartucho de espingarda (null quando não se sabe), é Smart melhorada, e o tipo especial do RED
+// (o do catálogo, cat.municao.tipo; sem o catálogo, pelo nome: as munições do Foundry e as granadas dos NPCs). A Smart do
+// RED (a Inteligente, com a Luneta de Mira) não é a melhorada do Kit: a melhorada não tem tipo aqui.
+const TIPOS_PELO_NOME = [
+  ['armorPiercing', /armor[- ]piercing|perfurante/i], ['rubber', /rubber|borracha/i], ['expansive', /expansiv/i], ['incendiary', /incendi/i],
+  ['biotoxin', /biotox/i], ['poison', /poison|venenos/i], ['sleep', /\bsleep\b|sonífer|sonifer/i], ['flashbang', /flash ?bang/i],
+  ['teargas', /tear ?gas|lacrimog/i], ['emp', /\bemp\b/i], ['smoke', /smoke|fumaça|fumaca/i], ['smart', /\bsmart\b|inteligente/i]
+];
 function municaoDe(cat, nome) {
   const texto = `${cat ? `${cat.id} ${cat.en || ''} ${cat.nome || ''}` : ''} ${nome || ''}`;
   const variedade = cat && cat.municao ? cat.municao.variedade : '';
   const cartucho = variedade ? variedade === 'shotgunShell' : /cartucho|shotgun shell|\bshells?\b/i.test(texto) ? true : /balote|\bslugs?\b/i.test(texto) ? false : null;
-  return { cartucho, smartMelhorada: /smart-melhorada|smart melhorada|improved smart/i.test(texto) };
+  const smartMelhorada = /smart-melhorada|smart melhorada|improved smart/i.test(texto);
+  const doCatalogo = cat && cat.municao && cat.municao.tipo && cat.municao.tipo !== 'basic' ? cat.municao.tipo : '';
+  const tipo = smartMelhorada ? '' : doCatalogo || (cat && cat.municao ? '' : (TIPOS_PELO_NOME.find(([, padrao]) => padrao.test(texto)) || [''])[0]);
+  return { cartucho, smartMelhorada, ...(tipo ? { tipo } : {}) };
 }
 const excelenteDe = (cat, nome) => Boolean((cat && Array.isArray(cat.tags) && cat.tags.includes('excelente')) || /\((excelente|excellent)\)/i.test(nome || ''));
 
@@ -61,11 +70,22 @@ const excelenteDe = (cat, nome) => Boolean((cat && Array.isArray(cat.tags) && ca
 const CONEXAO = /^(neuroport|interface plugs?|personal link|subdermal grip|smart ?link)\b/i;
 const COPROCESSADOR = /ballistic coprocessor/i;
 const BRACO_FORTE = /muscle (and|&) bone lace|epimorphic skeleton|titanium bones|^cyberarm\b/i;
-const cromoDe = pecas => ({
-  conexaoSmart: pecas.some(peca => CONEXAO.test(String(peca.nome || '').trim())),
-  coprocessador: pecas.some(peca => COPROCESSADOR.test(peca.nome || '')),
-  bracoForte: pecas.some(peca => BRACO_FORTE.test(String(peca.nome || '').trim()) || (peca.tipo === 'cyberArm' && peca.base))
-});
+// A Luneta de Mira (a munição Inteligente do RED só dispara com ela) e quantos cyberolhos (o gás lacrimogêneo só pega
+// olhos de carne: com os dois cyberolhos, não pega).
+const LUNETA_DE_MIRA = /targeting scope|luneta de mira/i;
+const CYBEROLHO = /^cybereyes?\b|^cyberolho/i;
+// As duas últimas só aparecem quando há (o cromo sem elas é o de antes).
+function cromoDe(pecas) {
+  const cromo = {
+    conexaoSmart: pecas.some(peca => CONEXAO.test(String(peca.nome || '').trim())),
+    coprocessador: pecas.some(peca => COPROCESSADOR.test(peca.nome || '')),
+    bracoForte: pecas.some(peca => BRACO_FORTE.test(String(peca.nome || '').trim()) || (peca.tipo === 'cyberArm' && peca.base))
+  };
+  if (pecas.some(peca => LUNETA_DE_MIRA.test(peca.nome || ''))) cromo.lunetaDeMira = true;
+  const olhos = pecas.filter(peca => CYBEROLHO.test(String(peca.nome || '').trim()) || (peca.tipo === 'cyberEye' && peca.base)).length;
+  if (olhos) cromo.cyberolhos = olhos;
+  return cromo;
+}
 
 // O que a ficha diz das armas (pelo id que a mesa usa, o mesmo do personagem-jogo.js) e do cromo. Do Foundry (doc.mesa,
 // se ele mandou os itens) ou da criação (doc.resultado). cromo é null quando a ficha não tem a lista de itens: aí a mesa
@@ -110,12 +130,15 @@ function daFicha(doc, catalogo = {}) {
 }
 
 // A arma como a mesa guarda: o perfil de 2077 (kit), a qualidade excelente e a munição carregada (cartucho? Smart
-// melhorada?). fato: o que daFicha diz dela (nada para os NPCs: só o nome).
+// melhorada? o tipo especial do RED). fato: o que daFicha diz dela (nada para os NPCs: só o nome; a granada do NPC diz o
+// tipo pelo nome, como "Granada de fumaça").
 function comPerfil(arma, armas2077, fato = null) {
   const kit = perfil(armas2077, fato ? fato.nomes : [arma.nome], fato ? fato.rebuild : null, arma.distancia !== false);
+  const tipoMunicao = fato && fato.municao ? fato.municao.tipo || '' : !fato && arma.classe === 'thrownWeapon' ? municaoDe(null, arma.nome).tipo : '';
   return {
     ...arma, kit, excelente: Boolean((fato && fato.excelente) || (kit && kit.excelente)),
-    cartucho: fato && fato.municao ? fato.municao.cartucho : null, smartMelhorada: Boolean(fato && fato.municao && fato.municao.smartMelhorada)
+    cartucho: fato && fato.municao ? fato.municao.cartucho : null, smartMelhorada: Boolean(fato && fato.municao && fato.municao.smartMelhorada),
+    ...(tipoMunicao ? { tipoMunicao } : {})
   };
 }
 

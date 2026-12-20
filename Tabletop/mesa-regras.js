@@ -34,6 +34,22 @@
 // - Arremessar: DEX + Atletismo + 1d10 contra a DV do lança-granadas, até 25 m; a arma branca não ignora metade do SP.
 // - Artes Marciais: o dano pelo BODY, metade do SP, e os movimentos de cada forma. A mesa confere os requisitos "neste
 //   turno" pelo registro do turno (quem acertou o quê, quem desviou, quanto andou).
+//
+// As munições especiais (a wiki, Equipamento → Munição, p. 344–347, system-catalog.js), como o sistema do Foundry 14
+// (foundry-sistema/scripts/regras.mjs e municoes.mjs):
+// - Perfurante: quando o dano passa da armadura, ela perde 2 de SP em vez de 1.
+// - Borracha: sem lesão crítica e sem ablação; não mata: o dano que levaria abaixo de 1 HP deixa o alvo com 1.
+// - Expansiva: a lesão Objeto estranho alojado traz outra lesão (diferente), sem o segundo +5.
+// - Incendiária: o dano que passa da armadura põe fogo: 2 direto no HP no fim de cada turno dele, até uma Ação para
+//   apagar. Não acumula.
+// - Inteligente: exige a Luneta de Mira (Targeting Scope). O tiro único (o mirado também; e o míssil) que errou por 4 ou
+//   menos tenta de novo com 10 + 1d10 contra o mesmo número.
+// - Sem dano (o efeito no lugar): biotoxina (Resistir Tortura/Drogas DV15 ou 3d6 direto no HP), venenosa (DV13 ou 2d6),
+//   sonífera (DV13 ou inconsciente e caído por 1 minuto; dano ou uma Ação de outra pessoa acorda), flashbang (DV15 ou
+//   Olho e Ouvido danificados por 1 minuto, sem o +5), gás lacrimogêneo (só olhos de carne, DV13 ou Olho danificado por
+//   1 minuto), EMP (Cybertecnologia DV15 ou o mestre escolhe 2 eletrônicos que param por 1 minuto) e fumaça (a área de
+//   10 × 10 m por 1 minuto; −4 para agir dentro dela). O empate na DV falha.
+// - 1 minuto são 20 rodadas de 3 segundos: a mesa conta pelas rodadas do combate; fora dele, o mestre encerra.
 'use strict';
 
 const MODOS = {
@@ -61,6 +77,44 @@ const KIT = {
   bonusPower: 10, ricochete: -4, ricocheteComCoprocessador: -2, smart: 1, excelente: 1, coronha: -1, duracaoDaCarga: 20,
   segundaChance: { base: 14, margem: 5 }, redirecionamento: 4, doisCanos: { balas: 2, dano: '4d6' }
 };
+// As munições especiais pelo tipo do catálogo (cat.municao.tipo). semDano: a arma não rola o dano; quem é pego faz o
+// teste (resistir) e sofre o efeito. A Smart melhorada do Mission Kit não está aqui: é do KIT (a segunda chance de 14).
+const RESISTIR_DROGAS = { pericia: 'Resist Torture/Drugs', stat: 'WILL' };
+const MUNICOES = {
+  armorPiercing: { nome: 'Perfurante', ablacao: 2 },
+  rubber: { nome: 'Borracha', ablacao: 0, semLesao: true, naoMata: true },
+  expansive: { nome: 'Expansiva', expansiva: true },
+  incendiary: { nome: 'Incendiária', fogo: true },
+  smart: { nome: 'Inteligente', inteligente: true },
+  biotoxin: { nome: 'Biotoxina', semDano: true, resistir: { ...RESISTIR_DROGAS, dv: 15 }, direto: '3d6' },
+  poison: { nome: 'Venenosa', semDano: true, resistir: { ...RESISTIR_DROGAS, dv: 13 }, direto: '2d6' },
+  sleep: { nome: 'Sonífera', semDano: true, resistir: { ...RESISTIR_DROGAS, dv: 13 }, efeito: 'sono' },
+  flashbang: { nome: 'Flashbang', semDano: true, resistir: { ...RESISTIR_DROGAS, dv: 15 }, efeito: 'flashbang', lesoes: ['Olho danificado', 'Ouvido danificado'] },
+  teargas: { nome: 'Gás lacrimogêneo', semDano: true, resistir: { ...RESISTIR_DROGAS, dv: 13 }, efeito: 'gas', lesoes: ['Olho danificado'], soOlhosDeCarne: true },
+  emp: { nome: 'EMP', semDano: true, resistir: { pericia: 'Cybertech', stat: 'TECH', dv: 15 }, efeito: 'emp' },
+  smoke: { nome: 'Fumaça', semDano: true, fumaca: true }
+};
+const municaoDoTipo = tipo => MUNICOES[tipo] || null;
+// 1 minuto = 20 rodadas de 3 segundos. O fogo: 2 por turno.
+const DURACAO_DO_EFEITO = 20;
+const FOGO_POR_TURNO = 2;
+const INTELIGENTE = { base: 10, margem: 4 };
+// Os efeitos que duram (no token: token.efeitos), com o que cada um faz. O fogo fica à parte (token.fogo): não tem prazo.
+const EFEITOS = {
+  sono: { nome: 'Dormindo', texto: 'Inconsciente e caído por 1 minuto; dano ou uma Ação de outra pessoa acorda (sem levantar).' },
+  flashbang: { nome: 'Flashbang', texto: 'Olho e Ouvido danificados por 1 minuto, sem dano bônus.' },
+  gas: { nome: 'Gás lacrimogêneo', texto: 'Olho danificado por 1 minuto, sem dano bônus.' },
+  emp: { nome: 'EMP', texto: 'O mestre escolhe até 2 cyberwares ou eletrônicos em uso, que param por 1 minuto. Um cybermembro parado fica pendurado.' }
+};
+// O teste de resistência: passou quando supera a DV (o empate falha).
+const resistiu = (total, dv) => Number(total) > Number(dv);
+// A Inteligente: o tiro único (e o mirado) ou o míssil que errou por até 4 tenta de novo.
+const podeRepetirComInteligente = ({ modo, ataque, contra, missil = false }) => (modo === 'tiro' || modo === 'mirado' || (modo === 'explosivo' && missil))
+  && Number.isFinite(contra) && ataque <= contra && ataque >= contra - INTELIGENTE.margem;
+// O prazo de um efeito: a rodada em que acaba (a de agora + 20), ou null fora do combate (o mestre encerra).
+const fimDoEfeito = rodada => (Number.isFinite(rodada) ? rodada + DURACAO_DO_EFEITO : null);
+const efeitoAcabou = (efeito, rodada) => Boolean(efeito && Number.isFinite(efeito.ate) && Number.isFinite(rodada) && rodada >= efeito.ate);
+
 // As lesões que as armas de 2077 causam em quem atira (o nome do livro → o da tabela da wiki).
 const LESOES_DO_KIT = { 'Torn Muscle': 'Músculo rompido', 'Broken Arm': 'Braço quebrado' };
 
@@ -218,18 +272,23 @@ function lerDados(texto) {
 const danoDeBriga = (body, cyberbraco = false) => (body >= 11 ? '4d6' : body >= 7 ? '3d6' : body >= 5 || cyberbraco ? '2d6' : '1d6');
 
 // O dano contra a armadura de um local. dados: os valores rolados; total já com bônus e multiplicador.
-function contaDoDano({ dados, total, sp, local = 'corpo', metadeDoSp = false, autofogo = false }) {
+// municao: a munição especial (MUNICOES): a ablação dela (a perfurante tira 2; a borracha, 0) e a lesão (a borracha não
+// causa).
+function contaDoDano({ dados, total, sp, local = 'corpo', metadeDoSp = false, autofogo = false, municao = null }) {
   const spEfetivo = metadeDoSp ? Math.ceil(sp / 2) : sp;
   const passou = Math.max(0, total - spEfetivo);
   const seis = dados.filter(valor => valor === 6).length;
+  const ablacao = municao && Number.isFinite(municao.ablacao) ? municao.ablacao : 1;
   return {
     total, spEfetivo, passou,
     hp: passou * (local === 'cabeca' ? 2 : 1),
-    ablacao: passou > 0 ? 1 : 0,
+    ablacao: passou > 0 ? ablacao : 0,
     // No autofogo, os dois dados 6; nos outros, dois ou mais 6.
-    lesao: autofogo ? seis >= 2 && dados.length === 2 : seis >= 2
+    lesao: !(municao && municao.semLesao) && (autofogo ? seis >= 2 && dados.length === 2 : seis >= 2)
   };
 }
+// A borracha não mata: com mais de 1 HP, o dano que levaria abaixo de 1 deixa o alvo com 1 (como o Foundry 14).
+const hpDaBorracha = (antes, depois) => (Number(antes) > 1 && depois < 1 ? 1 : depois);
 
 // Death Save: 1d10 + penalidade menor que o BODY; 10 natural falha.
 const sobreviveu = ({ dado, penalidade = 0, body = 0 }) => dado !== 10 && dado + penalidade < body;
@@ -368,6 +427,7 @@ module.exports = {
   classeDaArma, ehCorpoACorpo, ehExplosivo, autofogoDe, modosDaArma, dvPelaDistancia, podeEsquivar, opcoesDeDefesa, escolhaPadrao, acertou,
   multiplicadorDeAutofogo, lerDados, danoDeBriga, contaDoDano, sobreviveu, spDaFicha, descreverAtaque,
   temSegundaChance, balasDoAtaque, formulaDoDano, cargaValida, naFrente,
+  MUNICOES, municaoDoTipo, DURACAO_DO_EFEITO, FOGO_POR_TURNO, INTELIGENTE, EFEITOS, resistiu, podeRepetirComInteligente, fimDoEfeito, efeitoAcabou, hpDaBorracha,
   GOLPES, ehModoCorpo, ARMA_BRANCA, deArremesso, AGARRAO, ALCANCE_ARREMESSO, venceuResistido, danoDoAgarrao, vezesEstrangulando, escudoBloqueia, DUAS_MAOS, maosDaArma,
   FORMAS, formaDaPericia, ehArtesMarciais, LESOES_DOS_GOLPES, ALCANCE_DA_VOADORA, ANDOU_DA_VOADORA, SP_DA_QUEBRA, MOVIMENTOS, movimentosDisponiveis, passouNoMovimento,
   requisitoDoMovimento

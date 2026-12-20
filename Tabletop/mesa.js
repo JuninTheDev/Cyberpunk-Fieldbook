@@ -2507,7 +2507,10 @@
     if (token.estado) partes.push(`<div class="estado ${woundClass(token.estado)}">${esc(token.estado)}${token.estado === 'Gravemente Ferido' ? ' · −2 em tudo' : token.estado === 'Mortalmente Ferido' ? ' · −4 em tudo, Death Save no turno' : ''}</div>`);
     const estados = [token.morto ? '<span class="tag falha">Morto</span>' : '', token.suprimido ? '<span class="tag lesao">Suprimido</span>' : '',
       token.inconsciente ? '<span class="tag falha" title="Não age nem esquiva.">Inconsciente</span>' : '', token.caido ? '<span class="tag lesao" title="Levante-se (uma Ação) antes de andar.">Caído</span>' : '',
-      token.agarrao ? `<span class="tag lesao" title="−2 em todas as ações para os dois.">${esc(textoDoAgarrao(token))}</span>` : ''].filter(Boolean);
+      token.agarrao ? `<span class="tag lesao" title="−2 em todas as ações para os dois.">${esc(textoDoAgarrao(token))}</span>` : '',
+      token.fogo ? `<span class="tag falha" title="${esc(EFEITOS_DA_MUNICAO.fogo.texto)}">Em chamas</span>` : '',
+      ...(token.efeitos || []).map(efeito => { const dele = EFEITOS_DA_MUNICAO[efeito.id] || { nome: efeito.id, texto: '' };
+        return `<span class="tag lesao" title="${esc(dele.texto)}">${esc(dele.nome)}${efeito.ate ? ` · até a rodada ${efeito.ate}` : ''}</span>`; })].filter(Boolean);
     if (estados.length) partes.push(`<div>${estados.join('')}</div>`);
     if (ganchos.cartao) partes.push(ganchos.cartao(token));
     if (gm() || token.meu) partes.push(htmlDaFichaDeCombate(token));
@@ -2518,6 +2521,13 @@
     const acesa = Boolean(token.luz && (token.luz.claro || token.luz.penumbra));
     if (gm() || token.meu) acoes.push(`<button class="botao vazado pequeno" type="button" data-cartao="lanterna">${acesa ? 'Apagar a luz' : 'Acender a lanterna'}</button>`);
     if ((gm() || token.meu) && token.hp && token.hp.atual < 1 && !token.morto) acoes.push('<button class="botao pequeno perigo" type="button" data-cartao="deathsave">Death Save</button>');
+    // As munições: apagar o fogo (uma Ação de quem queima), acordar quem dorme (a Ação de outra pessoa) e, o mestre,
+    // encerrar os outros efeitos.
+    if (token.fogo && (gm() || token.meu)) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="apagar-fogo" title="Apagar o fogo: gasta uma Ação de quem queima.">Apagar o fogo</button>');
+    const efeitos = token.efeitos || [];
+    const outroMeu = [...S.tokens.values()].some(item => item.meu && item.id !== token.id);
+    if (efeitos.some(efeito => efeito.id === 'sono') && (gm() || outroMeu)) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="acordar" title="Acordar: uma Ação de outra pessoa; continua caído.">Acordar</button>');
+    if (gm()) for (const efeito of efeitos.filter(item => item.id !== 'sono')) acoes.push(`<button class="botao vazado pequeno" type="button" data-cartao="encerrar" data-efeito="${esc(efeito.id)}">Encerrar ${esc((EFEITOS_DA_MUNICAO[efeito.id] || { nome: efeito.id }).nome)}</button>`);
     const mais = [];
     if (gm()) {
       acoes.push(`<button class="botao vazado pequeno" type="button" data-cartao="esconder">${token.escondido ? 'Mostrar' : 'Esconder'}</button>`);
@@ -3090,6 +3100,9 @@
     if (tipo === 'descer') op('veiculo.descer', { token: acao.dataset.ocupante || token.id }).catch(() => {});
     if (tipo === 'motorista') op('veiculo.motorista', { token: acao.dataset.ocupante || token.id }).catch(() => {});
     if (tipo === 'estabilizar') op('estabilizar', { token: token.id }).catch(() => {});
+    if (tipo === 'apagar-fogo') op('efeito.encerrar', { token: token.id, efeito: 'fogo' }).catch(() => {});
+    if (tipo === 'acordar') op('efeito.encerrar', { token: token.id, efeito: 'sono' }).catch(() => {});
+    if (tipo === 'encerrar') op('efeito.encerrar', { token: token.id, efeito: acao.dataset.efeito }).catch(() => {});
     if (tipo === 'suprimido') op('token.estado', { token: token.id, suprimido: false }).catch(() => {});
     if (tipo === 'morto') op('token.estado', { token: token.id, morto: !token.morto }).catch(() => {});
     if (tipo === 'dano') {
@@ -3577,8 +3590,26 @@
     return termos.join(' ');
   }
   const tagsDoCritico = r => [r.critico === 'sucesso' ? '<span class="tag sucesso">Sucesso crítico</span>' : '', r.critico === 'falha' ? '<span class="tag falha">Falha crítica</span>' : ''].filter(Boolean);
+  const EFEITOS_DA_MUNICAO = {
+    fogo: { nome: 'Em chamas', texto: '2 direto no HP no fim de cada turno dele, até uma Ação para apagar.' },
+    sono: { nome: 'Dormindo', texto: 'Inconsciente e caído por 1 minuto; dano ou uma Ação de outra pessoa acorda (sem levantar).' },
+    flashbang: { nome: 'Flashbang', texto: 'Olho e Ouvido danificados por 1 minuto, sem dano bônus.' },
+    gas: { nome: 'Gás lacrimogêneo', texto: 'Olho danificado por 1 minuto, sem dano bônus.' },
+    emp: { nome: 'EMP', texto: 'O mestre escolhe até 2 cyberwares ou eletrônicos em uso, que param por 1 minuto. Um cybermembro parado fica pendurado.' }
+  };
   const botaoDesfazer = entrada => (entrada.podeDesfazer ? `<div><button class="link" type="button" data-desfazer="${esc(entrada.id)}">desfazer</button></div>` : '');
-  const lesoesHtml = lesoes => (lesoes || []).map(lesao => `<div class="reg-lesao"><b>${esc(lesao.nome)}</b> (+5 direto): ${esc(lesao.efeito)}</div>`).join('');
+  const lesoesHtml = lesoes => (lesoes || []).map(lesao => `<div class="reg-lesao"><b>${esc(lesao.nome)}</b> (${lesao.expansiva ? 'da expansiva, sem o +5' : '+5 direto'}): ${esc(lesao.efeito)}</div>`).join('');
+  // As munições especiais no cartão (mesa-combate.js): a segunda chance de cada uma, o teste e o efeito de quem foi pego.
+  const nomeDaSegunda = rolagem => (rolagem.partes && rolagem.partes[0] && rolagem.partes[0].rotulo) || 'Smart melhorada';
+  const tagsDaMunicao = d => (d ? [d.fogo ? ' <span class="tag falha">Pegou fogo</span>' : '', d.acordou ? ' <span class="tag secreta">Acordou</span>' : ''].join('') : '');
+  function textoDoEfeito(e) {
+    if (e.imune) return `${esc(e.municao)}: ${esc(e.imune)} Não pega.`;
+    const teste = e.teste ? `${esc(e.municao)}: ${e.teste.total} contra DV ${e.teste.dv} → ${e.teste.passou ? '<span class="tag sucesso">Resistiu</span>' : '<span class="tag falha">Falhou</span>'}` : esc(e.municao);
+    const direto = e.direto ? ` <b>−${e.direto.total} HP</b> direto${e.direto.hp && e.direto.hp.antes !== null && e.direto.hp.antes !== undefined ? ` (${e.direto.hp.antes} → ${e.direto.hp.depois})` : ''}` : '';
+    const dele = e.efeito && EFEITOS_DA_MUNICAO[e.efeito.id];
+    const efeito = dele ? ` <span class="tag lesao">${esc(dele.nome)}</span> ${esc(dele.texto)}${e.efeito.ate ? ` Até a rodada ${e.efeito.ate}.` : ' O mestre encerra.'}` : '';
+    return `${teste}${direto}${efeito}${e.acordou ? ' <span class="tag secreta">Acordou</span>' : ''}`;
+  }
   // O dano de um alvo: "13 − SP 7 (cabeça ×2) → −17 HP (35 → 18) · SP cabeça 7 → 6". Sem o HP de NPC para os jogadores.
   function contaDoDano(d, multiplicador) {
     if (!d) return '';
@@ -3595,14 +3626,14 @@
     else if (entrada.cancelado) linhas.push('<div class="reg-alvo">Cancelado: o servidor reiniciou no meio.</div>');
     else {
       for (const nota of a.notas || []) linhas.push(`<div class="reg-nota">${esc(nota)}</div>`);
-      if (a.segunda) linhas.push(`<div class="reg-alvo">Segunda chance da munição Smart melhorada: <b>${a.segunda.total}</b> contra DV ${a.dv}.</div>`);
+      if (a.segunda) linhas.push(`<div class="reg-alvo">Segunda chance (${esc(nomeDaSegunda(a.segunda))}): <b>${a.segunda.total}</b> contra DV ${a.dv}.</div>`);
       if (a.errou) linhas.push(a.modo === 'cartucho' ? `<div class="reg-alvo">Errou o cartucho (DV ${a.dv}).</div>` : `<div class="reg-alvo">Errou${a.dv === null ? ' (fora do alcance)' : ` (DV ${a.dv})`}: o mestre decide onde caiu.</div>`);
       for (const alvo of a.alvos || []) {
         let defesa;
         if (alvo.escolha === 'esquivar') defesa = `esquivou com ${alvo.defesa ? alvo.defesa.total : '?'}`;
         else if (alvo.escolha === 'concentrar') defesa = `${alvo.defesa ? alvo.defesa.total : '?'} na Concentração`;
         else defesa = alvo.dv === null || alvo.dv === undefined ? (['tiro', 'mirado', 'ricochete', 'autofogo'].includes(a.modo) ? 'fora do alcance' : 'aguentou') : `aguentou (DV ${alvo.dv})`;
-        if (alvo.segundaChance) defesa += `; segunda chance (Smart melhorada) ${alvo.segundaChance.total}`;
+        if (alvo.segundaChance) defesa += `; segunda chance (${esc(nomeDaSegunda(alvo.segundaChance))}) ${alvo.segundaChance.total}`;
         if (alvo.redirecionado) defesa = `as balas Smart mudaram de alvo; ${defesa}`;
         // O escudo humano (M9b): o agarrado recebe no lugar de quem o segura; morto, o corpo segura o dano até quebrar.
         if (alvo.escudoDe) defesa = `escudo humano de ${esc(alvo.escudoDe)}, não esquiva; ${defesa}`;
@@ -3611,7 +3642,9 @@
         if (a.modo === 'supressivo') linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: ${defesa} → ${alvo.acertou ? '<span class="tag lesao">Suprimido</span>' : 'resistiu'}</div>`);
         else if (!alvo.acertou) linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: ${defesa} → errou</div>`);
         else if (alvo.atrasDoCorpo && alvo.escudo) linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: atrás do corpo de ${esc(alvo.atrasDoCorpo)} → o escudo segurou ${alvo.escudo.total} (HP ${alvo.escudo.antes} → ${alvo.escudo.depois})${alvo.escudo.quebrou ? '; quebrou, e o agarrão acabou (o resto do dano se perde)' : ''}</div>`);
-        else linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: ${defesa} → pegou. ${contaDoDano(alvo.dano, alvo.multiplicador)}${caiu}</div>${lesoesHtml(alvo.dano && alvo.dano.lesoes)}`);
+        else if (alvo.efeito) linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: ${defesa} → pegou. ${textoDoEfeito(alvo.efeito)}</div>`);
+        else if (a.municao === 'Fumaça') linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: na fumaça.</div>`);
+        else linhas.push(`<div class="reg-alvo"><b>${esc(alvo.nome)}</b>: ${defesa} → pegou. ${contaDoDano(alvo.dano, alvo.multiplicador)}${tagsDaMunicao(alvo.dano)}${caiu}</div>${lesoesHtml(alvo.dano && alvo.dano.lesoes)}`);
       }
     }
     const tags = r.partes ? tagsDoCritico(r) : [];
