@@ -17,6 +17,9 @@
 // - As Fichas como os Atores do Foundry: a lista enxuta (os personagens, o Elenco e os NPCs do mestre em pastas; os do
 //   livro e o token livre na janela Criar NPC), o ⊕ e o arrastar para o mapa põem o token, o Usar copia com o nome do
 //   livro, o botão direito e o toque longo abrem o menu da linha e o Trazer o grupo põe quem falta, um por quadrado.
+// - A Cena como as Cenas do Foundry: os cartões com a miniatura (sem os formulários na aba), o Criar cena numa janela curta
+//   (o nome e o fundo: um mapa ou sem mapa), o Configurar em cinco abas que segue a cena vista, e o botão direito no
+//   cartão com Ver, Abrir para os jogadores, Configurar, Fixar e Apagar.
 // Servidor próprio (modo hospedado), pasta de dados só deste cenário; o mestre em localhost, a Ana em 127.0.0.1.
 const fs = require('fs');
 const os = require('os');
@@ -560,6 +563,95 @@ module.exports = async ({ edge, r }) => {
         && usou && abriuDaLista && pos && arrastouLivro && arrastouKai && ocupado && trouxe && lugar.perto && lugar.sozinha && lugar.vezes === 3
         && ['Abrir a ficha', 'Editar', 'Duplicar', 'Mover para a pasta', 'Apagar a ficha'].every(nome => menuDoNpc.includes(nome)) && duplicou && toque && semFicha;
       return [ok, `lista ${JSON.stringify(lista)} · janela ${JSON.stringify(janela)} · menu ${JSON.stringify(menuDoNpc)} · usou ${usou} · abriu da lista ${abriuDaLista} · ⊕ ${pos} · arrastou o do livro ${arrastouLivro} e o Kai ${arrastouKai} · trouxe ${trouxe} ${JSON.stringify(lugar)} · duplicou ${duplicou} · toque ${toque} sem ficha ${semFicha}`];
+    });
+
+    // ---------------- 12. A aba Cena como as Cenas do Foundry ----------------
+    await r.passo('a Cena como as Cenas do Foundry: os cartões de 100 px (sem o formulário de cena nova nem o da cena aberta), o Criar cena numa janela curta (o nome e o fundo, mapa ou sem mapa), o Configurar em cinco abas que segue a cena vista, e o botão direito com Ver, Abrir para os jogadores, Configurar, Fixar e Apagar', async () => {
+      const doPainel = `(() => { const p = document.querySelector('#cena-painel'); return { formulario: !!p.querySelector('#nova-nome, #cena-nome-campo, #grade-tamanho, #nevoa-ligada, #luz-global'), cartoes: p.querySelectorAll('[data-cena-linha]').length, cenas: Mesa.S.cenas.length,
+        alturas: [...p.querySelectorAll('[data-cena-linha]')].map(li => Math.round(li.getBoundingClientRect().height)), vendo: [...p.querySelectorAll('.cena-cartao.vendo')].map(li => li.dataset.cenaLinha), selos: [...p.querySelectorAll('.cena-cartao .cena-selo')].map(s => s.closest('li').dataset.cenaLinha),
+        abrir: [...p.querySelectorAll('[data-cena-ativar]')].map(b => b.dataset.cenaAtivar), arrastaveis: p.querySelectorAll('[data-cena-linha][draggable="true"]').length }; })()`;
+      await edge.evaluate(`(() => { window.__confirmar = window.confirm; window.confirm = () => true; Mesa.abrirAba('cena'); return true; })()`);
+      await ate(edge, `!!document.querySelector('#cena-painel [data-cena-criar]') && !!document.querySelector('#cena-painel [data-cena-linha]')`);
+      const antes = await edge.evaluate(doPainel);
+      // O Criar cena: a janela curta; sem o arquivo, o mapa não passa; o Sem mapa troca os campos e cria do tamanho pedido.
+      const daCriar = '.janela[data-chave="criar-cena"]';
+      await clicar(edge, '#cena-painel [data-cena-criar]');
+      await ate(edge, `!!document.querySelector('${daCriar} #nova-nome')`);
+      const visivel = seletor => `(el => !!el && !el.closest('[hidden]') && el.getBoundingClientRect().width > 0)(document.querySelector(${js(seletor)}))`;
+      const comMapa = await edge.evaluate(`[${visivel('#nova-mapa')}, ${visivel('#nova-largura')}, document.activeElement && document.activeElement.id]`);
+      await clicar(edge, `${daCriar} [data-nova-cena]`);
+      const semArquivo = await ate(edge, `/Escolha o arquivo do mapa/.test([...document.querySelectorAll('#avisos .aviso')].map(item => item.textContent).join(' '))`, 3000) && await edge.evaluate(`Mesa.S.cenas.length === ${antes.cenas} && !!document.querySelector('${daCriar}')`);
+      await edge.evaluate(`(() => { document.querySelector('${daCriar} input[name="nova-fundo"][value="vazio"]').click(); const por = (id, valor) => { document.getElementById(id).value = valor; }; por('nova-nome', 'O galpão'); por('nova-largura', '12'); por('nova-altura', '8'); return true; })()`);
+      const semMapa = await edge.evaluate(`[${visivel('#nova-mapa')}, ${visivel('#nova-largura')}, ${visivel('#nova-altura')}]`);
+      await edge.shot('criar-cena');
+      await clicar(edge, `${daCriar} [data-nova-cena]`);
+      const criou = await ate(edge, `Mesa.S.cena && Mesa.S.cena.nome === 'O galpão' && Mesa.S.cena.largura === 1200 && Mesa.S.cena.altura === 800 && !document.querySelector('${daCriar}')`);
+      const galpao = await edge.evaluate(`(Mesa.S.cenas.find(item => item.nome === 'O galpão') || {}).id`);
+      await ate(edge, `document.querySelectorAll('#cena-painel [data-cena-linha]').length === ${antes.cenas + 1}`);
+      const depois = await edge.evaluate(doPainel);
+      await edge.shot('cenas-foundry');
+      // A busca esconde os cartões que não batem (sem acento e sem maiúscula).
+      const buscar = texto => edge.evaluate(`(() => { const campo = document.querySelector('#cena-busca'); campo.value = ${js(texto)}; campo.dispatchEvent(new Event('input', { bubbles: true })); return [...document.querySelectorAll('#cena-painel [data-cena-linha]')].filter(li => !li.hidden).map(li => li.dataset.cenaLinha).join(); })()`);
+      const busca = [await buscar('GALPAO'), await buscar('beco'), await buscar('')];
+      // O clique no cartão da cena vista abre o Configurar: cinco abas, uma página de cada vez, o Salvar só no Básico e na Grade.
+      const daConfig = '.janela[data-chave="cena-config"]';
+      await clicar(edge, `#cena-painel [data-cena-linha="${galpao}"] .cena-ver`);
+      await ate(edge, `!!document.querySelector('${daConfig} [data-config-aba]')`);
+      const estadoDaConfig = `(() => { const j = document.querySelector('${daConfig}'); if (!j) return null; return { titulo: j.querySelector('.janela-titulo').textContent, abas: [...j.querySelectorAll('[data-config-aba]')].map(b => b.textContent + (b.getAttribute('aria-selected') === 'true' ? '*' : '')).join(','),
+        paginas: [...j.querySelectorAll('[data-config-pagina]')].filter(p => !p.hidden).map(p => p.dataset.configPagina).join(','), rodape: !j.querySelector('.config-rodape').hidden, nome: (j.querySelector('#cena-nome-campo') || {}).value, tamanho: (j.querySelector('#grade-tamanho') || {}).value,
+        nevoa: (j.querySelector('#nevoa-ligada') || {}).checked, revelar: !(j.querySelector('[data-nevoa="tudo"]') || { disabled: true }).disabled }; })()`;
+      const basico = await edge.evaluate(estadoDaConfig);
+      await clicar(edge, `${daConfig} [data-config-aba="grade"]`);
+      await edge.evaluate(`(() => { const campo = document.querySelector('${daConfig} #grade-tamanho'); campo.focus(); campo.value = '50'; campo.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      const previa = await edge.evaluate(`Mesa.S.previaGrade && Mesa.S.previaGrade.tamanho`);
+      await edge.shot('cena-config');
+      await clicar(edge, `${daConfig} [data-salvar-cena]`);
+      const salvou = await ate(edge, `Mesa.S.cena.grade.tamanho === 50 && !Mesa.S.previaGrade`);
+      const naGrade = await edge.evaluate(estadoDaConfig);
+      await clicar(edge, `${daConfig} [data-config-aba="nevoa"]`);
+      const naNevoa = await edge.evaluate(estadoDaConfig);
+      await edge.evaluate(`(() => { const caixa = document.querySelector('${daConfig} #nevoa-ligada'); caixa.focus(); caixa.click(); return true; })()`);
+      const nevoou = await ate(edge, `Mesa.S.cena.nevoa.ativa && ${estadoDaConfig}.revelar`);
+      // Ver a outra cena pelo cartão: a janela segue a cena vista (o título, o nome, a névoa dela), na mesma aba.
+      await clicar(edge, `#cena-painel [data-cena-ver="${cena}"]`);
+      const seguiu = await ate(edge, `Mesa.S.cena.id === ${js(cena)} && ${estadoDaConfig}.titulo === 'Configurar: O beco' && ${estadoDaConfig}.nome === 'O beco' && ${estadoDaConfig}.nevoa === false && ${estadoDaConfig}.abas.includes('Névoa*')`);
+      // O botão direito (o mouse de verdade) no cartão do galpão, que não está sendo visto.
+      const doMenu = `[...document.querySelectorAll('.menu-token:not([hidden]) [data-linha]')].map(b => (b.querySelector('span') || b).textContent.trim())`;
+      const noMenu = async nome => { await ate(edge, `${doMenu}.includes(${js(nome)})`, 3000); return edge.evaluate(`(() => { const b = [...document.querySelectorAll('.menu-token:not([hidden]) [data-linha]')].find(item => (item.querySelector('span') || item).textContent.trim() === ${js(nome)}); if (b) b.click(); return !!b; })()`); };
+      const direito = async id => {
+        const ponto = await edge.evaluate(`(() => { const el = document.querySelector('#cena-painel [data-cena-linha="${id}"]'); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+        await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: ponto.x, y: ponto.y });
+        await edge.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: ponto.x, y: ponto.y, button: 'right', buttons: 2, clickCount: 1 });
+        await edge.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: ponto.x, y: ponto.y, button: 'right', buttons: 0, clickCount: 1 });
+        await ate(edge, `${doMenu}.length > 0`, 3000);
+        return edge.evaluate(doMenu);
+      };
+      await edge.evaluate(`Mesa.janelas.fechar('cena-config')`);
+      const menuDoGalpao = await direito(galpao);
+      await edge.shot('cena-menu');
+      await noMenu('Configurar');
+      const configurou = await ate(edge, `Mesa.S.cena.id === ${js(galpao)} && ${estadoDaConfig}.titulo === 'Configurar: O galpão' && ${estadoDaConfig}.tamanho === '50'`);
+      const menuVendo = await direito(galpao);
+      await noMenu('Fixar no alto da tela');
+      const fixou = await ate(edge, `(Mesa.S.cenas.find(item => item.id === ${js(galpao)}) || {}).fixada && !!document.querySelector('#barra-cenas [data-cena="${galpao}"]')`);
+      await direito(galpao);
+      await noMenu('Abrir para os jogadores');
+      const abriu = await ate(edge, `Mesa.S.cenaAtiva === ${js(galpao)} && !!document.querySelector('#cena-painel [data-cena-linha="${galpao}"] .cena-selo')`) && await ate(edgeAna, `Mesa.S.cena && Mesa.S.cena.id === ${js(galpao)}`);
+      await op('cena.ativar', { cena });
+      await ate(edge, `Mesa.S.cenaAtiva === ${js(cena)} && Mesa.S.cena.id === ${js(cena)}`);
+      await ate(edgeAna, `Mesa.S.cena && Mesa.S.cena.id === ${js(cena)}`);
+      await direito(galpao);
+      await noMenu('Apagar a cena');
+      const apagou = await ate(edge, `!Mesa.S.cenas.some(item => item.id === ${js(galpao)}) && !document.querySelector('#cena-painel [data-cena-linha="${galpao}"]')`);
+      await edge.evaluate(`(() => { window.confirm = window.__confirmar; Mesa.janelas.fechar('cena-config'); return true; })()`);
+      const ok = !antes.formulario && antes.cartoes === antes.cenas && antes.vendo.join() === cena && antes.selos.join() === cena && !antes.abrir.length
+        && comMapa[0] && !comMapa[1] && comMapa[2] === 'nova-nome' && semArquivo && !semMapa[0] && semMapa[1] && semMapa[2] && criou && Boolean(galpao)
+        && depois.cartoes === 2 && depois.arrastaveis === 2 && busca.join('|') === `${galpao}|${cena}|${cena},${galpao}` && depois.alturas.every(h => h >= 98 && h <= 104) && depois.vendo.join() === galpao && depois.selos.join() === cena && depois.abrir.join() === galpao
+        && basico && basico.titulo === 'Configurar: O galpão' && basico.abas === 'Básico*,Grade,Luz e visão,Névoa,Som' && basico.paginas === 'basico' && basico.rodape && basico.nome === 'O galpão'
+        && previa === 50 && salvou && naGrade.paginas === 'grade' && naGrade.tamanho === '50' && naGrade.rodape && naNevoa.paginas === 'nevoa' && !naNevoa.rodape && !naNevoa.revelar && nevoou && seguiu
+        && ['Ver a cena (só você)', 'Abrir para os jogadores', 'Configurar', 'Fixar no alto da tela', 'Apagar a cena'].every(nome => menuDoGalpao.includes(nome)) && configurou && !menuVendo.includes('Ver a cena (só você)')
+        && fixou && abriu && apagou;
+      return [ok, `antes ${JSON.stringify(antes)} · criar ${JSON.stringify(comMapa)} sem arquivo ${semArquivo} sem mapa ${JSON.stringify(semMapa)} criou ${criou} · depois ${JSON.stringify(depois)} · busca ${busca.join('|')} · config ${JSON.stringify(basico)} prévia ${previa} salvou ${salvou} ${JSON.stringify(naGrade)} névoa ${JSON.stringify(naNevoa)} ${nevoou} seguiu ${seguiu} · menu ${JSON.stringify(menuDoGalpao)} configurou ${configurou} vendo ${JSON.stringify(menuVendo)} · fixou ${fixou} abriu ${abriu} apagou ${apagou}`];
     });
   } finally {
     if (edgeAna) await edgeAna.fechar();

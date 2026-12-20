@@ -1,7 +1,7 @@
 // A onda 4 da rodada 2 do visual da mesa (2026-12-19): Copiar para ▸ outra campanha. O mestre com duas abas no mesmo Edge,
 // a Morana e a Fundição 9.
-// - Na lista de Cenas da Morana, cada cena tem o "Copiar para ▸" com a outra campanha (só ela); escolher copia a cena, o
-//   aviso diz o que ficou (o personagem da Ana), e a aba da Fundição 9 recebe a cena nova na hora.
+// - Na aba Cena da Morana, o botão direito no cartão da cena tem o "Copiar para" com a outra campanha (só ela); escolher
+//   copia a cena, o aviso diz o que ficou (o personagem da Ana), e a aba da Fundição 9 recebe a cena nova na hora.
 // - A cópia na Fundição 9 vem sem o personagem, com o capanga de HP cheio e o mapa que abre lá.
 // - Na ficha de NPC do mestre, o mesmo "Copiar para ▸": a ficha (a Kiri, que não está em cena) chega na outra aba, com a
 //   imagem.
@@ -118,20 +118,26 @@ module.exports = async ({ r }) => {
     const vivaB = await aoVivo(abaB);
 
     // ---------------- 1. A cena ----------------
-    await r.passo('na lista de Cenas, "Copiar para ▸" leva a cena para a Fundição 9: o aviso diz que a Vex ficou, e a outra aba recebe a cena na hora', async () => {
+    await r.passo('no botão direito do cartão da cena, "Copiar para" leva a cena para a Fundição 9: o aviso diz que a Vex ficou, e a outra aba recebe a cena na hora', async () => {
       if (!vivaA || !vivaB) return [false, `ao vivo: Morana ${vivaA}, Fundição 9 ${vivaB}`];
       await abaA.evaluate(`(() => { document.querySelector('.abas [data-aba="cena"]')?.click(); return true; })()`);
-      await ate(abaA, `!!document.querySelector('#cena-painel select[data-cena-copiar]')`);
-      const opcoes = await abaA.evaluate(`[...document.querySelector('#cena-painel select[data-cena-copiar]').options].map(item => item.textContent)`);
+      await ate(abaA, `!!document.querySelector('#cena-painel [data-cena-linha]')`);
+      const doMenu = `[...document.querySelectorAll('.menu-token:not([hidden]) [data-linha]')].map(b => (b.querySelector('span') || b).textContent.trim())`;
+      const noMenu = nome => abaA.evaluate(`(() => { const b = [...document.querySelectorAll('.menu-token:not([hidden]) [data-linha]')].find(item => (item.querySelector('span') || item).textContent.trim() === ${js(nome)}); if (b) b.click(); return !!b; })()`);
+      await abaA.evaluate(`(() => { const li = document.querySelector('#cena-painel [data-cena-linha]'); const caixa = li.getBoundingClientRect(); li.querySelector('.cena-ver').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: caixa.left + 60, clientY: caixa.top + 40 })); return true; })()`);
+      await ate(abaA, `${doMenu}.includes('Copiar para')`, 3000);
+      await noMenu('Copiar para');
+      await ate(abaA, `${doMenu}.includes('Fundição 9')`, 3000);
+      const opcoes = await abaA.evaluate(doMenu);
       await abaA.shot('cenas-copiar-para');
       const antes = await abaB.evaluate('Mesa.S.cenas.length');
-      await escolher(abaA, '#cena-painel select[data-cena-copiar]', f9);
+      await noMenu('Fundição 9');
       const avisou = await ate(abaA, `/"O beco" copiada para Fundição 9\\. Ficaram aqui: 1 personagem de jogador\\./.test([...document.querySelectorAll('#avisos .aviso')].map(item => item.textContent).join(' '))`);
       const chegou = await ate(abaB, `Mesa.S.cenas.length === ${antes + 1} && Mesa.S.cenas.some(item => item.nome === 'O beco')`);
-      const voltou = await abaA.evaluate(`document.querySelector('#cena-painel select[data-cena-copiar]').value`);
+      const fechou = await ate(abaA, `!document.querySelector('.menu-token:not([hidden])')`, 3000);
       await abaA.shot('cena-copiada');
-      const ok = opcoes.join(',') === 'Copiar para ▸,Fundição 9' && avisou && chegou && voltou === '';
-      return [ok, `aviso "${await avisos(abaA)}" · opções ${opcoes.join(',')} · chegou ${chegou} · o campo volta a "${voltou}"`];
+      const ok = opcoes.join(',') === 'Fundição 9' && avisou && chegou && fechou;
+      return [ok, `aviso "${await avisos(abaA)}" · opções ${opcoes.join(',')} · chegou ${chegou} · o menu fechou ${fechou}`];
     });
 
     await r.passo('a cópia na Fundição 9 vem sem a Vex, com o capanga de HP cheio, o Sato e o mapa que abre lá', async () => {

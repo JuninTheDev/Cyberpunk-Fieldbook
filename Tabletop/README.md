@@ -98,18 +98,18 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
 
 **Mestre**
 
-- **Cenas** (aba Cena): crie a cena com um mapa (imagem PNG, JPEG ou WebP, ou vídeo WebM ou MP4) ou só com a grade.
+- **Cenas** (aba Cena): **Criar cena** abre uma janela com o nome e o fundo: um mapa (imagem PNG, JPEG ou WebP, ou vídeo WebM ou MP4) ou só a grade. **Configurar** abre a da cena que você vê, em abas: Básico, Grade, Luz e visão, Névoa e Som.
   - **Grade:** quadrada ou sem grade (sem grade, a régua mede em linha reta e o token não encaixa).
   - **Unidade:** "m" nas cenas da mesa, "bit" nas arquiteturas da NET.
-  - **Ajuste:** olhando o mapa; a grade fica amarela até você salvar.
-  - **Ver** olha uma cena sem levar os jogadores. **Abrir** leva todos para ela.
+  - **Ajuste** (Configurar → Grade): olhando o mapa; a grade fica amarela até você salvar.
+  - **O cartão da cena:** o clique olha a cena sem levar os jogadores; o ▶ leva todos para ela. Configurar, Fixar no alto da tela, Copiar para ▸ e Apagar ficam no botão direito do cartão (no toque, segure o dedo).
   - **Cena importada do Foundry:** vem com os tiles (o tile escondido só o mestre vê, pela metade) e com as paredes, as portas, as luzes e a luz da cena.
 - **Paredes** (ferramenta W): arraste para desenhar parede, porta, porta secreta ou janela (vê, não passa). A ponta gruda na grade e nas outras paredes; Shift solta.
   - Clique numa parede para trocar o tipo ou apagar (Delete).
-  - **Visão pelas paredes** (aba Cena): cada jogador vê só o que os tokens dele veem. **Esquecer o explorado** apaga a penumbra de todos. O explorado de cada jogador fica no servidor: aparece igual em outro aparelho.
+  - **Visão pelas paredes** (Configurar → Luz e visão): cada jogador vê só o que os tokens dele veem. **Esquecer o explorado** apaga a penumbra de todos. O explorado de cada jogador fica no servidor: aparece igual em outro aparelho.
   - **Ver como** (o olho na barra, ou a tecla O): o mapa aparece com os olhos do token escolhido (a visão, a névoa e o que a pessoa dele já explorou). De novo, volta a ver tudo.
 - **Portas:** clique no ícone abre e fecha; com Shift, tranca. A porta secreta só você vê.
-- **Luz** (aba Cena): **Luz global** deixa a cena toda clara. Sem ela, cada token vê o alcance da visão dele (30 m, se você não mudar) e o que as luzes iluminam. **Escuridão** escurece a tela de todos; as luzes abrem clareiras.
+- **Luz** (Configurar → Luz e visão): **Luz global** deixa a cena toda clara. Sem ela, cada token vê o alcance da visão dele (30 m, se você não mudar) e o que as luzes iluminam. **Escuridão** escurece a tela de todos; as luzes abrem clareiras.
   - **Luzes** (ferramenta L): clique no mapa para pôr uma, com a luz clara, a penumbra (em metros) e a cor; clique numa para escolher, arraste para mover, Delete apaga. A escondida só você vê. O ângulo faz o cone (a direção 0 aponta para baixo e gira no sentido do relógio), e a luz pode tremular, pulsar ou falhar como neon.
 - **Veículos:** a ficha de NPC do tipo Veículo (a moto do Foundry já vem assim) entra na cena com o SDP no lugar do HP, os assentos e 2 quadrados.
   - **Embarcar:** arraste o seu token para cima do veículo (ou **Entrar** no cartão, a até 2 quadrados). Cabe o número de assentos; o mestre embarca de qualquer lugar.
@@ -148,7 +148,7 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
 - **Tiles** (ferramenta T): **Pôr um tile** envia a imagem ou o vídeo para o meio da tela.
   - Clique para escolher e arraste para mover; o quadrado amarelo no canto muda o tamanho. A grade encaixa; Shift solta.
   - Na barra: transparência, girar, esconder dos jogadores, para a frente ou para trás, e apagar (Delete).
-- **Margem** (aba Cena, em quadrados): a faixa em volta do mapa onde o token pode esperar, fora dele. A das cenas do Foundry vem junto.
+- **Margem** (Configurar → Básico, em quadrados): a faixa em volta do mapa onde o token pode esperar, fora dele. A das cenas do Foundry vem junto.
 - **Em jogo e a loja da campanha:** pôr o token de um personagem numa cena põe ele em jogo.
   - A criação trava para o jogador, como depois da importação no Foundry.
   - As compras viram pedidos na Loja da wiki. Você aprova lá (Personagens → Loja), e a wiki entrega na hora: confere o dinheiro, desconta, registra no extrato e põe os itens na ficha e no token (em até 4 segundos), com a arma carregada.
@@ -175,7 +175,7 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - Também há o token livre: um drone, um carro, uma porta.
 - **Cartão do token** (aba Token): mexa no HP (−5, −1, +1, +5 ou o número), esconda ou mostre, veja as armas do NPC, escreva uma nota (só sua), **Atualizar da ficha** e tire da cena.
   - **Aparência:** nome, tamanho (1 × 1 a 4 × 4), cor, imagem, alcance da visão, se enxerga no escuro (o que está no alcance aparece claro, em tom frio) e a luz que o token leva. O personagem usa o retrato da ficha.
-- **Névoa** (ferramenta N): pinte para revelar; com Alt, cobre. Revelar tudo e Cobrir tudo ficam na aba Cena.
+- **Névoa** (ferramenta N): pinte para revelar; com Alt, cobre. Revelar tudo e Cobrir tudo ficam em Configurar → Névoa.
 - **Combate:** a iniciativa (REF + 1d10) sai para todos os tokens não escondidos.
   - Empates rolam de novo.
   - **Próximo** passa a vez e conta as rodadas. Quem morreu perde a vez; o Mortalmente Ferido faz o Death Save no começo da vez.
@@ -196,11 +196,11 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
     - o volume dela, para todos;
     - **Repetir esta música** (o ambiente, um tema);
     - subir, descer, mover para outra playlist, renomear e apagar.
-  - **Música da cena** (aba Cena): a música, ou a playlist inteira, que toca quando a cena abre. Se ela já está tocando, continua de onde está.
+  - **Música da cena** (Configurar → Som): a música, ou a playlist inteira, que toca quando a cena abre. Se ela já está tocando, continua de onde está.
   - **Quem avança:** a sua página. Quando a música acaba, ela pede a próxima; deixe a mesa aberta enquanto toca.
   - **Quem chega no meio** ouve do mesmo ponto que os outros.
 - **Ping com Shift:** traz a tela de todos para o ponto.
-- **Seu cursor e sua régua** podem ficar só com você (aba Cena → Você).
+- **Seu cursor e sua régua** podem ficar só com você (no pé da aba Cena).
 
 **Jogador**
 
@@ -284,6 +284,7 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
 - **O visual do Foundry:** a ficha da janela é a do sistema do Foundry 14: o retrato, ATOR:// a Role // o Rank, o nome grande, os indicadores (HP, Sorte, Humanidade, Eurodólares, IP, Reputação), as abas com ícone e os painéis. A busca do topo procura nas perícias, no inventário e nas tabelas. O item e o NPC têm o mesmo visual.
   - **A barra lateral:** as abas em quadrados à esquerda do conteúdo (recolhida, na beira da tela), o fundo e os títulos do tema do Foundry, a busca com a lupa, os grupos de NPC como pastas, as listas com o retrato quadrado e o chat com os cartões do sistema.
   - **A aba Fichas** é o diretório de Atores do Foundry: em cima, Criar NPC, Trazer o grupo, a busca e o olho (os NPCs entram escondidos); embaixo, as pastas com uma linha por ficha (o avatar, o nome, o HP e o ⊕). O resto fica no botão direito e na janela Criar NPC.
+  - **A aba Cena** é o diretório de Cenas do Foundry: em cima, Criar cena, Configurar e a busca; embaixo, um cartão de 100 px por cena, com a miniatura. O clique vê a cena, o ▶ abre para os jogadores, e o resto fica no botão direito do cartão.
   - **O HUD do token:** o clique esquerdo só escolhe o token e abre o painel dele embaixo; o botão direito (no toque, segurar o dedo) abre o HUD em volta dele, como no Foundry: à esquerda, a ficha, atacar, rolar e o cartão; à direita, esconder, as condições, o combate e a lanterna (o mestre), e o ⋯ com o resto; o nome em cima e o HP embaixo (escreva o número, ou +5 e −5). O Esc fecha.
   - **O painel do token** é o do Foundry, compacto: numa linha só, o retrato, o HP com os números (só o ícone; o nome na dica), os atributos, as armas (uma por linha) e as ações; a iniciativa num selo no topo. Sem largura (a barra aberta numa tela menor), ele fica em duas linhas.
   - **O painel do token:** clicar no token abre o painel inteiro embaixo, como o Painel Tático do Foundry; sem token escolhido, ele fica na linha. O ▴ deixa sempre inteiro e o ▾ sempre na linha (o Restaurar o padrão volta ao automático).

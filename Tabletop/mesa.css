@@ -1419,3 +1419,42 @@ button.ff-indicador:hover { border-top-color: var(--cp-ciano); background: color
 .criar-grupos button:hover { color: #e8e6d9; border-color: #4a4c56; }
 .criar-grupos button[aria-pressed="true"] { color: var(--c); border-color: var(--c); }
 .criar-lista .botao.pequeno { flex: none; }
+
+/* A aba Cena (as Cenas do Foundry): um cartão de 100 px por cena, a miniatura do mapa de fundo e o nome por cima; a que
+   você vê em ciano, a aberta para os jogadores com a faixa amarela. O ▶ e a estrela aparecem com o mouse (no toque, sempre). */
+.cena-lista { display: grid; gap: 6px; padding-top: 4px; }
+.cena-cartao { position: relative; height: 100px; overflow: hidden; border: 1px solid #2a2a38; border-radius: 3px; background: #14141c; }
+.cena-cartao[hidden] { display: none; }
+.cena-cartao.vendo { border-color: rgba(0, 255, 210, .65); }
+.cena-cartao.ativa { box-shadow: inset 3px 0 0 #fcee0a; }
+.cena-ver { position: absolute; inset: 0; display: block; width: 100%; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cena-cartao.arrastavel .cena-ver { cursor: grab; }
+.cena-ver:focus-visible { outline: 2px solid var(--c); outline-offset: -2px; }
+.cena-fundo { position: absolute; inset: 0; display: grid; place-items: center; }
+.cena-fundo img { width: 100%; height: 100%; object-fit: cover; opacity: .72; transition: opacity .15s; }
+.cena-cartao:hover .cena-fundo img, .cena-cartao.vendo .cena-fundo img { opacity: 1; }
+.cena-fundo i { font: 700 30px Rajdhani, Oxanium, sans-serif; font-style: normal; letter-spacing: .06em; color: #34364a; }
+.cena-texto { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 1px; padding: 20px 10px 6px; background: linear-gradient(rgba(5, 5, 9, 0), rgba(5, 5, 9, .92) 55%); }
+.cena-texto b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 16px Rajdhani, Oxanium, sans-serif; letter-spacing: .02em; color: #e8e6d9; text-shadow: 0 1px 2px #000; }
+.cena-texto small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px 'Share Tech Mono', Consolas, monospace; color: #b9bcc6; }
+.cena-cartao.vendo .cena-texto small { color: #00ffd2; }
+.cena-abrir { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; background: rgba(11, 13, 15, .85); border: 1px solid #2a2a38; border-radius: 3px; color: #e8e6d9; cursor: pointer; opacity: 0; }
+.cena-cartao:hover .cena-abrir, .cena-abrir:focus-visible { opacity: 1; }
+.cena-abrir:hover { color: #fcee0a; border-color: rgba(252, 238, 10, .6); }
+.cena-abrir svg { width: 14px; height: 14px; fill: currentColor; }
+.cena-selo { position: absolute; top: 6px; right: 6px; padding: 2px 7px; background: rgba(11, 13, 15, .85); border: 1px solid rgba(252, 238, 10, .6); border-radius: 2px; color: #fcee0a; font: 700 11px Rajdhani, Oxanium, sans-serif; letter-spacing: .08em; text-transform: uppercase; pointer-events: none; }
+.cena-cartao .cena-fixar { top: 6px; left: 6px; right: auto; bottom: auto; width: 26px; height: 26px; border-radius: 3px; opacity: 0; }
+.cena-cartao:hover .cena-fixar, .cena-cartao .cena-fixar[aria-pressed="true"], .cena-cartao .cena-fixar:focus-visible { opacity: 1; }
+.cena-cursor { margin: 12px 4px 0; font-size: 12px; color: #b9bcc6; }
+@media (hover: none) {
+  .cena-abrir, .cena-cartao .cena-fixar { opacity: 1; }
+}
+
+/* As janelas Criar cena e Configurar: o fundo em duas escolhas; as cinco abas da configuração; o Salvar no rodapé. */
+.criar-fundo { display: grid; gap: 6px; margin: 0; padding: 8px 10px 10px; border: 1px solid #2a2a38; border-radius: 3px; }
+.criar-fundo legend { padding: 0 4px; font: 700 12px Rajdhani, Oxanium, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #8a8d99; }
+.form-grade [hidden], .criar-pagina[hidden], .config-rodape[hidden] { display: none; }
+.cena-config-janela .criar-abas button { padding-inline: 2px; font-size: 12px; }
+.cena-config-janela .criar-pagina { padding-top: 12px; }
+.config-rodape { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #2a2a38; }
+.config-rodape small { flex-basis: 100%; font-size: 11px; color: #8a8d99; }

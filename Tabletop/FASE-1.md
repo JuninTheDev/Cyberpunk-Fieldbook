@@ -137,3 +137,6 @@ muda neles só o encaixe, perto do que já existe, sem reorganizar o resto.
 - **As Fichas como os Atores do Foundry (2026-12-20):** a lista do mestre enxuta (os personagens, o Elenco e os NPCs dele
   em pastas; linhas de 44 px com o ⊕ que põe no centro da vista); os do livro e o token livre na janela Criar NPC; o botão
   direito e o toque longo abrem o menu da linha; Trazer o grupo põe quem falta. O passo 11 da `mesa-janelas` confere.
+- **A Cena como as Cenas do Foundry (2026-12-20):** um cartão de 100 px por cena, com a miniatura; Criar cena numa janela
+  curta (o nome e o fundo, mapa ou sem mapa); Configurar numa janela com cinco abas, que segue a cena vista; o resto no
+  botão direito do cartão. O passo 12 da `mesa-janelas` confere.

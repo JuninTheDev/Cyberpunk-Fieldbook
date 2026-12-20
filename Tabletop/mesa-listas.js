@@ -135,19 +135,17 @@
   const irPara = id => { if (!S.cena || S.cena.id !== id) op('cena.ver', { cena: id === S.cenaAtiva ? null : id }).catch(nada); };
   const ESTRELA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/></svg>';
   const miniatura = cena => (cena.miniatura ? `<img src="${esc(cena.miniatura)}" alt="" loading="lazy" draggable="false">` : `<i aria-hidden="true">${esc(M.iniciais(cena.nome))}</i>`);
+  // Os cartões da aba Cena (o mesa.js os desenha): a estrela que fixa no alto da tela, e o arrastar, que muda a ordem na
+  // lista ou vai até a cena soltando no mapa.
   function acertarCenas() {
     if (!gm()) return;
-    const linhas = [];
-    for (const botao of $$('#cena-painel [data-cena-apagar]')) {
-      const id = botao.dataset.cenaApagar;
+    for (const li of $$('#cena-painel [data-cena-linha]')) {
+      const id = li.dataset.cenaLinha;
       const cena = S.cenas.find(item => item.id === id);
       if (!cena) continue;
-      const li = botao.closest('li');
-      li.classList.add('cena-linha');
-      li.insertAdjacentHTML('afterbegin', `<span class="cena-mini">${miniatura(cena)}<button type="button" class="cena-fixar" aria-pressed="${Boolean(cena.fixada)}" title="${cena.fixada ? 'Tirar do alto da tela' : 'Fixar no alto da tela'}" aria-label="Fixar ${esc(cena.nome)} no alto da tela">${ESTRELA}</button></span>`);
+      li.insertAdjacentHTML('beforeend', `<button type="button" class="cena-fixar" aria-pressed="${Boolean(cena.fixada)}" title="${cena.fixada ? 'Tirar do alto da tela' : 'Fixar no alto da tela'}" aria-label="Fixar ${esc(cena.nome)} no alto da tela">${ESTRELA}</button>`);
       li.querySelector('.cena-fixar').addEventListener('click', event => { event.stopPropagation(); op('cena.fixar', { cena: id, fixada: !cena.fixada }).catch(nada); });
       arrastavel(li, 'cena', id, { nome: cena.nome });
-      li.title = 'Arraste na lista para mudar a ordem, ou para o mapa para ir até ela';
       // Soltar em cima de outra: entra antes ou depois dela.
       const depois = event => { const caixa = li.getBoundingClientRect(); return event.clientY > caixa.top + caixa.height / 2; };
       li.addEventListener('dragover', event => {
@@ -166,9 +164,7 @@
         ordem.splice(ordem.indexOf(id) + (depois(event) ? 1 : 0), 0, levado.id);
         op('cenas.ordem', { cenas: ordem }).catch(nada);
       });
-      linhas.push({ texto: cena.nome, elementos: [li] });
     }
-    if (linhas.length > 5) comBusca(linhas[0].elementos[0].parentElement, 'cena-busca', 'Buscar cena', linhas);
   }
   ao('lista', nome => (nome === 'fichas' || nome === 'criar-npc' ? acertarFichas() : acertarCenas()));
 
@@ -226,6 +222,4 @@
   ao('cena', () => { if (S.cena) setTimeout(() => fazerMiniaturas(S.cena && S.cena.id), 1500); });
 
   Object.assign(M, { soltar, arrastavel, comBusca });
-  // Depois de outra aba: o campo da busca de cenas não segura a lista velha.
-  document.addEventListener('focusout', event => { if (event.target.id === 'cena-busca') renderBarra(); });
 })();

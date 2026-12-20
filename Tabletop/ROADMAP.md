@@ -256,6 +256,14 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     - **Fora (o juiz):** a prévia do arraste no tamanho do token (com o Alt e o Shift), o modo de busca e o ordenar, e um "Criar pasta" vazio (a pasta é o grupo do NPC).
     - **As próximas ondas:** 2. a Cena (Criar cena numa janela, os cartões com a miniatura, a configuração em abas); 3. a configuração do token e o cartão enxuto (e a aba do jogador vira um cartão); 4. o Combate; 5. o Áudio; 6. a NET e o Diário.
     - **Testado:** a suíte da mesa (186, com o nome da cópia no `mesa-npcs.test.js`), as provas da mesa (o passo 11 novo da `mesa-janelas`, com o botão direito do mouse e o toque de verdade; os passos que usavam os botões antigos passam pela janela Criar NPC e pelo menu) e 20 mutações que caem.
+  - [x] **A Cena como as Cenas do Foundry** (a onda 2 do mesmo pedido, na mesma branch):
+    1. a aba Cena do mestre enxuta, como o diretório de Cenas do Foundry 14: no alto, **Criar cena**, **Configurar** (a cena que ele vê) e a busca; embaixo, um cartão de 100 px por cena, com a miniatura do mapa de fundo e o nome por cima (a que ele vê em ciano; a aberta para os jogadores com a faixa e o selo amarelos);
+    2. o clique no cartão vê a cena (só o mestre); no cartão da cena vista, abre o Configurar; o ▶ abre para os jogadores (aparece ao passar o mouse; no toque, sempre); a estrela fixa no alto da tela; arrastar muda a ordem, ou vai até a cena soltando no mapa;
+    3. o botão direito no cartão (no toque, segurar o dedo): Ver a cena, Abrir para os jogadores, Configurar, Fixar no alto da tela, Copiar para ▸ e Apagar a cena (o Copiar para e o apagar saem do cartão);
+    4. **Criar cena** numa janela curta: o nome e o fundo (um mapa, imagem ou vídeo, ou sem mapa, só o quadriculado, com a largura e a altura em quadrados), a grade e os metros; sem o arquivo, o mapa não passa; a janela fecha e o mestre vai para a cena nova;
+    5. **Configurar** numa janela com cinco abas: Básico (o nome e a margem), Grade, Luz e visão, Névoa e Som; o Salvar (no Básico e na Grade) guarda o nome, a margem e a grade, e o resto vale na hora; a janela segue a cena que o mestre vê e não apaga o que ele está digitando nem a grade que ele ainda não salvou; o Configurar de outra cena vai até ela e abre;
+    6. o "Mostrar meu cursor" fica no pé da aba.
+    - **Testado:** a suíte da mesa (186), as provas da mesa (o passo 12 novo da `mesa-janelas`, com o botão direito do mouse de verdade; o "Copiar para" da `mesa-r2-onda4` passa pelo menu do cartão) e 23 mutações que caem.
   - **Fora:** várias mesas dentro da mesma campanha (a onda 5 do relatório), pela escolha do usuário.
 
 ## Fase 2: o que os módulos fazem hoje

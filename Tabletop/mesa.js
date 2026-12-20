@@ -6398,64 +6398,156 @@
     campo.blur();
     const destino = S.campanhas.find(item => item.id === para);
     if (!destino) return;
-    if (campo.dataset.cenaCopiar) {
-      const cena = S.cenas.find(item => item.id === campo.dataset.cenaCopiar);
-      op('cena.copiarPara', { cena: campo.dataset.cenaCopiar, para })
-        .then(data => aviso(`"${cena ? cena.nome : 'A cena'}" copiada para ${destino.nome}.${oQueFicou(data.resultado && data.resultado.fora)}`, 'destaque')).catch(() => {});
-    }
     if (campo.dataset.npcCopiarPara) {
       const npc = S.meusNpcs.find(item => item.id === campo.dataset.npcCopiarPara);
       op('npc.copiarPara', { id: campo.dataset.npcCopiarPara, para }).then(() => aviso(`${npc ? npc.nome : 'A ficha'}: copiada para ${destino.nome}.`, 'destaque')).catch(() => {});
     }
   }
+  // A aba Cena (as Cenas do Foundry): no alto, Criar cena (uma janela curta) e Configurar (a cena que você vê, numa janela
+  // com abas); embaixo, um cartão por cena, com a miniatura do mapa. O clique vê a cena (só você; na que você já vê,
+  // configura); o ▶ abre para os jogadores; o botão direito (o toque longo, no celular) tem o resto. Arrastar o cartão muda
+  // a ordem, ou vai até a cena soltando no mapa (mesa-listas.js).
+  const CENAS = { busca: '' };
+  const ICONE_CENA = {
+    config: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg>',
+    abrir: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>'
+  };
+  const cenaNaBusca = item => { const busca = planoDe(CENAS.busca).trim(); return !busca || planoDe(item.nome).includes(busca); };
   function renderCenaPainel() {
     const caixa = $('#cena-painel');
-    if (!gm()) { caixa.innerHTML = ''; return; }
-    if (caixa.contains(document.activeElement) && document.activeElement.matches('input, select, textarea')) return; // não apaga o que o mestre está digitando
+    if (!gm()) { caixa.innerHTML = ''; desenharConfigCena(); return; }
+    const foco = document.activeElement && caixa.contains(document.activeElement) && document.activeElement.id ? document.activeElement.id : null;
     const cena = S.cena;
-    const g = cena ? cena.grade : null;
-    caixa.innerHTML = `<div class="bloco"><h3>Cenas</h3>
-        ${S.cenas.length ? `<ul class="lista">${S.cenas.map(item => `<li class="${item.ativa ? 'ativa' : ''}"><span class="info"><b>${esc(item.nome)}</b><small>${item.ativa ? 'Aberta para os jogadores' : 'Escondida'} · ${item.tokens} ${item.tokens === 1 ? 'token' : 'tokens'}${cena && cena.id === item.id ? ' · você está vendo' : ''}</small></span>
-          ${cena && cena.id === item.id ? '' : `<button class="botao vazado pequeno" type="button" data-cena-ver="${esc(item.id)}">Ver</button>`}
-          ${item.ativa ? '' : `<button class="botao pequeno" type="button" data-cena-ativar="${esc(item.id)}">Abrir</button>`}
-          ${htmlCopiarPara('data-cena-copiar', item.id)}
-          <button class="link" type="button" data-cena-apagar="${esc(item.id)}">apagar</button></li>`).join('')}</ul>` : '<p class="nota">Nenhuma cena ainda.</p>'}</div>
-      <div class="bloco"><h3>Nova cena</h3>
-        <div class="form-grade"><label class="inteiro">Nome <input id="nova-nome" type="text" maxlength="60" placeholder="Beco atrás do clube"></label>
-        <label class="inteiro">Mapa (imagem PNG, JPEG ou WebP, ou vídeo WebM ou MP4) <input id="nova-mapa" type="file" accept="image/png,image/jpeg,image/webp,video/webm,video/mp4"></label>
-        <label>Grade (px) <input id="nova-grade" type="number" min="30" max="400" value="100"></label><label>Metros/quadrado <input id="nova-metros" type="number" min="0.5" max="100" step="0.5" value="2"></label>
-        <label>Sem mapa: largura <input id="nova-largura" type="number" min="5" max="160" value="30" title="Em quadrados"></label><label>altura <input id="nova-altura" type="number" min="5" max="160" value="20" title="Em quadrados"></label></div>
-        <p class="nota">Com mapa, a cena fica do tamanho da imagem; ajuste a grade depois, olhando o mapa. Sem mapa, a largura e a altura são em quadrados.</p>
-        <button class="botao pequeno principal" type="button" data-nova-cena>Criar cena</button></div>
-      ${cena ? `<div class="bloco"><h3>Esta cena</h3>
-        ${cena.origem ? `<p class="nota">Importada do Foundry (mundo ${esc(cena.origem.mundo)}).</p>` : ''}
+    const cartao = item => {
+      const vendo = Boolean(cena && cena.id === item.id);
+      const fundo = item.miniatura ? `<img src="${esc(item.miniatura)}" alt="" loading="lazy" draggable="false">` : `<i aria-hidden="true">${esc(initials(item.nome))}</i>`;
+      return `<li class="cena-cartao${item.ativa ? ' ativa' : ''}${vendo ? ' vendo' : ''}" data-cena-linha="${esc(item.id)}"${cenaNaBusca(item) ? '' : ' hidden'}>
+        <button class="cena-ver" type="button" ${vendo ? 'data-cena-config' : `data-cena-ver="${esc(item.id)}"`} title="${vendo ? 'Configurar esta cena' : 'Ver esta cena (só você)'} · arraste para mudar a ordem · botão direito: o resto">
+          <span class="cena-fundo">${fundo}</span>
+          <span class="cena-texto"><b>${esc(item.nome)}</b><small>${item.ativa ? 'Aberta para os jogadores' : 'Escondida'} · ${item.tokens} ${item.tokens === 1 ? 'token' : 'tokens'}${vendo ? ' · você está vendo' : ''}</small></span></button>
+        ${item.ativa ? '<span class="cena-selo" title="Os jogadores estão nesta cena">Aberta</span>' : `<button class="cena-abrir" type="button" data-cena-ativar="${esc(item.id)}" title="Abrir para os jogadores (leva todos para esta cena)" aria-label="Abrir ${esc(item.nome)} para os jogadores">${ICONE_CENA.abrir}</button>`}</li>`;
+    };
+    caixa.innerHTML = `<div class="dir-topo">
+        <div class="dir-acoes"><button class="botao pequeno" type="button" data-cena-criar title="O nome e o mapa (ou nenhum mapa); o resto, depois, em Configurar">${DIR.mais}<span>Criar cena</span></button>
+          <button class="botao vazado pequeno" type="button" data-cena-config title="O nome, a grade, a luz e a visão, a névoa e o som da cena que você está vendo"${cena ? '' : ' disabled'}>${ICONE_CENA.config}<span>Configurar</span></button></div>
+        ${S.cenas.length ? `<input id="cena-busca" class="busca" type="search" placeholder="Buscar cena" aria-label="Buscar cena" value="${esc(CENAS.busca)}">` : ''}</div>
+      <div class="dir-corpo">
+        ${S.cenas.length ? `<ul class="dir-lista cena-lista">${S.cenas.map(cartao).join('')}</ul>` : '<p class="nota dir-dica">Nenhuma cena ainda. <b>Criar cena</b> pede o nome e o mapa (ou nenhum mapa, só o quadriculado).</p>'}
+        <label class="marcar cena-cursor"><input id="mostrar-cursor" type="checkbox"${S.mostrarCursor ? ' checked' : ''}> Mostrar meu cursor e minha régua aos jogadores</label></div>`;
+    if (foco) { const campo = caixa.querySelector(`#${foco}`); if (campo) { campo.focus(); if (campo.type === 'search') campo.setSelectionRange(campo.value.length, campo.value.length); } }
+    avisarModulos('lista', 'cenas');
+    if (CONFIG_CENA.esperando && cena && cena.id === CONFIG_CENA.esperando) { CONFIG_CENA.esperando = null; setTimeout(() => abrirConfigCena(), 0); }
+    desenharConfigCena();
+  }
+  function verCena(id) { if (!S.cena || S.cena.id !== id) op('cena.ver', { cena: id === S.cenaAtiva ? null : id }).catch(() => {}); }
+  // Configurar outra cena: o mestre vai até ela (a grade se ajusta olhando o mapa), e a janela abre quando ela chega.
+  function configurarCena(id) {
+    if (S.cena && S.cena.id === id) { abrirConfigCena(); return; }
+    CONFIG_CENA.esperando = id;
+    verCena(id);
+  }
+  function copiarCenaPara(id, destino) {
+    const cena = S.cenas.find(item => item.id === id);
+    op('cena.copiarPara', { cena: id, para: destino.id })
+      .then(data => aviso(`"${cena ? cena.nome : 'A cena'}" copiada para ${destino.nome}.${oQueFicou(data.resultado && data.resultado.fora)}`, 'destaque')).catch(() => {});
+  }
+  function menuDaCena(li, onde) {
+    const mostrar = window.Mesa.mostrarMenu;
+    const id = li.dataset.cenaLinha;
+    const item = S.cenas.find(cena => cena.id === id);
+    if (!mostrar || !gm() || !item) return;
+    const linhas = [];
+    if (!S.cena || S.cena.id !== id) linhas.push({ nome: 'Ver a cena (só você)', fazer: () => verCena(id) });
+    if (!item.ativa) linhas.push({ nome: 'Abrir para os jogadores', fazer: () => levarTodosPara(id) });
+    linhas.push({ nome: 'Configurar', fazer: () => configurarCena(id) },
+      { nome: item.fixada ? 'Tirar do alto da tela' : 'Fixar no alto da tela', fazer: () => op('cena.fixar', { cena: id, fixada: !item.fixada }).catch(() => {}) });
+    if (outrasCampanhas().length) {
+      linhas.push({ nome: 'Copiar para', abre: true, fazer: lugar => mostrar(`Copiar "${item.nome}" para`, outrasCampanhas().map(campanha => ({ nome: campanha.nome, fazer: () => copiarCenaPara(id, campanha) })), lugar) });
+    }
+    linhas.push(null, { nome: 'Apagar a cena', perigo: true, fazer: () => { if (confirm(`Apagar a cena "${item.nome}" e os tokens dela?`)) op('cena.apagar', { cena: id }).catch(() => {}); } });
+    mostrar(item.nome, linhas, onde);
+  }
+  menuNasLinhas($('#cena-painel'), '[data-cena-linha]', menuDaCena);
+
+  // A janela Criar cena (a do Foundry pede pouco): o nome e o fundo, um mapa (imagem ou vídeo) ou só o quadriculado.
+  function abrirCriarCena() {
+    if (!gm()) return;
+    const { corpo, nova } = janelas.abrir({ chave: 'criar-cena', tipo: 'criar-cena', titulo: 'Criar cena', largura: 420, altura: 440, classe: 'criar-cena-janela', cor: 'var(--c, #00ffd2)' });
+    if (nova) {
+      ligarCena(corpo);
+      corpo.innerHTML = `<div class="form-grade"><label class="inteiro">Nome <input id="nova-nome" type="text" maxlength="60" placeholder="Beco atrás do clube"></label>
+        <fieldset class="inteiro criar-fundo"><legend>O fundo</legend>
+          <label class="marcar"><input type="radio" name="nova-fundo" value="mapa" checked> Um mapa: imagem (PNG, JPEG, WebP) ou vídeo (WebM, MP4)</label>
+          <label class="marcar"><input type="radio" name="nova-fundo" value="vazio"> Sem mapa: só o quadriculado</label></fieldset>
+        <label class="inteiro" data-fundo="mapa">O arquivo do mapa <input id="nova-mapa" type="file" accept="image/png,image/jpeg,image/webp,video/webm,video/mp4"></label>
+        <label data-fundo="vazio" hidden>Largura (quadrados) <input id="nova-largura" type="number" min="5" max="160" value="30"></label><label data-fundo="vazio" hidden>Altura (quadrados) <input id="nova-altura" type="number" min="5" max="160" value="20"></label>
+        <label>Grade (px) <input id="nova-grade" type="number" min="30" max="400" value="100"></label><label>Metros por quadrado <input id="nova-metros" type="number" min="0.5" max="100" step="0.5" value="2"></label></div>
+        <p class="nota">Com mapa, a cena fica do tamanho da imagem. A grade, a luz, a névoa e o som ficam em <b>Configurar</b>, olhando o mapa.</p>
+        <div class="config-rodape"><button class="botao principal" type="button" data-nova-cena>Criar cena</button></div>`;
+    }
+    const nome = corpo.querySelector('#nova-nome');
+    if (nome) nome.focus();
+  }
+
+  // A janela Configurar (a da cena que o mestre vê), em abas como a do Foundry. O nome, a margem e a grade vão no Salvar
+  // (a grade fica amarela enquanto ele ajusta); a luz, a visão, a névoa e o som valem na hora.
+  const CONFIG_CENA = { aba: 'basico', esperando: null };
+  const SALVA_NO_RODAPE = ['basico', 'grade'];
+  function abrirConfigCena(aba) {
+    if (!gm() || !S.cena) return;
+    if (aba) CONFIG_CENA.aba = aba;
+    const { corpo, nova } = janelas.abrir({ chave: 'cena-config', tipo: 'cena-config', titulo: `Configurar: ${S.cena.nome}`, largura: 460, altura: 520, classe: 'cena-config-janela', cor: 'var(--c, #00ffd2)' });
+    if (nova) ligarCena(corpo);
+    desenharConfigCena(true);
+  }
+  function trocarAbaDaConfig(corpo, aba) {
+    CONFIG_CENA.aba = aba;
+    for (const botao of corpo.querySelectorAll('[data-config-aba]')) botao.setAttribute('aria-selected', String(botao.dataset.configAba === aba));
+    for (const pagina of corpo.querySelectorAll('[data-config-pagina]')) pagina.hidden = pagina.dataset.configPagina !== aba;
+    const rodape = corpo.querySelector('.config-rodape');
+    if (rodape) rodape.hidden = !SALVA_NO_RODAPE.includes(aba);
+  }
+  function desenharConfigCena(forcar = false) {
+    const janela = janelas.aberta('cena-config');
+    if (!janela) return;
+    const cena = S.cena;
+    if (!gm() || !cena) { janelas.fechar('cena-config'); return; }
+    const { corpo } = janela;
+    // Não apaga o que o mestre está digitando, nem a grade que ele ajusta e ainda não salvou (outra cena, sim). A caixa de
+    // marcar não segura: a névoa ligada acende o Revelar tudo na hora.
+    const digitando = corpo.contains(document.activeElement) && document.activeElement.matches('input[type="text"], input[type="number"], textarea');
+    if (!forcar && corpo.dataset.cena === cena.id && (digitando || S.previaGrade)) return;
+    corpo.dataset.cena = cena.id;
+    janelas.titulo('cena-config', `Configurar: ${cena.nome}`);
+    const g = cena.grade;
+    const margem = Math.round(((cena.margem && cena.margem.x) || 0) / g.tamanho);
+    const aba = (id, nome) => `<button type="button" role="tab" data-config-aba="${id}" aria-selected="${CONFIG_CENA.aba === id}">${nome}</button>`;
+    const pagina = (id, html) => `<div class="criar-pagina" data-config-pagina="${id}"${CONFIG_CENA.aba === id ? '' : ' hidden'}>${html}</div>`;
+    corpo.innerHTML = `<nav class="criar-abas" role="tablist" aria-label="Configurar a cena">${aba('basico', 'Básico')}${aba('grade', 'Grade')}${aba('luz', 'Luz e visão')}${aba('nevoa', 'Névoa')}${aba('som', 'Som')}</nav>
+      ${pagina('basico', `${cena.origem ? `<p class="nota">Importada do Foundry (mundo ${esc(cena.origem.mundo)}).</p>` : ''}
         <div class="form-grade"><label class="inteiro">Nome <input id="cena-nome-campo" type="text" maxlength="60" value="${esc(cena.nome)}"></label>
+        <label class="inteiro">Margem (quadrados) <input id="cena-margem" type="number" min="0" max="40" value="${margem}" data-antes="${margem}" title="Em volta do mapa: o token pode esperar ali, fora do mapa"></label></div>
+        <p class="nota">A margem fica em volta do mapa: o token pode esperar ali, fora dele.</p>`)}
+      ${pagina('grade', `<div class="form-grade">
         <label>Grade <select id="grade-tipo"><option value="quadrada"${g.tipo !== 'nenhuma' ? ' selected' : ''}>Quadrada</option><option value="nenhuma"${g.tipo === 'nenhuma' ? ' selected' : ''}>Sem grade</option></select></label>
         <label>Unidade <input id="grade-unidade" type="text" maxlength="8" value="${esc(g.unidade || 'm')}"></label>
-        <label>Grade (px) <input id="grade-tamanho" type="number" min="30" max="400" value="${g.tamanho}"></label><label>Vale (por quadrado) <input id="grade-metros" type="number" min="0.1" max="1000" step="0.5" value="${g.metros}"></label>
-        <label>Margem (quadrados) <input id="cena-margem" type="number" min="0" max="40" value="${Math.round(((cena.margem && cena.margem.x) || 0) / g.tamanho)}" data-antes="${Math.round(((cena.margem && cena.margem.x) || 0) / g.tamanho)}" title="Em volta do mapa: o token pode esperar ali, fora do mapa"></label>
+        <label>Tamanho (px) <input id="grade-tamanho" type="number" min="30" max="400" value="${g.tamanho}"></label><label>Vale (por quadrado) <input id="grade-metros" type="number" min="0.1" max="1000" step="0.5" value="${g.metros}"></label>
         <label>Deslocar X <input id="grade-x" type="number" min="0" max="399" value="${g.x}"></label><label>Deslocar Y <input id="grade-y" type="number" min="0" max="399" value="${g.y}"></label>
         <label class="marcar inteiro"><input id="grade-visivel" type="checkbox"${g.visivel ? ' checked' : ''}> Mostrar a grade</label></div>
-        <p class="nota">A grade fica amarela enquanto você ajusta; ninguém mais vê até salvar.</p>
-        <div class="combate-acoes"><button class="botao pequeno principal" type="button" data-salvar-cena>Salvar</button><button class="botao vazado pequeno" type="button" data-desfazer-grade>Desfazer</button></div></div>
-      <div class="bloco"><h3>Névoa</h3>
-        <label class="marcar"><input id="nevoa-ligada" type="checkbox"${cena.nevoa.ativa ? ' checked' : ''}> Névoa ligada nesta cena</label>
-        <p class="nota">Com névoa, o jogador só recebe os tokens das áreas reveladas (o servidor nem manda os outros). Pinte com a ferramenta Névoa (N).</p>
-        <div class="combate-acoes"><button class="botao vazado pequeno" type="button" data-nevoa="tudo"${cena.nevoa.ativa ? '' : ' disabled'}>Revelar tudo</button><button class="botao vazado pequeno" type="button" data-nevoa="limpar"${cena.nevoa.ativa ? '' : ' disabled'}>Cobrir tudo</button></div></div>
-      <div class="bloco"><h3>Música da cena</h3>
-        <label class="campo">Toca quando a cena abre <select id="cena-musica">${htmlDaMusicaDaCena(cena.musica)}</select></label>
-        <p class="nota">Como a playlist da cena no Foundry. Se ela já está tocando, continua de onde está.</p></div>
-      <div class="bloco"><h3>Luz</h3>
-        <label class="marcar"><input id="luz-global" type="checkbox"${luzDaCena().global ? ' checked' : ''}> Luz global: a cena toda clara</label>
+        <p class="nota">A grade fica amarela enquanto você ajusta; ninguém mais vê até salvar.</p>`)}
+      ${pagina('luz', `<label class="marcar"><input id="luz-global" type="checkbox"${luzDaCena().global ? ' checked' : ''}> Luz global: a cena toda clara</label>
         <label class="campo">Escuridão <span class="faixa"><input id="luz-escuridao" type="range" min="0" max="1" step="0.05" value="${luzDaCena().escuridao || 0}"><output id="luz-escuridao-valor">${Math.round((luzDaCena().escuridao || 0) * 100)}%</output></span></label>
-        <p class="nota">Sem a luz global, cada token vê o alcance dele (30 m, se você não mudar no cartão) e o que as luzes iluminam. ${contarLuzes(cena.luzes || [])}. A escuridão escurece a tela de todos, e as luzes abrem clareiras.</p>
-        <div class="combate-acoes"><button class="botao vazado pequeno" type="button" data-ferramenta-luzes>Pôr luzes (L)</button></div></div>
-      <div class="bloco"><h3>Visão e paredes</h3>
+        <p class="nota">Sem a luz global, cada token vê o alcance dele (30 m, se você não mudar no cartão) e o que as luzes iluminam. ${contarLuzes(cena.luzes || [])}.</p>
+        <div class="combate-acoes"><button class="botao vazado pequeno" type="button" data-ferramenta-luzes>Pôr luzes (L)</button></div>
         <label class="marcar"><input id="visao-ligada" type="checkbox"${cena.visao ? ' checked' : ''}> Visão pelas paredes</label>
-        <p class="nota">${contarParedes(cena.paredes || [])}. Com a visão ligada, cada jogador vê só o que os tokens dele veem, e o servidor nem manda os outros tokens. O que ele já viu fica na penumbra. Parede e porta fechada param o token do jogador, com a visão ligada ou não.</p>
-        <div class="combate-acoes"><button class="botao vazado pequeno" type="button" data-ferramenta-paredes>Desenhar paredes (W)</button><button class="botao vazado pequeno" type="button" data-visao-esquecer${cena.visao ? '' : ' disabled'}>Esquecer o explorado</button></div></div>` : ''}
-      <div class="bloco"><h3>Você</h3><label class="marcar"><input id="mostrar-cursor" type="checkbox"${S.mostrarCursor ? ' checked' : ''}> Mostrar meu cursor e minha régua aos jogadores</label></div>`;
-    avisarModulos('lista', 'cenas');
+        <p class="nota">${contarParedes(cena.paredes || [])}. Com a visão ligada, cada jogador vê só o que os tokens dele veem (o servidor nem manda os outros), e o que ele já viu fica na penumbra. Parede e porta fechada param o token do jogador, com a visão ligada ou não.</p>
+        <div class="combate-acoes"><button class="botao vazado pequeno" type="button" data-ferramenta-paredes>Desenhar paredes (W)</button><button class="botao vazado pequeno" type="button" data-visao-esquecer${cena.visao ? '' : ' disabled'}>Esquecer o explorado</button></div>`)}
+      ${pagina('nevoa', `<label class="marcar"><input id="nevoa-ligada" type="checkbox"${cena.nevoa.ativa ? ' checked' : ''}> Névoa ligada nesta cena</label>
+        <p class="nota">Com névoa, o jogador só recebe os tokens das áreas reveladas (o servidor nem manda os outros). Pinte com a ferramenta Névoa (N).</p>
+        <div class="combate-acoes"><button class="botao vazado pequeno" type="button" data-nevoa="tudo"${cena.nevoa.ativa ? '' : ' disabled'}>Revelar tudo</button><button class="botao vazado pequeno" type="button" data-nevoa="limpar"${cena.nevoa.ativa ? '' : ' disabled'}>Cobrir tudo</button></div>`)}
+      ${pagina('som', `<label class="campo">Toca quando a cena abre <select id="cena-musica">${htmlDaMusicaDaCena(cena.musica)}</select></label>
+        <p class="nota">Como a playlist da cena no Foundry. Se ela já está tocando, continua de onde está.</p>`)}
+      <div class="config-rodape"${SALVA_NO_RODAPE.includes(CONFIG_CENA.aba) ? '' : ' hidden'}><button class="botao pequeno principal" type="button" data-salvar-cena>Salvar</button><button class="botao vazado pequeno" type="button" data-desfazer-grade>Desfazer</button><small>O Salvar guarda o nome, a margem e a grade; a luz, a visão, a névoa e o som valem na hora.</small></div>`;
   }
   function contarLuzes(luzes) {
     const doCenario = luzes.filter(luz => luz.id).length;
@@ -6473,12 +6565,14 @@
     const tipo = $('#grade-tipo').value;
     return { tipo, unidade: $('#grade-unidade').value.trim() || 'm', tamanho: Number($('#grade-tamanho').value) || 100, metros: Number($('#grade-metros').value) || 2, x: Number($('#grade-x').value) || 0, y: Number($('#grade-y').value) || 0, visivel: tipo !== 'nenhuma' && $('#grade-visivel').checked };
   }
-  $('#cena-painel').addEventListener('input', event => {
+  function aoDigitarNaCena(event) {
+    if (event.target.id === 'cena-busca') { CENAS.busca = event.target.value; for (const li of $$('#cena-painel [data-cena-linha]')) li.hidden = !cenaNaBusca(S.cenas.find(item => item.id === li.dataset.cenaLinha) || { nome: '' }); return; }
     if (event.target.id && event.target.id.startsWith('grade-') && S.cena) { S.previaGrade = gradeDoFormulario(); redesenhar(); }
     if (event.target.id === 'luz-escuridao') $('#luz-escuridao-valor').textContent = `${Math.round(Number(event.target.value) * 100)}%`;
-  });
-  $('#cena-painel').addEventListener('change', event => {
+  }
+  function aoMudarNaCena(event) {
     const id = event.target.id;
+    if (event.target.name === 'nova-fundo') { const fundo = event.target.value; for (const campo of $$('.janela [data-fundo]')) campo.hidden = campo.dataset.fundo !== fundo; return; }
     if (id === 'nevoa-ligada' && S.cena) op('nevoa.ligar', { cena: S.cena.id, ativa: event.target.checked }).catch(() => {});
     if (id === 'visao-ligada' && S.cena) op('cena.editar', { cena: S.cena.id, visao: event.target.checked }).catch(() => {});
     if (id === 'luz-global' && S.cena) op('cena.editar', { cena: S.cena.id, luz: { global: event.target.checked } }).catch(() => {});
@@ -6493,34 +6587,45 @@
       store.set('cursor', S.mostrarCursor ? 'sim' : 'nao');
       if (!S.mostrarCursor) atividade({ cursor: null, regua: null }, true);
     }
-  });
-  $('#cena-painel').addEventListener('change', event => { if (event.target.matches('select[data-cena-copiar]')) copiarPara(event.target); });
-  $('#cena-painel').addEventListener('click', async event => {
+  }
+  async function aoClicarNaCena(event) {
     const botao = event.target.closest('button');
     if (!botao) return;
-    if (botao.dataset.cenaVer) op('cena.ver', { cena: botao.dataset.cenaVer === S.cenaAtiva ? null : botao.dataset.cenaVer }).catch(() => {});
+    if (botao.dataset.configAba) { trocarAbaDaConfig(event.currentTarget, botao.dataset.configAba); return; }
+    if (botao.hasAttribute('data-cena-criar')) abrirCriarCena();
+    if (botao.hasAttribute('data-cena-config')) abrirConfigCena();
+    if (botao.dataset.cenaVer) verCena(botao.dataset.cenaVer);
     if (botao.dataset.cenaAtivar) levarTodosPara(botao.dataset.cenaAtivar);
-    if (botao.dataset.cenaApagar) { const item = S.cenas.find(cena => cena.id === botao.dataset.cenaApagar); if (item && confirm(`Apagar a cena "${item.nome}" e os tokens dela?`)) op('cena.apagar', { cena: item.id }).catch(() => {}); }
     if (botao.dataset.nevoa && S.cena && confirm(botao.dataset.nevoa === 'tudo' ? 'Revelar a cena inteira?' : 'Cobrir a cena inteira de névoa?')) op(`nevoa.${botao.dataset.nevoa}`, { cena: S.cena.id }).catch(() => {});
     if (botao.hasAttribute('data-ferramenta-paredes')) escolherFerramenta('paredes');
     if (botao.hasAttribute('data-ferramenta-luzes')) escolherFerramenta('luzes');
     if (botao.hasAttribute('data-visao-esquecer') && S.cena && confirm('Todos os jogadores esquecem o que já viram nesta cena?')) op('visao.esquecer', { cena: S.cena.id }).catch(() => {});
-    if (botao.hasAttribute('data-desfazer-grade')) { S.previaGrade = null; document.activeElement.blur(); renderCenaPainel(); redesenhar(); }
+    if (botao.hasAttribute('data-desfazer-grade')) { S.previaGrade = null; document.activeElement.blur(); renderCenaPainel(); desenharConfigCena(true); redesenhar(); }
     if (botao.hasAttribute('data-salvar-cena') && S.cena) {
       const grade = gradeDoFormulario();
       // A margem só vai se mudou (a do Foundry pode ser diferente na largura e na altura).
       const campoMargem = $('#cena-margem');
       const margemNova = campoMargem.value !== campoMargem.dataset.antes ? { margem: { x: Number(campoMargem.value) * grade.tamanho, y: Number(campoMargem.value) * grade.tamanho } } : {};
-      await op('cena.editar', { cena: S.cena.id, nome: $('#cena-nome-campo').value, grade, ...margemNova }).catch(() => {});
+      const salvou = await op('cena.editar', { cena: S.cena.id, nome: $('#cena-nome-campo').value, grade, ...margemNova }).then(() => true, () => false);
       S.previaGrade = null;
       document.activeElement.blur();
+      if (salvou) aviso('Cena salva.');
+      desenharConfigCena(true);
       redesenhar();
     }
     if (botao.hasAttribute('data-nova-cena')) criarCena(botao);
-  });
+  }
+  function ligarCena(caixa) {
+    caixa.addEventListener('input', aoDigitarNaCena);
+    caixa.addEventListener('change', aoMudarNaCena);
+    caixa.addEventListener('click', aoClicarNaCena);
+  }
+  ligarCena($('#cena-painel'));
   async function criarCena(botao) {
     const nome = $('#nova-nome').value.trim() || 'Cena nova';
-    const arquivo = $('#nova-mapa').files[0];
+    const semMapa = ($('.janela input[name="nova-fundo"]:checked') || {}).value === 'vazio';
+    const arquivo = semMapa ? null : $('#nova-mapa').files[0];
+    if (!semMapa && !arquivo) { aviso('Escolha o arquivo do mapa, ou marque "Sem mapa".', 'erro'); return; }
     const grade = { tamanho: Number($('#nova-grade').value) || 100, metros: Number($('#nova-metros').value) || 2 };
     botao.disabled = true;
     try {
@@ -6533,13 +6638,14 @@
       }
       const { resultado } = await op('cena.criar', dados);
       aviso(`Cena "${nome}" criada.`);
+      janelas.fechar('criar-cena');
       if (resultado && resultado.cena && S.cena && resultado.cena !== S.cena.id) op('cena.ver', { cena: resultado.cena === S.cenaAtiva ? null : resultado.cena }).catch(() => {});
     } catch (error) {
       if (error.message && !/^\d+$/.test(error.message)) aviso(error.message, 'erro');
     } finally {
       botao.disabled = false;
       botao.textContent = 'Criar cena';
-      document.activeElement.blur();
+      if (document.activeElement) document.activeElement.blur();
       renderCenaPainel();
     }
   }
@@ -6611,7 +6717,7 @@
     ao, extras, alvo: fn => alvos.push(fn), renderFichas, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
     // O som desta aba (a prova das duas abas confere qual toca).
     somDaAba: () => ({ calado: Boolean(tocador && tocador.calado), tem: temSom(), dona: (donaDoSom() || {}).nome || null, outras: SOM.outras.size, ganho: tocador ? tocador.estado('musica').ganho : null }),
-    janelas, abrirFichaJanela, abrirNpcFicha, abrirItemJanela, abrirHud, abrirCriarNpc, trazerOGrupo, menuNasLinhas,
+    janelas, abrirFichaJanela, abrirNpcFicha, abrirItemJanela, abrirHud, abrirCriarNpc, trazerOGrupo, menuNasLinhas, abrirCriarCena, abrirConfigCena,
     abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, obstaculo, verComo
   };
   window.mesaVerComo.ligar(window.Mesa);
