@@ -103,7 +103,8 @@ test('a linha conferida, gerar pelas tabelas, mover e criar andares no editor, e
   assert.equal(N.programaDe({ catalogo: 'core_programs:see-ya' }).nome, 'See Ya');
   assert.equal(N.programaDe({ nome: 'Speedy Gonzalvez' }).chave, 'speedy-gonzalvez');
   assert.equal(N.programaDe({ nome: 'Programa caseiro' }), null);
-  assert.deepEqual(N.hardwareDe([{ catalogo: 'core_upgrades:range-upgrade' }, { nome: 'KRASH Barrier' }]), { rangeUpgrade: true, isolado: false, krash: true });
+  assert.deepEqual(N.hardwareDe([{ catalogo: 'core_upgrades:range-upgrade' }, { nome: 'KRASH Barrier' }]), { rangeUpgrade: true, isolado: false, krash: true, backup: false });
+  assert.equal(N.hardwareDe([{ catalogo: 'core_upgrades:backup-drive' }]).backup, true);
 });
 
 // O catálogo da loja, como a mesa lê (o item pelo id e pelo nome).

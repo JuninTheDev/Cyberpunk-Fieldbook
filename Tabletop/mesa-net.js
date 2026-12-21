@@ -276,8 +276,9 @@
     return Object.hasOwn(PROGRAMAS, chave) ? { chave, ...PROGRAMAS[chave] } : null;
   }
   // O hardware do deck que a NET olha (o catálogo do CORE ou o nome): o Range Upgrade (+2 m no alcance), o Insulated
-  // Wiring (o deck não pega fogo) e a KRASH Barrier (imune ao que força a desconexão).
-  const HARDWARE = { rangeUpgrade: ['core_upgrades:range-upgrade', 'Range Upgrade'], isolado: ['core_upgrades:insulated-wiring', 'Insulated Wiring'], krash: ['core_upgrades:krash-barrier', 'KRASH Barrier'] };
+  // Wiring (o deck não pega fogo), a KRASH Barrier (imune ao que força a desconexão) e a Backup Drive (salva o programa que
+  // seria destruído).
+  const HARDWARE = { rangeUpgrade: ['core_upgrades:range-upgrade', 'Range Upgrade'], isolado: ['core_upgrades:insulated-wiring', 'Insulated Wiring'], krash: ['core_upgrades:krash-barrier', 'KRASH Barrier'], backup: ['core_upgrades:backup-drive', 'Backup Drive'] };
   const hardwareDe = lista => Object.fromEntries(Object.entries(HARDWARE).map(([chave, [catalogo, nome]]) => [chave, lista.some(item => item.catalogo === catalogo || item.nome === nome)]));
 
   // ---------------- O netrun (a wiki, "Netrunning", RED p. 197–201; o NET Architect e as regras da NET do Foundry 14) ----------------
@@ -402,7 +403,7 @@
   function motivoParaNaoAndar(arq, est, corredor, destino) {
     if (!vizinhos(arq, corredor.no).includes(destino)) return 'Só dá para ir a um andar vizinho.';
     if (!filhosDe(arq, corredor.no).includes(destino)) return null;
-    if (corredor.preso > 0) return 'O Kraken te prende: até o fim do seu próximo turno, não dá para avançar.';
+    if (corredor.preso > 0) return corredor.colado ? 'O Superglue te cola: ainda não dá para avançar.' : 'O Kraken te prende: até o fim do seu próximo turno, não dá para avançar.';
     const senha = conteudosDoNo(arq, corredor.no).find(conteudo => conteudo.tipo === 'senha' && !est.feitos.includes(conteudo.chave));
     if (senha) return `A senha deste andar (DV ${senha.dv}) trava a descida: use Breach.`;
     const preso = quemSegura(arq, est, corredor)[0];
@@ -463,15 +464,16 @@
   function comecoDoTurno(corredor) {
     const acoes = corredor.menosAcoes ? Math.min(corredor.menosAcoes, Math.max(0, corredor.max - 2)) : 0;
     Object.assign(corredor, { acoes, menosAcoes: 0, preso: Math.max(0, (corredor.preso || 0) - 1), slides: 0, programasNaRodada: [] });
+    if (!corredor.preso) delete corredor.colado;
     return acoes;
   }
-  // A desconexão segura com o Kraken: só a insegura.
-  const motivoParaNaoDesconectar = corredor => (corredor.preso > 0 ? 'O Kraken te prende: até o fim do seu próximo turno, só a desconexão insegura.' : null);
+  // A desconexão segura com o Kraken (ou o Superglue): só a insegura.
+  const motivoParaNaoDesconectar = corredor => (corredor.preso > 0 ? (corredor.colado ? 'O Superglue te cola: só a desconexão insegura.' : 'O Kraken te prende: até o fim do seu próximo turno, só a desconexão insegura.') : null);
 
   // ---------------- Os inimigos (a wiki, "Black ICE", RED p. 204–207, "Demônios", p. 212, e "Combate na NET", p. 201) ----------------
   // O que soma na rolagem: os boosters ativos do deck (o See Ya no Pathfinder, o Worm no Breach, o Eraser no Cloak, o Speedy
   // Gonzalvez na velocidade). O programa destruído ou com a REZ em 0 não soma.
-  const programaLigado = programa => programa && programa.ativo && !programa.destruido && !(programa.rez > 0 && programa.rezAtual <= 0);
+  const programaLigado = programa => programa && programa.ativo && !programa.destruido && !programa.salvo && !(programa.rez > 0 && programa.rezAtual <= 0);
   function bonusDosProgramas(netrunner, chave) {
     return ((netrunner && netrunner.programas) || []).filter(programaLigado).flatMap(programa => {
       const info = PROGRAMAS[programa.chave];
@@ -482,12 +484,18 @@
   // O Armor ativo tira 4 de todo dano no cérebro (a wiki; um de cada vez).
   const reducaoDoArmor = netrunner => Math.max(0, ...((netrunner && netrunner.programas) || []).filter(programaLigado).map(programa => (PROGRAMAS[programa.chave] || {}).reduz || 0));
   // Ativar ou desativar um programa do deck (a wiki, "Ações NET": 1 Ação NET; cada programa uma vez por rodada). O
-  // destruído e o de REZ 0 não ativam.
-  function motivoParaNaoMudarPrograma(corredor, programa, ativo, emCombate) {
+  // destruído e o de REZ 0 não ativam; o salvo na Backup Drive, só depois de reinstalado. Os defensores e o Superglue: uma
+  // cópia ativa por vez e cada cópia uma vez por netrun (a wiki, "Programas").
+  function motivoParaNaoMudarPrograma(corredor, programa, ativo, emCombate, programas = []) {
     if (!programa) return 'Esse programa não está no deck equipado.';
+    if (ativo && programa.salvo) return `${programa.nome} está na Backup Drive: reinstale antes.`;
     if (ativo && (programa.destruido || (programa.rez > 0 && programa.rezAtual <= 0))) return `${programa.nome} foi destruído ou está sem REZ.`;
     if (Boolean(programa.ativo) === Boolean(ativo)) return `${programa.nome} já está ${ativo ? 'ativo' : 'desativado'}.`;
     if (emCombate && (corredor.programasNaRodada || []).includes(programa.id)) return `${programa.nome} já mudou nesta rodada (cada programa uma vez por rodada).`;
+    if (ativo && UMA_VEZ_POR_NETRUN.includes(programa.chave)) {
+      if ((corredor.usados || []).includes(programa.id)) return `${programa.nome} já foi usado nesta netrun (cada cópia uma vez por netrun).`;
+      if (programas.some(outro => outro.chave === programa.chave && programaLigado(outro))) return `Já tem um ${programa.nome} ativo (uma cópia por vez).`;
+    }
     return null;
   }
   // A defesa do inimigo contra o Zap (+ 1d10): a DEF do Black ICE; a Interface do demônio e do netrunner inimigo.
@@ -495,16 +503,17 @@
   // O ataque do inimigo (+ 1d10): o ATK do Black ICE; o Zap do demônio e do netrunner inimigo, com a Interface.
   const ataqueDoInimigo = (conteudo, interfaceDoNetrunner = 0) => (conteudo.tipo === 'ice' ? iceDe(conteudo.ice).atk : defesaDoInimigo(conteudo, interfaceDoNetrunner));
 
-  // O Zap do netrunner (contra a defesa + 1d10 do inimigo; o empate é da defesa): o 1d6 sai da REZ do Black ICE ou do
-  // demônio (em 0, ele cai); no netrunner inimigo, o servidor põe o dano no cérebro dele.
-  function resolverZap(est, corredor, alvo, { total, defesa, dano = 0 }, nomeDaFicha = () => '') {
-    const contra = `Zap (${total} contra ${defesa})`;
+  // O golpe do netrunner (o Zap ou o programa de ataque, contra a defesa + 1d10 do inimigo; o empate é da defesa): o dano
+  // sai da REZ do Black ICE ou do demônio (em 0, ele cai); no netrunner inimigo, o servidor põe o dano no cérebro dele.
+  function resolverGolpe(est, corredor, alvo, { rotulo, total, defesa, dano = 0 }, nomeDaFicha = () => '') {
+    const contra = `${rotulo} (${total} contra ${defesa})`;
     const nome = nomeDoInimigo(alvo, nomeDaFicha);
     if (total <= defesa) return { texto: `${contra}: ${corredor.nome} errou ${alvo.tipo === 'netrunner' ? nome : `o ${nome}`}.`, tipo: 'falha', acertou: false };
-    if (alvo.tipo === 'netrunner') return { texto: `${contra}: ${corredor.nome} acertou ${nome}: ${dano} no cérebro.`, tipo: 'ok', acertou: true };
+    if (alvo.tipo === 'netrunner') return { texto: `${contra}: ${corredor.nome} acertou ${nome}${dano ? `: ${dano} no cérebro` : ''}.`, tipo: 'ok', acertou: true };
     const rez = mudarRez(est, alvo, rezDe(est, alvo) - dano);
     return { texto: `${contra}: ${corredor.nome} acertou o ${nome}: ${dano} de REZ, ${rez ? `fica com ${rez}` : 'e ele caiu'}.`, tipo: 'ok', acertou: true };
   }
+  const resolverZap = (est, corredor, alvo, { total, defesa, dano = 0 }, nomeDaFicha) => resolverGolpe(est, corredor, alvo, { rotulo: 'Zap', total, defesa, dano }, nomeDaFicha);
   // O Slide: uma vez por turno em combate; contra a PER + 1d10 do Black ICE (o empate é do ICE). Passando, aquele Black ICE
   // não segura mais o netrunner, que pode ir a um andar vizinho (a senha ainda trava).
   const motivoParaNaoSlide = (corredor, emCombate) => (emCombate && corredor.slides > 0 ? 'O Slide é uma vez por turno.' : null);
@@ -527,11 +536,11 @@
       ? { iceVence: true, texto: `Velocidade (${meu} contra ${dele}): o ${nome} foi mais rápido e age na hora.`, tipo: 'falha' }
       : { iceVence: false, texto: `Velocidade (${meu} contra ${dele}): ${corredor.nome} viu o ${nome} a tempo.`, tipo: 'ok' };
   }
-  // O ataque do inimigo (o Black ICE com o ATK + 1d10; o demônio e o netrunner inimigo, com o Zap) contra a Interface +
-  // 1d10 do netrunner. O empate é da defesa.
-  function resolverAtaque(corredor, inimigo, { ataque, defesa }, nomeDaFicha = () => '') {
+  // O ataque do inimigo (o Black ICE com o ATK + 1d10; o demônio e o netrunner inimigo, com o Zap ou, o netrunner, com um
+  // programa de ataque) contra a Interface + 1d10 do netrunner. O empate é da defesa.
+  function resolverAtaque(corredor, inimigo, { ataque, defesa, programa = '' }, nomeDaFicha = () => '') {
     const nome = nomeDoInimigo(inimigo, nomeDaFicha);
-    const quem = `${inimigo.tipo === 'netrunner' ? nome : `O ${nome}`} ${inimigo.tipo === 'ice' ? 'ataca' : 'usa o Zap'} (${ataque} contra ${defesa})`;
+    const quem = `${inimigo.tipo === 'netrunner' ? nome : `O ${nome}`} ${inimigo.tipo === 'ice' ? 'ataca' : `usa o ${programa || 'Zap'}`} (${ataque} contra ${defesa})`;
     return ataque > defesa ? { acertou: true, texto: `${quem} e acerta ${corredor.nome}.`, tipo: 'falha' } : { acertou: false, texto: `${quem}, e ${corredor.nome} se defende.`, tipo: 'ok' };
   }
   // Quem pode atacar o netrunner: os inimigos ativos no andar dele, menos o Black ICE driblado com o Slide.
@@ -564,6 +573,60 @@
     return novos;
   };
 
+  // ---------------- O deck (a fase 4; a wiki, "Programas" e "Combate na NET", RED p. 201–204, e o hardware) ----------------
+  // Os de uma cópia ativa por vez e uma vez por netrun.
+  const UMA_VEZ_POR_NETRUN = ['armor', 'flak', 'shield', 'superglue'];
+  const ehDeAtaque = programa => Boolean(programa) && (programa.classe === 'antiprogramattacker' || programa.classe === 'antipersonnelattacker');
+  // Atacar com o programa (o sistema do Foundry 14): ativo antes; o ataque é mais 1 Ação NET, e ele desativa depois.
+  function motivoParaNaoAtacar(programa) {
+    if (!programa) return 'Esse programa não está no deck equipado.';
+    if (!ehDeAtaque(programa)) return `${programa.nome} não é um programa de ataque.`;
+    if (!programaLigado(programa)) return `Ative ${programa.nome} antes de atacar com ele.`;
+    return null;
+  }
+  // O alvo do programa de ataque no andar (a wiki: "Programa anti-pessoal só afeta netrunners; anti-programa só afeta
+  // programas"): o anti-pessoal, o netrunner inimigo; o anti-programa, o Black ICE e o demônio.
+  function alvoDoPrograma(arq, est, corredor, programa, pedido = '') {
+    const antipessoal = programa.classe === 'antipersonnelattacker';
+    const ativos = inimigosAtivos(arq, est, corredor.no);
+    const candidatos = ativos.filter(conteudo => (conteudo.tipo === 'netrunner') === antipessoal);
+    if (pedido && ativos.some(conteudo => conteudo.chave === pedido) && !candidatos.some(conteudo => conteudo.chave === pedido)) {
+      return { erro: antipessoal ? `${programa.nome} é anti-pessoal: só afeta netrunners.` : `${programa.nome} é anti-programa: só afeta o Black ICE e os demônios.` };
+    }
+    const alvo = candidatos.find(conteudo => conteudo.chave === pedido) || candidatos[0];
+    return alvo ? { alvo } : { erro: antipessoal ? 'Não há netrunner inimigo ativo neste andar.' : 'Não há Black ICE nem demônio ativo neste andar.' };
+  }
+  // A fórmula do dano do programa no alvo: o anti-programa na REZ do Black ICE e do demônio; o anti-pessoal no cérebro. ''
+  // quando o efeito é outro (o DeckKRASH, o Nervescrub, o Poison Flatline, o Superglue).
+  const danoDoPrograma = (programa, alvo) => { const dano = (PROGRAMAS[programa.chave] || {}).dano || {}; return (alvo.tipo === 'netrunner' ? dano.cerebro : dano.ice) || ''; };
+  const resolverAtaqueDePrograma = (est, corredor, programa, alvo, { total, defesa, dano = 0 }, nomeDaFicha) => resolverGolpe(est, corredor, alvo, { rotulo: programa.nome, total, defesa, dano }, nomeDaFicha);
+  // O que cada programa de ataque faz no netrunner acertado (a wiki): o dano no cérebro, o fogo (o Hellbolt), a Ação NET a
+  // menos (o Vrizzbolt), a desconexão insegura (o DeckKRASH), −1d6 por 1 hora em INT, REF e DEX (o Nervescrub), um programa
+  // destruído (o Poison Flatline), preso por 1d6 rodadas (o Superglue) e, os anti-programa, a REZ de um programa ativo.
+  const EFEITOS_DE_PROGRAMA = {
+    hellbolt: { cerebro: true, fogo: true }, vrizzbolt: { cerebro: true, menosAcoes: true }, deckkrash: { derruba: true }, nervescrub: { penalidade: ['INT', 'REF', 'DEX'] },
+    'poison-flatline': { destroiPrograma: true }, superglue: { cola: true }, sword: { programa: true }, banhammer: { programa: true }
+  };
+  const efeitoDoPrograma = chave => (chave && Object.hasOwn(EFEITOS_DE_PROGRAMA, chave) ? EFEITOS_DE_PROGRAMA[chave] : {});
+  // Os programas que o netrunner inimigo usa contra o jogador (o mestre escolhe): os de ataque.
+  const PROGRAMAS_DE_ATAQUE = Object.keys(PROGRAMAS).filter(chave => ehDeAtaque(PROGRAMAS[chave]));
+  // O ATK do programa contra o netrunner: o Flak ativo zera o de todo programa de ataque que não é Black ICE.
+  const temLigado = (netrunner, chave) => ((netrunner && netrunner.programas) || []).find(programa => programa.chave === chave && programaLigado(programa)) || null;
+  const atkContra = (netrunner, chave) => (temLigado(netrunner, 'flak') ? 0 : Number((PROGRAMAS[chave] || {}).atk) || 0);
+  // O dano no cérebro (a wiki, os defensores): o Shield ativo para o primeiro dano de um programa que não é Black ICE (o Zap
+  // não é programa) e se desativa; senão, o Armor ativo tira 4. Devolve { recebido, reduzido, shield }.
+  function contaDoCerebro(netrunner, total, { dePrograma = false } = {}) {
+    const bruto = Math.max(0, Math.trunc(Number(total) || 0));
+    const shield = dePrograma && bruto > 0 ? temLigado(netrunner, 'shield') : null;
+    if (shield) return { recebido: 0, reduzido: 0, shield };
+    const reduzido = Math.min(bruto, reducaoDoArmor(netrunner));
+    return { recebido: bruto - reduzido, reduzido, shield: null };
+  }
+  // O programa que seria destruído: com a Backup Drive no deck, ele é salvo nela (desativado, no estado em que estava).
+  const destruir = netrunner => (netrunner && netrunner.backup ? { salvo: true, ativo: false } : { destruido: true, ativo: false });
+  // Superglue: 1d6 rodadas preso (o começo do turno conta 1, como a prisão do Kraken).
+  const prisaoDoSuperglue = d6 => (Number(d6) || 0) + 1;
+
   return {
     ENTRADA, RAMOS, ANDAR_MAX, MAX_LINHAS, TIPOS_DE_ANDAR, COM_DV, DV_SEM_ANDARES, DIFICULDADES, BLACK_ICE, ICE_GENERICO, iceDe, DEMONIOS, demonioDe, TABELAS,
     limparLinha, limparAndares, lerArquitetura, filhosDe, paiDoNo, vizinhos, ehFundo, revelarPathfinder, gerarAndares,
@@ -572,6 +635,8 @@
     ehInimigo, rezMaxDe, rezDe, inimigoAtivo, conteudosDoNo, inimigosAtivos, nomeDoInimigo, quemSegura, mudarRez, acharConteudo, inimigoPublico,
     iceDe, demonioDe, vistaPublica, resumoDoAndar, motivoParaNaoAndar, alvoDaHabilidade, gastarAcoes, resolverHabilidade, comecoDoTurno, motivoParaNaoDesconectar,
     programaLigado, motivoParaNaoMudarPrograma, bonusDosProgramas, reducaoDoArmor, defesaDoInimigo, ataqueDoInimigo, resolverZap, motivoParaNaoSlide, resolverSlide, penalidadeDoSkunk,
-    resolverVelocidade, resolverAtaque, inimigosQueAtacam, alvosDoInimigo, EFEITOS_DO_ICE, efeitoDoIce, PRISAO_DO_KRAKEN, FOGO_DO_HELLHOUND, iceDaQueda, comPenalidades
+    resolverVelocidade, resolverAtaque, inimigosQueAtacam, alvosDoInimigo, EFEITOS_DO_ICE, efeitoDoIce, PRISAO_DO_KRAKEN, FOGO_DO_HELLHOUND, iceDaQueda, comPenalidades,
+    UMA_VEZ_POR_NETRUN, ehDeAtaque, motivoParaNaoAtacar, alvoDoPrograma, danoDoPrograma, resolverGolpe, resolverAtaqueDePrograma, EFEITOS_DE_PROGRAMA, efeitoDoPrograma,
+    PROGRAMAS_DE_ATAQUE, atkContra, contaDoCerebro, destruir, prisaoDoSuperglue
   };
 });

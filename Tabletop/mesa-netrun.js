@@ -99,7 +99,7 @@ module.exports = function createNet(ctx) {
     const programas = dentro.filter(item => item.tipo === 'programa').map(item => {
       const p = N.programaDe(item) || { chave: '', classe: '', atk: 0, def: 0, rez: 0 };
       return { id: item.id, nome: item.nome, chave: p.chave, classe: p.classe, atk: p.atk, def: p.def, rez: p.rez, rezAtual: Math.max(0, p.rez - (item.rezPerdida || 0)),
-        ativo: Boolean(item.ativo), qtd: item.qtd || 1, ...(item.destruido ? { destruido: true } : {}) };
+        ativo: Boolean(item.ativo), qtd: item.qtd || 1, ...(item.destruido ? { destruido: true } : {}), ...(item.salvo ? { salvo: true } : {}) };
     });
     const hardware = dentro.filter(item => item.tipo === 'hardware').map(({ id, nome, catalogo: cat }) => ({ id, nome, catalogo: cat }));
     const slots = deck ? Number(((catalogo.item(deck.catalogo) || {}).deck || {}).slots) || 0 : 0;
@@ -200,7 +200,7 @@ module.exports = function createNet(ctx) {
   // A Interface do netrunner inimigo: a da ficha de NPC dele (a perícia Interface); o HP, o da ficha.
   const npcDoInimigo = (state, conteudo) => (state.npcs || []).find(npc => npc.id === conteudo.npc) || null;
   const interfaceDoInimigo = (state, conteudo) => { const npc = npcDoInimigo(state, conteudo); const p = npc && (npc.pericias || []).find(item => item.nome === 'Interface'); return p ? Number(p.base) || 0 : 0; };
-  // As fichas que o efeito mudou: o token e os programas (o id → { ativo, rezPerdida, destruido }).
+  // As fichas que o efeito mudou: o token e os programas (o id → { ativo, rezPerdida, destruido, salvo }).
   const sujar = (sujos, token, programas = null) => { const antes = sujos.get(token) || {}; sujos.set(token, programas ? { ...antes, ...programas } : antes); };
   async function gravarSujos(campaignId, sujos) {
     for (const [token, programas] of sujos) {
@@ -210,15 +210,28 @@ module.exports = function createNet(ctx) {
   // Muda um programa no token (a cópia da ficha) e guarda para a ficha.
   function mudarPrograma(sujos, token, programa, mudanca) {
     Object.assign(programa, mudanca);
-    const gravar = { ...(mudanca.ativo !== undefined ? { ativo: mudanca.ativo } : {}), ...(mudanca.destruido ? { destruido: true } : {}), ...(mudanca.rezAtual !== undefined ? { rezPerdida: Math.max(0, programa.rez - mudanca.rezAtual) } : {}) };
+    const gravar = { ...(mudanca.ativo !== undefined ? { ativo: mudanca.ativo } : {}), ...(mudanca.destruido ? { destruido: true } : {}), ...(mudanca.salvo !== undefined ? { salvo: mudanca.salvo } : {}),
+      ...(mudanca.rezAtual !== undefined ? { rezPerdida: Math.max(0, programa.rez - mudanca.rezAtual) } : {}) };
     sujar(sujos, token, { [programa.id]: gravar });
   }
-  // O dano no cérebro: direto no HP; o Armor ativo tira 4. Devolve a nota.
-  function danoNoCerebro(sujos, token, total, fonte) {
-    const reduz = Math.min(total, N.reducaoDoArmor(netrunnerDe(token)));
-    const hp = ctx.ajuda.direto(token, total - reduz);
+  // O dano no cérebro: direto no HP; o Shield ativo para o primeiro de um programa que não é Black ICE (dePrograma) e se
+  // desativa; o Armor ativo tira 4. Devolve a nota.
+  function danoNoCerebro(sujos, token, total, fonte, { dePrograma = false } = {}) {
+    const conta = N.contaDoCerebro(netrunnerDe(token), total, { dePrograma });
+    if (conta.shield) {
+      mudarPrograma(sujos, token, conta.shield, { ativo: false });
+      return `O Shield de ${token.nome} parou o dano (${fonte}) e se desativou.`;
+    }
+    const hp = ctx.ajuda.direto(token, conta.recebido);
     sujar(sujos, token);
-    return `${token.nome} levou ${total - reduz} no cérebro (${fonte}${reduz ? `; o Armor tirou ${reduz}` : ''})${hp.antes !== null ? `: HP ${hp.antes} → ${hp.depois}` : ''}.`;
+    return `${token.nome} levou ${conta.recebido} no cérebro (${fonte}${conta.reduzido ? `; o Armor tirou ${conta.reduzido}` : ''})${hp.antes !== null ? `: HP ${hp.antes} → ${hp.depois}` : ''}.`;
+  }
+  // O programa que seria destruído (o Asp, o anti-programa que zera a REZ, o Poison Flatline): com a Backup Drive, salvo
+  // nela. Devolve a nota.
+  function destruirPrograma(sujos, token, netrunner, programa, quem) {
+    const mudanca = N.destruir(netrunner);
+    mudarPrograma(sujos, token, programa, mudanca);
+    return mudanca.salvo ? `${programa.nome} foi salvo na Backup Drive (${quem} ia destruir).` : `${quem[0].toUpperCase()}${quem.slice(1)} destruiu ${programa.nome}.`;
   }
   // O efeito do Black ICE no netrunner (a tabela da wiki; mesa-net.js EFEITOS_DO_ICE): quando o ICE acerta o ataque, vence a
   // velocidade ou age na desconexão insegura. Muda o token e o estado; as fichas vão em sujos. Devolve as notas do cartão.
@@ -235,9 +248,9 @@ module.exports = function createNet(ctx) {
     const nota = (texto, tipo = 'ice') => { notas.push(texto); N.registrar(est, texto, tipo); };
     N.registrar(est, `${nome}: ${tabela.efeito}`, 'ice');
     if (efeito.destroiPrograma) {
-      const alvo = sortear(programas.filter(programa => !programa.destruido));
+      const alvo = sortear(programas.filter(programa => !programa.destruido && !programa.salvo));
       if (!alvo) nota(`O ${nome} não achou programa no deck.`, 'info');
-      else { mudarPrograma(sujos, token, alvo, { destruido: true, ativo: false }); nota(`O ${nome} destruiu ${alvo.nome}.`); }
+      else nota(destruirPrograma(sujos, token, netrunner, alvo, `o ${nome}`));
     }
     if (efeito.desativaDefensor) {
       const alvo = sortear(programas.filter(programa => N.programaLigado(programa) && programa.classe === 'defender'));
@@ -249,8 +262,12 @@ module.exports = function createNet(ctx) {
       else {
         const dano = dadosDe(tabela.dano) || dadosDe('1d6');
         const rezAtual = Math.max(0, alvo.rezAtual - dano);
-        mudarPrograma(sujos, token, alvo, rezAtual > 0 ? { rezAtual } : { rezAtual, ativo: false, destruido: true });
-        nota(rezAtual > 0 ? `${alvo.nome} levou ${dano} de REZ (fica com ${rezAtual}).` : `${alvo.nome} levou ${dano} de REZ, desativou e foi destruído.`);
+        if (rezAtual > 0) { mudarPrograma(sujos, token, alvo, { rezAtual }); nota(`${alvo.nome} levou ${dano} de REZ (fica com ${rezAtual}).`); }
+        else {
+          const mudanca = N.destruir(netrunner);
+          mudarPrograma(sujos, token, alvo, { rezAtual, ...mudanca });
+          nota(mudanca.salvo ? `${alvo.nome} levou ${dano} de REZ e desativou; a Backup Drive o salvou.` : `${alvo.nome} levou ${dano} de REZ, desativou e foi destruído.`);
+        }
       }
     }
     if (efeito.cerebro && tabela.dano) nota(danoNoCerebro(sujos, token, dadosDe(tabela.dano), `o ${nome}`));
@@ -269,6 +286,52 @@ module.exports = function createNet(ctx) {
     if (efeito.derruba && !corredor.saindo) {
       if (netrunner.krash) nota(`A KRASH Barrier segurou a conexão: o ${nome} não derrubou ${corredor.nome}.`, 'ok');
       else { retirar(scene, run.ponto, est, run.arq, corredor, { inseguro: true, motivo: `derrubado pelo ${nome}`, exceto: ice.chave, sujos }); notas.push(`${corredor.nome} caiu da NET (desconexão insegura).`); }
+    }
+    return notas;
+  }
+
+  // O programa de ataque do netrunner inimigo que acertou o jogador (mesa-net.js EFEITOS_DE_PROGRAMA). Devolve as notas.
+  function aplicarPrograma(run, corredor, quem, chave) {
+    const { scene, est, sujos } = run;
+    const token = scene.tokens.find(item => item.id === corredor.token);
+    if (!token) return [];
+    const info = N.PROGRAMAS[chave];
+    const efeito = N.efeitoDoPrograma(chave);
+    const netrunner = netrunnerDe(token) || { programas: [] };
+    const programas = netrunner.programas || [];
+    const fonte = `o ${info.nome} de ${quem}`;
+    const notas = [];
+    const nota = (texto, tipo = 'falha') => { notas.push(texto); N.registrar(est, texto, tipo); };
+    if (efeito.programa) {
+      const alvo = sortear(programas.filter(programa => N.programaLigado(programa) && programa.rez > 0));
+      if (!alvo) nota(`${info.nome} de ${quem} não achou programa ativo no deck.`, 'info');
+      else {
+        const dano = dadosDe(info.dano.programa);
+        const rezAtual = Math.max(0, alvo.rezAtual - dano);
+        mudarPrograma(sujos, token, alvo, rezAtual > 0 ? { rezAtual } : { rezAtual, ativo: false });
+        nota(rezAtual > 0 ? `${alvo.nome} levou ${dano} de REZ (fica com ${rezAtual}).` : `${alvo.nome} levou ${dano} de REZ e desativou (REZ 0).`);
+      }
+    }
+    if (efeito.cerebro) nota(danoNoCerebro(sujos, token, dadosDe(info.dano.cerebro), fonte, { dePrograma: true }));
+    if (efeito.destroiPrograma) {
+      const alvo = sortear(programas.filter(programa => !programa.destruido && !programa.salvo));
+      if (!alvo) nota(`${info.nome} de ${quem} não achou programa no deck.`, 'info');
+      else nota(destruirPrograma(sujos, token, netrunner, alvo, fonte));
+    }
+    if (efeito.penalidade) {
+      const valor = dadosDe('1d6');
+      token.penalidadesNet = [...(token.penalidadesNet || []).filter(item => item.ice !== chave), { ice: chave, nome: info.nome, valores: Object.fromEntries(efeito.penalidade.map(stat => [stat, -valor])) }];
+      nota(`${token.nome}: −${valor} em INT, REF e DEX por 1 hora (no mínimo 1).`);
+    }
+    if (efeito.menosAcoes) { corredor.menosAcoes = 1; nota(`${corredor.nome} terá 1 Ação NET a menos no próximo turno (no mínimo 2).`); }
+    if (efeito.cola) { const rodadas = dadosDe('1d6'); corredor.preso = N.prisaoDoSuperglue(rodadas); corredor.colado = true; nota(`O Superglue cola ${corredor.nome} por ${rodadas} rodada${rodadas > 1 ? 's' : ''}: não avança nem desconecta com segurança.`); }
+    if (efeito.fogo) {
+      if (netrunner.isolado) nota(`O fogo do ${info.nome} não pegou: o deck tem o Insulated Wiring.`, 'info');
+      else { token.fogo = { dano: R.fogoMaior(token.fogo, N.FOGO_DO_HELLHOUND) }; nota(`${token.nome} pegou fogo: ${token.fogo.dano} no HP no fim de cada turno, até apagar.`); }
+    }
+    if (efeito.derruba && !corredor.saindo) {
+      if (netrunner.krash) nota(`A KRASH Barrier segurou a conexão: o DeckKRASH de ${quem} não derrubou ${corredor.nome}.`, 'ok');
+      else { retirar(scene, run.ponto, est, run.arq, corredor, { inseguro: true, motivo: `derrubado pelo DeckKRASH de ${quem}`, sujos }); notas.push(`${corredor.nome} caiu da NET (desconexão insegura).`); }
     }
     return notas;
   }
@@ -337,12 +400,14 @@ module.exports = function createNet(ctx) {
       resultado = linha.iceVence ? 'falhou' : 'passou';
       if (linha.iceVence) notas.push(...aplicarEfeito(run, corredor, inimigo));
     } else {
-      rolagens.unshift({ quem: nome, rotulo: inimigo.tipo === 'ice' ? 'ATK' : 'Zap', rolagem: reacao.ataque });
-      const linha = N.resolverAtaque(corredor, inimigo, { ataque: reacao.ataque.total, defesa: meu.total }, nomeDaFicha(state));
+      const programa = reacao.programa && N.PROGRAMAS[reacao.programa];
+      rolagens.unshift({ quem: nome, rotulo: inimigo.tipo === 'ice' ? 'ATK' : programa ? programa.nome : 'Zap', rolagem: reacao.ataque });
+      const linha = N.resolverAtaque(corredor, inimigo, { ataque: reacao.ataque.total, defesa: meu.total, programa: programa ? programa.nome : '' }, nomeDaFicha(state));
       N.registrar(est, linha.texto, linha.tipo);
       frase = linha.texto;
       resultado = linha.acertou ? 'falhou' : 'passou';
       if (linha.acertou && inimigo.tipo === 'ice') notas.push(...aplicarEfeito(run, corredor, inimigo));
+      else if (linha.acertou && programa) notas.push(...aplicarPrograma(run, corredor, nome, reacao.programa));
       else if (linha.acertou) notas.push(danoNoCerebro(run.sujos, token, dadosDe('1d6'), `o Zap de ${nome}`));
     }
     armarSeguinte(run, corredor);
@@ -531,46 +596,131 @@ module.exports = function createNet(ctx) {
       rolagens.push({ quem: nome, rotulo: 'Defesa', rolagem: defesa });
       const dano = rolagem.total > defesa.total ? dadosDe('1d6') : 0;
       linha = N.resolverZap(est, corredor, alvo, { total: rolagem.total, defesa: defesa.total, dano }, nomeDaFicha(state));
-      if (linha.acertou && alvo.tipo === 'netrunner') {
-        const npc = npcDoInimigo(state, alvo);
-        est.cerebro = { ...(est.cerebro || {}), [alvo.chave]: ((est.cerebro || {})[alvo.chave] || 0) + dano };
-        if (npc && npc.hp > 0 && est.cerebro[alvo.chave] >= npc.hp) { est.fora = [...new Set([...(est.fora || []), alvo.chave])]; linha.texto += ` ${nome} caiu da NET.`; }
-        else if (!npc || !(npc.hp > 0)) linha.texto += ' (sem ficha com HP: o mestre aplica o dano).';
-      }
+      if (linha.acertou && alvo.tipo === 'netrunner') cerebroDoInimigo(state, est, alvo, dano, linha, nome);
     }
     N.registrar(est, linha.texto, linha.tipo);
     const registro = entradaDaNet(state, viewer, color, { acao: chave, titulo: N.HABILIDADES[chave].nome, quem: corredor.nome, alvo: nome, rolagens, frase: linha.texto, resultado: linha.tipo === 'ok' ? 'passou' : 'falhou' });
     return { net: scene.id, tokens: true, registro, resultado: { total: rolagem.total, ok: linha.tipo === 'ok' } };
   }
+  // O dano no cérebro do netrunner inimigo: soma em est.cerebro; no HP da ficha dele, cai da NET.
+  function cerebroDoInimigo(state, est, alvo, dano, linha, nome) {
+    const npc = npcDoInimigo(state, alvo);
+    est.cerebro = { ...(est.cerebro || {}), [alvo.chave]: ((est.cerebro || {})[alvo.chave] || 0) + dano };
+    if (npc && npc.hp > 0 && est.cerebro[alvo.chave] >= npc.hp) { est.fora = [...new Set([...(est.fora || []), alvo.chave])]; linha.texto += ` ${nome} caiu da NET.`; }
+    else if (dano && (!npc || !(npc.hp > 0))) linha.texto = `${linha.texto.replace(/\.$/, '')} (sem ficha com HP: o mestre aplica o dano).`;
+  }
+  // O que o programa anti-pessoal do jogador faz no netrunner inimigo, além do dano: o mestre aplica (a ficha do NPC não tem
+  // deck nem fogo). O DeckKRASH tira ele da NET.
+  function notasNoInimigo(est, alvo, chave, nome) {
+    const efeito = N.efeitoDoPrograma(chave);
+    const notas = [];
+    if (efeito.fogo) notas.push(`${nome} pegou fogo: ${N.FOGO_DO_HELLHOUND} no HP no fim de cada turno, até apagar (o mestre aplica; o Insulated Wiring evita).`);
+    if (efeito.menosAcoes) notas.push(`${nome} terá 1 Ação NET a menos no próximo turno (no mínimo 2).`);
+    if (efeito.penalidade) notas.push(`${nome}: −${dadosDe('1d6')} em INT, REF e DEX por 1 hora (no mínimo 1; o mestre aplica).`);
+    if (efeito.destroiPrograma) notas.push(`Um programa do deck de ${nome}, ao acaso, foi destruído (o mestre escolhe; a Backup Drive salva).`);
+    if (efeito.cola) { const rodadas = dadosDe('1d6'); notas.push(`${nome} fica colado por ${rodadas} rodada${rodadas > 1 ? 's' : ''}: não avança nem desconecta com segurança.`); }
+    if (efeito.derruba) {
+      est.fora = [...new Set([...(est.fora || []), alvo.chave])];
+      notas.push(`${nome} caiu da NET (desconexão insegura): sofre os Black ICE ativos que encontrou (o mestre aplica; a KRASH Barrier evita).`);
+    }
+    for (const texto of notas) N.registrar(est, texto, 'ok');
+    return notas;
+  }
+  // Atacar com um programa de ataque ativo: { ponto, token, programa (o id), alvo (a chave), mod, sorte }. 1 Ação NET (o
+  // sistema do Foundry 14); Interface + ATK + 1d10 contra a defesa do inimigo; acertando, o dano do programa (o anti-programa
+  // na REZ do Black ICE e do demônio; o anti-pessoal no cérebro do netrunner inimigo, com o efeito). Depois, ele desativa.
+  operations['net.programa.atacar'] = { async run({ state, viewer, body, campaignId, color }) {
+    const { scene, token, est, corredor, arq } = corredorArg(state, viewer, body);
+    semReacao(viewer, corredor, state, arq);
+    const netrunner = netrunnerDe(token) || { rank: 0, programas: [] };
+    const programa = (netrunner.programas || []).find(item => item.id === String(body.programa || ''));
+    const recusa = N.motivoParaNaoAtacar(programa);
+    if (recusa) throw fail(409, recusa);
+    const { alvo, erro } = N.alvoDoPrograma(arq, est, corredor, programa, String(body.alvo || ''));
+    if (erro) throw fail(409, erro);
+    const motivo = N.gastarAcoes(corredor, { emCombate: emCombate(state, scene, token), mestre: ctx.isGm(viewer) });
+    if (motivo) throw fail(409, motivo);
+    const mudancas = {};
+    const rolagem = testeDeInterface(token, netrunner, { mod: body.mod, sorte: body.sorte, extras: [{ rotulo: programa.nome, valor: programa.atk }] }, mudancas);
+    const nome = N.nomeDoInimigo(alvo, nomeDaFicha(state));
+    const defesa = ctx.ajuda.rolar([{ rotulo: alvo.tipo === 'ice' ? 'DEF' : 'Interface', valor: N.defesaDoInimigo(alvo, interfaceDoInimigo(state, alvo)) }]);
+    const dano = rolagem.total > defesa.total ? dadosDe(N.danoDoPrograma(programa, alvo)) : 0;
+    const linha = N.resolverAtaqueDePrograma(est, corredor, programa, alvo, { total: rolagem.total, defesa: defesa.total, dano }, nomeDaFicha(state));
+    if (linha.acertou && alvo.tipo === 'netrunner') cerebroDoInimigo(state, est, alvo, dano, linha, nome);
+    N.registrar(est, linha.texto, linha.tipo);
+    const notas = linha.acertou && alvo.tipo === 'netrunner' ? notasNoInimigo(est, alvo, programa.chave, nome) : [];
+    const sujos = new Map();
+    mudarPrograma(sujos, token, programa, { ativo: false });
+    const desligou = `${programa.nome} desativou depois do ataque.`;
+    N.registrar(est, desligou, 'info');
+    notas.push(desligou);
+    if (Object.keys(mudancas).length) await ctx.writeSheet(campaignId, token, mudancas);
+    await gravarSujos(campaignId, sujos);
+    const registro = entradaDaNet(state, viewer, color, { acao: 'programa', titulo: programa.nome, quem: corredor.nome, alvo: nome, rolagens: [{ quem: corredor.nome, rotulo: programa.nome, rolagem }, { quem: nome, rotulo: 'Defesa', rolagem: defesa }], frase: linha.texto, notas, resultado: linha.tipo === 'ok' ? 'passou' : 'falhou' });
+    return { net: scene.id, tokens: true, registro, resultado: { total: rolagem.total, ok: linha.acertou } };
+  } };
+  // Reinstalar o que a Backup Drive salvou: { token }. Uma Ação Carnal (a wiki); quem controla o token, ou o mestre. Os
+  // programas voltam desativados, no estado em que foram salvos.
+  operations['net.backup'] = { async run({ state, viewer, body, campaignId }) {
+    const { scene, token } = ctx.tokenArg(state, viewer, body.token);
+    if (!ctx.canControl(viewer, token)) throw fail(403, 'Esse token não é seu.');
+    const salvos = ((netrunnerDe(token) || {}).programas || []).filter(programa => programa.salvo);
+    if (!salvos.length) throw fail(409, 'Nada salvo na Backup Drive.');
+    const sujos = new Map();
+    for (const programa of salvos) mudarPrograma(sujos, token, programa, { salvo: false });
+    await gravarSujos(campaignId, sujos);
+    const est = Object.values(runsDe(scene)).find(item => item.corredores.some(corredor => corredor.token === token.id));
+    if (est) N.registrar(est, `${token.nome} reinstalou da Backup Drive (uma Ação Carnal): ${salvos.map(programa => programa.nome).join(', ')}.`, 'info');
+    return { net: scene.id, tokens: true };
+  } };
+  // O mestre devolve a REZ de um programa do deck (o programa em REZ 0 não ativa): { token, programa }.
+  operations['net.programa.rez'] = { mestre: true, async run({ state, viewer, body, campaignId }) {
+    const { scene, token } = ctx.tokenArg(state, viewer, body.token);
+    const programa = ((netrunnerDe(token) || {}).programas || []).find(item => item.id === String(body.programa || ''));
+    if (!programa || !programa.rez || programa.destruido) throw fail(409, 'Esse programa não tem REZ para devolver.');
+    const sujos = new Map();
+    mudarPrograma(sujos, token, programa, { rezAtual: programa.rez });
+    await gravarSujos(campaignId, sujos);
+    return { net: scene.id, tokens: true };
+  } };
   // Ativar ou desativar um programa do deck: { ponto, token, programa (o id), ativo }. 1 Ação NET (em combate), cada
   // programa uma vez por rodada; vai para a ficha (doc.jogo.programas). O booster ativo soma (o Speedy Gonzalvez na
   // velocidade, o Worm no Backdoor) e o Armor tira 4 do dano no cérebro.
   operations['net.programa'] = { async run({ state, viewer, body, campaignId }) {
     const { scene, est, corredor, token, arq } = corredorArg(state, viewer, body);
     semReacao(viewer, corredor, state, arq);
-    const programa = ((netrunnerDe(token) || {}).programas || []).find(item => item.id === String(body.programa || ''));
+    const programas = (netrunnerDe(token) || {}).programas || [];
+    const programa = programas.find(item => item.id === String(body.programa || ''));
     const ativo = Boolean(body.ativo);
     const combate = emCombate(state, scene, token);
-    const motivo = N.motivoParaNaoMudarPrograma(corredor, programa, ativo, combate) || N.gastarAcoes(corredor, { emCombate: combate, mestre: ctx.isGm(viewer) });
+    const motivo = N.motivoParaNaoMudarPrograma(corredor, programa, ativo, combate, programas) || N.gastarAcoes(corredor, { emCombate: combate, mestre: ctx.isGm(viewer) });
     if (motivo) throw fail(409, motivo);
     if (combate) corredor.programasNaRodada = [...(corredor.programasNaRodada || []), programa.id];
+    if (ativo && N.UMA_VEZ_POR_NETRUN.includes(programa.chave)) corredor.usados = [...(corredor.usados || []), programa.id];
     const sujos = new Map();
     mudarPrograma(sujos, token, programa, { ativo });
     N.registrar(est, `${corredor.nome} ${ativo ? 'ativou' : 'desativou'} ${programa.nome}.`, 'info');
     await gravarSujos(campaignId, sujos);
     return { net: scene.id, tokens: true };
   } };
-  // O mestre faz um inimigo atacar: { ponto, inimigo (a chave), token (o netrunner) }. O Black ICE ataca com o ATK + 1d10;
-  // o demônio e o netrunner inimigo usam o Zap (Interface + 1d10). O netrunner se defende (a reação).
+  // O mestre faz um inimigo atacar: { ponto, inimigo (a chave), token (o netrunner), programa }. O Black ICE ataca com o
+  // ATK + 1d10; o demônio usa o Zap (Interface + 1d10); o netrunner inimigo, o Zap ou um programa de ataque (programa: a
+  // chave; Interface + ATK + 1d10, o Flak ativo do alvo zera o ATK). O netrunner se defende (a reação).
   operations['net.inimigo.atacar'] = { mestre: true, async run({ state, viewer, body, campaignId }) {
     const { scene, ponto, est, corredor, arq } = corredorArg(state, viewer, body);
     const inimigo = N.inimigosQueAtacam(arq, est, corredor).find(conteudo => conteudo.chave === String(body.inimigo || ''));
     if (!inimigo) throw fail(409, 'Esse inimigo não alcança o netrunner (está em outro andar, caiu ou foi driblado com o Slide).');
     const nome = N.nomeDoInimigo(inimigo, nomeDaFicha(state));
-    const ataque = ctx.ajuda.rolar([{ rotulo: inimigo.tipo === 'ice' ? 'ATK' : 'Interface', valor: N.ataqueDoInimigo(inimigo, interfaceDoInimigo(state, inimigo)) }]);
-    N.registrar(est, `${inimigo.tipo === 'netrunner' ? nome : `O ${nome}`} ${inimigo.tipo === 'ice' ? 'ataca' : 'usa o Zap em'} ${corredor.nome}.`, 'falha');
+    const chave = String(body.programa || '');
+    if (chave && (inimigo.tipo !== 'netrunner' || !N.PROGRAMAS_DE_ATAQUE.includes(chave))) throw fail(400, 'Só o netrunner inimigo usa programa de ataque.');
+    const alvoToken = scene.tokens.find(item => item.id === corredor.token);
+    const flak = chave && N.atkContra(alvoToken && netrunnerDe(alvoToken), chave) === 0 && N.PROGRAMAS[chave].atk > 0;
+    const partes = [{ rotulo: inimigo.tipo === 'ice' ? 'ATK' : 'Interface', valor: N.ataqueDoInimigo(inimigo, interfaceDoInimigo(state, inimigo)) }];
+    if (chave) partes.push({ rotulo: flak ? `${N.PROGRAMAS[chave].nome} (o Flak zerou)` : N.PROGRAMAS[chave].nome, valor: flak ? 0 : N.PROGRAMAS[chave].atk });
+    const ataque = ctx.ajuda.rolar(partes);
+    N.registrar(est, `${inimigo.tipo === 'netrunner' ? nome : `O ${nome}`} ${inimigo.tipo === 'ice' ? 'ataca' : `usa ${chave ? `o ${N.PROGRAMAS[chave].nome}` : 'o Zap'} em`} ${corredor.nome}.`, 'falha');
     const sujos = new Map();
-    const cartao = pedirReacao({ state, scene, ponto, est, arq, sujos, campaignId }, corredor, { tipo: 'defesa', inimigo: inimigo.chave, ataque });
+    const cartao = pedirReacao({ state, scene, ponto, est, arq, sujos, campaignId }, corredor, { tipo: 'defesa', inimigo: inimigo.chave, ataque, ...(chave ? { programa: chave } : {}) });
     await gravarSujos(campaignId, sujos);
     return { net: scene.id, tokens: Boolean(cartao), ...(cartao ? { registro: cartao } : {}), resultado: { esperando: !cartao } };
   } };
@@ -720,7 +870,8 @@ module.exports = function createNet(ctx) {
         const reacao = (corredor.reacoes || [])[0];
         const daReacao = reacao && N.acharConteudo(arq, reacao.inimigo);
         const extra = {
-          ...(reacao ? { reacao: { tipo: reacao.tipo, inimigo: daReacao ? N.nomeDoInimigo(daReacao.conteudo, nomes) : 'inimigo', prazo: reacao.prazo || null, ...(reacao.ataque ? { ataque: reacao.ataque.total } : {}) } } : {}),
+          ...(reacao ? { reacao: { tipo: reacao.tipo, inimigo: daReacao ? N.nomeDoInimigo(daReacao.conteudo, nomes) : 'inimigo', prazo: reacao.prazo || null, ...(reacao.ataque ? { ataque: reacao.ataque.total } : {}), ...(reacao.programa ? { programa: N.PROGRAMAS[reacao.programa].nome } : {}) } } : {}),
+          ...(corredor.colado ? { colado: true } : {}),
           ...(N.penalidadeDoSkunk(arq, est, corredor) ? { skunk: N.penalidadeDoSkunk(arq, est, corredor) } : {}), slides: corredor.slides || 0, escapou: corredor.escapou || [],
           ...(gm ? { inimigos: N.inimigosQueAtacam(arq, est, corredor).map(conteudo => ({ chave: conteudo.chave, nome: N.nomeDoInimigo(conteudo, nomes) })) } : {})
         };

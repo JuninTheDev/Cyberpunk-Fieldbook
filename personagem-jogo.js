@@ -234,6 +234,7 @@
       if (salvo.ativo) entrada.ativo = true;
       if (definido(salvo.rezPerdida)) entrada.rezPerdida = Math.max(0, Number(salvo.rezPerdida));
       if (salvo.destruido) entrada.destruido = true;
+      if (salvo.salvo) entrada.salvo = true;
     }
 
     // Armas à mão (equipadas ou carregadas; guardada não vai para a mesa), com o uso (a equipada ocupa a mão).

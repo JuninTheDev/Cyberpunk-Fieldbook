@@ -51,7 +51,7 @@
     // Os pontos de acesso: o escolhido na ferramenta NET, o arrasto, o ponto que as opções mostram e o que está sob o mouse.
     // A janela da NET: o netrun aberto, o netrunner, o andar escolhido no mapa, o netrun que espera o evento e os campos.
     pontoSel: null, pontoPrevia: null, pontoArrastando: false, pontoForm: null, pontoSobre: null,
-    netAberto: null, netCorredor: null, netNo: null, netAbrir: null, netCampos: { mod: 0, sorte: 0, comando: '', virus: '' },
+    netAberto: null, netCorredor: null, netNo: null, netAbrir: null, netCampos: { mod: 0, sorte: 0, comando: '', virus: '', programaInimigo: '' },
     // O Painel Tático: o token fixado, o painel de baixo aberto (perícias, equipamento), a busca, o HP sendo digitado.
     painel: { fixo: null, aberto: null, busca: '', segurando: false, pendente: false, ultimoRetrato: '', mostra: null },
     // O estilo do painel: o padrão da mesa (do mestre), o rascunho da janela de estilo e a prévia que o painel mostra.
@@ -6165,7 +6165,7 @@
         const i = c.inimigo;
         const numeros = c.tipo === 'ice' ? [['PER', i.per], ['SPD', i.spd], ['ATK', i.atk], ['DEF', i.def]] : c.tipo === 'demonio' ? [['Interface', i.interface], ['Ações', i.acoes]] : [];
         const barra = i.rez ? `<div class="net-barra"><span style="width:${Math.max(0, Math.min(100, (Math.max(0, i.rezAtual) / i.rez) * 100))}%"></span><em>${i.rezAtual > 0 ? `REZ ${i.rezAtual}/${i.rez}` : 'derrubado'}</em></div>` : '';
-        const texto = c.tipo === 'ice' ? i.efeito : c.tipo === 'demonio' ? 'Passa pelas senhas, sempre vence a velocidade e não se dribla com o Slide.' : c.feito ? 'Já caiu da NET.' : 'Defende com a Interface + 1d10 e ataca com o Zap.';
+        const texto = c.tipo === 'ice' ? i.efeito : c.tipo === 'demonio' ? 'Passa pelas senhas, sempre vence a velocidade e não se dribla com o Slide.' : c.feito ? 'Já caiu da NET.' : 'Defende com a Interface + 1d10 e ataca com o Zap ou com um programa de ataque.';
         const botoes = botoesDoInimigo(no, corredor, c);
         return `<li class="net-item perigo${c.feito ? ' feito' : ''}"><div><b>${esc(i.nome)}</b> <small>${esc(i.classe || '')}</small>${numeros.length ? ` <span class="net-stats">${numeros.map(([rotuloDoNumero, valor]) => `${rotuloDoNumero} <b>${valor}</b>`).join(' · ')}</span>` : ''}</div>${barra}${texto ? `<p class="nota">${esc(texto)}</p>` : ''}${botoes}</li>`;
       }
@@ -6181,11 +6181,21 @@
   function botoesDoInimigo(no, corredor, c) {
     const aqui = corredor && corredor.no === no.id;
     const partes = [];
+    const token = corredor && S.tokens.get(corredor.token);
     const driblado = aqui && (corredor.escapou || []).includes(c.chave);
     if (driblado) partes.push('<span class="tag sucesso" title="O Slide passou: este Black ICE não segura nem ataca este netrunner neste andar.">driblado</span>');
     if (aqui && inimigoAtivo(c)) {
       partes.push(`<button class="botao pequeno" type="button" data-net-zap="${esc(c.chave)}" title="Zap: Interface + 1d10 contra a defesa + 1d10; 1d6 na REZ (no netrunner, no cérebro). 1 Ação NET.">Zap</button>`);
+      // Os programas de ataque ativos (o anti-programa no Black ICE e no demônio; o anti-pessoal no netrunner inimigo).
+      for (const p of ((token && token.netrunner && token.netrunner.programas) || []).filter(item => NET.ehDeAtaque(item) && NET.programaLigado(item))) {
+        if ((p.classe === 'antipersonnelattacker') !== (c.tipo === 'netrunner')) continue;
+        partes.push(`<button class="botao pequeno" type="button" data-net-atacar-programa="${esc(p.id)}" data-alvo="${esc(c.chave)}" title="${esc(`${p.nome}: Interface + ATK ${p.atk} + 1d10 contra a defesa + 1d10. 1 Ação NET; depois ele desativa.`)}">${esc(p.nome)}</button>`);
+      }
       if (c.tipo === 'ice' && !driblado) partes.push(`<button class="botao vazado pequeno" type="button" data-net-slide="${esc(c.chave)}" title="Slide: Interface + 1d10 contra a PER + 1d10; passando, ele não te segura. 1 Ação NET, uma vez por turno.">Slide</button>`);
+      if (gm() && c.tipo === 'netrunner' && (corredor.inimigos || []).some(item => item.chave === c.chave)) {
+        const escolhido = S.netCampos.programaInimigo;
+        partes.push(`<label class="campo" title="O que o netrunner inimigo usa: o Zap ou um programa de ataque (o Flak do alvo zera o ATK)"><select data-net-campo="programaInimigo"><option value="">Zap</option>${NET.PROGRAMAS_DE_ATAQUE.map(chave => `<option value="${chave}"${chave === escolhido ? ' selected' : ''}>${esc(NET.PROGRAMAS[chave].nome)}</option>`).join('')}</select></label>`);
+      }
       if (gm() && (corredor.inimigos || []).some(item => item.chave === c.chave)) partes.push(`<button class="botao pequeno perigo" type="button" data-net-atacar="${esc(c.chave)}" title="${esc(c.tipo === 'ice' ? 'O Black ICE ataca: ATK + 1d10 contra a Interface + 1d10 do netrunner (ele rola a defesa).' : 'O Zap: Interface + 1d10 contra a Interface + 1d10 do netrunner (ele rola a defesa).')}">Atacar ${esc(corredor.nome)}</button>`);
     }
     if (gm() && c.inimigo && c.inimigo.rez) partes.push(`<button class="botao vazado pequeno" type="button" data-net-rez="${esc(c.chave)}" title="Pôr a REZ na mão (o programa do netrunner, o vírus, o que a mesa narrou)">REZ…</button>`);
@@ -6203,7 +6213,7 @@
     const hp = token && token.hp && token.hp.max ? `<span>HP <b>${token.hp.atual}/${token.hp.max}</b></span>` : '';
     const rank = token && token.netrunner ? `Interface ${token.netrunner.rank} · ` : '';
     return `<div class="net-corredor"><div><b>${esc(corredor.nome)}</b> <small>${rank}${esc(onde)}</small></div><div class="net-numeros">${acoes}${hp}</div>
-      ${corredor.preso > 0 ? '<p class="net-aviso">Preso pelo Kraken: não avança nem desconecta com segurança até o fim do próximo turno.</p>' : ''}
+      ${corredor.preso > 0 ? (corredor.colado ? '<p class="net-aviso">Colado pelo Superglue: não avança nem desconecta com segurança até ele soltar.</p>' : '<p class="net-aviso">Preso pelo Kraken: não avança nem desconecta com segurança até o fim do próximo turno.</p>') : ''}
       ${corredor.skunk ? `<p class="net-aviso">Skunk: ${corredor.skunk} no Slide enquanto ele estiver ativo.</p>` : ''}
       ${corredor.reacao ? htmlDaReacao(corredor, token) : ''}</div>`;
   }
@@ -6211,7 +6221,7 @@
   // rola (com a Sorte); sem resposta no prazo, o servidor rola sem ela. O mestre vê e pode rolar por ele.
   function htmlDaReacao(corredor, token) {
     const r = corredor.reacao;
-    const titulo = r.tipo === 'velocidade' ? `Velocidade contra o ${r.inimigo}` : `Defesa contra o ${r.inimigo}${r.ataque !== undefined ? ` (ataque ${r.ataque})` : ''}`;
+    const titulo = r.tipo === 'velocidade' ? `Velocidade contra o ${r.inimigo}` : `Defesa contra ${r.programa ? `o ${r.programa} de ${r.inimigo}` : `o ${r.inimigo}`}${r.ataque !== undefined ? ` (ataque ${r.ataque})` : ''}`;
     const conta = r.tipo === 'velocidade' ? 'Interface + o Speedy Gonzalvez + 1d10 contra a SPD + 1d10: se ele vencer, o efeito vem na hora.' : 'Interface + 1d10 contra o ataque: o empate é seu.';
     const sorte = token && token.sorte && token.sorte.atual ? `<label class="campo mod" title="A Sorte gasta nesta rolagem">Sorte <input data-net-campo="sorte" type="number" min="0" max="${token.sorte.atual}" value="${Math.min(S.netCampos.sorte, token.sorte.atual)}"></label>` : '';
     return `<div class="net-reacao" role="alert"><b>${esc(titulo)}</b><p class="nota">${esc(conta)}</p>
@@ -6250,12 +6260,20 @@
     const campos = S.netCampos;
     const controles = conteudos.filter(c => c.tipo === 'controle' && c.feito);
     const programas = ((token && token.netrunner && token.netrunner.programas) || []).map(p => {
-      const estado = p.destruido ? 'destruído' : p.rez && p.rezAtual <= 0 ? 'sem REZ' : '';
+      const estado = p.destruido ? 'destruído' : p.salvo ? 'na Backup Drive' : p.rez && p.rezAtual <= 0 ? 'sem REZ' : '';
       const rez = p.rez ? ` <small>REZ ${p.rezAtual}/${p.rez}</small>` : '';
       return `<button class="botao pequeno${p.ativo ? ' principal' : ' vazado'}" type="button" data-net-programa="${esc(p.id)}" data-ativo="${p.ativo ? '' : '1'}"${estado && !p.ativo ? ' disabled' : ''} title="${esc(estado ? `${p.nome}: ${estado}.` : `${p.ativo ? 'Desativar' : 'Ativar'} ${p.nome} (1 Ação NET em combate; cada programa uma vez por rodada)`)}">${esc(p.nome)}${rez}${estado ? ` · ${estado}` : ''}</button>`;
     }).join('');
+    const doDeck = (token && token.netrunner && token.netrunner.programas) || [];
+    const salvos = doDeck.filter(p => p.salvo);
+    const semRez = gm() ? doDeck.filter(p => p.rez && p.rezAtual < p.rez && !p.destruido) : [];
+    const doDeckExtra = [
+      salvos.length ? `<button class="botao pequeno" type="button" data-net-backup title="${esc(`Reinstalar ${salvos.map(p => p.nome).join(', ')} (uma Ação Carnal)`)}">Reinstalar da Backup Drive</button>` : '',
+      ...semRez.map(p => `<button class="botao vazado pequeno" type="button" data-net-rez-programa="${esc(p.id)}" title="O mestre devolve a REZ do programa">REZ cheia: ${esc(p.nome)}</button>`)
+    ].join('');
     return `<div class="net-hud"><div class="grupo-npc">Habilidades de Interface</div><div class="net-habilidades">${botoes}</div>
       ${programas ? `<div class="grupo-npc">Programas do deck</div><div class="net-habilidades">${programas}</div>` : ''}
+      ${doDeckExtra ? `<div class="combate-acoes">${doDeckExtra}</div>` : ''}
       <div class="campo-linha"><label class="campo mod">Mod <input data-net-campo="mod" type="number" min="-30" max="30" value="${campos.mod}"></label>
         ${token && token.sorte ? `<label class="campo mod" title="A Sorte gasta na próxima rolagem">Sorte <input data-net-campo="sorte" type="number" min="0" max="${token.sorte.atual}" value="${Math.min(campos.sorte, token.sorte.atual)}"></label>` : ''}</div>
       ${fundo ? `<label class="campo">O vírus <input data-net-campo="virus" type="text" maxlength="120" placeholder="O que ele faz (o mestre define a DV e o custo)" value="${esc(campos.virus)}"></label>` : ''}
@@ -6333,7 +6351,7 @@
     if (event.key === 'Enter' && event.target.dataset.netCampo === 'comando') $('#net-runs [data-net-comandar]').click();
   });
   $('#net-runs').addEventListener('click', event => {
-    const alvo = event.target.closest('[data-net-run], [data-net-corredor], [data-net-no], [data-net-ir], [data-net-hab], [data-net-comandar], [data-net-desconectar], [data-net-revelar], [data-net-reiniciar], [data-net-zap], [data-net-slide], [data-net-atacar], [data-net-reagir], [data-net-programa], [data-net-rez], [data-net-fora]');
+    const alvo = event.target.closest('[data-net-run], [data-net-corredor], [data-net-no], [data-net-ir], [data-net-hab], [data-net-comandar], [data-net-desconectar], [data-net-revelar], [data-net-reiniciar], [data-net-zap], [data-net-slide], [data-net-atacar], [data-net-reagir], [data-net-programa], [data-net-rez], [data-net-fora], [data-net-atacar-programa], [data-net-backup], [data-net-rez-programa]');
     const run = alvo && netrunAberto();
     if (!run) return;
     const corredor = corredorAberto(run);
@@ -6353,7 +6371,20 @@
     }
     if (alvo.dataset.netFora) { op('net.inimigo.ajustar', { ponto: run.ponto, inimigo: alvo.dataset.netFora, fora: Boolean(alvo.dataset.fora) }).catch(() => {}); return; }
     if (!corredor) return;
-    if (alvo.dataset.netAtacar) { pedir('net.inimigo.atacar', { inimigo: alvo.dataset.netAtacar }).catch(() => {}); return; }
+    if (alvo.dataset.netAtacar) {
+      const programa = S.netCampos.programaInimigo;
+      const doNetrunner = (alvo.closest('.net-contra') || alvo).querySelector('[data-net-campo="programaInimigo"]');
+      pedir('net.inimigo.atacar', { inimigo: alvo.dataset.netAtacar, ...(programa && doNetrunner ? { programa } : {}) }).catch(() => {});
+      return;
+    }
+    if (alvo.dataset.netAtacarPrograma) {
+      const { mod, sorte } = S.netCampos;
+      pedir('net.programa.atacar', { programa: alvo.dataset.netAtacarPrograma, alvo: alvo.dataset.alvo, mod, sorte })
+        .then(() => { Object.assign(S.netCampos, { mod: 0, sorte: 0 }); renderNetruns(); }).catch(() => {});
+      return;
+    }
+    if (alvo.hasAttribute('data-net-backup')) { op('net.backup', { token: corredor.token }).catch(() => {}); return; }
+    if (alvo.dataset.netRezPrograma) { op('net.programa.rez', { token: corredor.token, programa: alvo.dataset.netRezPrograma }).catch(() => {}); return; }
     if (alvo.dataset.netZap || alvo.dataset.netSlide) {
       const { mod, sorte } = S.netCampos;
       pedir('net.habilidade', { habilidade: alvo.dataset.netZap ? 'zap' : 'slide', alvo: alvo.dataset.netZap || alvo.dataset.netSlide, mod, sorte })
