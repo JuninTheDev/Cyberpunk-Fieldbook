@@ -151,8 +151,9 @@ module.exports = function createNet(ctx) {
     const runs = runsDe(scene);
     const atual = runs[ponto.id];
     if (atual && atual.arquitetura === crua.id && atual.assinatura === N.assinaturaDe(crua)) return atual;
-    // Quem estava conectado à arquitetura velha cai fora.
+    // Quem estava conectado à arquitetura velha cai fora, e os tokens assumidos voltam ao dono.
     for (const corredor of (atual && atual.corredores) || []) { const token = scene.tokens.find(item => item.id === corredor.token); if (token) delete token.netConexao; }
+    if (atual) N.devolverAssumidos(scene, atual);
     return (runs[ponto.id] = N.estadoNovo(crua));
   }
   const emCombate = (state, scene, token) => Boolean(state.combate && state.combate.cena === scene.id && state.combate.ordem.some(item => item.token === token.id));
@@ -179,6 +180,7 @@ module.exports = function createNet(ctx) {
     est.corredores = est.corredores.filter(item => item !== corredor);
     const token = scene.tokens.find(item => item.id === corredor.token);
     if (token) delete token.netConexao;
+    if (N.devolverAssumidos(scene, est, item => item.corredor === corredor.token)) N.registrar(est, `Os tokens que ${corredor.nome} assumiu voltaram ao dono.`, 'info');
     N.registrar(est, inseguro ? `${corredor.nome} caiu da NET${motivo ? ` (${motivo})` : ''}: desconexão insegura.` : `${corredor.nome} desconectou.`, inseguro ? 'falha' : 'info');
     if (!est.corredores.length && ponto.reiniciar !== false) {
       est.ices = [];
@@ -186,6 +188,22 @@ module.exports = function createNet(ctx) {
       est.feitos = est.feitos.filter(chave => { const achado = N.acharConteudo(arq, chave); return achado && achado.conteudo.tipo === 'arquivo'; });
       N.registrar(est, 'Ninguém na NET: a arquitetura reiniciou as defesas.', 'info');
     }
+  }
+  const esc = texto => String(texto ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  // O arquivo que o Eye-Dee identificou vai para o diário (o NET Architect da mesa; a wiki: copiar para o deck não é Ação
+  // NET): uma entrada na pasta "Arquivos da NET" que o dono do netrunner lê, e abre na tela dele. O mesmo arquivo de novo
+  // (depois do Reiniciar) não faz outra entrada: ganha o leitor novo. Devolve o nome da entrada e os efeitos do diário.
+  function copiarArquivo({ state, campaignId, arq, ponto, est, corredor, alvo }) {
+    const no = arq.nos[corredor.no];
+    const lugar = `${arq.nome} · andar ${no.andar}${no.ramo !== 'a' ? ` (ramo ${no.ramo.toUpperCase()})` : ''}`;
+    const nome = `Arquivo: ${lugar}`;
+    const antes = (est.arquivos || []).find(item => item.chave === alvo.chave);
+    const quando = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+    const texto = `<p>${esc(alvo.descricao || 'Arquivo sem descrição.')}</p><hr><p><i>Copiado por ${esc(corredor.nome)} em ${esc(lugar)} (DV ${alvo.dv ?? '—'}), pelo ponto de acesso ${esc(ponto.nome)}, em ${esc(quando)}.</i></p>`;
+    const feito = ctx.arquivoNoDiario(state, campaignId, { entrada: antes ? antes.entrada : '', nome, pagina: alvo.nome || 'Arquivo', texto, contas: corredor.dono ? [corredor.dono] : [] });
+    if (!feito) return { nome: '', efeitos: {} };
+    est.arquivos = [...(est.arquivos || []).filter(item => item.chave !== alvo.chave), { chave: alvo.chave, entrada: feito.entrada, nome }];
+    return { nome, efeitos: { diario: true, diarioAbrir: { entrada: feito.entrada, pagina: '', para: feito.para, aviso: 'Copiado para o deck' } } };
   }
   // O cartão da NET no chat (para todos): a rolagem e o resultado, sem o que o arquivo e o nó revelam.
   const entradaDaNet = (state, viewer, color, { acao, titulo, quem, alvo = null, rolagens = [], frase, notas = [], resultado = '' }) => ctx.addEntry(state, {
@@ -480,6 +498,7 @@ module.exports = function createNet(ctx) {
     const { scene, ponto } = pontoArg(state, viewer, body.ponto);
     const est = runsDe(scene)[ponto.id];
     for (const corredor of (est && est.corredores) || []) { const token = scene.tokens.find(item => item.id === corredor.token); if (token) delete token.netConexao; }
+    if (est) N.devolverAssumidos(scene, est);
     delete runsDe(scene)[ponto.id];
     scene.pontosNet = pontosDe(scene).filter(item => item !== ponto);
     return { net: scene.id, tokens: true };
@@ -558,27 +577,61 @@ module.exports = function createNet(ctx) {
   // As habilidades contra os andares: { ponto, token, habilidade, alvo (a chave do conteúdo), texto (o vírus), mod, sorte }.
   // 1 Ação NET (em combate). O Zap e o Slide são contra os inimigos (a fase 3).
   operations['net.habilidade'] = { async run({ state, viewer, body, campaignId, color }) {
-    const { scene, token, est, corredor, arq } = corredorArg(state, viewer, body);
+    const { scene, ponto, token, est, corredor, arq } = corredorArg(state, viewer, body);
     const chave = String(body.habilidade || '');
     if (!Object.hasOwn(N.HABILIDADES, chave)) throw fail(400, 'Habilidade desconhecida.');
     semReacao(viewer, corredor, state, arq);
     const { alvo, erro } = N.alvoDaHabilidade(arq, est, corredor, chave, String(body.alvo || ''));
     if (erro) throw fail(409, erro);
+    const texto = line(body.texto, 120);
+    // O Virus: o mestre define a DV e as Ações NET (a wiki). O jogador pede e espera; o mestre manda a DV junto.
+    if (chave === 'virus' && !(ctx.isGm(viewer) && body.dv !== undefined)) {
+      if (!texto) throw fail(400, 'Escreva o que o vírus faz: o mestre define a DV e as Ações NET.');
+      corredor.virus = { texto, mod: int(body.mod, -30, 30, 0), sorte: int(body.sorte, 0, 10, 0) };
+      N.registrar(est, `${corredor.nome} quer deixar um vírus: “${texto}” (o mestre define a DV e as Ações NET).`, 'info');
+      return { net: scene.id, resultado: { esperando: true } };
+    }
+    return rolarHabilidade({ state, viewer, color, campaignId, scene, ponto, token, est, corredor, arq, chave, alvo, texto, mod: body.mod, sorte: body.sorte,
+      ...(chave === 'virus' ? { dvVirus: N.dvDoVirus(body.dv), acoesDoVirus: N.acoesDoVirus(body.acoes) } : {}) });
+  } };
+  // A habilidade rolada (pelo jogador; o Virus, quando o mestre responde): as Ações NET, a rolagem e o resultado.
+  async function rolarHabilidade({ state, viewer, color, campaignId, scene, ponto, token, est, corredor, arq, chave, alvo, texto, mod, sorte, dvVirus, acoesDoVirus }) {
     const netrunner = netrunnerDe(token) || { rank: 0 };
     const combate = emCombate(state, scene, token);
     if (chave === 'slide') { const uma = N.motivoParaNaoSlide(corredor, combate); if (uma) throw fail(409, uma); }
-    const motivo = N.gastarAcoes(corredor, { emCombate: combate, mestre: ctx.isGm(viewer) });
+    // O Virus do jogador: as Ações NET dele contam, mesmo com o mestre respondendo.
+    const motivo = N.gastarAcoes(corredor, { emCombate: combate, mestre: ctx.isGm(viewer) && chave !== 'virus', quantas: acoesDoVirus || 1 });
     if (motivo) throw fail(409, motivo);
     const mudancas = {};
     const extras = chave === 'slide' && N.penalidadeDoSkunk(arq, est, corredor) ? [{ rotulo: 'Skunk', valor: N.penalidadeDoSkunk(arq, est, corredor) }] : N.bonusDosProgramas(netrunner, chave);
-    const rolagem = testeDeInterface(token, netrunner, { mod: body.mod, sorte: body.sorte, extras }, mudancas);
+    const rolagem = testeDeInterface(token, netrunner, { mod, sorte, extras }, mudancas);
     if (Object.keys(mudancas).length) await ctx.writeSheet(campaignId, token, mudancas);
     if (chave === 'zap' || chave === 'slide') return contraInimigo({ state, viewer, color, scene, est, corredor, alvo, chave, rolagem });
-    const r = N.resolverHabilidade(arq, est, corredor, { chave, alvo, total: rolagem.total, texto: line(body.texto, 120) });
-    N.registrar(est, r.segredo ? `${r.texto} ${r.segredo}` : r.texto, r.tipo);
+    const r = N.resolverHabilidade(arq, est, corredor, { chave, alvo, total: rolagem.total, texto, ...(dvVirus ? { dvVirus } : {}) });
+    // O arquivo copiado vai na mesma linha do registro, depois do que ele guarda.
+    const copia = chave === 'eyedee' && r.tipo === 'ok' ? copiarArquivo({ state, campaignId, arq, ponto, est, corredor, alvo }) : { nome: '', efeitos: {} };
+    N.registrar(est, [r.texto, r.segredo, copia.nome ? `Copiado para o deck (diário “${copia.nome}”).` : ''].filter(Boolean).join(' '), r.tipo);
     const info = N.HABILIDADES[chave];
     const registro = entradaDaNet(state, viewer, color, { acao: chave, titulo: info.nome, quem: corredor.nome, rolagens: [{ quem: corredor.nome, rotulo: info.nome, rolagem }], frase: r.texto, resultado: r.tipo === 'ok' ? 'passou' : 'falhou' });
-    return { net: scene.id, tokens: Object.keys(mudancas).length > 0, registro, resultado: { total: rolagem.total, ok: r.tipo === 'ok' } };
+    return { net: scene.id, tokens: Object.keys(mudancas).length > 0, registro, ...copia.efeitos, resultado: { total: rolagem.total, ok: r.tipo === 'ok' } };
+  }
+  // O mestre responde ao vírus pedido: { ponto, token, dv, acoes } rola (as Ações NET do jogador contam; sem elas, o pedido
+  // fica), { recusar: true } tira o pedido.
+  operations['net.virus'] = { mestre: true, async run({ state, viewer, body, campaignId, color }) {
+    const { scene, ponto, token, est, corredor, arq } = corredorArg(state, viewer, body);
+    const pedido = corredor.virus;
+    if (!pedido) throw fail(409, `${corredor.nome} não pediu vírus.`);
+    if (body.recusar) {
+      delete corredor.virus;
+      N.registrar(est, `O mestre não aceitou o vírus de ${corredor.nome} agora.`, 'falha');
+      return { net: scene.id };
+    }
+    const { erro } = N.alvoDaHabilidade(arq, est, corredor, 'virus');
+    if (erro) { delete corredor.virus; throw fail(409, erro); }
+    const feito = await rolarHabilidade({ state, viewer, color, campaignId, scene, ponto, token, est, corredor, arq, chave: 'virus', alvo: null, texto: pedido.texto, mod: pedido.mod, sorte: pedido.sorte,
+      dvVirus: N.dvDoVirus(body.dv), acoesDoVirus: N.acoesDoVirus(body.acoes) });
+    delete corredor.virus;
+    return feito;
   } };
   // O Zap e o Slide contra o inimigo do andar (a defesa dele, rolada pelo servidor no nome dele). O Zap tira 1d6 da REZ (no
   // netrunner inimigo, do HP da ficha dele: em 0, ele cai da NET).
@@ -770,6 +823,58 @@ module.exports = function createNet(ctx) {
     N.registrar(est, `${corredor.nome} comanda o nó de controle: “${texto}”.`, 'info');
     return { net: scene.id };
   } };
+  // O mestre liga os nós de controle da arquitetura às portas, às luzes e aos tokens da cena: { ponto, ligacoes: [{ controle,
+  // tipo, id }] } (a lista inteira).
+  operations['net.ligacoes'] = { mestre: true, run({ state, viewer, body }) {
+    const { scene, ponto } = pontoArg(state, viewer, body.ponto);
+    const { arq } = arquiteturaDoPonto(state, ponto);
+    ponto.ligacoes = N.limparLigacoes(body.ligacoes, arq, scene);
+    return { net: scene.id, tokens: true, resultado: { ligacoes: ponto.ligacoes.length } };
+  } };
+  // Um comando numa coisa da cena ligada ao nó de controle tomado no andar: { ponto, token, controle, indice, acao }. 1 Ação
+  // NET (a wiki); a porta abre, fecha e tranca, a luz liga e desliga, o token passa ao dono do netrunner e volta.
+  operations['net.acionar'] = { run({ state, viewer, body }) {
+    const { scene, ponto, token, est, corredor, arq } = corredorArg(state, viewer, body);
+    semReacao(viewer, corredor, state, arq);
+    const controle = N.conteudosDoNo(arq, corredor.no).find(conteudo => conteudo.tipo === 'controle' && conteudo.chave === String(body.controle || ''));
+    if (!controle) throw fail(409, 'Este nó de controle não está no seu andar.');
+    if (!est.feitos.includes(controle.chave)) throw fail(409, 'Tome o nó de controle (Control) antes de comandar.');
+    const ligacao = N.ligacoesDo(ponto, controle.chave)[int(body.indice, 0, N.MAX_LIGACOES, -1)];
+    if (!ligacao) throw fail(404, 'Este nó de controle não comanda isso.');
+    const acoesAntes = corredor.acoes;
+    const motivo = N.gastarAcoes(corredor, { emCombate: emCombate(state, scene, token), mestre: ctx.isGm(viewer) });
+    if (motivo) throw fail(409, motivo);
+    const feito = N.acionarLigacao(scene, ligacao, String(body.acao || ''), est, corredor);
+    // O comando que não vale não gasta a Ação NET.
+    if (feito.erro) { corredor.acoes = acoesAntes; throw fail(409, feito.erro); }
+    N.registrar(est, `${corredor.nome} pelo nó de controle: ${feito.texto}.`, 'ok');
+    return { net: scene.id, tokens: true, ...(ligacao.tipo === 'porta' ? { paredes: scene.id } : {}) };
+  } };
+  // O Scanner (o Mission Kit; o NET Architect da mesa): fora da NET, o netrunner procura os pontos de acesso da cena até o
+  // resultado × 10 m; o oculto, só com o resultado acima da DV do Scanner dele, e aí o dono do token passa a vê-lo. O
+  // cartão vai só ao mestre e ao dono. { token, mod, sorte }.
+  operations['net.scanner'] = { async run({ state, viewer, body, campaignId, color }) {
+    const { scene, token } = ctx.tokenArg(state, viewer, body.token);
+    if (!ctx.canControl(viewer, token)) throw fail(403, 'Esse token não é seu.');
+    if (token.netConexao) throw fail(409, 'O Scanner é usado fora da NET: desconecte antes.');
+    if (token.morto || token.inconsciente) throw fail(400, `${token.nome} não está em condição de usar o Scanner.`);
+    const netrunner = netrunnerDe(token);
+    if (!netrunner || !netrunner.rank) throw fail(400, 'Sem Interface (o Rank de Netrunner): só o Netrunner usa o Scanner.');
+    if (token.tipo === 'pj' && !netrunner.deck) throw fail(400, 'Sem cyberdeck equipado: não dá para usar o Scanner.');
+    const mudancas = {};
+    const rolagem = testeDeInterface(token, netrunner, { mod: body.mod, sorte: body.sorte }, mudancas);
+    if (Object.keys(mudancas).length) await ctx.writeSheet(campaignId, token, mudancas);
+    const total = rolagem.total;
+    const achados = N.achadosDoScanner(pontosDe(scene).map(ponto => ({ ponto, nome: ponto.nome, longe: ctx.distanciaAoPonto(scene, token, ponto), oculto: Boolean(ponto.oculto), dvScanner: ponto.dvScanner })), total);
+    if (token.dono) for (const { ponto } of achados.filter(achado => achado.oculto)) ponto.revelados = [...new Set([...(ponto.revelados || []), token.dono])];
+    const lista = achados.map(achado => `${achado.nome} (${Math.round(achado.longe)} m${achado.oculto ? ', estava oculto' : ''})`);
+    const frase = `Scanner (${total}, até ${total * N.RAIO_DO_SCANNER} m): ${lista.length ? `achou ${lista.join('; ')}` : 'nenhum ponto de acesso por perto'}.`;
+    const registro = ctx.addEntry(state, {
+      tipo: 'net', autor: ctx.authorOf(viewer, color), quem: token.nome, para: token.dono ? [token.dono] : [],
+      net: { acao: 'scanner', titulo: 'Scanner', quem: token.nome, alvo: null, rolagens: [{ quem: token.nome, rotulo: 'Scanner', rolagem }], frase, notas: [], resultado: lista.length ? 'passou' : 'falhou' }
+    });
+    return { net: scene.id, tokens: true, registro, resultado: { total, achados: achados.map(achado => achado.nome) } };
+  } };
   // O mestre revela o mapa todo ({ tudo }) ou um andar ({ no }), e reinicia o netrun (quem está conectado volta à entrada).
   operations['net.revelar'] = { mestre: true, run({ state, viewer, body }) {
     const { scene, ponto } = pontoArg(state, viewer, body.ponto);
@@ -783,11 +888,13 @@ module.exports = function createNet(ctx) {
     const { scene, ponto } = pontoArg(state, viewer, body.ponto);
     const { crua } = arquiteturaDoPonto(state, ponto);
     const antes = runsDe(scene)[ponto.id];
+    if (antes) N.devolverAssumidos(scene, antes);
     const novo = N.estadoNovo(crua);
+    novo.arquivos = (antes && antes.arquivos) || [];
     novo.corredores = ((antes && antes.corredores) || []).map(corredor => ({ ...corredor, no: N.ENTRADA, engajado: [], escapou: [], skunks: [], acoes: 0, preso: 0, menosAcoes: 0, slides: 0, programasNaRodada: [] }));
     N.registrar(novo, 'O mestre reiniciou a arquitetura.', 'info');
     runsDe(scene)[ponto.id] = novo;
-    return { net: scene.id };
+    return { net: scene.id, tokens: true };
   } };
 
   // A importação do Foundry: os pontos de acesso da cena, com a arquitetura que veio do mesmo item do mundo (arqOrigem: o
@@ -841,7 +948,7 @@ module.exports = function createNet(ctx) {
   // ---------------- O que cada um vê ----------------
   // Os marcadores: o mestre, todos (com a configuração e quem está conectado); o jogador, os que vê (o oculto, só depois
   // do Scanner; a névoa e as paredes contam, como as notas) e o que tem um token dele conectado.
-  function pontosFor(viewer, scene) {
+  function pontosFor(viewer, scene, state = null) {
     const gm = ctx.isGm(viewer);
     const runs = runsDe(scene);
     return pontosDe(scene).flatMap(ponto => {
@@ -850,7 +957,10 @@ module.exports = function createNet(ctx) {
       const meu = corredores.some(corredor => corredor.dono && corredor.dono === viewer.conta);
       if (!gm && !meu && ((ponto.oculto && !(ponto.revelados || []).includes(viewer.conta)) || !ctx.vePonto(viewer, scene, ponto))) return [];
       const base = { id: ponto.id, x: ponto.x, y: ponto.y, nome: ponto.nome, alcance: ponto.alcance, conectados: corredores.length, ...(meu ? { meu: true } : {}) };
-      return [gm ? { ...base, ...ponto, conectados: corredores.map(corredor => corredor.nome) } : base];
+      if (!gm) return [base];
+      const crua = state && (state.arquiteturas || []).find(arq => arq.id === ponto.arquitetura);
+      const controles = crua ? N.controlesDe(N.lerArquitetura(crua)) : [];
+      return [{ ...base, ...ponto, conectados: corredores.map(corredor => corredor.nome), controles, ...(controles.length ? { objetos: N.objetosDaCena(scene) } : {}) }];
     });
   }
   // Os netruns: o mestre recebe cada ponto com estado (a arquitetura inteira, o que já foi feito, os netrunners); o jogador,
@@ -869,7 +979,14 @@ module.exports = function createNet(ctx) {
         const token = scene.tokens.find(item => item.id === corredor.token);
         const reacao = (corredor.reacoes || [])[0];
         const daReacao = reacao && N.acharConteudo(arq, reacao.inimigo);
+        const visivel = gm || meus.includes(corredor);
+        const controles = visivel ? N.conteudosDoNo(arq, corredor.no).filter(conteudo => conteudo.tipo === 'controle' && est.feitos.includes(conteudo.chave)).map(conteudo => ({
+          chave: conteudo.chave, nome: conteudo.nome || 'Nó de controle',
+          ligacoes: N.ligacoesDo(ponto, conteudo.chave).map((ligacao, indice) => ({ indice, tipo: ligacao.tipo, nome: N.nomeDaLigacao(scene, ligacao), ...N.situacaoDaLigacao(scene, ligacao, est) }))
+        })) : [];
         const extra = {
+          ...(controles.length ? { controles } : {}),
+          ...(visivel && corredor.virus ? { virus: corredor.virus.texto } : {}),
           ...(reacao ? { reacao: { tipo: reacao.tipo, inimigo: daReacao ? N.nomeDoInimigo(daReacao.conteudo, nomes) : 'inimigo', prazo: reacao.prazo || null, ...(reacao.ataque ? { ataque: reacao.ataque.total } : {}), ...(reacao.programa ? { programa: N.PROGRAMAS[reacao.programa].nome } : {}) } } : {}),
           ...(corredor.colado ? { colado: true } : {}),
           ...(N.penalidadeDoSkunk(arq, est, corredor) ? { skunk: N.penalidadeDoSkunk(arq, est, corredor) } : {}), slides: corredor.slides || 0, escapou: corredor.escapou || [],

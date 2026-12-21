@@ -622,7 +622,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   }
   // A NET (M13): os pontos de acesso que cada um vê e os netruns dele. connection.netVisto: o último que foi (só manda o que mudou).
   function netDaCena(viewer, scene, campaignId, connection) {
-    const dados = { pontosNet: netFlow.pontosFor(viewer, scene), net: netFlow.netFor(viewer, tableOf(campaignId).state, scene) };
+    const dados = { pontosNet: netFlow.pontosFor(viewer, scene, tableOf(campaignId).state), net: netFlow.netFor(viewer, tableOf(campaignId).state, scene) };
     if (connection) connection.netVisto = JSON.stringify(dados);
     return dados;
   }
@@ -1403,7 +1403,9 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   const vePonto = (viewer, scene, ponto) => fogShows(scene, ponto.x, ponto.y) && (!scene.visao || pontoVisto(olhosDe(viewer, scene), ponto, scene.paredes || [], ambienteDe(viewer, scene)));
   const netFlow = createNet({
     fail, int, line, block, newId, pool, isGm, canControl, tokenArg, sceneArg, naCena, writeSheet, addEntry, authorOf, atravessa, vePonto,
-    prazo: prazoDefesa, tableOf, save, broadcast: (campaignId, effects) => broadcast(campaignId, effects), ajuda: combatFlow.ajuda, distanciaAoPonto: (scene, token, ponto) => combatFlow.ajuda.distancia(scene, token, ponto)
+    prazo: prazoDefesa, tableOf, save, broadcast: (campaignId, effects) => broadcast(campaignId, effects), ajuda: combatFlow.ajuda, distanciaAoPonto: (scene, token, ponto) => combatFlow.ajuda.distancia(scene, token, ponto),
+    // O arquivo do Eye-Dee no diário (o módulo do diário vem depois: a chamada é na hora da operação).
+    arquivoNoDiario: (...args) => { const daNet = modulos.map(modulo => modulo.daNet).find(Boolean); return daNet ? daNet.arquivo(...args) : null; }
   });
   const lutaFlow = createLuta({
     fail, int, isGm, canControl, tokenArg, tokenFor, writeSheet, addEntry, authorOf, ajuda: combatFlow.ajuda,

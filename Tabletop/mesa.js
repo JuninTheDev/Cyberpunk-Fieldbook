@@ -51,7 +51,7 @@
     // Os pontos de acesso: o escolhido na ferramenta NET, o arrasto, o ponto que as opções mostram e o que está sob o mouse.
     // A janela da NET: o netrun aberto, o netrunner, o andar escolhido no mapa, o netrun que espera o evento e os campos.
     pontoSel: null, pontoPrevia: null, pontoArrastando: false, pontoForm: null, pontoSobre: null,
-    netAberto: null, netCorredor: null, netNo: null, netAbrir: null, netCampos: { mod: 0, sorte: 0, comando: '', virus: '', programaInimigo: '' },
+    netAberto: null, netCorredor: null, netNo: null, netAbrir: null, netCampos: { mod: 0, sorte: 0, comando: '', virus: '', programaInimigo: '', dvVirus: 10, acoesVirus: 1 },
     // O Painel Tático: o token fixado, o painel de baixo aberto (perícias, equipamento), a busca, o HP sendo digitado.
     painel: { fixo: null, aberto: null, busca: '', segurando: false, pendente: false, ultimoRetrato: '', mostra: null },
     // O estilo do painel: o padrão da mesa (do mestre), o rascunho da janela de estilo e a prévia que o painel mostra.
@@ -1056,6 +1056,7 @@
     const nomes = Array.isArray(ponto.conectados) ? ponto.conectados : [];
     $('#ponto-conectados').textContent = nomes.length ? `Na NET por aqui: ${nomes.join(', ')}.` : 'Ninguém conectado.';
     $('#ponto-scanner-campo').hidden = !ponto.oculto;
+    renderLigacoesDoPonto(ponto);
     const digitando = $('#net-opcoes').contains(document.activeElement) && document.activeElement.matches('input[type="text"], input[type="number"]');
     if (digitando && S.pontoForm === ponto.id) return;
     S.pontoForm = ponto.id;
@@ -1069,6 +1070,41 @@
     $('#ponto-scanner').value = ponto.dvScanner;
     $('#ponto-reiniciar').checked = ponto.reiniciar;
   }
+  // Os nós de controle da arquitetura do ponto e o que cada um comanda na cena (as portas, as luzes e os tokens que não são
+  // de jogador). Quem escolhe numa lista não perde a escolha.
+  function renderLigacoesDoPonto(ponto) {
+    const caixa = $('#ponto-ligacoes');
+    if (caixa.contains(document.activeElement) && document.activeElement.matches('select') && S.ligacoesDoPonto === ponto.id) return;
+    S.ligacoesDoPonto = ponto.id;
+    const controles = ponto.controles || [];
+    caixa.hidden = !ponto.arquitetura;
+    if (!controles.length) { caixa.innerHTML = '<p class="nota">A arquitetura não tem nó de controle para ligar à cena.</p>'; return; }
+    const objetos = ponto.objetos || {};
+    const ligacoes = ponto.ligacoes || [];
+    const nomeDe = ligacao => ((objetos[ligacao.tipo] || []).find(item => item.id === ligacao.id) || {}).nome || 'saiu da cena';
+    const opcoes = Object.entries(NET.TIPOS_DE_LIGACAO).map(([tipo, rotulo]) => (objetos[tipo] || []).length ? `<optgroup label="${esc(rotulo)}">${objetos[tipo].map(item => `<option value="${esc(tipo)}|${esc(item.id)}">${esc(item.nome)}</option>`).join('')}</optgroup>` : '').join('');
+    caixa.innerHTML = `<div class="grupo-npc" title="Quem toma o nó (o Control) comanda o que estiver ligado a ele, 1 Ação NET por comando.">Nós de controle na cena</div>${controles.map(controle => {
+      const daqui = ligacoes.map((ligacao, i) => ({ ligacao, i })).filter(({ ligacao }) => ligacao.controle === controle.chave);
+      const titulo = `Andar ${controle.andar}${controle.ramo !== 'a' ? controle.ramo.toUpperCase() : ''} · DV ${controle.dv}${controle.nome || controle.descricao ? ` · ${controle.nome || controle.descricao}` : ''}`;
+      return `<div class="ponto-controle"><small>${esc(titulo)}</small>${daqui.length ? `<ul>${daqui.map(({ ligacao, i }) => `<li>${esc(NET.TIPOS_DE_LIGACAO[ligacao.tipo] || '')}: ${esc(nomeDe(ligacao))} <button class="botao vazado pequeno" type="button" data-ligacao-tirar="${i}" title="Desligar">×</button></li>`).join('')}</ul>` : ''}
+        ${opcoes ? `<div class="campo-linha"><select data-ligacao-objeto="${esc(controle.chave)}" aria-label="O que este nó comanda"><option value="">Ligar a…</option>${opcoes}</select></div>` : '<p class="nota">A cena não tem porta, luz nem token de NPC para ligar.</p>'}</div>`;
+    }).join('')}`;
+  }
+  $('#ponto-ligacoes').addEventListener('change', event => {
+    const campo = event.target.closest('[data-ligacao-objeto]');
+    const ponto = pontoEscolhido();
+    if (!campo || !ponto || !campo.value) return;
+    const [tipo, id] = campo.value.split('|');
+    S.ligacoesDoPonto = null;
+    op('net.ligacoes', { ponto: ponto.id, ligacoes: [...(ponto.ligacoes || []), { controle: campo.dataset.ligacaoObjeto, tipo, id }] }).catch(() => renderPontoOpcoes());
+  });
+  $('#ponto-ligacoes').addEventListener('click', event => {
+    const botao = event.target.closest('[data-ligacao-tirar]');
+    const ponto = pontoEscolhido();
+    if (!botao || !ponto) return;
+    const tirar = Number(botao.dataset.ligacaoTirar);
+    op('net.ligacoes', { ponto: ponto.id, ligacoes: (ponto.ligacoes || []).filter((_, i) => i !== tirar) }).catch(() => {});
+  });
   const editarPonto = mudancas => { const ponto = pontoEscolhido(); if (ponto) op('net.ponto.editar', { ponto: ponto.id, ...mudancas }).catch(() => { S.pontoForm = null; renderPontoOpcoes(); }); };
   $('#ponto-nome').addEventListener('change', event => editarPonto({ nome: event.target.value }));
   $('#ponto-arquitetura').addEventListener('change', event => {
@@ -2666,6 +2702,7 @@
     mira: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg>',
     dado: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01M12 12h.01" stroke-width="3"/></svg>',
     lanterna: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v4l-2 3v11H9V10L7 7z"/><path d="M12 13v2"/></svg>',
+    radar: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 12l5.5-5.5"/></svg>',
     caveira: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a7 7 0 0 0-4 12.7V19h8v-3.3A7 7 0 0 0 12 3z"/><path d="M9.5 11h.01M14.5 11h.01M10 19v2M14 19v2" stroke-width="2.5"/></svg>',
     olho: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg>',
     olhoFechado: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c6.4 0 10 6 10 6a17 17 0 0 1-3 3.6M6.5 7.6C3.8 9.3 2 12 2 12s3.6 6 10 6a9.6 9.6 0 0 0 4.4-1"/></svg>',
@@ -2718,6 +2755,8 @@
     if (meu && !token.morto && !token.inconsciente && token.caido) esquerda.push(daLuta('levantar', 'Levantar-se (uma Ação)', 'levantar'));
     if (meu && !token.morto && !token.inconsciente && token.agarrao && token.agarrao.papel === 'agarrado') esquerda.push(daLuta('escapar', 'Escapar do agarrão (uma Ação)', 'corrente'));
     if (meu) esquerda.push(botao('rolar', 'Rolar um teste', 'dado'));
+    // O Scanner (o Mission Kit): o netrunner, fora da NET, procura os pontos de acesso por perto.
+    if (meu && !token.morto && !token.naNet && token.netrunner && token.netrunner.rank) esquerda.push(botao('scanner', 'Scanner: procurar pontos de acesso por perto (Interface + 1d10, até o resultado × 10 m)', 'radar'));
     if (meu && token.hp && token.hp.atual < 1 && !token.morto) esquerda.push(botao('deathsave', 'Death Save', 'caveira', 'perigo'));
     esquerda.push(botao('abrir', 'Abrir o cartão: armas, munição, ataque e aparência', 'cartao'));
     if (gm()) {
@@ -3114,6 +3153,10 @@
     const tipo = acao.dataset.cartao;
     if (tipo === 'fechar') { S.ataque = null; selecionar(null); }
     if (tipo === 'abrir') abrirCartaoNaBarra();
+    if (tipo === 'scanner') {
+      op('net.scanner', { token: token.id }).then(({ resultado }) => aviso(resultado.achados.length ? `Scanner (${resultado.total}): ${resultado.achados.join(', ')}.` : `Scanner (${resultado.total}): nenhum ponto de acesso por perto.`)).catch(() => {});
+      return;
+    }
     // Atacar: o formulário do ataque, no cartão (pelo HUD, abre o cartão com ele).
     if (tipo === 'atacar') {
       const aberto = S.ataque && S.ataque.token === token.id;
@@ -6215,7 +6258,19 @@
     return `<div class="net-corredor"><div><b>${esc(corredor.nome)}</b> <small>${rank}${esc(onde)}</small></div><div class="net-numeros">${acoes}${hp}</div>
       ${corredor.preso > 0 ? (corredor.colado ? '<p class="net-aviso">Colado pelo Superglue: não avança nem desconecta com segurança até ele soltar.</p>' : '<p class="net-aviso">Preso pelo Kraken: não avança nem desconecta com segurança até o fim do próximo turno.</p>') : ''}
       ${corredor.skunk ? `<p class="net-aviso">Skunk: ${corredor.skunk} no Slide enquanto ele estiver ativo.</p>` : ''}
-      ${corredor.reacao ? htmlDaReacao(corredor, token) : ''}</div>`;
+      ${corredor.reacao ? htmlDaReacao(corredor, token) : ''}
+      ${corredor.virus ? htmlDoVirus(corredor) : ''}</div>`;
+  }
+  // O vírus que o jogador pediu: ele espera o mestre, que define a DV e as Ações NET (a wiki, com os exemplos do livro) e
+  // rola, ou recusa.
+  function htmlDoVirus(corredor) {
+    if (!gm()) return `<p class="net-aviso">O vírus “${esc(corredor.virus)}” espera o mestre definir a DV e as Ações NET.</p>`;
+    const exemplos = NET.EXEMPLOS_DE_VIRUS.map(([oQue, dv, acoes]) => `<tr><td>${esc(oQue)}</td><td>${dv}</td><td>${acoes}</td></tr>`).join('');
+    return `<div class="net-reacao net-virus" role="alert"><b>${esc(corredor.nome)} quer deixar um vírus</b><p>“${esc(corredor.virus)}”</p>
+      <div class="campo-linha"><label class="campo mod">DV <input data-net-campo="dvVirus" type="number" min="2" max="30" value="${S.netCampos.dvVirus || 10}"></label>
+        <label class="campo mod" title="As Ações NET que o vírus gasta (em combate)">Ações NET <input data-net-campo="acoesVirus" type="number" min="1" max="10" value="${S.netCampos.acoesVirus || 1}"></label>
+        <button class="botao pequeno principal" type="button" data-net-virus="rolar">Rolar o vírus</button><button class="botao vazado pequeno" type="button" data-net-virus="recusar">Recusar</button></div>
+      <details><summary>Exemplos da wiki (RED p. 200)</summary><table class="net-exemplos"><thead><tr><th>O vírus</th><th>DV</th><th>Ações</th></tr></thead><tbody>${exemplos}</tbody></table></details></div>`;
   }
   // A reação que espera o netrunner: a velocidade contra o Black ICE que chegou ou a defesa contra o ataque. O jogador
   // rola (com a Sorte); sem resposta no prazo, o servidor rola sem ela. O mestre vê e pode rolar por ele.
@@ -6278,9 +6333,15 @@
         ${token && token.sorte ? `<label class="campo mod" title="A Sorte gasta na próxima rolagem">Sorte <input data-net-campo="sorte" type="number" min="0" max="${token.sorte.atual}" value="${Math.min(campos.sorte, token.sorte.atual)}"></label>` : ''}</div>
       ${fundo ? `<label class="campo">O vírus <input data-net-campo="virus" type="text" maxlength="120" placeholder="O que ele faz (o mestre define a DV e o custo)" value="${esc(campos.virus)}"></label>` : ''}
       ${controles.length ? `<div class="net-controle"><div class="grupo-npc">Nó de controle tomado</div>
+        ${htmlDasLigacoes(corredor)}
         <div class="campo-linha"><label class="campo cresce"><input data-net-campo="comando" type="text" maxlength="200" placeholder="O comando (abrir a porta, girar a torreta…)" value="${esc(campos.comando)}"></label><button class="botao pequeno principal" type="button" data-net-comandar>Comandar</button></div></div>` : ''}
       <div class="combate-acoes"><button class="botao vazado pequeno" type="button" data-net-desconectar${corredor.preso > 0 && !gm() ? ' disabled title="O Kraken te prende: só a desconexão insegura."' : ' title="Desconectar com segurança (1 Ação NET em combate)"'}>Desconectar</button>
         <button class="botao vazado pequeno perigo" type="button" data-net-desconectar="inseguro" title="Arrancar o plugue: a desconexão insegura">${gm() ? 'Derrubar da NET' : 'Desconexão insegura'}</button></div></div>`;
+  }
+  // O que o nó de controle tomado comanda (1 Ação NET por comando): o estado de agora e os botões.
+  function htmlDasLigacoes(corredor) {
+    return (corredor.controles || []).map(controle => `<div class="net-ligacoes"><small>${esc(controle.nome)}</small>${controle.ligacoes.length ? `<ul>${controle.ligacoes.map(ligacao => `<li><span><b>${esc(ligacao.nome)}</b> · ${esc(ligacao.texto)}</span>
+      <span class="net-ligacao-acoes">${ligacao.acoes.map(([acao, rotulo]) => `<button class="botao pequeno" type="button" data-net-acionar="${esc(controle.chave)}" data-indice="${ligacao.indice}" data-acao="${esc(acao)}" title="1 Ação NET em combate">${esc(rotulo)}</button>`).join('')}</span></li>`).join('')}</ul>` : '<p class="nota">O mestre não ligou nada da cena a este nó: escreva o comando.</p>'}</div>`).join('');
   }
   function htmlDoMestreNaNet(run, nos, escolhido) {
     const sel = nos.find(no => no.id === escolhido);
@@ -6351,7 +6412,7 @@
     if (event.key === 'Enter' && event.target.dataset.netCampo === 'comando') $('#net-runs [data-net-comandar]').click();
   });
   $('#net-runs').addEventListener('click', event => {
-    const alvo = event.target.closest('[data-net-run], [data-net-corredor], [data-net-no], [data-net-ir], [data-net-hab], [data-net-comandar], [data-net-desconectar], [data-net-revelar], [data-net-reiniciar], [data-net-zap], [data-net-slide], [data-net-atacar], [data-net-reagir], [data-net-programa], [data-net-rez], [data-net-fora], [data-net-atacar-programa], [data-net-backup], [data-net-rez-programa]');
+    const alvo = event.target.closest('[data-net-run], [data-net-corredor], [data-net-no], [data-net-ir], [data-net-hab], [data-net-comandar], [data-net-desconectar], [data-net-revelar], [data-net-reiniciar], [data-net-zap], [data-net-slide], [data-net-atacar], [data-net-reagir], [data-net-programa], [data-net-rez], [data-net-fora], [data-net-atacar-programa], [data-net-backup], [data-net-rez-programa], [data-net-acionar], [data-net-virus]');
     const run = alvo && netrunAberto();
     if (!run) return;
     const corredor = corredorAberto(run);
@@ -6384,6 +6445,12 @@
       return;
     }
     if (alvo.hasAttribute('data-net-backup')) { op('net.backup', { token: corredor.token }).catch(() => {}); return; }
+    if (alvo.dataset.netAcionar) { pedir('net.acionar', { controle: alvo.dataset.netAcionar, indice: Number(alvo.dataset.indice), acao: alvo.dataset.acao }).catch(() => {}); return; }
+    if (alvo.dataset.netVirus) {
+      const recusar = alvo.dataset.netVirus === 'recusar';
+      pedir('net.virus', recusar ? { recusar: true } : { dv: S.netCampos.dvVirus || 10, acoes: S.netCampos.acoesVirus || 1 }).catch(() => {});
+      return;
+    }
     if (alvo.dataset.netRezPrograma) { op('net.programa.rez', { token: corredor.token, programa: alvo.dataset.netRezPrograma }).catch(() => {}); return; }
     if (alvo.dataset.netZap || alvo.dataset.netSlide) {
       const { mod, sorte } = S.netCampos;

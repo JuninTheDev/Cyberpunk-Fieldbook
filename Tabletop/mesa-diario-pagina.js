@@ -61,11 +61,11 @@
   }
   ao('estado', data => receber(data.diario));
   ao('diario', receber);
-  // O mestre mostrou: abre na tela (no celular, a barra também).
-  ao('diario.abrir', ({ entrada, pagina }) => {
+  // O mestre mostrou (ou a NET copiou: o aviso vem junto): abre na tela (no celular, a barra também).
+  ao('diario.abrir', ({ entrada, pagina, aviso: porque }) => {
     abrir(entrada, pagina);
     const nome = (diario.entradas.find(item => item.id === entrada) || {}).nome;
-    if (nome) aviso(`O mestre mostrou: ${nome}.`);
+    if (nome) aviso(`${porque || 'O mestre mostrou'}: ${nome}.`);
   });
   function abrir(entrada, pagina = '') {
     abrirAba('diario');

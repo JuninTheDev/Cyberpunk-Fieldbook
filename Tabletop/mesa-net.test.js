@@ -332,8 +332,10 @@ test('andar e as habilidades: a senha trava, o Breach quebra, o Eye-Dee e o Cont
   assert.equal((await r.acao('net.comandar', { texto: 'Abrir a porta do corredor' })).status, 200);
   run = await r.run(r.bruno.cookie);
   assert.match(run.log.map(linha => linha.texto).join(' | '), /comanda o nó de controle: “Abrir a porta do corredor”/);
-  // O Virus vai no andar mais fundo (o 3a): 6 + 5 = 11 contra a DV da arquitetura (6).
-  assert.equal((await r.acao('net.habilidade', { habilidade: 'virus', texto: 'Apagar as câmeras' })).json.resultado.ok, true);
+  // O Virus vai no andar mais fundo (o 3a): o jogador pede, e o mestre define a DV (a wiki: "contra a DV do mestre");
+  // 6 + 5 = 11 contra DV 10.
+  assert.deepEqual((await r.acao('net.habilidade', { habilidade: 'virus', texto: 'Apagar as câmeras' })).json.resultado, { esperando: true });
+  assert.equal((await r.m.op('net.virus', { ponto: r.ponto, token: r.nyx, dv: 10, acoes: 2 })).json.resultado.ok, true);
   await r.acao('net.mover', { destino: '2a' });
   assert.match((await r.acao('net.habilidade', { habilidade: 'virus' })).json.erro, /andar mais fundo/);
 });

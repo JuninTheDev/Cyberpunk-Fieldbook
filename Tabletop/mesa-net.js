@@ -436,7 +436,8 @@
   }
   // O resultado da habilidade contra os andares (Interface + 1d10 > DV): o que muda no estado e a linha do registro
   // ({ texto, tipo, segredo }). segredo: o que o arquivo e o nó revelam (vai para a janela da NET, não para o chat).
-  function resolverHabilidade(arq, est, corredor, { chave, alvo = null, total, texto = '' }) {
+  // dvVirus: a DV que o mestre deu ao vírus (a wiki: "contra a DV do mestre"); sem ela, a da arquitetura.
+  function resolverHabilidade(arq, est, corredor, { chave, alvo = null, total, texto = '', dvVirus = arq.dv }) {
     const nome = corredor.nome;
     if (chave === 'pathfinder') {
       const revelados = revelarPathfinder(arq, corredor.no, total).filter(id => !est.vistos.includes(id));
@@ -449,8 +450,8 @@
       return { texto: `Cloak (${total}): ${nome} escondeu os rastros (DV ${total} para achá-los).`, tipo: 'ok' };
     }
     if (chave === 'virus') {
-      return total > arq.dv ? { texto: `Virus (${total} contra DV ${arq.dv}): ${nome} deixou um vírus${texto ? ` (“${texto}”)` : ''}; DV ${total} para tirá-lo.`, tipo: 'ok' }
-        : { texto: `Virus (${total} contra DV ${arq.dv}): o vírus não pegou.`, tipo: 'falha' };
+      return total > dvVirus ? { texto: `Virus (${total} contra DV ${dvVirus}): ${nome} deixou um vírus${texto ? ` (“${texto}”)` : ''}; DV ${total} para tirá-lo.`, tipo: 'ok' }
+        : { texto: `Virus (${total} contra DV ${dvVirus}): o vírus não pegou.`, tipo: 'falha' };
     }
     const dv = alvo.dv || 0;
     const contra = `${HABILIDADES[chave].nome} (${total} contra DV ${dv})`;
@@ -627,6 +628,114 @@
   // Superglue: 1d6 rodadas preso (o começo do turno conta 1, como a prisão do Kraken).
   const prisaoDoSuperglue = d6 => (Number(d6) || 0) + 1;
 
+  // ---------------- A cena (o NET Architect da mesa e o sistema do Foundry 14) ----------------
+  // Os nós de controle ligados à cena: cada ponto de acesso diz, para cada nó de controle da arquitetura, que portas, luzes
+  // e tokens (a torreta, a câmera, o drone) ele comanda: ponto.ligacoes = [{ controle: a chave do nó, tipo, id }]. Quem
+  // toma o nó (o Control) usa os comandos pela janela da NET, 1 Ação NET por comando (a wiki, "Ações NET"). Assumir um
+  // token passa o controle dele ao dono do netrunner até desconectar; os personagens dos jogadores ficam de fora. A mesa
+  // não tem som posto na cena (a música e o ambiente são canais): o som do Foundry fica de fora.
+  const TIPOS_DE_LIGACAO = { porta: 'Porta', luz: 'Luz', token: 'Token' };
+  const ESTADOS_DA_PORTA = ['fechada', 'aberta', 'trancada'];
+  const MAX_LIGACOES = 60;
+  const DA_CENA = { porta: scene => (scene.paredes || []).filter(parede => parede.porta > 0), luz: scene => scene.luzes || [], token: scene => (scene.tokens || []).filter(token => token.tipo !== 'pj') };
+  // O que a cena tem para ligar, com um nome legível (a porta e a luz não têm nome).
+  function objetosDaCena(scene) {
+    const portas = DA_CENA.porta(scene).map((parede, i) => ({ id: parede.id, nome: `Porta ${i + 1} (${Math.round((parede.c[0] + parede.c[2]) / 2)}, ${Math.round((parede.c[1] + parede.c[3]) / 2)})` }));
+    const luzes = DA_CENA.luz(scene).map((luz, i) => ({ id: luz.id, nome: `Luz ${i + 1} (${Math.round(luz.x)}, ${Math.round(luz.y)})` }));
+    const tokens = DA_CENA.token(scene).map(token => ({ id: token.id, nome: token.nome }));
+    return { porta: portas, luz: luzes, token: tokens };
+  }
+  // Os nós de controle da arquitetura, na ordem dos andares.
+  const controlesDe = arq => Object.values(arq.nos).sort((a, b) => a.andar - b.andar || a.ramo.localeCompare(b.ramo))
+    .flatMap(no => no.conteudos.filter(conteudo => conteudo.tipo === 'controle').map(conteudo => ({ chave: conteudo.chave, andar: no.andar, ramo: no.ramo, dv: conteudo.dv, nome: conteudo.nome || '', descricao: conteudo.descricao || '' })));
+  // As ligações conferidas: o nó de controle existe na arquitetura, o objeto na cena, e nada repete.
+  function limparLigacoes(lista, arq, scene) {
+    const controles = new Set(controlesDe(arq).map(conteudo => conteudo.chave));
+    const objetos = objetosDaCena(scene);
+    const vistas = new Set();
+    return (Array.isArray(lista) ? lista : []).map(item => ({ controle: String((item && item.controle) || ''), tipo: String((item && item.tipo) || ''), id: String((item && item.id) || '') }))
+      .filter(item => {
+        const chave = `${item.controle}|${item.tipo}|${item.id}`;
+        if (vistas.has(chave) || !controles.has(item.controle) || !Object.hasOwn(objetos, item.tipo) || !objetos[item.tipo].some(objeto => objeto.id === item.id)) return false;
+        vistas.add(chave);
+        return true;
+      }).slice(0, MAX_LIGACOES);
+  }
+  // As ligações de um nó de controle, na ordem em que foram feitas (o índice é o mesmo na janela e no servidor).
+  const ligacoesDo = (ponto, controle) => (Array.isArray(ponto && ponto.ligacoes) ? ponto.ligacoes : []).filter(item => item.controle === controle);
+  const objetoDa = (scene, ligacao) => (Object.hasOwn(DA_CENA, ligacao.tipo) ? DA_CENA[ligacao.tipo](scene).find(item => item.id === ligacao.id) || null : null);
+  function nomeDaLigacao(scene, ligacao) {
+    const achado = (objetosDaCena(scene)[ligacao.tipo] || []).find(item => item.id === ligacao.id);
+    return achado ? achado.nome : `${TIPOS_DE_LIGACAO[ligacao.tipo] || 'Objeto'} (saiu da cena)`;
+  }
+  // Como está agora, e os comandos possíveis ([comando, rótulo]).
+  function situacaoDaLigacao(scene, ligacao, est) {
+    const objeto = objetoDa(scene, ligacao);
+    if (!objeto) return { texto: 'não está mais na cena', acoes: [] };
+    if (ligacao.tipo === 'porta') {
+      const estado = Number(objeto.estado) || 0;
+      return { texto: ESTADOS_DA_PORTA[estado] || 'fechada', acoes: [['abrir', 'Abrir', 1], ['fechar', 'Fechar', 0], ['trancar', 'Trancar', 2]].filter(([, , valor]) => valor !== estado).map(([acao, rotulo]) => [acao, rotulo]) };
+    }
+    if (ligacao.tipo === 'luz') return { texto: objeto.escondido ? 'desligada' : 'ligada', acoes: objeto.escondido ? [['ligar', 'Ligar']] : [['desligar', 'Desligar']] };
+    const assumido = ((est && est.assumidos) || []).some(item => item.token === objeto.id);
+    return { texto: assumido ? 'sob controle do netrunner' : 'com o dono de sempre', acoes: assumido ? [['devolver', 'Devolver']] : [['assumir', 'Assumir']] };
+  }
+  // Os tokens assumidos voltam ao dono de antes (os de um netrunner que saiu, ou todos quando a arquitetura reinicia).
+  // Devolve quantos voltaram.
+  function devolverAssumidos(scene, est, filtro = () => true) {
+    const ficam = [];
+    let voltaram = 0;
+    for (const item of est.assumidos || []) {
+      if (!filtro(item)) { ficam.push(item); continue; }
+      const token = (scene.tokens || []).find(objeto => objeto.id === item.token);
+      if (token) { if (item.antes) token.dono = item.antes; else delete token.dono; }
+      voltaram += 1;
+    }
+    est.assumidos = ficam;
+    return voltaram;
+  }
+  // O comando: muda a porta, a luz ou o dono do token. Devolve { texto } para o registro, ou { erro }.
+  function acionarLigacao(scene, ligacao, acao, est, corredor) {
+    const objeto = objetoDa(scene, ligacao);
+    if (!objeto) return { erro: 'Este objeto não está mais na cena.' };
+    const nome = nomeDaLigacao(scene, ligacao);
+    if (ligacao.tipo === 'porta') {
+      const estado = { abrir: 1, fechar: 0, trancar: 2 }[acao];
+      if (estado === undefined) return { erro: 'Comando de porta desconhecido.' };
+      objeto.estado = estado;
+      return { texto: `${nome}: ${ESTADOS_DA_PORTA[estado]}` };
+    }
+    if (ligacao.tipo === 'luz') {
+      if (acao !== 'ligar' && acao !== 'desligar') return { erro: 'Comando de luz desconhecido.' };
+      objeto.escondido = acao === 'desligar';
+      return { texto: `${nome}: ${acao === 'ligar' ? 'ligada' : 'desligada'}` };
+    }
+    if (acao === 'assumir') {
+      if ((est.assumidos || []).some(item => item.token === objeto.id)) return { erro: `${nome} já está sob controle.` };
+      est.assumidos = [...(est.assumidos || []), { token: objeto.id, corredor: corredor.token, antes: objeto.dono || null }];
+      if (corredor.dono) objeto.dono = corredor.dono;
+      return { texto: `${nome}: sob controle de ${corredor.nome}` };
+    }
+    if (acao === 'devolver') {
+      if (!devolverAssumidos(scene, est, item => item.token === objeto.id)) return { erro: `${nome} não está sob controle.` };
+      return { texto: `${nome}: devolvido` };
+    }
+    return { erro: 'Comando de token desconhecido.' };
+  }
+  // O Scanner (o Mission Kit; o NET Architect da mesa): acha os pontos de acesso até o resultado × 10 m; o oculto, só com
+  // o resultado acima da DV do Scanner dele. Do mais perto para o mais longe.
+  const RAIO_DO_SCANNER = 10;
+  const achadosDoScanner = (pontos, total) => pontos
+    .filter(ponto => ponto.longe <= total * RAIO_DO_SCANNER && (!ponto.oculto || total > (Number(ponto.dvScanner) || 10)))
+    .sort((a, b) => a.longe - b.longe);
+  // O Virus que o jogador pede: a DV e as Ações NET, o mestre define (os exemplos da wiki, RED p. 200).
+  const EXEMPLOS_DE_VIRUS = [
+    ['Muda o ícone de um tipo de Black ICE', 6, 1], ['Desativa um Black ICE até o vírus ser removido', 10, 2], ['Faz um nó de controle falhar até o vírus ser removido', 10, 2],
+    ['Apaga todo o Black ICE da arquitetura', 12, 10], ['Corta pela metade os andares da arquitetura, para sempre', 12, 10]
+  ];
+  const dvDoVirus = valor => Math.min(30, Math.max(2, Math.round(Number(valor) || 10)));
+  const acoesDoVirus = valor => Math.min(10, Math.max(1, Math.round(Number(valor) || 1)));
+
   return {
     ENTRADA, RAMOS, ANDAR_MAX, MAX_LINHAS, TIPOS_DE_ANDAR, COM_DV, DV_SEM_ANDARES, DIFICULDADES, BLACK_ICE, ICE_GENERICO, iceDe, DEMONIOS, demonioDe, TABELAS,
     limparLinha, limparAndares, lerArquitetura, filhosDe, paiDoNo, vizinhos, ehFundo, revelarPathfinder, gerarAndares,
@@ -637,6 +746,8 @@
     programaLigado, motivoParaNaoMudarPrograma, bonusDosProgramas, reducaoDoArmor, defesaDoInimigo, ataqueDoInimigo, resolverZap, motivoParaNaoSlide, resolverSlide, penalidadeDoSkunk,
     resolverVelocidade, resolverAtaque, inimigosQueAtacam, alvosDoInimigo, EFEITOS_DO_ICE, efeitoDoIce, PRISAO_DO_KRAKEN, FOGO_DO_HELLHOUND, iceDaQueda, comPenalidades,
     UMA_VEZ_POR_NETRUN, ehDeAtaque, motivoParaNaoAtacar, alvoDoPrograma, danoDoPrograma, resolverGolpe, resolverAtaqueDePrograma, EFEITOS_DE_PROGRAMA, efeitoDoPrograma,
-    PROGRAMAS_DE_ATAQUE, atkContra, contaDoCerebro, destruir, prisaoDoSuperglue
+    PROGRAMAS_DE_ATAQUE, atkContra, contaDoCerebro, destruir, prisaoDoSuperglue,
+    TIPOS_DE_LIGACAO, ESTADOS_DA_PORTA, MAX_LIGACOES, objetosDaCena, controlesDe, limparLigacoes, ligacoesDo, nomeDaLigacao, situacaoDaLigacao, devolverAssumidos, acionarLigacao,
+    RAIO_DO_SCANNER, achadosDoScanner, EXEMPLOS_DE_VIRUS, dvDoVirus, acoesDoVirus
   };
 });

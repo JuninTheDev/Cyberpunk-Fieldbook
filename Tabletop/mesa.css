@@ -1165,6 +1165,17 @@ input.cresce { flex: 1; }
 .net-barra span { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255, 49, 88, .55); }
 .net-barra em { position: relative; font: 600 10px var(--lbl); font-style: normal; padding-left: 5px; }
 .net-hud, .net-controle, .net-mestre { display: grid; gap: 6px; }
+/* O nó de controle tomado: o que ele comanda na cena (a onda 3 da NET). */
+.net-ligacoes ul, .ponto-controle ul { margin: 2px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.net-ligacoes li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.net-ligacao-acoes { display: flex; gap: 4px; }
+.ponto-ligacoes { display: grid; gap: 6px; margin-top: 4px; }
+.ponto-controle { display: grid; gap: 4px; padding: 6px; border: 1px solid rgba(0, 240, 255, .25); font-size: 12px; }
+.ponto-controle li { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.net-virus .campo-linha { flex-wrap: wrap; align-items: flex-end; }
+.net-virus .campo-linha .botao { white-space: nowrap; }
+.net-virus table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.net-virus td, .net-virus th { padding: 2px 4px; text-align: left; border-bottom: 1px solid rgba(255, 255, 255, .08); }
 .net-hud .grupo-npc, .net-mestre .grupo-npc { margin-top: 0; }
 .net-hud .combate-acoes, .net-mestre .combate-acoes { margin: 0; }
 .net-habilidades { display: flex; flex-wrap: wrap; gap: 4px; }

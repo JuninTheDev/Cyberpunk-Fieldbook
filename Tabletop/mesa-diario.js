@@ -5,6 +5,8 @@
 const crypto = require('crypto');
 
 const MAX_ENTRADAS = 1000;
+// A pasta dos arquivos que o Eye-Dee copia na NET (mesa-netrun.js), como a do sistema do Foundry 14.
+const PASTA_DA_NET = 'Arquivos da NET';
 const MAX_PAGINAS = 100;
 const MAX_TEXTO = 100_000;
 const IMAGEM = /^[a-f0-9]{40}\.(png|jpg|webp|svg)$/;
@@ -319,8 +321,25 @@ module.exports = function createDiario(ctx) {
     }
   };
 
+  // A NET (mesa-netrun.js): o arquivo que o Eye-Dee copiou vira uma entrada na pasta "Arquivos da NET", que as contas
+  // lêem (sem nenhuma, só o mestre). A entrada de antes (entrada: o id) ganha os leitores novos. Devolve { entrada, para }.
+  const daNet = {
+    arquivo(state, campaignId, { entrada: id, nome, pagina, texto, contas }) {
+      const entradas = entradasDe(state);
+      const antes = id && entradas.find(item => item.id === id);
+      if (antes) {
+        if (Array.isArray(antes.mostrar)) antes.mostrar = [...new Set([...antes.mostrar, ...contas])];
+        else if (antes.mostrar === 'mestre' && contas.length) antes.mostrar = [...contas];
+        return { entrada: antes.id, para: antes.mostrar };
+      }
+      if (entradas.length >= MAX_ENTRADAS) return null;
+      const entrada = { id: newId(), nome: line(nome, 120) || 'Arquivo', pasta: pastaLimpa(PASTA_DA_NET), paginas: [paginaLimpa(campaignId, { nome: pagina, tipo: 'texto', texto }, {})], mostrar: contas.length ? [...contas] : 'mestre' };
+      entradas.push(entrada);
+      return { entrada: entrada.id, para: entrada.mostrar };
+    }
+  };
   return {
-    operations, daNota,
+    operations, daNota, daNet,
     estado(connection, state) {
       const diario = vistaPara(connection.viewer, state, connection.campanha);
       connection.diarioVisto = JSON.stringify(diario);
@@ -333,7 +352,7 @@ module.exports = function createDiario(ctx) {
       if (connection.diarioVisto !== texto) { connection.diarioVisto = texto; sendEvent(connection, 'diario', diario); }
       const abrir = effects.diarioAbrir;
       if (!abrir || isGm(connection.viewer) || !podeLer(connection.viewer, abrir.para)) return;
-      sendEvent(connection, 'diario.abrir', { entrada: abrir.entrada, pagina: abrir.pagina });
+      sendEvent(connection, 'diario.abrir', { entrada: abrir.entrada, pagina: abrir.pagina, ...(abrir.aviso ? { aviso: abrir.aviso } : {}) });
     }
   };
 };
