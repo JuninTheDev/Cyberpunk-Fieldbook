@@ -32,6 +32,7 @@
 'use strict';
 const R = require('./mesa-regras');
 const V = require('./mesa-visao');
+const N = require('./mesa-net');
 
 const PRAZO = 60_000;
 
@@ -49,20 +50,24 @@ module.exports = function createCombat(ctx) {
     if (token.tipo === 'pj') {
       const doc = readCharacter(campaignId, token.personagem);
       const sheet = doc ? sheetOf(doc) : { stats: {}, pericias: [] };
+      // A penalidade de 1 hora do Black ICE (o Liche, o Scorpion: token.penalidadesNet), no mínimo 1.
+      const stats = N.comPenalidades(sheet.stats, token.penalidadesNet);
       return {
-        stats: sheet.stats, pericias: sheet.pericias.map(item => ({ nome: item.nome, pt: item.pt, nivel: item.nivel })),
+        stats, pericias: sheet.pericias.map(item => ({ nome: item.nome, pt: item.pt, nivel: item.nivel })),
         base(pericia, stat) {
           const achada = sheet.pericias.find(item => mesmaPericia(item.nome, pericia));
-          return { valor: (sheet.stats[stat] || 0) + (achada ? achada.nivel : 0), rotulo: `${stat} + ${achada ? achada.pt : ptOf(pericia)}` };
+          return { valor: (stats[stat] || 0) + (achada ? achada.nivel : 0), rotulo: `${stat} + ${achada ? achada.pt : ptOf(pericia)}` };
         }
       };
     }
-    const stats = token.stats || {};
+    const stats = N.comPenalidades(token.stats || {}, token.penalidadesNet);
+    // A base do NPC já soma o STAT: a penalidade entra pela diferença.
+    const menos = stat => (stats[stat] || 0) - ((token.stats || {})[stat] || 0);
     return {
       stats, pericias: (token.pericias || []).map(item => ({ nome: item.nome, pt: item.pt, nivel: item.base })),
       base(pericia, stat) {
         const achada = (token.pericias || []).find(item => mesmaPericia(item.nome, pericia));
-        if (achada) return { valor: achada.base, rotulo: `${achada.pt} (base)` };
+        if (achada) return { valor: achada.base + menos(stat), rotulo: `${achada.pt} (base)` };
         const valor = token.tipo === 'npc' ? stats[stat] || 0 : Number(token.ref) || 0;
         return { valor, rotulo: token.tipo === 'npc' ? stat : 'Base' };
       }
@@ -1298,7 +1303,7 @@ module.exports = function createCombat(ctx) {
   }
   // O que a luta (mesa-luta.js) usa daqui: os números de quem rola, o teste, as penalidades, a Sorte, a distância, o
   // retrato para o desfazer, as lesões, as formas de Artes Marciais e o requisito dos movimentos.
-  const ajuda = { numerosDe, rolar, penalidadesDe, gastarSorte, distancia, retrato, mudancasDoRetrato, nomeDaLesao, formasDe, armasDeArtesMarciais, conferirRequisito, movimentosDoToken };
+  const ajuda = { numerosDe, rolar, penalidadesDe, gastarSorte, direto, distancia, retrato, mudancasDoRetrato, nomeDaLesao, formasDe, armasDeArtesMarciais, conferirRequisito, movimentosDoToken };
   // Depois de passar a vez: grava nas fichas o que o fogo e o fim dos efeitos mudaram e manda o registro de cada um (só a
   // quem vê o token).
   async function depoisDaVez(state, campaignId, feito) {

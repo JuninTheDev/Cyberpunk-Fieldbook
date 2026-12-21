@@ -354,6 +354,10 @@ test('o Pathfinder, o mapa revelado pelo mestre e o Black ICE que segura a desci
   await r.acao('net.mover', { destino: '1a' });
   await r.acao('net.habilidade', { habilidade: 'backdoor' });
   await r.acao('net.mover', { destino: '2a' });
+  // Ao chegar, o Wisp pede a velocidade (a fase 3): antes dela, nada mais. 6 + 9 contra 4 + 1: a Nyx o vê a tempo.
+  assert.match((await r.acao('net.mover', { destino: '3a' })).json.erro, /Responda antes: velocidade contra o Wisp/);
+  r.m.fila.push(9, 1);
+  assert.equal((await r.acao('net.reagir')).status, 200);
   assert.match((await r.acao('net.mover', { destino: '3a' })).json.erro, /O Wisp deste andar te segura/);
   assert.equal((await r.acao('net.mover', { destino: '1a' })).status, 200, 'subir é livre');
 });

@@ -26,6 +26,7 @@ const characterRoles = require('../personagem-roles');
 const R = require('./mesa-regras');
 const criarGuarda = require('./mesa-guarda');
 const K = require('./mesa-2077');
+const N = require('./mesa-net');
 const createCombat = require('./mesa-combate');
 const createLuta = require('./mesa-luta');
 const createNet = require('./mesa-netrun');
@@ -546,6 +547,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         alcance: token.alcance ?? ALCANCE_PADRAO, visao: visaoDoToken(token), luz: token.luz || { claro: 0, penumbra: 0 },
         sp: token.sp || null, armas: (token.armas || []).map(arma => armaParaVer(arma, campaignId)), lesoes: token.lesoes || [], deathSave: token.deathSave || 0,
         ...(token.corrigidas && token.corrigidas.length ? { corrigidas: [...token.corrigidas] } : {}),
+        // A penalidade de 1 hora do Black ICE (o Liche, o Scorpion; mesa-netrun.js): já entra nos números (mesa-combate.js).
+        ...(token.penalidadesNet && token.penalidadesNet.length ? { penalidadesNet: token.penalidadesNet.map(item => ({ ice: item.ice, nome: item.nome, valores: { ...item.valores } })) } : {}),
         ...(token.sorte ? { sorte: token.sorte } : {}), ...(token.humanidade ? { humanidade: token.humanidade } : {}), ...(token.cromo ? { cromo: token.cromo } : {})
       });
       // A NET (M13): o rank de Interface, o deck e os programas (o personagem pela ficha; o NPC pela perícia Interface).
@@ -1238,7 +1241,9 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   const systemEntry = (state, texto) => addEntry(state, { tipo: 'sistema', autor: { nome: 'Mesa', papel: 'sistema', conta: null, cor: '#a9aeaa' }, texto });
 
   // REF de quem rola a iniciativa: a ficha de agora (personagem), a ficha do livro (NPC) ou o que o mestre pôs.
-  function refOf(campaignId, token) {
+  // O REF da iniciativa, com a penalidade de 1 hora do Black ICE (o Liche; mesa-netrun.js).
+  const refOf = (campaignId, token) => N.comPenalidades({ REF: refDaFicha(campaignId, token) }, token.penalidadesNet).REF;
+  function refDaFicha(campaignId, token) {
     if (token.tipo === 'pj') {
       const doc = readCharacter(campaignId, token.personagem);
       const ref = doc ? sheetOf(doc).stats.REF : undefined;
@@ -1398,7 +1403,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   const vePonto = (viewer, scene, ponto) => fogShows(scene, ponto.x, ponto.y) && (!scene.visao || pontoVisto(olhosDe(viewer, scene), ponto, scene.paredes || [], ambienteDe(viewer, scene)));
   const netFlow = createNet({
     fail, int, line, block, newId, pool, isGm, canControl, tokenArg, sceneArg, naCena, writeSheet, addEntry, authorOf, atravessa, vePonto,
-    ajuda: combatFlow.ajuda, distanciaAoPonto: (scene, token, ponto) => combatFlow.ajuda.distancia(scene, token, ponto)
+    prazo: prazoDefesa, tableOf, save, broadcast: (campaignId, effects) => broadcast(campaignId, effects), ajuda: combatFlow.ajuda, distanciaAoPonto: (scene, token, ponto) => combatFlow.ajuda.distancia(scene, token, ponto)
   });
   const lutaFlow = createLuta({
     fail, int, isGm, canControl, tokenArg, tokenFor, writeSheet, addEntry, authorOf, ajuda: combatFlow.ajuda,
@@ -1642,7 +1647,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       else if (doc && !doc.jogo) await writeSheet(campaignId, token, {});
       return { tokens: true, cenas: true, fichas: Boolean(doc), resultado: { token: token.id } };
     } },
-    'token.mover': { run({ state, viewer, body }) {
+    'token.mover': { run({ state, viewer, body, campaignId }) {
       const { scene, token } = tokenArg(state, viewer, body.token);
       if (!canControl(viewer, token) && !dirige(viewer, scene, token)) throw fail(403, 'Esse token não é seu.');
       if (token.dentro) throw fail(409, 'Desça do veículo antes.');
@@ -1677,7 +1682,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       // Os metros andados no combate (a Voadora pede 4 m neste turno).
       combatFlow.registrarPasso(state, scene.id, token, pontos.slice(1).reduce((soma, ponto, i) => soma + combatFlow.ajuda.distancia(scene, pontos[i], ponto), 0));
       // Na NET: fora do alcance do ponto de acesso, ou com uma parede no meio, cai (desconexão insegura).
-      netFlow.conferirAlcance(state, scene, token);
+      netFlow.conferirAlcance(state, scene, token, campaignId);
       return { tokens: true, movimentos };
     } },
     // Veículos (M17). Embarcar: { token, veiculo }. O jogador, com o token dele perto (até 2 quadrados da borda); o mestre,
@@ -1764,11 +1769,11 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       Object.assign(token, { nome: line(doc.nome, 40) || token.nome, imagem: portraitOf(doc), dono: doc.dono || null, ref: sheet.stats.REF ?? token.ref, move: sheet.stats.MOVE ?? token.move, ...combatFields(doc) });
       return { tokens: true };
     } },
-    'token.apagar': { mestre: true, run({ state, viewer, body }) {
+    'token.apagar': { mestre: true, run({ state, viewer, body, campaignId }) {
       const { scene, token } = tokenArg(state, viewer, body.token);
       for (const ocupante of ocupantesDe(scene, token)) { tirarDoVeiculo(scene, ocupante); Object.assign(ocupante, ladoDoVeiculo(scene, token)); }
       if (token.dentro) tirarDoVeiculo(scene, token);
-      netFlow.tirarToken(state, scene, token.id);
+      netFlow.tirarToken(state, scene, token.id, campaignId);
       scene.tokens = scene.tokens.filter(item => item !== token);
       return { tokens: true, cenas: true, combate: dropFromCombat(state, token.id) };
     } },

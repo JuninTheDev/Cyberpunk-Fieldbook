@@ -468,12 +468,110 @@
   // A desconexão segura com o Kraken: só a insegura.
   const motivoParaNaoDesconectar = corredor => (corredor.preso > 0 ? 'O Kraken te prende: até o fim do seu próximo turno, só a desconexão insegura.' : null);
 
+  // ---------------- Os inimigos (a wiki, "Black ICE", RED p. 204–207, "Demônios", p. 212, e "Combate na NET", p. 201) ----------------
+  // O que soma na rolagem: os boosters ativos do deck (o See Ya no Pathfinder, o Worm no Breach, o Eraser no Cloak, o Speedy
+  // Gonzalvez na velocidade). O programa destruído ou com a REZ em 0 não soma.
+  const programaLigado = programa => programa && programa.ativo && !programa.destruido && !(programa.rez > 0 && programa.rezAtual <= 0);
+  function bonusDosProgramas(netrunner, chave) {
+    return ((netrunner && netrunner.programas) || []).filter(programaLigado).flatMap(programa => {
+      const info = PROGRAMAS[programa.chave];
+      const valor = info && info.bonus && info.bonus[chave];
+      return valor ? [{ rotulo: programa.nome, valor }] : [];
+    });
+  }
+  // O Armor ativo tira 4 de todo dano no cérebro (a wiki; um de cada vez).
+  const reducaoDoArmor = netrunner => Math.max(0, ...((netrunner && netrunner.programas) || []).filter(programaLigado).map(programa => (PROGRAMAS[programa.chave] || {}).reduz || 0));
+  // Ativar ou desativar um programa do deck (a wiki, "Ações NET": 1 Ação NET; cada programa uma vez por rodada). O
+  // destruído e o de REZ 0 não ativam.
+  function motivoParaNaoMudarPrograma(corredor, programa, ativo, emCombate) {
+    if (!programa) return 'Esse programa não está no deck equipado.';
+    if (ativo && (programa.destruido || (programa.rez > 0 && programa.rezAtual <= 0))) return `${programa.nome} foi destruído ou está sem REZ.`;
+    if (Boolean(programa.ativo) === Boolean(ativo)) return `${programa.nome} já está ${ativo ? 'ativo' : 'desativado'}.`;
+    if (emCombate && (corredor.programasNaRodada || []).includes(programa.id)) return `${programa.nome} já mudou nesta rodada (cada programa uma vez por rodada).`;
+    return null;
+  }
+  // A defesa do inimigo contra o Zap (+ 1d10): a DEF do Black ICE; a Interface do demônio e do netrunner inimigo.
+  const defesaDoInimigo = (conteudo, interfaceDoNetrunner = 0) => (conteudo.tipo === 'ice' ? iceDe(conteudo.ice).def : conteudo.tipo === 'demonio' ? demonioDe(conteudo.demonio).interface : Number(interfaceDoNetrunner) || 0);
+  // O ataque do inimigo (+ 1d10): o ATK do Black ICE; o Zap do demônio e do netrunner inimigo, com a Interface.
+  const ataqueDoInimigo = (conteudo, interfaceDoNetrunner = 0) => (conteudo.tipo === 'ice' ? iceDe(conteudo.ice).atk : defesaDoInimigo(conteudo, interfaceDoNetrunner));
+
+  // O Zap do netrunner (contra a defesa + 1d10 do inimigo; o empate é da defesa): o 1d6 sai da REZ do Black ICE ou do
+  // demônio (em 0, ele cai); no netrunner inimigo, o servidor põe o dano no cérebro dele.
+  function resolverZap(est, corredor, alvo, { total, defesa, dano = 0 }, nomeDaFicha = () => '') {
+    const contra = `Zap (${total} contra ${defesa})`;
+    const nome = nomeDoInimigo(alvo, nomeDaFicha);
+    if (total <= defesa) return { texto: `${contra}: ${corredor.nome} errou ${alvo.tipo === 'netrunner' ? nome : `o ${nome}`}.`, tipo: 'falha', acertou: false };
+    if (alvo.tipo === 'netrunner') return { texto: `${contra}: ${corredor.nome} acertou ${nome}: ${dano} no cérebro.`, tipo: 'ok', acertou: true };
+    const rez = mudarRez(est, alvo, rezDe(est, alvo) - dano);
+    return { texto: `${contra}: ${corredor.nome} acertou o ${nome}: ${dano} de REZ, ${rez ? `fica com ${rez}` : 'e ele caiu'}.`, tipo: 'ok', acertou: true };
+  }
+  // O Slide: uma vez por turno em combate; contra a PER + 1d10 do Black ICE (o empate é do ICE). Passando, aquele Black ICE
+  // não segura mais o netrunner, que pode ir a um andar vizinho (a senha ainda trava).
+  const motivoParaNaoSlide = (corredor, emCombate) => (emCombate && corredor.slides > 0 ? 'O Slide é uma vez por turno.' : null);
+  function resolverSlide(corredor, alvo, { total, per }) {
+    const nome = nomeDoInimigo(alvo);
+    if (total <= per) return { texto: `Slide (${total} contra ${per}): o ${nome} não larga ${corredor.nome}.`, tipo: 'falha' };
+    corredor.escapou = [...new Set([...(corredor.escapou || []), alvo.chave])];
+    return { texto: `Slide (${total} contra ${per}): ${corredor.nome} escapou do ${nome} e pode seguir para um andar vizinho.`, tipo: 'ok' };
+  }
+  // O Skunk: −2 no Slide por Skunk ainda ativo que acertou o netrunner (acumula).
+  function penalidadeDoSkunk(arq, est, corredor) {
+    const ativos = (corredor.skunks || []).filter(chave => { const achado = acharConteudo(arq, chave); return achado && inimigoAtivo(est, achado.conteudo); }).length;
+    return ativos ? -2 * ativos : 0;
+  }
+  // A velocidade no encontro com o Black ICE: a Interface + a velocidade + 1d10 do netrunner contra a SPD + 1d10 do ICE. A
+  // wiki: "Se o ICE vencer, você sofre o efeito na hora"; o empate não é vitória do ICE.
+  function resolverVelocidade(corredor, ice, { meu, dele }) {
+    const nome = nomeDoInimigo(ice);
+    return dele > meu
+      ? { iceVence: true, texto: `Velocidade (${meu} contra ${dele}): o ${nome} foi mais rápido e age na hora.`, tipo: 'falha' }
+      : { iceVence: false, texto: `Velocidade (${meu} contra ${dele}): ${corredor.nome} viu o ${nome} a tempo.`, tipo: 'ok' };
+  }
+  // O ataque do inimigo (o Black ICE com o ATK + 1d10; o demônio e o netrunner inimigo, com o Zap) contra a Interface +
+  // 1d10 do netrunner. O empate é da defesa.
+  function resolverAtaque(corredor, inimigo, { ataque, defesa }, nomeDaFicha = () => '') {
+    const nome = nomeDoInimigo(inimigo, nomeDaFicha);
+    const quem = `${inimigo.tipo === 'netrunner' ? nome : `O ${nome}`} ${inimigo.tipo === 'ice' ? 'ataca' : 'usa o Zap'} (${ataque} contra ${defesa})`;
+    return ataque > defesa ? { acertou: true, texto: `${quem} e acerta ${corredor.nome}.`, tipo: 'falha' } : { acertou: false, texto: `${quem}, e ${corredor.nome} se defende.`, tipo: 'ok' };
+  }
+  // Quem pode atacar o netrunner: os inimigos ativos no andar dele, menos o Black ICE driblado com o Slide.
+  const inimigosQueAtacam = (arq, est, corredor) => inimigosAtivos(arq, est, corredor.no).filter(conteudo => conteudo.tipo !== 'ice' || !(corredor.escapou || []).includes(conteudo.chave));
+  // Quem o inimigo pode atacar: os netrunners que ele alcança no andar dele.
+  const alvosDoInimigo = (arq, est, chave) => est.corredores.filter(corredor => inimigosQueAtacam(arq, est, corredor).some(conteudo => conteudo.chave === chave));
+  // O efeito de cada Black ICE (a tabela da wiki): o dano no cérebro, o programa destruído (o Asp), o defensor desativado (o
+  // Raven, antes do dano), o dano na REZ de um programa ativo (os anti-programa; em 0, destruído), −1d6 por 1 hora (o Liche
+  // em INT, REF e DEX; o Scorpion no MOVE), o −2 no Slide (o Skunk), a prisão (o Kraken), a Ação NET a menos (o Wisp), o
+  // fogo (o Hellhound) e a desconexão insegura (o Giant). O Black ICE de fora da tabela: o dano no cérebro.
+  const EFEITOS_DO_ICE = {
+    asp: { destroiPrograma: true }, giant: { cerebro: true, derruba: true }, hellhound: { cerebro: true, fogo: true }, kraken: { cerebro: true, prende: true },
+    liche: { penalidade: ['INT', 'REF', 'DEX'] }, raven: { desativaDefensor: true, cerebro: true }, scorpion: { penalidade: ['MOVE'] }, skunk: { skunk: true },
+    wisp: { cerebro: true, menosAcoes: true }, dragon: { programa: true }, killer: { programa: true }, sabertooth: { programa: true }
+  };
+  const efeitoDoIce = id => (id && Object.hasOwn(EFEITOS_DO_ICE, id) ? EFEITOS_DO_ICE[id] : { cerebro: true });
+  // A prisão do Kraken: "até o fim do próximo turno" (o começo do turno conta 1 e libera no seguinte).
+  const PRISAO_DO_KRAKEN = 2;
+  // O fogo do Hellhound: 2 no HP no fim de cada turno, até apagar (a wiki).
+  const FOGO_DO_HELLHOUND = 2;
+  // A desconexão insegura: o netrunner sofre o efeito de todo Black ICE que encontrou neste andar e ainda está ativo
+  // (menos o que causou a queda, o Giant).
+  const iceDaQueda = (arq, est, corredor, exceto = null) => (corredor.engajado || [])
+    .map(chave => { const achado = acharConteudo(arq, chave); return achado && achado.conteudo; })
+    .filter(conteudo => conteudo && conteudo.tipo === 'ice' && conteudo.chave !== exceto && inimigoAtivo(est, conteudo));
+  // A penalidade de 1 hora (o Liche, o Scorpion): o atributo não cai abaixo de 1.
+  const comPenalidades = (stats, penalidades = []) => {
+    const novos = { ...stats };
+    for (const p of penalidades) for (const [stat, valor] of Object.entries(p.valores || {})) if (novos[stat] !== undefined) { const antes = Number(novos[stat]) || 0; novos[stat] = Math.max(Math.min(1, antes), antes + Number(valor)); }
+    return novos;
+  };
+
   return {
     ENTRADA, RAMOS, ANDAR_MAX, MAX_LINHAS, TIPOS_DE_ANDAR, COM_DV, DV_SEM_ANDARES, DIFICULDADES, BLACK_ICE, ICE_GENERICO, iceDe, DEMONIOS, demonioDe, TABELAS,
     limparLinha, limparAndares, lerArquitetura, filhosDe, paiDoNo, vizinhos, ehFundo, revelarPathfinder, gerarAndares,
     novaLinha, lerPosicao, moverAndar, criarAndar, EXEMPLOS, acoesPorRank, PROGRAMAS, CLASSES_DE_PROGRAMA, programaDe, HARDWARE, hardwareDe,
     HABILIDADES, PONTO_PADRAO, RANGE_UPGRADE, alcanceDoPonto, faltasPara, assinaturaDe, estadoNovo, novoCorredor, registrar,
     ehInimigo, rezMaxDe, rezDe, inimigoAtivo, conteudosDoNo, inimigosAtivos, nomeDoInimigo, quemSegura, mudarRez, acharConteudo, inimigoPublico,
-    vistaPublica, resumoDoAndar, motivoParaNaoAndar, alvoDaHabilidade, gastarAcoes, resolverHabilidade, comecoDoTurno, motivoParaNaoDesconectar
+    iceDe, demonioDe, vistaPublica, resumoDoAndar, motivoParaNaoAndar, alvoDaHabilidade, gastarAcoes, resolverHabilidade, comecoDoTurno, motivoParaNaoDesconectar,
+    programaLigado, motivoParaNaoMudarPrograma, bonusDosProgramas, reducaoDoArmor, defesaDoInimigo, ataqueDoInimigo, resolverZap, motivoParaNaoSlide, resolverSlide, penalidadeDoSkunk,
+    resolverVelocidade, resolverAtaque, inimigosQueAtacam, alvosDoInimigo, EFEITOS_DO_ICE, efeitoDoIce, PRISAO_DO_KRAKEN, FOGO_DO_HELLHOUND, iceDaQueda, comPenalidades
   };
 });

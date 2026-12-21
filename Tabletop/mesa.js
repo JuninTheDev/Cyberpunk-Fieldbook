@@ -2511,6 +2511,7 @@
       token.fogo ? `<span class="tag falha" title="${esc(`${token.queima || 2} direto no HP no fim de cada turno dele, até uma Ação para apagar.`)}">Em chamas · ${token.queima || 2} por turno</span>` : '',
       ...Object.entries(PERIGOS_QUE_FICAM).filter(([campo]) => token[campo]).map(([, dele]) => `<span class="tag falha" title="${esc(dele.texto)}">${esc(dele.nome)}</span>`),
       token.cobertura ? `<span class="tag sucesso" title="O tiro acerta a cobertura até ela quebrar (não protege do corpo a corpo nem do ricochete).">Em cobertura · ${esc(token.cobertura.nome)} ${token.cobertura.hp}/${token.cobertura.max} HP</span>` : '',
+      ...(token.penalidadesNet || []).map(item => `<span class="tag lesao" title="O ${esc(item.nome)} da NET: por 1 hora (o atributo não cai abaixo de 1). Passou a hora, tire no botão.">${esc(item.nome)} · ${Object.entries(item.valores).map(([stat, valor]) => `${stat} ${valor}`).join(', ')}</span>`),
       ...(token.efeitos || []).map(efeito => { const dele = EFEITOS_DA_MUNICAO[efeito.id] || { nome: efeito.id, texto: '' };
         return `<span class="tag lesao" title="${esc(dele.texto)}">${esc(dele.nome)}${efeito.ate ? ` · até a rodada ${efeito.ate}` : ''}</span>`; })].filter(Boolean);
     if (estados.length) partes.push(`<div>${estados.join('')}</div>`);
@@ -2528,6 +2529,7 @@
     if ((gm() || token.meu) && token.hp && token.hp.atual < 1 && !token.morto) acoes.push('<button class="botao pequeno perigo" type="button" data-cartao="deathsave">Death Save</button>');
     // As munições: apagar o fogo (uma Ação de quem queima), acordar quem dorme (a Ação de outra pessoa) e, o mestre,
     // encerrar os outros efeitos.
+    for (const item of (gm() || token.meu) ? token.penalidadesNet || [] : []) acoes.push(`<button class="botao vazado pequeno" type="button" data-cartao="penalidade-net" data-ice="${esc(item.ice)}" title="A hora do ${esc(item.nome)} passou: os atributos voltam.">${esc(item.nome)} passou</button>`);
     if (token.fogo && (gm() || token.meu)) acoes.push('<button class="botao vazado pequeno" type="button" data-cartao="apagar-fogo" title="Apagar o fogo: gasta uma Ação de quem queima.">Apagar o fogo</button>');
     const efeitos = token.efeitos || [];
     const outroMeu = [...S.tokens.values()].some(item => item.meu && item.id !== token.id);
@@ -3138,6 +3140,7 @@
     if (tipo === 'motorista') op('veiculo.motorista', { token: acao.dataset.ocupante || token.id }).catch(() => {});
     if (tipo === 'estabilizar') op('estabilizar', { token: token.id }).catch(() => {});
     if (tipo === 'apagar-fogo') op('efeito.encerrar', { token: token.id, efeito: 'fogo' }).catch(() => {});
+    if (tipo === 'penalidade-net') op('net.penalidade.tirar', { token: token.id, ice: acao.dataset.ice }).catch(() => {});
     if (tipo === 'acordar') op('efeito.encerrar', { token: token.id, efeito: 'sono' }).catch(() => {});
     if (tipo === 'correr') op('correr', { token: token.id }).catch(() => {});
     if (tipo === 'proteger') { S.protegendo = S.protegendo === token.id ? null : token.id; renderCartao(); }
@@ -6163,7 +6166,8 @@
         const numeros = c.tipo === 'ice' ? [['PER', i.per], ['SPD', i.spd], ['ATK', i.atk], ['DEF', i.def]] : c.tipo === 'demonio' ? [['Interface', i.interface], ['Ações', i.acoes]] : [];
         const barra = i.rez ? `<div class="net-barra"><span style="width:${Math.max(0, Math.min(100, (Math.max(0, i.rezAtual) / i.rez) * 100))}%"></span><em>${i.rezAtual > 0 ? `REZ ${i.rezAtual}/${i.rez}` : 'derrubado'}</em></div>` : '';
         const texto = c.tipo === 'ice' ? i.efeito : c.tipo === 'demonio' ? 'Passa pelas senhas, sempre vence a velocidade e não se dribla com o Slide.' : c.feito ? 'Já caiu da NET.' : 'Defende com a Interface + 1d10 e ataca com o Zap.';
-        return `<li class="net-item perigo${c.feito ? ' feito' : ''}"><div><b>${esc(i.nome)}</b> <small>${esc(i.classe || '')}</small>${numeros.length ? ` <span class="net-stats">${numeros.map(([rotuloDoNumero, valor]) => `${rotuloDoNumero} <b>${valor}</b>`).join(' · ')}</span>` : ''}</div>${barra}${texto ? `<p class="nota">${esc(texto)}</p>` : ''}</li>`;
+        const botoes = botoesDoInimigo(no, corredor, c);
+        return `<li class="net-item perigo${c.feito ? ' feito' : ''}"><div><b>${esc(i.nome)}</b> <small>${esc(i.classe || '')}</small>${numeros.length ? ` <span class="net-stats">${numeros.map(([rotuloDoNumero, valor]) => `${rotuloDoNumero} <b>${valor}</b>`).join(' · ')}</span>` : ''}</div>${barra}${texto ? `<p class="nota">${esc(texto)}</p>` : ''}${botoes}</li>`;
       }
       const situacao = { senha: c.feito ? 'quebrada' : 'trancada', arquivo: c.feito ? 'copiado' : 'por identificar', controle: c.feito ? 'tomado' : 'livre' }[c.tipo] || '';
       // O que o arquivo guarda e o que o nó comanda: o jogador, depois de feito; o mestre, sempre.
@@ -6171,6 +6175,22 @@
       return `<li class="net-item"><div><b>${esc(NET.TIPOS_DE_ANDAR[c.tipo] || c.tipo)}</b>${c.dv ? ` <small>DV ${c.dv}</small>` : ''}${situacao ? ` <span class="tag ${c.feito ? 'sucesso' : 'secreta'}">${situacao}</span>` : ''}</div>${segredo}</li>`;
     }).join('');
     return `<div class="net-andar">${cabeca}<ul class="net-itens">${itens || '<li class="nota">Andar vazio.</li>'}</ul></div>`;
+  }
+  // Contra o inimigo do andar onde o netrunner está: o Zap e o Slide (o Black ICE), e o mestre faz atacar, ajusta a REZ
+  // e tira o netrunner inimigo da NET. O Black ICE driblado com o Slide não ataca mais este netrunner.
+  function botoesDoInimigo(no, corredor, c) {
+    const aqui = corredor && corredor.no === no.id;
+    const partes = [];
+    const driblado = aqui && (corredor.escapou || []).includes(c.chave);
+    if (driblado) partes.push('<span class="tag sucesso" title="O Slide passou: este Black ICE não segura nem ataca este netrunner neste andar.">driblado</span>');
+    if (aqui && inimigoAtivo(c)) {
+      partes.push(`<button class="botao pequeno" type="button" data-net-zap="${esc(c.chave)}" title="Zap: Interface + 1d10 contra a defesa + 1d10; 1d6 na REZ (no netrunner, no cérebro). 1 Ação NET.">Zap</button>`);
+      if (c.tipo === 'ice' && !driblado) partes.push(`<button class="botao vazado pequeno" type="button" data-net-slide="${esc(c.chave)}" title="Slide: Interface + 1d10 contra a PER + 1d10; passando, ele não te segura. 1 Ação NET, uma vez por turno.">Slide</button>`);
+      if (gm() && (corredor.inimigos || []).some(item => item.chave === c.chave)) partes.push(`<button class="botao pequeno perigo" type="button" data-net-atacar="${esc(c.chave)}" title="${esc(c.tipo === 'ice' ? 'O Black ICE ataca: ATK + 1d10 contra a Interface + 1d10 do netrunner (ele rola a defesa).' : 'O Zap: Interface + 1d10 contra a Interface + 1d10 do netrunner (ele rola a defesa).')}">Atacar ${esc(corredor.nome)}</button>`);
+    }
+    if (gm() && c.inimigo && c.inimigo.rez) partes.push(`<button class="botao vazado pequeno" type="button" data-net-rez="${esc(c.chave)}" title="Pôr a REZ na mão (o programa do netrunner, o vírus, o que a mesa narrou)">REZ…</button>`);
+    if (gm() && c.tipo === 'netrunner') partes.push(`<button class="botao vazado pequeno" type="button" data-net-fora="${esc(c.chave)}" data-fora="${c.feito ? '' : '1'}">${c.feito ? 'Voltar à NET' : 'Tirar da NET'}</button>`);
+    return partes.length ? `<div class="combate-acoes net-contra">${partes.join('')}</div>` : '';
   }
   // Quem está na NET: onde, as Ações NET (em combate, as que sobram neste turno; fora dele, livres), o HP e o Kraken.
   function htmlDoCorredor(nos, corredor, token) {
@@ -6183,8 +6203,28 @@
     const hp = token && token.hp && token.hp.max ? `<span>HP <b>${token.hp.atual}/${token.hp.max}</b></span>` : '';
     const rank = token && token.netrunner ? `Interface ${token.netrunner.rank} · ` : '';
     return `<div class="net-corredor"><div><b>${esc(corredor.nome)}</b> <small>${rank}${esc(onde)}</small></div><div class="net-numeros">${acoes}${hp}</div>
-      ${corredor.preso > 0 ? '<p class="net-aviso">Preso pelo Kraken: não avança nem desconecta com segurança até o fim do próximo turno.</p>' : ''}</div>`;
+      ${corredor.preso > 0 ? '<p class="net-aviso">Preso pelo Kraken: não avança nem desconecta com segurança até o fim do próximo turno.</p>' : ''}
+      ${corredor.skunk ? `<p class="net-aviso">Skunk: ${corredor.skunk} no Slide enquanto ele estiver ativo.</p>` : ''}
+      ${corredor.reacao ? htmlDaReacao(corredor, token) : ''}</div>`;
   }
+  // A reação que espera o netrunner: a velocidade contra o Black ICE que chegou ou a defesa contra o ataque. O jogador
+  // rola (com a Sorte); sem resposta no prazo, o servidor rola sem ela. O mestre vê e pode rolar por ele.
+  function htmlDaReacao(corredor, token) {
+    const r = corredor.reacao;
+    const titulo = r.tipo === 'velocidade' ? `Velocidade contra o ${r.inimigo}` : `Defesa contra o ${r.inimigo}${r.ataque !== undefined ? ` (ataque ${r.ataque})` : ''}`;
+    const conta = r.tipo === 'velocidade' ? 'Interface + o Speedy Gonzalvez + 1d10 contra a SPD + 1d10: se ele vencer, o efeito vem na hora.' : 'Interface + 1d10 contra o ataque: o empate é seu.';
+    const sorte = token && token.sorte && token.sorte.atual ? `<label class="campo mod" title="A Sorte gasta nesta rolagem">Sorte <input data-net-campo="sorte" type="number" min="0" max="${token.sorte.atual}" value="${Math.min(S.netCampos.sorte, token.sorte.atual)}"></label>` : '';
+    return `<div class="net-reacao" role="alert"><b>${esc(titulo)}</b><p class="nota">${esc(conta)}</p>
+      <div class="campo-linha">${sorte}<button class="botao pequeno principal" type="button" data-net-reagir>${gm() ? 'Rolar por ele' : 'Rolar'}</button>
+        ${r.prazo ? `<span class="relogio" data-net-prazo="${esc(r.prazo)}"></span>` : ''}</div></div>`;
+  }
+  // O relógio da reação (a janela redesenha a cada evento; o relógio anda sozinho).
+  setInterval(() => {
+    for (const campo of document.querySelectorAll('[data-net-prazo]')) {
+      const resta = Math.max(0, Math.round((Date.parse(campo.dataset.netPrazo) - Date.now()) / 1000));
+      campo.textContent = `Sem resposta em ${resta} s: o servidor rola, sem a Sorte.`;
+    }
+  }, 500);
   // As habilidades de Interface do andar onde o netrunner está (as que não dá, apagadas, com o porquê), o modificador e a
   // Sorte da próxima rolagem, o vírus no fundo, o nó de controle tomado e a saída.
   function htmlDaHud(nos, corredor, token) {
@@ -6193,14 +6233,15 @@
     const fundo = corredor.no !== NET.ENTRADA && Boolean(aqui) && !nos.some(no => no.pai === corredor.no);
     const temInimigo = conteudos.some(inimigoAtivo);
     const livre = tipo => conteudos.some(c => c.tipo === tipo && !c.feito);
-    const semCombate = temInimigo ? 'O combate na NET ainda não chegou à mesa: o mestre narra.' : 'Sem inimigo ativo neste andar.';
+    const semCombate = 'Sem inimigo ativo neste andar.';
+    const slideLivre = conteudos.some(c => c.tipo === 'ice' && inimigoAtivo(c) && !(corredor.escapou || []).includes(c.chave));
     const pode = {
       pathfinder: [true], cloak: [true],
       backdoor: [livre('senha'), 'Sem senha trancada neste andar.'],
       eyedee: [livre('arquivo'), 'Sem arquivo por identificar neste andar.'],
       control: [livre('controle'), 'Sem nó de controle livre neste andar.'],
       virus: [fundo, 'Só no andar mais fundo da arquitetura.'],
-      zap: [false, semCombate], slide: [false, semCombate]
+      zap: [temInimigo, semCombate], slide: [slideLivre, temInimigo ? 'Sem Black ICE para driblar neste andar (o demônio não se dribla).' : semCombate]
     };
     const botoes = Object.entries(NET.HABILIDADES).map(([chave, info]) => {
       const [ok, motivo] = pode[chave] || [false, ''];
@@ -6208,7 +6249,13 @@
     }).join('');
     const campos = S.netCampos;
     const controles = conteudos.filter(c => c.tipo === 'controle' && c.feito);
+    const programas = ((token && token.netrunner && token.netrunner.programas) || []).map(p => {
+      const estado = p.destruido ? 'destruído' : p.rez && p.rezAtual <= 0 ? 'sem REZ' : '';
+      const rez = p.rez ? ` <small>REZ ${p.rezAtual}/${p.rez}</small>` : '';
+      return `<button class="botao pequeno${p.ativo ? ' principal' : ' vazado'}" type="button" data-net-programa="${esc(p.id)}" data-ativo="${p.ativo ? '' : '1'}"${estado && !p.ativo ? ' disabled' : ''} title="${esc(estado ? `${p.nome}: ${estado}.` : `${p.ativo ? 'Desativar' : 'Ativar'} ${p.nome} (1 Ação NET em combate; cada programa uma vez por rodada)`)}">${esc(p.nome)}${rez}${estado ? ` · ${estado}` : ''}</button>`;
+    }).join('');
     return `<div class="net-hud"><div class="grupo-npc">Habilidades de Interface</div><div class="net-habilidades">${botoes}</div>
+      ${programas ? `<div class="grupo-npc">Programas do deck</div><div class="net-habilidades">${programas}</div>` : ''}
       <div class="campo-linha"><label class="campo mod">Mod <input data-net-campo="mod" type="number" min="-30" max="30" value="${campos.mod}"></label>
         ${token && token.sorte ? `<label class="campo mod" title="A Sorte gasta na próxima rolagem">Sorte <input data-net-campo="sorte" type="number" min="0" max="${token.sorte.atual}" value="${Math.min(campos.sorte, token.sorte.atual)}"></label>` : ''}</div>
       ${fundo ? `<label class="campo">O vírus <input data-net-campo="virus" type="text" maxlength="120" placeholder="O que ele faz (o mestre define a DV e o custo)" value="${esc(campos.virus)}"></label>` : ''}
@@ -6260,6 +6307,22 @@
       const novo = caixa.querySelector(`[data-net-campo="${campo}"]`);
       if (novo) { novo.focus(); if (cursor) novo.setSelectionRange(...cursor); }
     }
+    avisarReacaoDaNet(runs);
+  }
+  // A reação nova do netrunner do jogador (a velocidade, a defesa) abre a aba NET nele e chama a atenção, como a esquiva:
+  // o prazo corre.
+  function avisarReacaoDaNet(runs) {
+    if (gm()) return;
+    for (const run of runs) for (const corredor of run.corredores) {
+      const r = corredor.meu && corredor.reacao;
+      if (!r) continue;
+      const chave = `${corredor.token}|${r.tipo}|${r.inimigo}|${r.prazo}`;
+      if (S.netAvisada === chave) return;
+      S.netAvisada = chave;
+      chamarAtencao(r.tipo === 'velocidade' ? 'Black ICE!' : 'Ataque na NET!');
+      if (S.netAberto !== run.ponto || S.netCorredor !== corredor.token || !abaVisivel('net')) abrirNet(run.ponto, corredor.token);
+      return;
+    }
   }
   $('#net-runs').addEventListener('input', event => {
     const campo = event.target.dataset.netCampo;
@@ -6270,7 +6333,7 @@
     if (event.key === 'Enter' && event.target.dataset.netCampo === 'comando') $('#net-runs [data-net-comandar]').click();
   });
   $('#net-runs').addEventListener('click', event => {
-    const alvo = event.target.closest('[data-net-run], [data-net-corredor], [data-net-no], [data-net-ir], [data-net-hab], [data-net-comandar], [data-net-desconectar], [data-net-revelar], [data-net-reiniciar]');
+    const alvo = event.target.closest('[data-net-run], [data-net-corredor], [data-net-no], [data-net-ir], [data-net-hab], [data-net-comandar], [data-net-desconectar], [data-net-revelar], [data-net-reiniciar], [data-net-zap], [data-net-slide], [data-net-atacar], [data-net-reagir], [data-net-programa], [data-net-rez], [data-net-fora]');
     const run = alvo && netrunAberto();
     if (!run) return;
     const corredor = corredorAberto(run);
@@ -6283,7 +6346,25 @@
       if (confirm('Reiniciar a arquitetura? O Black ICE e as senhas voltam, o mapa some e quem está conectado volta ao ponto de acesso.')) op('net.reiniciar', { ponto: run.ponto }).catch(() => {});
       return;
     }
+    if (alvo.dataset.netRez) {
+      const valor = prompt('A REZ deste inimigo agora:');
+      if (valor !== null && valor.trim() !== '') op('net.inimigo.ajustar', { ponto: run.ponto, inimigo: alvo.dataset.netRez, rez: Number(valor) || 0 }).catch(() => {});
+      return;
+    }
+    if (alvo.dataset.netFora) { op('net.inimigo.ajustar', { ponto: run.ponto, inimigo: alvo.dataset.netFora, fora: Boolean(alvo.dataset.fora) }).catch(() => {}); return; }
     if (!corredor) return;
+    if (alvo.dataset.netAtacar) { pedir('net.inimigo.atacar', { inimigo: alvo.dataset.netAtacar }).catch(() => {}); return; }
+    if (alvo.dataset.netZap || alvo.dataset.netSlide) {
+      const { mod, sorte } = S.netCampos;
+      pedir('net.habilidade', { habilidade: alvo.dataset.netZap ? 'zap' : 'slide', alvo: alvo.dataset.netZap || alvo.dataset.netSlide, mod, sorte })
+        .then(() => { Object.assign(S.netCampos, { mod: 0, sorte: 0 }); renderNetruns(); }).catch(() => {});
+      return;
+    }
+    if (alvo.hasAttribute('data-net-reagir')) {
+      pedir('net.reagir', { sorte: S.netCampos.sorte }).then(() => { S.netCampos.sorte = 0; renderNetruns(); }).catch(() => {});
+      return;
+    }
+    if (alvo.dataset.netPrograma) { pedir('net.programa', { programa: alvo.dataset.netPrograma, ativo: Boolean(alvo.dataset.ativo) }).catch(() => {}); return; }
     if (alvo.dataset.netIr) { S.netNo = null; pedir('net.mover', { destino: alvo.dataset.netIr }).catch(() => renderNetruns()); return; }
     if (alvo.dataset.netHab) {
       const habilidade = alvo.dataset.netHab;
