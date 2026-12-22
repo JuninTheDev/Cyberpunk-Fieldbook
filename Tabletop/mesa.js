@@ -457,13 +457,21 @@
     motorDaLuz.abrirExplorado(S.como ? S.como.explorado : S.cena.explorado, S.cena.largura, S.cena.altura);
   }
   // Os olhos: os tokens do jogador, onde o servidor diz que estão, com o alcance da visão em px.
-  const olhos = () => [...S.tokens.values()].filter(ehOlho).map(token => ({ x: token.sx ?? token.x, y: token.sy ?? token.y, alcance: metrosEmPx(token.alcance ?? 30) }));
+  // escuro: a visão no escuro (o mestre ligou, ou o Low Light / IR / UV), a única que enxerga dentro da treva.
+  const enxergaNoEscuro = token => Boolean(token.visao && token.visao.modo === 'escuro');
+  const olhos = () => [...S.tokens.values()].filter(ehOlho).map(token => ({ x: token.sx ?? token.x, y: token.sy ?? token.y, alcance: metrosEmPx(token.alcance ?? 30), ...(enxergaNoEscuro(token) ? { escuro: true } : {}) }));
   const luzesDaVista = () => ((S.cena && S.cena.luzes) || []).filter(luz => verTudo() || !luz.escondido);
-  const ambiente = () => ({ global: luzDaCena().global, luzes: luzesDaVista().map(luz => ({ x: luz.x, y: luz.y, raio: Math.max(luz.claro, luz.penumbra), ...(luz.angulo ? { angulo: luz.angulo, direcao: luz.direcao } : {}) })) });
+  // Como o servidor (mesa-api.js ambienteDe): as luzes e, à parte, as trevas.
+  function ambiente() {
+    const todas = luzesDaVista();
+    const trevas = todas.filter(luz => luz.trevas).map(luz => ({ x: luz.x, y: luz.y, raio: Math.max(luz.claro, luz.penumbra) }));
+    const luzes = todas.filter(luz => !luz.trevas).map(luz => ({ x: luz.x, y: luz.y, raio: Math.max(luz.claro, luz.penumbra), ...(luz.angulo ? { angulo: luz.angulo, direcao: luz.direcao } : {}) }));
+    return { global: luzDaCena().global, luzes, ...(trevas.length ? { trevas } : {}) };
+  }
   // Os olhos para desenhar: onde o token aparece na tela (a vista anda com ele), e não onde ele vai chegar.
   const olhosNaTela = () => [...S.tokens.values()].filter(ehOlho).map(token => {
     const parado = (token.sx ?? token.x) !== token.x || (token.sy ?? token.y) !== token.y;
-    return { x: parado ? token.sx : token.vx, y: parado ? token.sy : token.vy, alcance: metrosEmPx(token.alcance ?? 30), escuro: Boolean(token.visao && token.visao.modo === 'escuro') };
+    return { x: parado ? token.sx : token.vx, y: parado ? token.sy : token.vy, alcance: metrosEmPx(token.alcance ?? 30), escuro: enxergaNoEscuro(token) };
   });
   // As luzes para desenhar: a que o mestre está arrastando, no lugar do arrasto; a de um token, andando com ele.
   function luzesNaTela() {
@@ -673,10 +681,19 @@
       ctx.fillStyle = 'rgba(11, 13, 15, .88)';
       ctx.fill();
       ctx.lineWidth = 2 * px;
-      ctx.strokeStyle = escolhida ? '#f8ef02' : (luz.cor || '#f1f0df');
+      ctx.strokeStyle = escolhida ? '#f8ef02' : luz.trevas ? '#9b8cff' : (luz.cor || '#f1f0df');
       if (luz.escondido) ctx.setLineDash([4 * px, 3 * px]);
       ctx.stroke();
       ctx.setLineDash([]);
+      if (luz.trevas) {
+        ctx.beginPath();
+        ctx.arc(luz.x, luz.y, r * 0.55, 0, Math.PI * 2);
+        ctx.fillStyle = '#000';
+        ctx.fill();
+        ctx.lineWidth = 1.5 * px;
+        ctx.stroke();
+        continue;
+      }
       ctx.beginPath();
       for (let i = 0; i < 8; i += 1) {
         const a = i * Math.PI / 4;
@@ -699,16 +716,24 @@
     $('#luz-sem-cor').checked = !luz.cor;
     if (luz.cor) $('#luz-cor').value = luz.cor;
     $('#luz-escondida').checked = Boolean(luz.escondido);
+    $('#luz-trevas').checked = Boolean(luz.trevas);
     $('#luz-intensidade').value = luz.intensidade ?? 0.5;
     $('#luz-angulo').value = luz.angulo || 360;
     $('#luz-direcao').value = luz.direcao || 0;
     $('#luz-animacao').value = luz.animacao || '';
     $('#luz-velocidade').value = luz.velocidade || 5;
     mostrarIntensidade();
+    mostrarTrevas();
+  }
+  // A treva não tem cor, força nem cone: os campos deles ficam desligados.
+  function mostrarTrevas() {
+    const trevas = $('#luz-trevas').checked;
+    for (const id of ['luz-cor', 'luz-sem-cor', 'luz-intensidade', 'luz-angulo', 'luz-direcao']) $(`#${id}`).disabled = trevas;
   }
   const mostrarIntensidade = () => { $('#luz-intensidade-valor').textContent = `${Math.round(Number($('#luz-intensidade').value) * 100)}%`; };
   const luzDoFormulario = () => ({ claro: Number($('#luz-claro').value) || 0, penumbra: Number($('#luz-penumbra').value) || 0, cor: $('#luz-sem-cor').checked ? null : $('#luz-cor').value,
-    intensidade: Number($('#luz-intensidade').value), angulo: Number($('#luz-angulo').value) || 360, direcao: Number($('#luz-direcao').value) || 0, animacao: $('#luz-animacao').value, velocidade: Number($('#luz-velocidade').value) || 5 });
+    intensidade: Number($('#luz-intensidade').value), angulo: Number($('#luz-angulo').value) || 360, direcao: Number($('#luz-direcao').value) || 0, animacao: $('#luz-animacao').value, velocidade: Number($('#luz-velocidade').value) || 5,
+    trevas: $('#luz-trevas').checked });
   function apagarLuzEscolhida() {
     const luz = luzEscolhida();
     if (!luz || !confirm('Apagar esta luz?')) return;
@@ -2434,6 +2459,7 @@
     });
   }
   $('#luz-intensidade').addEventListener('input', mostrarIntensidade);
+  $('#luz-trevas').addEventListener('change', mostrarTrevas);
   $('#luzes-opcoes').addEventListener('change', event => {
     const luz = luzEscolhida();
     if (!luz) return;
@@ -2643,8 +2669,10 @@
         <div class="form-grade"><label>Tamanho <select data-tc="tamanho">${[1, 2, 3, 4].map(n => `<option value="${n}"${(token.tamanho || 1) === n ? ' selected' : ''}>${n} × ${n} quadrados</option>`).join('')}</select></label>
         <label>Cor <input data-tc="cor" type="color" value="${esc(token.cor)}"></label></div>`)}
       ${pagina('visao', `<div class="form-grade"><label>Alcance (m) <input data-tc="alcance" type="number" min="0" max="1000" step="1" value="${token.alcance ?? 30}"></label>
-        <label>No escuro <select data-tc="modo"><option value="normal">normal</option><option value="escuro"${token.visao && token.visao.modo === 'escuro' ? ' selected' : ''}>enxerga</option></select></label></div>
-        <p class="nota">O alcance é até onde o token vê sem luz nenhuma. Quem enxerga no escuro vê claro, em tom frio, o que está no alcance.</p>`)}
+        <label>No escuro ${token.visao && token.visao.cyber
+          ? '<select data-tc="modo" disabled title="Vem dos cyberolhos"><option value="escuro" selected>enxerga (Low Light / IR / UV)</option></select>'
+          : `<select data-tc="modo"><option value="normal">normal</option><option value="escuro"${token.visao && token.visao.modo === 'escuro' ? ' selected' : ''}>enxerga</option></select>`}</label></div>
+        <p class="nota">O alcance é até onde o token vê sem luz nenhuma. Quem enxerga no escuro vê claro, em tom frio, o que está no alcance, e é o único que vê dentro de uma treva.${token.visao && token.visao.cyber ? ' Este vem do Low Light / IR / UV dos cyberolhos, na ficha.' : ''}</p>`)}
       ${pagina('luz', `<div class="form-grade"><label>Luz clara (m) <input data-tc="claro" type="number" min="0" max="60" step="0.5" value="${luz.claro || 0}"></label>
         <label>Penumbra (m) <input data-tc="penumbra" type="number" min="0" max="60" step="0.5" value="${luz.penumbra || 0}"></label></div>
         <div class="combate-acoes"><button class="botao vazado pequeno" type="button" data-tc-luz="0,0">Apagada</button><button class="botao vazado pequeno" type="button" data-tc-luz="6,12">Lanterna (6 e 12 m)</button><button class="botao vazado pequeno" type="button" data-tc-luz="12,24">Holofote (12 e 24 m)</button></div>

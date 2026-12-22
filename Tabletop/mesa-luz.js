@@ -3,16 +3,19 @@
 // (mesa-luz-tela.js) e os testes rodam no Node.
 //
 // Uma luz: { x, y, claro, penumbra, cor, escondida, intensidade (0 a 1), angulo (graus, 360 = círculo), direcao (graus,
-// como no Foundry: 0 aponta para baixo e cresce no sentido horário), animacao ('', 'tremular', 'pulsar', 'neon'),
-// velocidade (1 a 10) }.
+// como no Foundry: 0 aponta para baixo e cresce no sentido horário), animacao ('', 'tremular', 'pulsar', 'neon', 'estrobo',
+// 'sirene', 'faisca', 'onda'), velocidade (1 a 10), trevas (a fonte de escuridão: no raio dela, nenhuma luz clareia) }.
 ((root, factory) => {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.mesaLuz = api;
 })(typeof self !== 'undefined' ? self : this, () => {
   'use strict';
-  const ANIMACOES = ['', 'tremular', 'pulsar', 'neon'];
-  const NOMES_DAS_ANIMACOES = { '': 'Parada', tremular: 'Tremular (fogo, vela)', pulsar: 'Pulsar (alarme)', neon: 'Neon falhando' };
+  const ANIMACOES = ['', 'tremular', 'pulsar', 'neon', 'estrobo', 'sirene', 'faisca', 'onda'];
+  const NOMES_DAS_ANIMACOES = {
+    '': 'Parada', tremular: 'Tremular (fogo, vela)', pulsar: 'Pulsar (alarme)', neon: 'Neon falhando', estrobo: 'Estroboscópio (boate)',
+    sirene: 'Sirene (giroflex)', faisca: 'Faísca (curto-circuito)', onda: 'Onda (respira devagar)'
+  };
   const prender = (valor, min, max) => Math.min(max, Math.max(min, valor));
   const numero = (valor, min, max, reserva) => (valor === undefined || valor === null || valor === '' || !Number.isFinite(Number(valor)) ? reserva : prender(Number(valor), min, max));
   const suave = (a, b, t) => { const s = prender((t - a) / (b - a), 0, 1); return s * s * (3 - 2 * s); };
@@ -91,6 +94,19 @@
     const nivel = prender((r + g + b) / 3 * 0.4, 0.11, 0.36);
     return [nivel * 0.82, nivel * 0.98, nivel * 1.2];
   }
+  // ---------------- A treva (a fonte de escuridão) ----------------
+  // Como a luz ao contrário do Foundry: no raio dela, a cena fica no escuro mesmo de dia e com a luz global, e nenhuma
+  // luz clareia; só a visão no escuro (o cyberware) enxerga. A parte "clara" do raio é a treva cheia, e a penumbra some
+  // devagar até a borda. A cor dela, para o jogador e para o mestre (que vê mais claro, para trabalhar).
+  function quedaDaTreva(t, clara) {
+    if (!(t < 1)) return 0;
+    const c = prender(clara, 0, 1);
+    return t <= c ? 1 : 1 - suave(c, 1, t);
+  }
+  const paradasDaTreva = (clara, n = 16) => Array.from({ length: n + 1 }, (_, i) => [i / n, quedaDaTreva(i / n, clara)]);
+  const TREVA = { jogador: [0.02, 0.022, 0.035], mestre: [0.2, 0.22, 0.3] };
+  const corDaTreva = (mestre = false) => TREVA[mestre ? 'mestre' : 'jogador'];
+
   // A visão no escuro: o quanto ela clareia o que está no alcance dela (nada de dia, tudo de noite), em tom frio.
   function visaoNoEscuro(escuridao = 0) {
     const d = suave(0.05, 0.75, prender(Number(escuridao) || 0, 0, 1));
@@ -123,8 +139,30 @@
       if (falha) return { nivel: acaso(Math.floor(t / 0.06) + semente * 7) < 0.5 ? 0.22 : 0.92, raio: 1 };
       return { nivel: 0.97 + 0.03 * acaso(Math.floor(t * 20)), raio: 1 };
     }
+    if (luz.animacao === 'estrobo') {
+      // O flash curto da boate: acende um quarto do tempo, uns 6 por segundo na velocidade do meio.
+      const t = s * 6 * v + semente * 0.73;
+      return { nivel: t - Math.floor(t) < 0.25 ? 1 : 0.22, raio: 1 };
+    }
+    if (luz.animacao === 'sirene') {
+      // O giroflex: o feixe passa uma vez por volta, forte e rápido, e no resto fica fraco.
+      const volta = s * 1.2 * v + semente;
+      const feixe = Math.pow(Math.max(0, Math.cos((volta - Math.floor(volta)) * Math.PI * 2)), 6);
+      return { nivel: 0.3 + 0.7 * feixe, raio: 0.96 + 0.04 * feixe };
+    }
+    if (luz.animacao === 'faisca') {
+      // O curto-circuito: quase apagada, com estalos ao acaso (um bloco de 90 ms em cada cinco acende).
+      const bloco = Math.floor((s * v + semente * 9.1) / 0.09);
+      const estalo = acaso(bloco + semente * 17) < 0.2;
+      return { nivel: estalo ? 0.85 + 0.15 * acaso(bloco * 3.1) : 0.25 + 0.1 * acaso(bloco * 1.7), raio: estalo ? 1 : 0.92 };
+    }
+    if (luz.animacao === 'onda') {
+      // A luz que respira devagar: cresce e encolhe junto com a força.
+      const n = 0.5 - 0.5 * Math.cos((s * 0.18 * v + semente * 0.41) * Math.PI * 2);
+      return { nivel: 0.65 + 0.35 * n, raio: 0.9 + 0.1 * n };
+    }
     return { nivel: 1, raio: 1 };
   }
 
-  return { ANIMACOES, NOMES_DAS_ANIMACOES, camposDaLuz, guardada, queda, paradasDaQueda, raioDa, nivelNoPonto, rgb, coresDaLuz, forcaDaLuz, ambienteDaCena, penumbraDoExplorado, visaoNoEscuro, animar };
+  return { ANIMACOES, NOMES_DAS_ANIMACOES, camposDaLuz, guardada, queda, paradasDaQueda, raioDa, nivelNoPonto, rgb, coresDaLuz, forcaDaLuz, ambienteDaCena, penumbraDoExplorado, visaoNoEscuro, quedaDaTreva, paradasDaTreva, corDaTreva, animar };
 });

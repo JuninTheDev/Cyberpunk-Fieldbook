@@ -66,13 +66,16 @@
     return claras;
   }
   // Marca o que este olho vê agora: o polígono dele e, sem a luz global, só o alcance e o que está iluminado. Devolve
-  // quantas células eram novas. claras: as células iluminadas (de iluminadas), ou null com a luz global.
-  function marcar(mapa, olho, poligono, claras = null) {
+  // quantas células eram novas. claras: as células iluminadas (de iluminadas), ou null com a luz global. escuras: as
+  // células nas trevas (de iluminadas, com as trevas no lugar das luzes), que só a visão no escuro marca, no alcance.
+  function marcar(mapa, olho, poligono, claras = null, escuras = null) {
     let novas = 0;
     const alcance = olho.alcance ?? Infinity;
     percorrer(mapa, poligono, (i, coluna, linha) => {
       if (mapa.vistas[i]) return;
-      if (claras && !claras[i]) {
+      const naTreva = Boolean(escuras && escuras[i]);
+      if (naTreva && !olho.escuro) return;
+      if (naTreva || (claras && !claras[i])) {
         const dx = (coluna + 0.5) * mapa.celula - olho.x;
         const dy = (linha + 0.5) * mapa.celula - olho.y;
         if (dx * dx + dy * dy > alcance * alcance) return;

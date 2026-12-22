@@ -162,14 +162,22 @@
   // Alguma luz alcança o ponto: dentro do raio e do cone dela e sem parede de luz no caminho. luzes: [{ x, y, raio,
   // angulo, direcao }], em px e graus.
   const iluminado = (paredes, luzes, p) => luzes.some(luz => luz.raio > 0 && dentroDoRaio(luz, p, luz.raio) && noCone(luz, p) && enxerga(paredes, luz, p, LUZ));
-  // O ponto aparece para quem olha: um olho o vê e ele está claro. olhos: [{ x, y, alcance }] (alcance em px; sem ele,
-  // sem limite). ambiente: { global, luzes } (sem ele, a luz global).
+  // O ponto está numa treva (a fonte de escuridão): dentro do raio dela e sem parede de luz no meio. trevas: [{ x, y,
+  // raio }], em px.
+  const naTreva = (paredes, trevas, p) => trevas.some(treva => treva.raio > 0 && dentroDoRaio(treva, p, treva.raio) && enxerga(paredes, treva, p, LUZ));
+  // O ponto aparece para quem olha: um olho o vê e ele está claro. olhos: [{ x, y, alcance, escuro }] (alcance em px; sem
+  // ele, sem limite; escuro: a visão no escuro, do cyberware). ambiente: { global, luzes, trevas } (sem ele, a luz
+  // global). Na treva, nem a luz global nem as luzes valem: só a visão no escuro, no alcance dela.
   function pontoVisto(olhos, p, paredes, ambiente = {}) {
     const global = ambiente.global !== false;
     let claro = null;
+    let treva = null;
     return olhos.some(olho => {
       if (!enxerga(paredes, olho, p)) return false;
-      if (global || dentroDoRaio(olho, p, olho.alcance ?? Infinity)) return true;
+      const perto = dentroDoRaio(olho, p, olho.alcance ?? Infinity);
+      if (treva === null) treva = Boolean(ambiente.trevas && ambiente.trevas.length) && naTreva(paredes, ambiente.trevas, p);
+      if (treva) return Boolean(olho.escuro) && perto;
+      if (global || perto) return true;
       if (claro === null) claro = iluminado(paredes, ambiente.luzes || [], p);
       return claro;
     });
@@ -325,5 +333,5 @@
     return semOsDoMeio(pontos);
   }
 
-  return { aberta, bloqueiaVista, bloqueiaPasso, bloqueiaLuz, VISTA, LUZ, cruza, enxerga, emCone, noCone, iluminado, pontoVisto, algumVe, atravessa, trechoBloqueado, pertoDe, poligono, indice };
+  return { aberta, bloqueiaVista, bloqueiaPasso, bloqueiaLuz, VISTA, LUZ, cruza, enxerga, emCone, noCone, iluminado, naTreva, pontoVisto, algumVe, atravessa, trechoBloqueado, pertoDe, poligono, indice };
 });

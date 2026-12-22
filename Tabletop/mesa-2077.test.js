@@ -392,3 +392,10 @@ test('Tech: o tiro carregado atravessa a cobertura fina, não a grossa (a onda 3
   alvo = await a.token(capanga);
   assert.deepEqual([alvo.hp.atual, alvo.cobertura.hp], [29, 1]);
 });
+
+test('o Low Light / IR / UV dos cyberolhos: a visão no escuro da mesa', () => {
+  const { cromoDe } = require('./mesa-2077');
+  assert.equal(cromoDe([{ nome: 'Low Light/IR/UV' }]).visaoNoEscuro, true, 'o nome da ficha do Foundry');
+  assert.equal(cromoDe([{ nome: 'Low Light / Infrared / UV' }]).visaoNoEscuro, true, 'o nome da wiki');
+  assert.equal(cromoDe([{ nome: 'Cybereye' }, { nome: 'TeleOptics' }]).visaoNoEscuro, undefined, 'sem ele, nada');
+});

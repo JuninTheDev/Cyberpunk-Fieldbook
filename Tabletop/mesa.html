@@ -96,11 +96,12 @@
       </div>
       <div id="luzes-opcoes" class="nevoa-opcoes luzes-opcoes" hidden>
         <p id="luz-titulo" class="luz-titulo">Clique no mapa para pôr uma luz</p>
+        <label class="marcar" title="A luz ao contrário: no raio dela fica escuro, mesmo de dia, e nenhuma luz clareia. Só quem enxerga no escuro (o Low Light / IR / UV) vê lá dentro."><input id="luz-trevas" type="checkbox"> Treva (fonte de escuridão)</label>
         <div class="campo-linha"><label class="campo">Clara (m) <input id="luz-claro" type="number" min="0" max="60" step="0.5" value="3"></label><label class="campo">Penumbra (m) <input id="luz-penumbra" type="number" min="0" max="60" step="0.5" value="7"></label></div>
         <div class="campo-linha"><label class="campo">Cor <input id="luz-cor" type="color" value="#ffb35c"></label><label class="marcar"><input id="luz-sem-cor" type="checkbox"> Sem cor (só ilumina)</label></div>
         <label class="campo">Intensidade <span class="faixa"><input id="luz-intensidade" type="range" min="0" max="1" step="0.05" value="0.5"><output id="luz-intensidade-valor">50%</output></span></label>
         <div class="campo-linha"><label class="campo" title="360 é um círculo; menos que isso, um cone">Ângulo (graus) <input id="luz-angulo" type="number" min="1" max="360" step="5" value="360"></label><label class="campo" title="Para onde o cone aponta: 0 é para baixo, 90 para a esquerda, 180 para cima">Direção <input id="luz-direcao" type="number" min="0" max="359" step="15" value="0"></label></div>
-        <div class="campo-linha"><label class="campo">Animação <select id="luz-animacao"><option value="">Parada</option><option value="tremular">Tremular (fogo, vela)</option><option value="pulsar">Pulsar (alarme)</option><option value="neon">Neon falhando</option></select></label></div>
+        <div class="campo-linha"><label class="campo">Animação <select id="luz-animacao"><option value="">Parada</option><option value="tremular">Tremular (fogo, vela)</option><option value="pulsar">Pulsar (alarme)</option><option value="neon">Neon falhando</option><option value="estrobo">Estroboscópio (boate)</option><option value="sirene">Sirene (giroflex)</option><option value="faisca">Faísca (curto-circuito)</option><option value="onda">Onda (respira devagar)</option></select></label></div>
         <label class="campo">Velocidade <span class="faixa"><input id="luz-velocidade" type="range" min="1" max="10" step="1" value="5"></span></label>
         <div id="luz-escolhida" class="combate-acoes" hidden><label class="marcar"><input id="luz-escondida" type="checkbox"> Escondida dos jogadores</label><button id="luz-apagar" class="botao vazado pequeno perigo" type="button">Apagar</button></div>
       </div>

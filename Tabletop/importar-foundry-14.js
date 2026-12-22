@@ -19,12 +19,13 @@ const METROS_POR_PE = 2 / 5;
 const emPes = unidade => /^(ft|feet|pés|pes|')\.?$/i.test(String(unidade || '').trim());
 
 // ---------------- As luzes ----------------
-// As animações da mesa são quatro: parada, tremular (fogo), pulsar e neon (a cor que muda). As do Foundry entram na mais
-// parecida; a neblina e as que não estão aqui ficam paradas.
+// As animações da mesa (mesa-luz.js): parada, tremular (fogo), pulsar, neon (a cor que muda), estroboscópio, sirene,
+// faísca e onda. As do Foundry entram na mais parecida; a neblina e as que não estão aqui ficam paradas.
 const ANIMACOES = {
   torch: 'tremular', flame: 'tremular', flicker: 'tremular',
-  pulse: 'pulsar', reactivepulse: 'pulsar', wave: 'pulsar', sunburst: 'pulsar', emanation: 'pulsar', energy: 'pulsar', dome: 'pulsar', ghost: 'pulsar',
-  hexa: 'pulsar', siren: 'pulsar', revolving: 'pulsar', vortex: 'pulsar', witchwave: 'pulsar',
+  pulse: 'pulsar', reactivepulse: 'pulsar', sunburst: 'pulsar', emanation: 'pulsar', dome: 'pulsar', ghost: 'pulsar',
+  hexa: 'pulsar', vortex: 'pulsar',
+  siren: 'sirene', revolving: 'sirene', wave: 'onda', witchwave: 'onda', energy: 'faisca',
   chroma: 'neon', rainbowswirl: 'neon', radialrainbow: 'neon', fairy: 'neon', grid: 'neon', starlight: 'neon'
 };
 // Uma luz (da cena ou do token) com tudo o que a mesa guarda. fator: da unidade da cena para metros. direcao: para onde o
@@ -213,15 +214,16 @@ function converterNivel(cena, e, { mundo, atores = new Map(), diario = new Map()
 
   const ambiente = cena.environment || {};
   const escuridao = numero(ambiente.darknessLevel);
-  // A fonte de escuridão (uma luz ao contrário) a mesa não tem. A luz que só acende numa faixa da escuridão da cena vem
-  // apagada se a de agora está fora da faixa.
+  // A fonte de escuridão (uma luz ao contrário, config.negative) vira a treva da mesa: um círculo sem cor e sem cone. A luz
+  // que só acende numa faixa da escuridão da cena vem apagada se a de agora está fora da faixa.
   const lampadas = e.luzes.filter(daqui);
   const apagada = luz => { const faixa = luz.config && luz.config.darkness; return Boolean(faixa) && (escuridao < numero(faixa.min) || escuridao > numero(faixa.max, 1)); };
-  const luzes = lampadas.filter(luz => !(luz.config && luz.config.negative)).map(luz => {
+  const luzes = lampadas.map(luz => {
     const escondida = Boolean(luz.hidden) || apagada(luz);
-    return { x: numero(luz.x) - origemX, y: numero(luz.y) - origemY, ...luzDe(luz.config, luz.rotation, fator), escondida, escondido: escondida };
+    const trevas = Boolean(luz.config && luz.config.negative);
+    const jeito = luzDe(luz.config, luz.rotation, fator);
+    return { x: numero(luz.x) - origemX, y: numero(luz.y) - origemY, ...jeito, ...(trevas ? { cor: null, angulo: 360, trevas: true } : {}), escondida, escondido: escondida };
   });
-  contar(lampadas.length - luzes.length, '1 fonte de escuridão ficou de fora', '# fontes de escuridão ficaram de fora');
   contar(lampadas.filter(luz => !luz.hidden && apagada(luz)).length, '1 luz que depende da escuridão veio apagada', '# luzes que dependem da escuridão vieram apagadas');
   const globalLight = ambiente.globalLight || {};
   const luz = { global: Boolean(globalLight.enabled) && escuridao <= numero(globalLight.darkness && globalLight.darkness.max, 1), escuridao };

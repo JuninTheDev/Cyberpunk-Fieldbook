@@ -79,7 +79,9 @@
     }
   }
   // figura: { ilumina, brilho } (duas telas), o lugar e o raio dela no mapa. ponto: o tamanho da lâmpada (px do mapa).
-  function fazerFigura(figura, luz, perto, { largura, altura, margem, lado, ponto, amostras }) {
+  // A treva: a figura é a cor da escuridão (a do mestre, mais clara), cheia no meio e sumindo na penumbra, que cobre o mapa
+  // de luz por cima das luzes.
+  function fazerFigura(figura, luz, perto, { largura, altura, margem, lado, ponto, amostras, mestre }) {
     const raio = LUZ.raioDa(luz);
     const clara = raio ? luz.claro / raio : 0;
     const semLimite = { x: margem.x + raio, y: margem.y + raio };
@@ -106,7 +108,7 @@
     r.globalAlpha = 1;
     if (VIS.emCone(luz)) cortarCone(r, luz, raio);
     const { ilumina, tinge } = LUZ.coresDaLuz(luz);
-    const pintar = (item, tamanho, cor, potencia) => {
+    const pintar = (item, tamanho, cor, potencia, paradas = LUZ.paradasDaQueda(clara, 20)) => {
       medida(item, tamanho, tamanho);
       const c = item.c;
       c.globalCompositeOperation = 'source-over';
@@ -115,13 +117,16 @@
       c.globalCompositeOperation = 'source-in';
       const meio = tamanho / 2;
       const degrade = c.createRadialGradient(meio, meio, 0, meio, meio, meio);
-      for (const [t, nivel] of LUZ.paradasDaQueda(clara, 20)) degrade.addColorStop(t, css(cor, Math.round(Math.pow(nivel, potencia) * 1000) / 1000));
+      for (const [t, nivel] of paradas) degrade.addColorStop(t, css(cor, Math.round(Math.pow(nivel, potencia) * 1000) / 1000));
       c.fillStyle = degrade;
       c.fillRect(0, 0, tamanho, tamanho);
     };
-    pintar(figura.ilumina, lado, ilumina, 1);
-    pintar(figura.brilho, Math.max(32, lado >> 1), tinge, 1.7);
-    Object.assign(figura, { x: luz.x, y: luz.y, raio, claro: luz.claro, penumbra: luz.penumbra, angulo: luz.angulo, direcao: luz.direcao, celulas: null });
+    if (luz.trevas) pintar(figura.ilumina, lado, LUZ.corDaTreva(mestre), 1, LUZ.paradasDaTreva(clara, 20));
+    else {
+      pintar(figura.ilumina, lado, ilumina, 1);
+      pintar(figura.brilho, Math.max(32, lado >> 1), tinge, 1.7);
+    }
+    Object.assign(figura, { x: luz.x, y: luz.y, raio, claro: luz.claro, penumbra: luz.penumbra, angulo: luz.angulo, direcao: luz.direcao, trevas: Boolean(luz.trevas), celulas: null });
   }
 
   // ---------------- O motor ----------------
@@ -143,7 +148,7 @@
     const soltar = figura => { if (figura && sobras.length < 12) sobras.push(figura); };
 
     // As figuras das luzes: refaz as que mudaram, dentro do limite de tempo. Devolve se ainda falta alguma.
-    function cuidarDasLuzes(luzes, cena, versao, agora, e, limite) {
+    function cuidarDasLuzes(luzes, cena, versao, agora, e, limite, mestre) {
       // No meio do zoom, vale a figura que já existe, esticada: a mais fina vem quando ele para.
       if (e !== escalaDeAntes) { escalaDeAntes = e; mudouDeEscala = agora; }
       const zoom = agora - mudouDeEscala < 160;
@@ -162,7 +167,7 @@
         const querLado = Math.min(luzes.length > 60 ? 256 : 512, Math.max(64, 2 ** Math.ceil(Math.log2(raio * 2 * Math.min(e, 1) * 0.55))));
         const lado = vaga.figura ? Math.max(vaga.lado, luz.andando || zoom ? 0 : querLado) : querLado;
         if (zoom && vaga.figura && lado < querLado) falta = true;
-        const forma = `${luz.x.toFixed(1)},${luz.y.toFixed(1)},${raio},${luz.claro},${luz.cor || ''},${luz.angulo || 360},${luz.direcao || 0}`;
+        const forma = `${luz.x.toFixed(1)},${luz.y.toFixed(1)},${raio},${luz.claro},${luz.cor || ''},${luz.angulo || 360},${luz.direcao || 0}${luz.trevas ? (mestre ? ',tm' : ',t') : ''}`;
         if (vaga.versao === versao && vaga.forma === forma && vaga.lado >= lado) continue;
         // Sem tempo neste quadro (a vista custou caro): nem confere, fica para o próximo.
         if (!limite && vaga.figura && !luz.andando) { falta = true; continue; }
@@ -172,7 +177,7 @@
         if (!(luz.andando && vaga.figura) && (feitas || !limite) && performance.now() - comeco >= limite) { falta = true; continue; }
         feitas += 1;
         const figura = figuraNova();
-        fazerFigura(figura, luz, perto, { ...cena, lado, ponto: Math.min(quadrado * 0.16, raio * 0.08), amostras: luz.andando ? 3 : AMOSTRAS });
+        fazerFigura(figura, luz, perto, { ...cena, lado, ponto: Math.min(quadrado * 0.16, raio * 0.08), amostras: luz.andando ? 3 : AMOSTRAS, mestre });
         obras += 1;
         // A porta mudou (a luz é a mesma): uma figura passa para a outra. A luz que anda troca na hora.
         soltar(vaga.antes);
@@ -205,28 +210,40 @@
     // desenhar: quem guarda o de cada conta é o servidor.
     function marcarExplorado(global) {
       if (!explorado || !olhos) return;
-      const chave = `${olhos.chave}|${global}|${global ? '' : obras}`;
+      // Com a luz global, as luzes não mudam o que se vê; as trevas, sim.
+      const trevas = [...vagas.values()].some(vaga => vaga.figura && vaga.figura.trevas);
+      const chave = `${olhos.chave}|${global}|${global && !trevas ? '' : obras}`;
       if (explorado.marcado === chave && !explorado.sujo) return;
       explorado.marcado = chave;
       const { mapa } = explorado;
+      // As células de uma figura (o polígono, o raio e o cone), guardadas nela.
+      const celulasDa = figura => {
+        if (!figura.celulas) {
+          const celulas = [];
+          EXP.percorrer(mapa, figura.pontos, (i, coluna, linha) => {
+            const p = { x: (coluna + 0.5) * mapa.celula, y: (linha + 0.5) * mapa.celula };
+            if ((p.x - figura.x) ** 2 + (p.y - figura.y) ** 2 <= figura.raio ** 2 && VIS.noCone(figura, p)) celulas.push(i);
+          });
+          figura.celulas = celulas;
+        }
+        return figura.celulas;
+      };
+      let escuras = null;
+      for (const { figura } of vagas.values()) {
+        if (!figura || !figura.pontos || !figura.trevas) continue;
+        escuras = escuras || new Uint8Array(mapa.vistas.length);
+        for (const i of celulasDa(figura)) escuras[i] = 1;
+      }
       let claras = null;
       if (!global) {
         claras = new Uint8Array(mapa.vistas.length);
         for (const { figura } of vagas.values()) {
           if (!figura || !figura.pontos) continue;
-          if (!figura.celulas) {
-            const celulas = [];
-            EXP.percorrer(mapa, figura.pontos, (i, coluna, linha) => {
-              const p = { x: (coluna + 0.5) * mapa.celula, y: (linha + 0.5) * mapa.celula };
-              if ((p.x - figura.x) ** 2 + (p.y - figura.y) ** 2 <= figura.raio ** 2 && VIS.noCone(figura, p)) celulas.push(i);
-            });
-            figura.celulas = celulas;
-          }
-          for (const i of figura.celulas) claras[i] = 1;
+          for (const i of celulasDa(figura)) claras[i] = 1;
         }
       }
       let novas = 0;
-      for (const olho of olhos.partes) novas += EXP.marcar(mapa, olho, olho.pontos, claras);
+      for (const olho of olhos.partes) novas += EXP.marcar(mapa, olho, olho.pontos, claras, escuras);
       if (!novas && !explorado.sujo) return;
       explorado.sujo = false;
       explorado.versao += 1;
@@ -251,7 +268,7 @@
       const comeco = performance.now();
       const andou = p.olhos && cuidarDosOlhos(p.olhos, cena, p.versao, agora);
       esperas = andou && performance.now() - comeco >= LIMITE_POR_QUADRO / 2 && esperas < 3 ? esperas + 1 : 0;
-      const falta = cuidarDasLuzes(p.luzes, cena, p.versao, agora, e, esperas ? 0 : LIMITE_POR_QUADRO);
+      const falta = cuidarDasLuzes(p.luzes, cena, p.versao, agora, e, esperas ? 0 : LIMITE_POR_QUADRO, p.mestre);
       // O explorado espera as luzes ficarem prontas: marcar a cada uma que entra custava quadros num aparelho lento.
       if (!p.olhos) olhos = null; else if (!falta || (explorado && explorado.sujo)) marcarExplorado(p.global);
 
@@ -278,7 +295,7 @@
       ctx.clip();
       ctx.imageSmoothingEnabled = true;
       const [lw, lh] = [tela.width, tela.height];
-      if (p.escuridao > 0 || p.olhos) { ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(L.tela, 0, 0, lw, lh); }
+      if (p.escuridao > 0 || p.olhos || p.luzes.some(luz => luz.trevas)) { ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(L.tela, 0, 0, lw, lh); }
       if (p.luzes.length) { ctx.globalCompositeOperation = 'color-dodge'; ctx.drawImage(G.tela, 0, 0, lw, lh);
         // O ar em volta da luz: um pouco da cor aparece até no chão preto.
         ctx.globalCompositeOperation = 'screen';
@@ -350,8 +367,8 @@
       }
       // A visão no escuro: o que está no alcance do olho aparece em tom frio, mesmo sem luz.
       const noEscuro = olhos ? olhos.partes.filter(olho => olho.escuro && olho.alcance > 0) : [];
-      if (noEscuro.length && (escuro > 0 || !p.global)) {
-        const { forca, cor } = LUZ.visaoNoEscuro(escuro);
+      const enxergar = escuridao => {
+        const { forca, cor } = LUZ.visaoNoEscuro(escuridao);
         noMapa(L, fl);
         L.c.globalCompositeOperation = 'lighten';
         for (const olho of noEscuro) {
@@ -362,11 +379,12 @@
           L.c.fillStyle = degrade;
           L.c.fill(olho.caminho);
         }
-      }
+      };
+      if (noEscuro.length && (escuro > 0 || !p.global)) enxergar(escuro);
       preencher(G, '#000');
       for (const luz of p.luzes) {
         const vaga = vagas.get(luz.chave);
-        if (!vaga || !vaga.figura) continue;
+        if (!vaga || !vaga.figura || luz.trevas) continue;
         const { nivel, raio: estica } = calma || !luz.animacao ? { nivel: 1, raio: 1 } : LUZ.animar(luz, agora, luz.semente);
         const forca = LUZ.forcaDaLuz(luz.intensidade);
         // De dia, o brilho é mais leve: a luz acesa ao sol quase não aparece.
@@ -383,6 +401,36 @@
           };
           por(L, fl, figura.ilumina, raio, forca.ilumina * nivel * alfa);
           por(G, fg, figura.brilho, raio * estica, brilho * alfa);
+        }
+      }
+      // As trevas por cima das luzes: apagam a luz e o brilho no raio delas. Lá dentro, só a visão no escuro clareia, como
+      // na noite fechada.
+      const trevas = p.luzes.filter(luz => luz.trevas);
+      if (trevas.length) {
+        const caminho = new Path2D();
+        for (const luz of trevas) {
+          const vaga = vagas.get(luz.chave);
+          if (!vaga || !vaga.figura) continue;
+          for (const [figura, alfa] of [[vaga.antes, 1 - vaga.t], [vaga.figura, vaga.t]]) {
+            if (!figura || alfa <= 0.004) continue;
+            const { x, y, raio } = figura;
+            if (x + raio < vista.x || y + raio < vista.y || x - raio > x1 || y - raio > y1) continue;
+            for (const [item, f] of [[L, fl], [G, fg]]) {
+              noMapa(item, f);
+              item.c.globalCompositeOperation = 'source-over';
+              item.c.globalAlpha = alfa;
+              item.c.drawImage(figura.ilumina.tela, x - raio, y - raio, raio * 2, raio * 2);
+            }
+            caminho.moveTo(x + raio, y);
+            caminho.arc(x, y, raio, 0, Math.PI * 2);
+          }
+        }
+        if (noEscuro.length) {
+          L.c.save();
+          noMapa(L, fl);
+          L.c.clip(caminho);
+          enxergar(1);
+          L.c.restore();
         }
       }
       soOndeSeVe(L);
@@ -411,13 +459,22 @@
       claridade(p, escuridao, mestre) {
         const ambiente = LUZ.ambienteDaCena(escuridao, mestre);
         let nivel = (ambiente[0] + ambiente[1] + ambiente[2]) / 3;
-        if (nivel >= 0.99) return 1;
+        const temTreva = [...vagas.values()].some(vaga => vaga.figura && vaga.figura.trevas);
+        if (nivel >= 0.99 && !temTreva) return 1;
+        let treva = 0;
         for (const { figura } of vagas.values()) {
-          if (!figura || nivel >= 1) continue;
+          if (!figura) continue;
+          if (figura.trevas) {
+            const d = Math.hypot(p.x - figura.x, p.y - figura.y);
+            if (d < figura.raio && noPoligono(figura.pontos, p)) treva = Math.max(treva, LUZ.quedaDaTreva(d / figura.raio, figura.claro / figura.raio));
+            continue;
+          }
+          if (nivel >= 1) continue;
           const soma = LUZ.nivelNoPonto(figura, p, VIS.noCone);
           if (soma > 0.02 && noPoligono(figura.pontos, p)) nivel += soma;
         }
-        return Math.min(1, nivel);
+        const fundo = LUZ.corDaTreva(mestre);
+        return Math.min(1, nivel) * (1 - treva) + ((fundo[0] + fundo[1] + fundo[2]) / 3) * treva;
       },
       // O que esta conta já viu da cena, como o servidor guardou (null: nada ainda). O que já estava na tela, fica.
       abrirExplorado(guardado, largura, altura) { explorado = { mapa: EXP.abrir(guardado, largura, altura), tela: nova(), sujo: true, marcado: '', versao: (explorado ? explorado.versao : 0) + 1 }; },

@@ -122,6 +122,18 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     - **As Ações do turno:** o cartão de quem tem a vez diz as Ações gastas (Atacar, Correr, Recarregar, Apagar o fogo, Correção rápida; a arma de CDT 2 dispara duas vezes com uma Ação) e quanto andou do limite (MOVE × 2; correndo, × 4). A mesa conta, não trava.
     - **O "Fim do turno" do Painel Tático** aparece de novo (a vez chegava como o id do token, e o botão nunca aparecia).
     - **Testado:** 7 testes (`mesa-cobertura.test.js` e um em `mesa-2077.test.js`), 58 mutações que caem, e a prova no navegador.
+- [~] **M27 · O mapa, como o Foundry 14** (sessão KouArt, 2026-12-22). O pedido do usuário: "Seguir para o bloco 3", o mapa da comparação da mesa com o Foundry. Em ondas:
+  - [x] **Onda 1 · A treva e a visão do cyberware, e mais animações de luz** (`mesa-luz.js`, `mesa-visao.js` `naTreva` e `pontoVisto`, `mesa-explorado.js`, `mesa-nevoa.js`, `mesa-api.js`, `mesa-2077.js`, `importar-foundry-14.js`, `mesa-luz-tela.js`; a regra na wiki: o Low Light / Infrared / UV, "ignora penalidades de escuridão", em Cyberware):
+    - **A treva** (a fonte de escuridão do Foundry, a luz ao contrário): uma luz marcada "Treva" na ferramenta L, sempre um círculo e sem cor. No raio dela fica escuro mesmo de dia e com a luz global, nenhuma luz clareia, e o servidor não manda a ninguém o que está lá dentro; só a visão no escuro enxerga, no alcance dela. A parede de luz a segura. A escondida não vale, como a luz escondida. O explorado também não marca a treva, a não ser pela visão no escuro. O mestre a vê mais clara.
+    - **A visão do cyberware:** o personagem com o Low Light / IR / UV na ficha enxerga no escuro sozinho (o cartão do token diz "enxerga (Low Light / IR / UV)", e o mestre não desliga). O mestre continua ligando a visão no escuro à mão em qualquer token.
+    - **As animações:** além de tremular, pulsar e neon, o estroboscópio (boate), a sirene (giroflex), a faísca (curto-circuito) e a onda (respira devagar).
+    - **A importação do Foundry 14:** a fonte de escuridão vem como treva (antes ficava de fora); a sirene e o giroflex do Foundry viram a sirene, a onda vira a onda e a energia vira a faísca.
+    - **Fica de fora:** o −1 de "Iluminação noturna ou fraca" não é automático (o sistema do Foundry 14 também deixa na janela de rolagem); a treva não tem cone.
+    - **Testado:** 7 testes novos (`mesa-luz.test.js`, `mesa-luz-tela.test.js`, `mesa-2077.test.js`) e o da importação refeito (a fonte de escuridão agora vem); 42 mutações que caem (uma equivalente saiu do código); a prova no navegador (o mestre põe a treva pela ferramenta; o Jax não vê o guarda nela, até o mestre ligar a visão no escuro dele).
+  - [ ] **Onda 2 · As regiões:** o terreno difícil (o passo custa o dobro), o teleporte e o gatilho ao entrar (abrir uma nota, tocar um som, mostrar um aviso); a importação das regiões do Foundry 14 (hoje ficam de fora).
+  - [ ] **Onda 3 · O desfazer e o grupo:** o desfazer em todas as camadas e guardado no servidor (hoje se perde quando ele reinicia); mover e apagar vários tokens juntos.
+  - [ ] **Onda 4 · O som com lugar:** o som do lugar mais alto perto da fonte e abafado pela parede.
+  - [ ] **Onda 5 · Os andares:** vários níveis na mesma cena (hoje, uma cena por andar).
 - [x] **M10 · Chat:** texto para todos, só para o mestre ou sussurro a um jogador (os outros nem recebem), `/r 2d6` rola, e os cartões de rolagem e de ataque no mesmo fio.
 - [x] **M11 · Áudio** (`mesa-audio.js` no servidor, `mesa-tocador.js` no navegador), como as playlists do Foundry e o yt-jukebox que o mundo usa:
   - **Playlists do mestre:** música enviada (MP3, OGG, M4A, WAV, FLAC) e vídeo do YouTube (o link; a playlist ou o mix do YouTube traz todas; o título vem pelo oEmbed, sem chave).
@@ -425,7 +437,7 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
   - **Tokens:** o alcance e a luz pelo cartão; o jogador acende e apaga a lanterna do próprio token (6 m clara, 12 m de penumbra).
   - **Escuridão:** escurece a tela de todos (o mestre vê mais claro), e as luzes abrem clareiras.
   - **Importação:** a luz global, a escuridão, a visão e a luz dos tokens. As cenas escuras do Foundry (Clínica, Japantown, Casa, as arquiteturas da NET) ficam com a visão ligada.
-  - **Falta:** a luz em cone (vira círculo; não há nenhuma neste mundo), os modos de visão (infravermelho, visão no escuro do cyberware) e a animação das luzes.
+  - **Falta:** a luz em cone (vira círculo; não há nenhuma neste mundo), os modos de visão (infravermelho, visão no escuro do cyberware) e a animação das luzes. (Feitos depois: o cone e a animação; a visão do cyberware e a treva no M27.)
   - **Testado:** 3 testes, 21 mutações que caem.
 
 ## Fase 3: a virada

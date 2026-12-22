@@ -57,18 +57,26 @@ test('a cena em pés vira a do RED: 5 ft são os 2 m do quadrado, com a luz e a 
   assert.equal(converterUma(cena({ grid: { size: 110, type: 1, distance: 8, units: 'bit' } })).cena.grade.unidade, 'bit', 'a arquitetura da NET continua em bits');
 });
 
-test('as luzes vêm com a direção, a animação e a força, e a escuridão fica de fora', () => {
+test('as luzes vêm com a direção, a animação e a força, e a fonte de escuridão vem como treva', () => {
   const { cena: c, avisos } = converterUma(cena(), { luzes: [
     { x: X + 10, y: Y + 20, rotation: 45, config: { bright: 2, dim: 6, angle: 60, color: '#ff7300', alpha: 0.4, luminosity: 0.9, animation: { type: 'torch', speed: 7 }, darkness: { min: 0, max: 1 } } },
     { x: X, y: Y, config: { bright: 1, dim: 1, color: null, alpha: 0.1, luminosity: 0.8, animation: { type: 'chroma', speed: 0 }, darkness: { min: 0, max: 0.3 } } },
     { x: X, y: Y, hidden: true, config: { bright: 1, dim: 1, animation: { type: 'fog', speed: 4 } } },
-    { x: X, y: Y, config: { bright: 1, dim: 1, negative: true } }
+    { x: X, y: Y, config: { bright: 1, dim: 1, negative: true } },
+    { x: X + 5, y: Y + 5, rotation: 90, config: { bright: 2, dim: 5, angle: 90, color: '#000000', negative: true, animation: { type: 'siren', speed: 3 } } },
+    { x: X, y: Y, config: { bright: 1, dim: 1, animation: { type: 'wave', speed: 2 } } },
+    { x: X, y: Y, config: { bright: 1, dim: 1, animation: { type: 'energy', speed: 2 } } }
   ] });
-  assert.equal(c.luzes.length, 3);
+  assert.equal(c.luzes.length, 7);
   assert.deepEqual(c.luzes[0], { x: 10, y: 20, claro: 2, penumbra: 6, cor: '#ff7300', intensidade: 0.4, alpha: 0.4, angulo: 60, direcao: 45, animacao: 'tremular', velocidade: 7, escondida: false, escondido: false });
   assert.deepEqual((({ intensidade, animacao, escondida, angulo, direcao }) => ({ intensidade, animacao, escondida, angulo, direcao }))(c.luzes[1]), { intensidade: 0.8, animacao: '', escondida: true, angulo: 360, direcao: 0 }, 'sem cor, a força é a luminosidade; fora da faixa de escuridão, apagada');
   assert.deepEqual([c.luzes[2].escondida, c.luzes[2].animacao], [true, '']);
-  assert.deepEqual(avisos, ['1 fonte de escuridão ficou de fora', '1 luz que depende da escuridão veio apagada']);
+  assert.deepEqual([c.luzes[3].trevas, c.luzes[3].claro, c.luzes[3].penumbra, c.luzes[3].cor], [true, 1, 1, null], 'a fonte de escuridão vira a treva');
+  assert.deepEqual((({ x, y, claro, penumbra, cor, angulo, trevas, animacao, escondida }) => ({ x, y, claro, penumbra, cor, angulo, trevas, animacao, escondida }))(c.luzes[4]),
+    { x: 5, y: 5, claro: 2, penumbra: 5, cor: null, angulo: 360, trevas: true, animacao: 'sirene', escondida: false }, 'a treva é um círculo sem cor');
+  assert.equal(c.luzes.filter(luz => luz.trevas).length, 2, 'só as negativas são trevas');
+  assert.deepEqual(c.luzes.slice(5).map(luz => luz.animacao), ['onda', 'faisca']);
+  assert.deepEqual(avisos, ['1 luz que depende da escuridão veio apagada']);
 });
 
 test('o x e o y do tile são a âncora: o canto, o meio, e o girado em volta dela', () => {

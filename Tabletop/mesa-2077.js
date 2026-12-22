@@ -83,6 +83,8 @@ const CYBERPERNA = /^cyberlegs?\b|^cyberperna/i;
 // A luneta de precisão montada na arma (o acessório Sniping Scope).
 const LUNETA_DE_PRECISAO = /sniping scope|luneta de precis/i;
 const CYBEROLHO = /^cybereyes?\b|^cyberolho/i;
+// A opção dos cyberolhos que enxerga no escuro (o Low Light / IR / UV do RED: "Low Light/IR/UV" na ficha).
+const VISAO_NO_ESCURO = /^low[- ]?light\b/i;
 // O Neuroport (a NET de 2077: quem tem pode ser hackeado) e os Self-ICE (cada um põe um Passwall nele).
 const NEUROPORT = /^neuroport\b/i;
 const SELF_ICE = /^self[- ]?ice\b/i;
@@ -102,6 +104,7 @@ function cromoDe(pecas) {
   if (pecas.some(peca => NEUROPORT.test(String(peca.nome || '').trim()))) cromo.neuroport = true;
   const selfIce = pecas.filter(peca => SELF_ICE.test(String(peca.nome || '').trim())).length;
   if (selfIce) cromo.selfIce = selfIce;
+  if (pecas.some(peca => VISAO_NO_ESCURO.test(String(peca.nome || '').trim()))) cromo.visaoNoEscuro = true;
   return cromo;
 }
 

@@ -454,11 +454,15 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   const emPx = (scene, metros) => (Number(metros) || 0) / (scene.grade.metros || 2) * scene.grade.tamanho;
   // Os olhos de quem olha na cena: os tokens dele, mesmo caído (sem token, com a visão ligada, não vê ninguém), com o
   // alcance da visão em px.
-  const olhoDe = (scene, item) => ({ x: item.x, y: item.y, alcance: emPx(scene, item.alcance ?? ALCANCE_PADRAO) });
+  // A visão no escuro: o mestre liga no token, ou o personagem tem o Low Light / IR / UV nos cyberolhos (o cromo da ficha).
+  // Só ela enxerga dentro da treva.
+  const visaoDoCyberware = token => Boolean(token.cromo && token.cromo.visaoNoEscuro);
+  const enxergaNoEscuro = token => token.modoVisao === 'escuro' || visaoDoCyberware(token);
+  const olhoDe = (scene, item) => ({ x: item.x, y: item.y, alcance: emPx(scene, item.alcance ?? ALCANCE_PADRAO), ...(enxergaNoEscuro(item) ? { escuro: true } : {}) });
   // A visão do token: o alcance sem luz, em metros, e o modo (no 'escuro', o que está no alcance aparece claro, em tom
-  // frio). token.alcance é o nome antigo do alcance, e continua valendo.
+  // frio; cyber: vem do cyberware, e o mestre não desliga). token.alcance é o nome antigo do alcance, e continua valendo.
   const modoDaVisao = modo => (modo === 'escuro' ? 'escuro' : 'normal');
-  const visaoDoToken = token => ({ modo: modoDaVisao(token.modoVisao), alcance: token.alcance ?? ALCANCE_PADRAO });
+  const visaoDoToken = token => ({ modo: enxergaNoEscuro(token) ? 'escuro' : 'normal', alcance: token.alcance ?? ALCANCE_PADRAO, ...(visaoDoCyberware(token) ? { cyber: true } : {}) });
   function mudarVisao(token, visao) {
     if (!visao || typeof visao !== 'object') return;
     if (visao.alcance !== undefined) token.alcance = Math.round(real(visao.alcance, 0, 1000, token.alcance ?? ALCANCE_PADRAO));
@@ -476,14 +480,20 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   function lightsFor(viewer, scene) {
     const gm = isGm(viewer);
     const doCenario = (scene.luzes || []).filter(luz => gm || !luz.escondido)
-      .map(luz => ({ x: luz.x, y: luz.y, claro: emPx(scene, luz.claro), penumbra: emPx(scene, luz.penumbra), cor: luz.cor, ...jeitoDaLuz(luz), ...(gm ? { id: luz.id, metros: { claro: luz.claro, penumbra: luz.penumbra }, ...(luz.escondido ? { escondido: true } : {}) } : {}) }));
+      .map(luz => ({ x: luz.x, y: luz.y, claro: emPx(scene, luz.claro), penumbra: emPx(scene, luz.penumbra), cor: luz.cor, ...jeitoDaLuz(luz), ...(luz.trevas ? { trevas: true } : {}), ...(gm ? { id: luz.id, metros: { claro: luz.claro, penumbra: luz.penumbra }, ...(luz.escondido ? { escondido: true } : {}) } : {}) }));
     const dosTokens = scene.tokens.filter(token => token.luz && (token.luz.claro || token.luz.penumbra)
       && (gm || (token.dono && token.dono === viewer.conta) || (!token.escondido && fogShows(scene, token.x, token.y))))
       .map(token => ({ x: token.x, y: token.y, claro: emPx(scene, token.luz.claro), penumbra: emPx(scene, token.luz.penumbra), token: true }));
     return [...doCenario, ...dosTokens];
   }
-  // O que a visão precisa saber da luz para quem olha: a luz global e as luzes (com o raio maior e o cone de cada uma).
-  const ambienteDe = (viewer, scene) => ({ global: luzDaCena(scene).global, luzes: lightsFor(viewer, scene).map(luz => ({ x: luz.x, y: luz.y, raio: Math.max(luz.claro, luz.penumbra), ...(luz.angulo ? { angulo: luz.angulo, direcao: luz.direcao } : {}) })) });
+  // O que a visão precisa saber da luz para quem olha: a luz global, as luzes (com o raio maior e o cone de cada uma) e,
+  // quando há, as trevas (as fontes de escuridão).
+  function ambienteDe(viewer, scene) {
+    const todas = lightsFor(viewer, scene);
+    const trevas = todas.filter(luz => luz.trevas).map(luz => ({ x: luz.x, y: luz.y, raio: Math.max(luz.claro, luz.penumbra) }));
+    const luzes = todas.filter(luz => !luz.trevas).map(luz => ({ x: luz.x, y: luz.y, raio: Math.max(luz.claro, luz.penumbra), ...(luz.angulo ? { angulo: luz.angulo, direcao: luz.direcao } : {}) }));
+    return { global: luzDaCena(scene).global, luzes, ...(trevas.length ? { trevas } : {}) };
+  }
   // O que cada jogador já viu de cada cena, calculado e guardado aqui (mesa-nevoa.js).
   const explorado = createExplorado({ dirDaMesa: tableDir, escrever, olhoDe, ambienteDaConta: (conta, scene) => ambienteDe({ papel: 'jogador', conta }, scene), sceneById, tableOf });
   // A arma como o dono e o mestre veem: com os modos que ela faz e se a carga Tech ainda vale (mesa-regras.js).
@@ -1019,12 +1029,16 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   const cleanLuzDaCena = (input = {}, atual = {}) => ({ global: input.global === undefined ? atual.global !== false : Boolean(input.global), escuridao: Math.round(real(input.escuridao ?? atual.escuridao, 0, 1, 0) * 100) / 100 });
   // A luz que o token leva, em metros.
   const cleanLuzDoToken = (input = {}) => ({ claro: Math.round(real(input.claro, 0, 60, 0) * 10) / 10, penumbra: Math.round(real(input.penumbra, 0, 60, 0) * 10) / 10 });
-  // A luz do cenário. atual: a de antes (editar troca só o que veio); intensidade, cone e animação, em mesa-luz.js.
-  const cleanLight = (input, atual = {}) => ({
-    id: newId(), x: Math.round(real(input.x, -50000, 50000, 0)), y: Math.round(real(input.y, -50000, 50000, 0)),
-    claro: real(input.claro, 0, 1000, 0), penumbra: real(input.penumbra, 0, 1000, 0), ...LZ.camposDaLuz(input, atual),
-    cor: COLOR_RE.test(input.cor || '') ? input.cor : null, escondido: Boolean(input.escondido ?? input.escondida)
-  });
+  // A luz do cenário. atual: a de antes (editar troca só o que veio); intensidade, cone e animação, em mesa-luz.js. A treva
+  // (a fonte de escuridão, a luz ao contrário do Foundry) é sempre um círculo, sem cor.
+  const cleanLight = (input, atual = {}) => {
+    const trevas = Boolean(input.trevas);
+    return {
+      id: newId(), x: Math.round(real(input.x, -50000, 50000, 0)), y: Math.round(real(input.y, -50000, 50000, 0)),
+      claro: real(input.claro, 0, 1000, 0), penumbra: real(input.penumbra, 0, 1000, 0), ...LZ.camposDaLuz(input, atual), ...(trevas ? { angulo: 360 } : {}),
+      cor: !trevas && COLOR_RE.test(input.cor || '') ? input.cor : null, escondido: Boolean(input.escondido ?? input.escondida), ...(trevas ? { trevas: true } : {})
+    };
+  };
   // Uma nota no mapa (no Foundry, a nota do diário na cena): o ponto, o título, o texto, a imagem (o handout), o link
   // para uma página da wiki, quem vê e a cor do alfinete. atual: a nota de antes (editar troca só o que veio).
   const MOSTRAR_NOTA = ['mestre', 'vista', 'sempre'];
@@ -1802,8 +1816,9 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       const { scene, luz } = lightArg(state, body.luz);
       const antes = { ...luz, ...LZ.guardada(luz) };
       const { x, y, claro, penumbra, cor } = { ...antes, ...body };
-      const { id: _, ...nova } = cleanLight({ ...LZ.camposDaLuz(body, antes), x, y, claro, penumbra, cor, escondido: body.escondido ?? body.escondida ?? luz.escondido });
+      const { id: _, ...nova } = cleanLight({ ...LZ.camposDaLuz(body, antes), x, y, claro, penumbra, cor, escondido: body.escondido ?? body.escondida ?? luz.escondido, trevas: body.trevas ?? luz.trevas });
       delete luz.alpha;
+      delete luz.trevas;
       Object.assign(luz, nova);
       return { tokens: true };
     } },

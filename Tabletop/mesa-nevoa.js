@@ -88,7 +88,14 @@ module.exports = function createExplorado({ dirDaMesa, escrever, olhoDe, ambient
       if (registro.claras && registro.claras.chave === chave && registro.claras.de === paredes) claras = registro.claras.celulas;
       else { claras = E.iluminadas(mapa, V, paredes, ambiente.luzes, scene.largura, scene.altura, registro.luzes); registro.claras = { chave, de: paredes, celulas: claras }; }
     }
-    if (E.marcar(mapa, item.olho, V.poligono(paredes, item.olho, scene.largura, scene.altura), claras)) agendar(campanha, registro);
+    // As células nas trevas: só a visão no escuro as marca.
+    let escuras = null;
+    if (ambiente.trevas && ambiente.trevas.length) {
+      const chave = JSON.stringify([ambiente.trevas, item.paredes]);
+      if (registro.escuras && registro.escuras.chave === chave && registro.escuras.de === paredes) escuras = registro.escuras.celulas;
+      else { escuras = E.iluminadas(mapa, V, paredes, ambiente.trevas, scene.largura, scene.altura, registro.luzes); registro.escuras = { chave, de: paredes, celulas: escuras }; }
+    }
+    if (E.marcar(mapa, item.olho, V.poligono(paredes, item.olho, scene.largura, scene.altura), claras, escuras)) agendar(campanha, registro);
   }
   function andarNaFila(campanha) {
     const mesa = mesaDe(campanha);

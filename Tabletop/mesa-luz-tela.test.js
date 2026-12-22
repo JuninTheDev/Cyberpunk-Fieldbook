@@ -25,7 +25,7 @@ function pagina() {
   };
   const document = { createElement: telaNova };
   const performance = { now: () => { conta.relogio += conta.passo; return conta.relogio; } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'mesa-luz-tela.js'), 'utf8'), { window, document, performance, Path2D: class { moveTo() {} lineTo() {} closePath() {} }, Uint8Array });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'mesa-luz-tela.js'), 'utf8'), { window, document, performance, Path2D: class { moveTo() {} lineTo() {} closePath() {} arc() {} }, Uint8Array });
   return { conta, motor: window.mesaLuzTela.novo(), ctx: telaNova().getContext() };
 }
 const parede = (c, extra = {}) => ({ c, porta: 0, estado: 0, visao: 20, luz: 20, movimento: 20, ...extra });
@@ -79,4 +79,60 @@ test('muitas luzes novas entram aos poucos: um limite de tempo por quadro', () =
   const feitas = [];
   for (let i = 0; i < 12; i += 1) { conta.poligonos.length = 0; p.olhos = [{ x: 100 + i, y: 500, alcance: 300 }]; motor.desenhar(p, 50000 + i * 20); feitas.push(conta.poligonos.filter(item => item.tipo === 'luz').length); }
   assert.ok(feitas.slice(0, 3).every(n => n === 0) && feitas[3] > 0 && feitas[7] > 0, JSON.stringify(feitas));
+});
+
+test('a treva: escurece o token que está nela (o mestre, menos), e só a visão no escuro explora o que está nela', () => {
+  const { conta, motor, ctx } = pagina();
+  const treva = { chave: 't', x: 1000, y: 500, claro: 100, penumbra: 200, cor: null, intensidade: 0.5, semente: 0, trevas: true };
+  const p = { ctx, vista: { x: 0, y: 0, escala: 0.4 }, dpr: 1, versao: '1', escuridao: 0, global: true, mestre: false, olhos: [{ x: 300, y: 500, alcance: 3000 }], luzes: [treva], cena: { largura: 2000, altura: 1000, margem: { x: 0, y: 0 }, quadrado: 100, paredes: [] } };
+  motor.abrirExplorado(null, 2000, 1000);
+  const quadro = agora => { conta.poligonos.length = 0; motor.desenhar(p, agora); return conta.poligonos.filter(i => i.tipo === 'luz').length; };
+  assert.equal(quadro(0), 1, 'a treva tem a figura dela');
+  quadro(1000);
+  assert.ok(motor.claridade({ x: 1000, y: 500 }, 0, false) < 0.05, 'no meio da treva, de dia: escuro');
+  const doMestre = motor.claridade({ x: 1000, y: 500 }, 0, true);
+  assert.ok(doMestre > 0.2 && doMestre < 0.3, 'o mestre vê mais claro');
+  assert.equal(motor.claridade({ x: 1500, y: 500 }, 0, false), 1, 'fora dela, o dia');
+  const borda = motor.claridade({ x: 1170, y: 500 }, 0, false);
+  assert.ok(borda > 0.5 && borda < 0.95, 'na penumbra, ela some devagar');
+  const viu = (x, y) => { const m = motor.explorado(); return Boolean(m.vistas[Math.floor(y / m.celula) * m.colunas + Math.floor(x / m.celula)]); };
+  assert.deepEqual([viu(600, 500), viu(1000, 500), viu(1500, 500)], [true, false, true], 'o explorado não marca a treva');
+  p.olhos = [{ ...p.olhos[0], escuro: true }];
+  quadro(2000);
+  assert.ok(viu(1000, 500), 'a visão no escuro marca');
+  // O mestre (o ver como): a figura da treva é refeita, com a cor dele.
+  p.mestre = true;
+  assert.equal(quadro(3000), 1);
+  // Sem a visão e de dia, só a treva escurece o mapa: o mapa de luz entra, e a treva não pinta como luz.
+  p.olhos = null;
+  p.vista = { x: 0, y: 0, escala: 0.1 };
+  quadro(4000);
+  conta.imagens = 0;
+  p.vista = { x: 10, y: 0, escala: 0.1 };
+  quadro(5000);
+  const comTreva = conta.imagens;
+  conta.imagens = 0;
+  p.luzes = [{ ...treva, trevas: false, chave: 'l' }];
+  quadro(6000);
+  quadro(7000);
+  conta.imagens = 0;
+  p.vista = { x: 20, y: 0, escala: 0.1 };
+  quadro(8000);
+  // A treva: o mapa de luz e o brilho apagados por ela (2) e o mapa de luz e o brilho por cima do mapa (3). A luz: ela
+  // somada no mapa de luz e no brilho (2) e o brilho por cima (2; de dia e sem a visão, o mapa de luz não entra).
+  assert.deepEqual([comTreva, conta.imagens], [5, 4]);
+});
+
+test('a treva que sai: o que ela escondia entra no explorado, sem ninguém andar', () => {
+  const { motor, ctx } = pagina();
+  const p = { ctx, vista: { x: 0, y: 0, escala: 0.1 }, dpr: 1, versao: '1', escuridao: 0, global: true, mestre: false, olhos: [{ x: 300, y: 500, alcance: 3000 }], luzes: [{ chave: 't', x: 1000, y: 500, claro: 100, penumbra: 200, cor: null, intensidade: 0.5, semente: 0, trevas: true }], cena: { largura: 2000, altura: 1000, margem: { x: 0, y: 0 }, quadrado: 100, paredes: [] } };
+  const viu = (x, y) => { const m = motor.explorado(); return Boolean(m.vistas[Math.floor(y / m.celula) * m.colunas + Math.floor(x / m.celula)]); };
+  motor.abrirExplorado(null, 2000, 1000);
+  motor.desenhar(p, 0);
+  motor.desenhar(p, 1000);
+  assert.equal(viu(1000, 500), false);
+  p.luzes = [];
+  motor.desenhar(p, 2000);
+  motor.desenhar(p, 3000);
+  assert.equal(viu(1000, 500), true);
 });
