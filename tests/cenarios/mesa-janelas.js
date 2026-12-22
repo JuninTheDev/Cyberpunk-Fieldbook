@@ -18,7 +18,7 @@
 //   livro e o token livre na janela Criar NPC), o ⊕ e o arrastar para o mapa põem o token, o Usar copia com o nome do
 //   livro, o botão direito e o toque longo abrem o menu da linha e o Trazer o grupo põe quem falta, um por quadrado.
 // - A Cena como as Cenas do Foundry: os cartões com a miniatura (sem os formulários na aba), o Criar cena numa janela curta
-//   (o nome e o fundo: um mapa ou sem mapa), o Configurar em cinco abas que segue a cena vista, e o botão direito no
+//   (o nome e o fundo: um mapa ou sem mapa), o Configurar em seis abas que segue a cena vista, e o botão direito no
 //   cartão com Ver, Abrir para os jogadores, Configurar, Fixar e Apagar.
 // - O token como a Token Config do Foundry: a engrenagem do cartão (e o ⋯ do HUD) abre a janela com Identidade, Aparência,
 //   Visão e Luz; o Salvar manda tudo e fecha, o Cancelar não muda nada; o cartão fica enxuto (a aparência e a nota saem,
@@ -580,7 +580,7 @@ module.exports = async ({ edge, r }) => {
     });
 
     // ---------------- 12. A aba Cena como as Cenas do Foundry ----------------
-    await r.passo('a Cena como as Cenas do Foundry: os cartões de 100 px (sem o formulário de cena nova nem o da cena aberta), o Criar cena numa janela curta (o nome e o fundo, mapa ou sem mapa), o Configurar em cinco abas que segue a cena vista, e o botão direito com Ver, Abrir para os jogadores, Configurar, Fixar e Apagar', async () => {
+    await r.passo('a Cena como as Cenas do Foundry: os cartões de 100 px (sem o formulário de cena nova nem o da cena aberta), o Criar cena numa janela curta (o nome e o fundo, mapa ou sem mapa), o Configurar em seis abas que segue a cena vista, e o botão direito com Ver, Abrir para os jogadores, Configurar, Fixar e Apagar', async () => {
       const doPainel = `(() => { const p = document.querySelector('#cena-painel'); return { formulario: !!p.querySelector('#nova-nome, #cena-nome-campo, #grade-tamanho, #nevoa-ligada, #luz-global'), cartoes: p.querySelectorAll('[data-cena-linha]').length, cenas: Mesa.S.cenas.length,
         alturas: [...p.querySelectorAll('[data-cena-linha]')].map(li => Math.round(li.getBoundingClientRect().height)), vendo: [...p.querySelectorAll('.cena-cartao.vendo')].map(li => li.dataset.cenaLinha), selos: [...p.querySelectorAll('.cena-cartao .cena-selo')].map(s => s.closest('li').dataset.cenaLinha),
         abrir: [...p.querySelectorAll('[data-cena-ativar]')].map(b => b.dataset.cenaAtivar), arrastaveis: p.querySelectorAll('[data-cena-linha][draggable="true"]').length }; })()`;
@@ -607,7 +607,7 @@ module.exports = async ({ edge, r }) => {
       // A busca esconde os cartões que não batem (sem acento e sem maiúscula).
       const buscar = texto => edge.evaluate(`(() => { const campo = document.querySelector('#cena-busca'); campo.value = ${js(texto)}; campo.dispatchEvent(new Event('input', { bubbles: true })); return [...document.querySelectorAll('#cena-painel [data-cena-linha]')].filter(li => !li.hidden).map(li => li.dataset.cenaLinha).join(); })()`);
       const busca = [await buscar('GALPAO'), await buscar('beco'), await buscar('')];
-      // O clique no cartão da cena vista abre o Configurar: cinco abas, uma página de cada vez, o Salvar só no Básico e na Grade.
+      // O clique no cartão da cena vista abre o Configurar: seis abas (a dos andares desde a M27, onda 5), uma página de cada vez, o Salvar só no Básico e na Grade.
       const daConfig = '.janela[data-chave="cena-config"]';
       await clicar(edge, `#cena-painel [data-cena-linha="${galpao}"] .cena-ver`);
       await ate(edge, `!!document.querySelector('${daConfig} [data-config-aba]')`);
@@ -661,7 +661,7 @@ module.exports = async ({ edge, r }) => {
       const ok = !antes.formulario && antes.cartoes === antes.cenas && antes.vendo.join() === cena && antes.selos.join() === cena && !antes.abrir.length
         && comMapa[0] && !comMapa[1] && comMapa[2] === 'nova-nome' && semArquivo && !semMapa[0] && semMapa[1] && semMapa[2] && criou && Boolean(galpao)
         && depois.cartoes === 2 && depois.arrastaveis === 2 && busca.join('|') === `${galpao}|${cena}|${cena},${galpao}` && depois.alturas.every(h => h >= 98 && h <= 104) && depois.vendo.join() === galpao && depois.selos.join() === cena && depois.abrir.join() === galpao
-        && basico && basico.titulo === 'Configurar: O galpão' && basico.abas === 'Básico*,Grade,Luz e visão,Névoa,Som' && basico.paginas === 'basico' && basico.rodape && basico.nome === 'O galpão'
+        && basico && basico.titulo === 'Configurar: O galpão' && basico.abas === 'Básico*,Grade,Luz e visão,Névoa,Som,Andares' && basico.paginas === 'basico' && basico.rodape && basico.nome === 'O galpão'
         && previa === 50 && salvou && naGrade.paginas === 'grade' && naGrade.tamanho === '50' && naGrade.rodape && naNevoa.paginas === 'nevoa' && !naNevoa.rodape && !naNevoa.revelar && nevoou && seguiu
         && ['Ver a cena (só você)', 'Abrir para os jogadores', 'Configurar', 'Fixar no alto da tela', 'Apagar a cena'].every(nome => menuDoGalpao.includes(nome)) && configurou && !menuVendo.includes('Ver a cena (só você)')
         && fixou && abriu && apagou;

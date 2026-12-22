@@ -6,6 +6,8 @@
   const { S, $, esc, gm, op, aviso, redesenhar, grade } = M;
   const ALCANCE = 4; // metros, como no servidor (ele é quem decide; aqui é só o que oferecer).
   let montes = [];
+  // Com andares (M27, onda 5), só os montes do andar que se olha.
+  const doAndar = () => montes.filter(monte => !S.andar || !monte.andar || monte.andar === S.andar);
   let aberto = null; // o monte da janela
   let novo = null; // { x, y }: o que o mestre está criando
   let linhaAberta = null; // { ficha, item }: a linha do inventário com as ações abertas ('' é o dinheiro)
@@ -92,7 +94,7 @@
   }
   // No "ver como", o mestre não vê o escondido, e tudo fica no chão (debaixo do que a visão do token cobre).
   const camada = coberto => ({ ctx, px }) => {
-    for (const monte of montes) {
+    for (const monte of doAndar()) {
       if (S.como && monte.escondido) continue;
       const lugar = lugarDe(monte);
       if ((lugar.coberto && !S.como) === coberto) desenharMonte(ctx, monte, lugar, px);
@@ -102,7 +104,7 @@
   M.camada('tokens', camada(true));
   // O clique num monte abre a janela dele; o mestre arrasta para outro lugar.
   M.alvo(mundo => {
-    const monte = [...montes].reverse().find(item => { const l = lugarDe(item); return Math.abs(mundo.x - l.x) <= l.lado / 2 && Math.abs(mundo.y - l.y) <= l.lado / 2; });
+    const monte = [...doAndar()].reverse().find(item => { const l = lugarDe(item); return Math.abs(mundo.x - l.x) <= l.lado / 2 && Math.abs(mundo.y - l.y) <= l.lado / 2; });
     if (!monte) return null;
     return {
       abrir: () => abrir(monte.id),
@@ -116,7 +118,7 @@
   function desenharPerto() {
     const caixa = $('#itens-perto');
     const ids = new Set(meusTokens().map(token => token.id));
-    const perto = montes.filter(monte => !monte.escondido && monte.perto.some(id => ids.has(id)));
+    const perto = doAndar().filter(monte => !monte.escondido && monte.perto.some(id => ids.has(id)));
     caixa.innerHTML = perto.slice(0, 4).map(monte => `<button type="button" data-monte="${esc(monte.id)}"><small>${monte.tipo === 'recipiente' ? (monte.trancado ? 'Trancado' : 'Ao alcance') : 'No chão'}</small> ${esc(nomeDe(monte))}${monte.itens && monte.itens.length > 1 ? ` · ${monte.itens.length} itens` : ''}</button>`).join('');
     caixa.hidden = !perto.length;
   }

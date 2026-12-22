@@ -589,6 +589,7 @@ async function importarMundo(mundo, opcoes, { mesa, cookie, ClassicLevel, log })
         ? { playlist: ids.playlists.get(cena.musica.playlist), faixa: (cena.musica.faixa && ids.faixas.get(cena.musica.faixa)) || null } : null;
       const pronta = {
         ...cena, imagem: trocar(cena.imagem), musica,
+        ...(cena.andares ? { andares: cena.andares.map(andar => ({ ...andar, imagem: trocar(andar.imagem) })) } : {}),
         tiles: cena.tiles.map(tile => ({ ...tile, midia: trocar(tile.midia) })).filter(tile => tile.midia),
         tokens: cena.tokens.map(token => ({ ...token, midia: trocar(token.midia) })),
         notas: (cena.notas || []).map(nota => ({ ...nota, midia: trocar(nota.midia) })),

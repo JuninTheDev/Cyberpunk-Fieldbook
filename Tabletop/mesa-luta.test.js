@@ -459,3 +459,20 @@ test('Aperto de ferro e Recuperação; o mestre confirma por cima do registro', 
   assert.equal((await r.m.op('arma.pegar', { token: r.nyx, arma: 'n1' })).status, 200);
   assert.equal((await r.token(r.nyx, r.bruno.cookie)).armas.find(arma => arma.id === 'n1').largada, undefined);
 });
+
+test('com andares (M27, onda 5), o movimento das Artes Marciais só mira quem está no mesmo andar', async t => {
+  const r = await ringue(t);
+  await r.m.op('combate.iniciar', { tokens: [r.kai, r.capanga] });
+  await r.m.op('combate.iniciativa', { token: r.kai, valor: 30 });
+  await r.m.op('combate.iniciativa', { token: r.capanga, valor: 1 });
+  let combate = (await r.estado()).combate;
+  while (combate.vez !== r.kai) { await r.m.op('combate.proximo'); combate = (await r.estado()).combate; }
+  await r.m.op('ataque', { atacante: r.kai, arma: 'briga', alvo: r.capanga }, r.ana.cookie);
+  await r.m.op('ataque', { atacante: r.kai, arma: 'artes:aikido', alvo: r.capanga }, r.ana.cookie);
+  const movimento = async () => (await r.token(r.kai, r.ana.cookie)).luta.movimentos.find(item => item.id === 'desarmeCombinado');
+  assert.deepEqual((await movimento()).alvos, [r.capanga]);
+  const cima = (await r.m.op('andar.criar', { cena: r.cena, nome: 'Cobertura' })).json.resultado.andar;
+  assert.equal((await r.m.op('token.andar', { token: r.capanga, andar: cima })).status, 200);
+  const depois = await movimento();
+  assert.deepEqual([depois.pronto, depois.alvos], [false, []], 'no andar de cima, não');
+});

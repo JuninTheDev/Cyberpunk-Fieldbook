@@ -18,6 +18,9 @@
 // desativado, o fogo, a penalidade de 1 hora (token.penalidadesNet), o Kraken, o Wisp, o Skunk e a desconexão insegura.
 'use strict';
 const N = require('./mesa-net');
+const AN = require('./mesa-andares');
+// As paredes do andar do token (M27, onda 5).
+const paredesDoAndar = (scene, token) => AN.doAndar(scene, AN.andarDe(scene, token)).paredes || [];
 const R = require('./mesa-regras');
 
 const MAX_ARQUITETURAS = 100;
@@ -520,12 +523,13 @@ module.exports = function createNet(ctx) {
     const { crua, arq } = arquiteturaDoPonto(state, ponto);
     const netrunner = netrunnerDe(token) || { rank: 0, deck: null };
     if (!ctx.isGm(viewer)) {
+      if (!AN.mesmo(scene, token, ponto)) throw fail(400, 'O ponto de acesso está em outro andar.');
       const faltas = N.faltasPara(ponto, netrunner);
       if (faltas.length) throw fail(400, `Para conectar aqui falta: ${faltas.join(' e ')}.`);
       const longe = ctx.distanciaAoPonto(scene, token, ponto);
       const alcance = N.alcanceDoPonto(ponto, netrunner);
       if (longe > alcance) throw fail(400, `Longe demais do ponto de acesso: ${longe} m (alcance ${alcance} m).`);
-      if (ctx.atravessa(scene.paredes || [], token, ponto)) throw fail(400, 'Uma parede fica entre o token e o ponto de acesso.');
+      if (ctx.atravessa(paredesDoAndar(scene, token), token, ponto)) throw fail(400, 'Uma parede fica entre o token e o ponto de acesso.');
     }
     const est = estadoDe(scene, ponto, crua);
     const corredor = N.novoCorredor({ token: token.id, nome: token.nome, dono: token.dono || null, rank: netrunner.rank });
@@ -1038,7 +1042,7 @@ module.exports = function createNet(ctx) {
     const longe = ctx.ajuda.distancia(scene, token, alvo);
     const alcance = N.alcanceDoJackIn(netrunner);
     if (longe > alcance + 0.01) throw fail(400, `${alvo.nome} está longe demais para o Jack In: ${longe} m (alcance ${alcance} m).`);
-    if (!ctx.enxerga(scene.paredes || [], token, alvo)) throw fail(400, `${alvo.nome} não está à vista: o Jack In precisa ver o alvo.`);
+    if (!AN.mesmo(scene, token, alvo) || !ctx.enxerga(paredesDoAndar(scene, token), token, alvo)) throw fail(400, `${alvo.nome} não está à vista: o Jack In precisa ver o alvo.`);
     gastarAcaoNet(state, scene, token, netrunner, viewer);
     const mudancas = {};
     const rolagens = [];
@@ -1166,7 +1170,8 @@ module.exports = function createNet(ctx) {
     if (bloqueio && bloqueio > Date.now()) throw fail(409, `Depois do Jack Out inseguro, ${token.nome} só volta ao Neuroport de ${alvo.nome} em ${Math.ceil((bloqueio - Date.now()) / 60000)} min.`);
     const longe = ctx.ajuda.distancia(scene, token, alvo);
     if (longe > N.CONEXAO_DIRETA.alcance + 0.01) throw fail(400, `${alvo.nome} está longe demais para a conexão direta: ${longe} m (o cabo vai até ${N.CONEXAO_DIRETA.alcance} m).`);
-    if (!ctx.enxerga(scene.paredes || [], token, alvo)) throw fail(400, `Uma parede fica entre ${token.nome} e ${alvo.nome}: o cabo não passa.`);
+    if (!AN.mesmo(scene, token, alvo)) throw fail(400, `${alvo.nome} está em outro andar: o cabo não passa.`);
+    if (!ctx.enxerga(paredesDoAndar(scene, token), token, alvo)) throw fail(400, `Uma parede fica entre ${token.nome} e ${alvo.nome}: o cabo não passa.`);
     gastarAcaoNet(state, scene, token, netrunner, viewer);
     const mudancas = {};
     const rolagens = [];
@@ -1268,8 +1273,8 @@ module.exports = function createNet(ctx) {
     const est = ponto && runsDe(scene)[ponto.id];
     const corredor = est && est.corredores.find(item => item.token === token.id);
     if (!corredor) { delete token.netConexao; return true; }
-    const longe = ctx.distanciaAoPonto(scene, token, ponto) > N.alcanceDoPonto(ponto, netrunnerDe(token));
-    if (!longe && !ctx.atravessa(scene.paredes || [], token, ponto)) return false;
+    const longe = !AN.mesmo(scene, token, ponto) || ctx.distanciaAoPonto(scene, token, ponto) > N.alcanceDoPonto(ponto, netrunnerDe(token));
+    if (!longe && !ctx.atravessa(paredesDoAndar(scene, token), token, ponto)) return false;
     const crua = (state.arquiteturas || []).find(arq => arq.id === ponto.arquitetura);
     const sujos = new Map();
     retirar(scene, ponto, est, N.lerArquitetura(crua || { andares: [] }), corredor, { inseguro: true, motivo: longe ? 'saiu do alcance' : 'uma parede no meio', sujos });
@@ -1305,7 +1310,7 @@ module.exports = function createNet(ctx) {
       const corredores = est ? est.corredores : [];
       const meu = corredores.some(corredor => corredor.dono && corredor.dono === viewer.conta);
       if (!gm && !meu && ((ponto.oculto && !(ponto.revelados || []).includes(viewer.conta)) || !ctx.vePonto(viewer, scene, ponto))) return [];
-      const base = { id: ponto.id, x: ponto.x, y: ponto.y, nome: ponto.nome, alcance: ponto.alcance, conectados: corredores.length, ...(meu ? { meu: true } : {}) };
+      const base = { id: ponto.id, x: ponto.x, y: ponto.y, nome: ponto.nome, alcance: ponto.alcance, conectados: corredores.length, ...(meu ? { meu: true } : {}), ...(AN.varios(scene) ? { andar: AN.andarDe(scene, ponto) } : {}) };
       if (!gm) return [base];
       const crua = state && (state.arquiteturas || []).find(arq => arq.id === ponto.arquitetura);
       const controles = crua ? N.controlesDe(N.lerArquitetura(crua)) : [];

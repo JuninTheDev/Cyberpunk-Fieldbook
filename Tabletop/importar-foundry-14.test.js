@@ -93,16 +93,50 @@ test('o x e o y do tile são a âncora: o canto, o meio, e o girado em volta del
   assert.deepEqual(avisos, ['1 tile espelhado veio sem espelhar']);
 });
 
-test('a cena com mais de um nível vira uma por nível, cada coisa no seu', () => {
+test('a cena com mais de um nível vira uma cena com andares, cada coisa no seu (M27, onda 5)', () => {
   const lista = converterCena14(cena(), {
-    niveis: [nivel({ _id: 'n2', name: 'Telhado', sort: 1, elevation: { bottom: 10 }, background: { src: 'mapas/telhado.webp' }, foreground: { src: 'mapas/antenas.webp' } }), nivel(), nivel({ _id: 'n3', name: 'Vazio', sort: 2, background: { src: '' } })],
-    paredes: [{ c: [X, Y, X, Y], levels: ['n2'] }, { c: [X, Y, X, Y], levels: [] }], tokens: [{ _id: 'a', name: 'Embaixo', x: 0, y: 0, level: 'n1' }, { _id: 'b', name: 'Em cima', x: 0, y: 0, level: 'n2' }, { _id: 'c', name: 'Sem nível', x: 0, y: 0, level: 'sumiu' }]
+    niveis: [nivel({ _id: 'n2', name: 'Telhado', sort: 1, elevation: { bottom: 10 }, background: { src: 'mapas/telhado.webp' }, foreground: { src: 'mapas/antenas.webp' }, visibility: { levels: ['n1', 'sumiu', 'n2'] } }), nivel(), nivel({ _id: 'n3', name: 'Vazio', sort: 2, background: { src: '' } })],
+    paredes: [{ c: [X, Y, X, Y], levels: ['n2'] }, { c: [X, Y, X, Y], levels: [] }], tokens: [{ _id: 'a', name: 'Embaixo', x: 0, y: 0, level: 'n1' }, { _id: 'b', name: 'Em cima', x: 0, y: 0, level: 'n2' }, { _id: 'c', name: 'Sem nível', x: 0, y: 0, level: 'sumiu' }],
+    regioes: [
+      { _id: 'esc', name: 'Escada', levels: ['n1', 'n2'], shapes: [{ type: 'rectangle', x: X, y: Y, width: 100, height: 100 }], behaviors: [{ type: 'changeLevel', system: {} }] },
+      { _id: 'elev', name: 'Elevador', levels: ['n1'], shapes: [{ type: 'rectangle', x: X, y: Y, width: 100, height: 100 }], behaviors: [{ type: 'teleportToken', system: { destinations: ['Scene.cena1.Region.heli'] } }] },
+      { _id: 'heli', name: 'Heliponto', levels: ['n2'], shapes: [{ type: 'rectangle', x: X, y: Y, width: 100, height: 100 }], behaviors: [] }
+    ]
   }, { mundo: 'mundo' });
-  assert.deepEqual(lista.map(({ cena: c }) => [c.nome, c.imagem, c.origem.id, c.paredes.length, c.tokens.map(token => token.nome)]), [
-    ['Galpão · Térreo', 'mapas/galpão.webp', 'cena1', 1, ['Embaixo', 'Sem nível']], ['Galpão · Telhado', 'mapas/telhado.webp', 'cena1.n2', 2, ['Em cima']], ['Galpão · Vazio', '', 'cena1.n3', 1, []]
+  assert.equal(lista.length, 1, 'uma cena só');
+  const [{ cena: c, avisos, midias }] = lista;
+  assert.deepEqual([c.nome, c.imagem, c.origem.id, c.andarInicial], ['Galpão', 'mapas/galpão.webp', 'cena1', 'n1'], 'o nome e o mapa da cena, do nível de baixo');
+  assert.deepEqual(c.andares, [
+    { id: 'n1', nome: 'Térreo', imagem: 'mapas/galpão.webp', ve: [] }, { id: 'n2', nome: 'Telhado', imagem: 'mapas/telhado.webp', ve: ['n1'] }, { id: 'n3', nome: 'Vazio', imagem: null, ve: [] }
+  ], 'os andares na ordem dos níveis; por baixo do telhado aparece o térreo');
+  const doAndar = (lista2, andar) => lista2.filter(item => item.andar === andar);
+  assert.deepEqual(['n1', 'n2', 'n3'].map(andar => [doAndar(c.paredes, andar).length, doAndar(c.tokens, andar).map(token => token.nome)]), [[1, ['Embaixo', 'Sem nível']], [2, ['Em cima']], [1, []]], 'a parede de todos os níveis vem em cada andar; o token sem nível fica no inicial');
+  assert.deepEqual(doAndar(c.tiles, 'n2'), [{ midia: 'mapas/antenas.webp', x: 0, y: 0, largura: 1000, altura: 800, rotacao: 0, alpha: 1, escondido: false, acima: true, andar: 'n2' }], 'a frente do nível fica acima dos tokens, no andar dele');
+  assert.ok(midias.has('mapas/telhado.webp') && midias.has('mapas/antenas.webp'), 'o mapa e a frente do andar vão junto');
+  // A troca de nível vira a escada, de um andar ao outro; o teleporte vai à região de outro andar.
+  assert.deepEqual(c.regioes.map(regiao => [regiao.ref, regiao.andar, regiao.leva, regiao.teleporte]), [
+    ['esc', 'n1', 'n2', null], ['elev', 'n1', undefined, 'heli'], ['esc.n2', 'n2', 'n1', null], ['heli', 'n2', undefined, null]
   ]);
-  assert.deepEqual(lista[1].cena.tiles, [{ midia: 'mapas/antenas.webp', x: 0, y: 0, largura: 1000, altura: 800, rotacao: 0, alpha: 1, escondido: false, acima: true }], 'a frente do nível fica acima dos tokens');
-  assert.equal(converterCena14(cena(), { niveis: [nivel(), nivel({ _id: 'n3', background: {} })], paredes: [] }, { mundo: 'mundo' }).length, 1, 'o nível sem nada não vira cena');
+  assert.deepEqual(avisos, ['2 coisas de mais de um nível vieram uma vez em cada andar'], 'a parede de todos os níveis e a escada');
+  assert.equal(converterCena14(cena(), { niveis: [nivel(), nivel({ _id: 'n3', background: {} })], paredes: [] }, { mundo: 'mundo' }).length, 1, 'o nível sem nada não vira andar');
+  const umSo = converterCena14(cena(), { niveis: [nivel(), nivel({ _id: 'n3', background: {} })], paredes: [] }, { mundo: 'mundo' })[0].cena;
+  assert.deepEqual([umSo.nome, umSo.andares, umSo.origem.id], ['Galpão', undefined, 'cena1'], 'sobrando um nível, a cena não tem andares');
+  // O nível que não vem leva junto a escada para ele; o inicial que não vem vira o primeiro.
+  const semUm = converterCena14(cena({ initialLevel: 'n4' }), {
+    niveis: [nivel(), nivel({ _id: 'n2', name: 'Telhado', sort: 1, background: { src: 'mapas/telhado.webp' } }), nivel({ _id: 'n4', name: 'Sótão', sort: 3, background: {} })],
+    regioes: [{ _id: 'esc', name: 'Escada', levels: ['n1', 'n4'], shapes: [{ type: 'rectangle', x: X, y: Y, width: 100, height: 100 }], behaviors: [{ type: 'changeLevel', system: {} }] }]
+  }, { mundo: 'mundo' })[0].cena;
+  assert.deepEqual([semUm.andares.map(andar => andar.id), semUm.andarInicial, semUm.regioes.map(regiao => regiao.leva)], [['n1', 'n2'], 'n1', [undefined]]);
+  // O inicial de cima; a parede de um andar liga a visão da cena; o aviso diz o nível; o som de todos os níveis vem uma vez.
+  const deCima = converterCena14(cena({ initialLevel: 'n2', environment: { darknessLevel: 0, globalLight: { enabled: true } } }), {
+    niveis: [nivel(), nivel({ _id: 'n2', name: 'Telhado', sort: 1, background: { src: 'mapas/telhado.webp' } })],
+    paredes: [{ c: [X, Y, X + 100, Y], levels: ['n2'], dir: 1 }], sons: [{ _id: 's1', x: X, y: Y, path: 'sons/chuva.ogg', radius: 10, volume: 0.5, levels: [] }]
+  }, { mundo: 'mundo' })[0];
+  assert.deepEqual([deCima.cena.andarInicial, deCima.cena.visao, deCima.sons.length], ['n2', true, 1]);
+  assert.deepEqual(deCima.avisos, ['Telhado: 1 parede de um lado só bloqueia os dois', '1 coisa de mais de um nível veio uma vez em cada andar']);
+  // Na cena de um nível só, a troca de nível fica de fora.
+  const { avisos: deUm } = converterUma(cena(), { regioes: [{ _id: 'esc', name: 'Escada', shapes: [{ type: 'rectangle', x: X, y: Y, width: 100, height: 100 }], behaviors: [{ type: 'changeLevel', system: {} }] }] });
+  assert.deepEqual(deUm, ['nas regiões, ficou de fora: a troca de nível']);
 });
 
 test('as regiões: as formas na coordenada do mapa, o terreno, o teleporte nesta cena, o aviso e o que fica de fora', () => {
@@ -344,7 +378,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const imagem = nome => Buffer.concat([PNG, Buffer.from(nome)]);
 // Grava o mundo inventado numa pasta Data, com os bancos no formato do Foundry. O mapa tem colchetes no nome (o tar do
 // Windows lê isso como um padrão), e o token está escrito com outra caixa.
-async function mundoInventado(t) {
+// telhado: a cena com um segundo nível (M27, onda 5), com o mapa dele e um token lá; o resto fica no térreo.
+async function mundoInventado(t, { telhado = false } = {}) {
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'mesa-mundo-'));
   t.after(() => fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const data = path.join(raiz, 'Data');
@@ -354,6 +389,7 @@ async function mundoInventado(t) {
   gravar('worlds/antigo/world.json', JSON.stringify({ id: 'antigo', system: 'cyberpunk-red-core' }));
   for (const nome of ['mapas/galpão [18x22].png', 'Tokens/Brutamontes.webp', 'jogadores/jax.png', 'imagens/foto do bar.png', 'imagens/convite.png', 'tiles/caixa.png']) gravar(nome, imagem(nome));
   gravar('sons/chuva.ogg', Buffer.from('OggS chuva'));
+  if (telhado) gravar('mapas/telhado.png', imagem('mapas/telhado.png'));
   const bancos = {
     scenes: [
       ['!scenes!cena1', cena()], ['!scenes.levels!cena1.n1', nivel({ background: { src: 'mapas/galp%C3%A3o%20[18x22].png' } })],
@@ -375,6 +411,11 @@ async function mundoInventado(t) {
     actors: [...bancoDeAtores()], journal: [...bancoDoDiario()], folders: [...pastasDoDiario, ['!folders!p1', { _id: 'p1', name: 'Gangue' }]],
     playlists: [['!playlists!pl1', { _id: 'pl1', name: 'Combate', mode: 0, sorting: 'a' }], ['!playlists.sounds!pl1.s1', { _id: 's1', name: 'Chuva', path: 'sons/chuva.ogg', volume: 0.5 }]]
   };
+  if (telhado) {
+    for (const linha of bancos.scenes) if (/^!scenes\.(walls|lights|tiles|sounds|notes|regions)!/.test(linha[0])) linha[1] = { ...linha[1], levels: ['n1'] };
+    bancos.scenes.push(['!scenes.levels!cena1.n2', nivel({ _id: 'n2', name: 'Telhado', sort: 1, background: { src: 'mapas/telhado.png' }, visibility: { levels: ['n1'] } })]);
+    bancos.scenes.push(['!scenes.tokens!cena1.t4', { _id: 't4', name: 'Vigia', actorId: 'cap1', actorLink: false, x: X, y: Y, width: 1, height: 1, level: 'n2' }]);
+  }
   for (const [nome, linhas] of Object.entries(bancos)) {
     const banco = new ClassicLevel(path.join(casa, 'data', nome), { valueEncoding: 'json' });
     await banco.open();
@@ -459,6 +500,21 @@ function empacotar(raiz) {
   assert.equal(feito.status, 0, String(feito.stderr));
   return tar;
 }
+
+test('os níveis do Foundry 14 chegam à mesa como os andares da cena, com o mapa de cada um (M27, onda 5)', { skip: semFoundry }, async t => {
+  const { data } = await mundoInventado(t, { telhado: true });
+  const m = await montar(t);
+  const feito = await importar({ dados: path.dirname(data), mesa: m.mesa.url, silencioso: true, mundo: 'inventado' });
+  assert.deepEqual(porStatus(feito.cenas), { ok: 1 }, 'uma cena só');
+  const estado = (await m.pedir('/api/mesa/estado')).json;
+  await m.op('cena.ativar', { cena: estado.cenas[0].id });
+  const { cena: naMesa } = (await m.pedir('/api/mesa/estado')).json;
+  assert.deepEqual([naMesa.nome, naMesa.andares.map(andar => andar.nome), naMesa.andares[1].ve, naMesa.andarInicial], ['Galpão', ['Térreo', 'Telhado'], ['n1'], 'n1']);
+  assert.equal((await m.pedir(naMesa.andares[1].imagem)).status, 200, 'o mapa do telhado subiu');
+  assert.notEqual(naMesa.andares[1].imagem, naMesa.imagem);
+  assert.deepEqual(naMesa.tokens.filter(token => token.andar === 'n2').map(token => token.nome), ['Vigia']);
+  assert.ok(naMesa.paredes.length && naMesa.paredes.every(parede => parede.andar === 'n1'), 'a parede do térreo, no térreo');
+});
 
 test('a mesa de teste (testar.js) traz o mundo do backup uma vez, e de novo só com um backup mais novo', { skip: semFoundry }, async t => {
   const { raiz } = await mundoInventado(t);

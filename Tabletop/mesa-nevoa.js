@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const E = require('./mesa-explorado');
+const AN = require('./mesa-andares');
 const V = require('./mesa-visao');
 const C = require('./mesa-caminho');
 
@@ -26,6 +27,9 @@ module.exports = function createExplorado({ dirDaMesa, escrever, olhoDe, ambient
   const mesas = new Map();
   const mesaDe = campanha => mesas.get(campanha) || mesas.set(campanha, { cenas: new Map(), fila: [], timer: null }).get(campanha);
   const arquivoDa = (campanha, cena) => path.join(dirDaMesa(campanha), 'explorado', `${cena}.json`);
+  // Com andares (M27, onda 5), cada andar tem o explorado dele: o do primeiro fica na conta (como antes); o dos outros, na
+  // conta com o andar.
+  const chaveDa = (scene, conta, andar) => (AN.varios(scene) && andar && andar !== scene.andares[0].id ? `${conta}#${andar}` : conta);
 
   // O registro de uma cena: { contas: Map(conta → o que está guardado ou o mapa aberto), vistos: Map(conta → chave) }.
   function cenaDe(campanha, scene) {
@@ -77,23 +81,25 @@ module.exports = function createExplorado({ dirDaMesa, escrever, olhoDe, ambient
     const scene = sceneById(tableOf(campanha).state, item.cena);
     if (!scene || !scene.visao) return;
     const registro = cenaDe(campanha, scene);
-    const paredes = scene.paredes || [];
-    let mapa = registro.contas.get(item.conta);
-    if (!mapa) { mapa = E.novo(scene.largura, scene.altura); registro.contas.set(item.conta, mapa); }
-    const ambiente = ambienteDaConta(item.conta, scene);
+    const naquele = AN.doAndar(scene, item.andar || '');
+    const paredes = naquele.paredes || [];
+    const chaveDaConta = chaveDa(scene, item.conta, item.andar);
+    let mapa = registro.contas.get(chaveDaConta);
+    if (!mapa) { mapa = E.novo(scene.largura, scene.altura); registro.contas.set(chaveDaConta, mapa); }
+    const ambiente = ambienteDaConta(item.conta, naquele);
     let claras = null;
     if (!ambiente.global) {
       // As células iluminadas valem para todos os pontos do mesmo caminho (a luz do próprio token anda com ele).
-      const chave = JSON.stringify([ambiente.luzes, item.paredes]);
-      if (registro.claras && registro.claras.chave === chave && registro.claras.de === paredes) claras = registro.claras.celulas;
-      else { claras = E.iluminadas(mapa, V, paredes, ambiente.luzes, scene.largura, scene.altura, registro.luzes); registro.claras = { chave, de: paredes, celulas: claras }; }
+      const chave = JSON.stringify([ambiente.luzes, item.paredes, item.andar || '']);
+      if (registro.claras && registro.claras.chave === chave && registro.claras.de === scene.paredes) claras = registro.claras.celulas;
+      else { claras = E.iluminadas(mapa, V, paredes, ambiente.luzes, scene.largura, scene.altura, registro.luzes); registro.claras = { chave, de: scene.paredes, celulas: claras }; }
     }
     // As células nas trevas: só a visão no escuro as marca.
     let escuras = null;
     if (ambiente.trevas && ambiente.trevas.length) {
-      const chave = JSON.stringify([ambiente.trevas, item.paredes]);
-      if (registro.escuras && registro.escuras.chave === chave && registro.escuras.de === paredes) escuras = registro.escuras.celulas;
-      else { escuras = E.iluminadas(mapa, V, paredes, ambiente.trevas, scene.largura, scene.altura, registro.luzes); registro.escuras = { chave, de: paredes, celulas: escuras }; }
+      const chave = JSON.stringify([ambiente.trevas, item.paredes, item.andar || '']);
+      if (registro.escuras && registro.escuras.chave === chave && registro.escuras.de === scene.paredes) escuras = registro.escuras.celulas;
+      else { escuras = E.iluminadas(mapa, V, paredes, ambiente.trevas, scene.largura, scene.altura, registro.luzes); registro.escuras = { chave, de: scene.paredes, celulas: escuras }; }
     }
     if (E.marcar(mapa, item.olho, V.poligono(paredes, item.olho, scene.largura, scene.altura), claras, escuras)) agendar(campanha, registro);
   }
@@ -126,9 +132,11 @@ module.exports = function createExplorado({ dirDaMesa, escrever, olhoDe, ambient
     for (const token of scene.tokens) {
       if (!token.dono) continue;
       const olho = olhoDe(scene, token);
+      // O token vê o andar dele: a conta (calcular) usa as luzes e as paredes de lá; aqui, a chave só diz se algo mudou.
+      const andar = AN.andarDe(scene, token);
       const ambiente = ambientes.get(token.dono) || ambientes.set(token.dono, ambienteDaConta(token.dono, scene)).get(token.dono);
       const caminho = movimentos && movimentos[token.id];
-      const chave = JSON.stringify([olho, paredes, ambiente]);
+      const chave = JSON.stringify([olho, paredes, ambiente, andar]);
       const andou = Boolean(caminho) && caminho.length > 1;
       // Parado e com tudo igual em volta: nada de novo (quem andou e voltou ao mesmo lugar viu o caminho).
       if (!andou && registro.chaves.get(token.id) === chave) continue;
@@ -136,19 +144,19 @@ module.exports = function createExplorado({ dirDaMesa, escrever, olhoDe, ambient
       // Quem foi pelo teleporte (o caminho acaba na borda da região) vê também onde chegou.
       const fim = andou && caminho[caminho.length - 1];
       const pontos = andou ? [...C.amostras(caminho, scene.grade.tamanho, maximo).slice(1), ...(fim.x !== olho.x || fim.y !== olho.y ? [olho] : [])] : [olho];
-      for (const ponto of pontos) mesa.fila.push({ cena: scene.id, conta: token.dono, olho: { ...olho, x: ponto.x, y: ponto.y }, paredes });
+      for (const ponto of pontos) mesa.fila.push({ cena: scene.id, conta: token.dono, olho: { ...olho, x: ponto.x, y: ponto.y }, paredes, ...(andar ? { andar } : {}) });
     }
     // Um instante de folga: a conta não disputa com a próxima operação de quem está jogando.
     if (mesa.fila.length && !mesa.timer) mesa.timer = setTimeout(() => andarNaFila(campanha), FOLGA);
   }
 
   // ---------------- O que a mesa usa ----------------
-  // O explorado de uma conta numa cena, pronto para mandar, ou null (nada visto).
-  function para(campanha, scene, conta) {
+  // O explorado de uma conta numa cena (num andar dela), pronto para mandar, ou null (nada visto).
+  function para(campanha, scene, conta, andar = '') {
     if (!conta) return null;
     conferir(campanha);
     terminar(campanha);
-    const mapa = cenaDe(campanha, scene).contas.get(conta);
+    const mapa = cenaDe(campanha, scene).contas.get(chaveDa(scene, conta, andar));
     return mapa && E.quantas(mapa) ? E.empacotar(mapa) : null;
   }
   // Todos esquecem a cena (o que estiver à vista agora volta a contar na mudança seguinte).

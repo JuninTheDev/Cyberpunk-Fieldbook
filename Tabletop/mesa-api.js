@@ -35,6 +35,7 @@ const createItens = require('./mesa-itens');
 const V = require('./mesa-visao');
 const RG = require('./mesa-regioes');
 const SM = require('./mesa-som');
+const AN = require('./mesa-andares');
 const P = require('./mesa-painel');
 // As partes novas do servidor (a fase 1 da mesa nova, 2026-12): cada uma é uma função que recebe o contexto da mesa (as
 // ajudas abaixo) e devolve { operations, estado, depois }. Veja "Os módulos" no FASE-1.md.
@@ -487,10 +488,10 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   function lightsFor(viewer, scene) {
     const gm = isGm(viewer);
     const doCenario = (scene.luzes || []).filter(luz => gm || !luz.escondido)
-      .map(luz => ({ x: luz.x, y: luz.y, claro: emPx(scene, luz.claro), penumbra: emPx(scene, luz.penumbra), cor: luz.cor, ...jeitoDaLuz(luz), ...(luz.trevas ? { trevas: true } : {}), ...(gm ? { id: luz.id, metros: { claro: luz.claro, penumbra: luz.penumbra }, ...(luz.escondido ? { escondido: true } : {}) } : {}) }));
+      .map(luz => ({ x: luz.x, y: luz.y, claro: emPx(scene, luz.claro), penumbra: emPx(scene, luz.penumbra), cor: luz.cor, ...jeitoDaLuz(luz), ...(luz.trevas ? { trevas: true } : {}), ...noAndar(scene, luz), ...(gm ? { id: luz.id, metros: { claro: luz.claro, penumbra: luz.penumbra }, ...(luz.escondido ? { escondido: true } : {}) } : {}) }));
     const dosTokens = scene.tokens.filter(token => token.luz && (token.luz.claro || token.luz.penumbra)
-      && (gm || (token.dono && token.dono === viewer.conta) || (!token.escondido && fogShows(scene, token.x, token.y))))
-      .map(token => ({ x: token.x, y: token.y, claro: emPx(scene, token.luz.claro), penumbra: emPx(scene, token.luz.penumbra), token: true }));
+      && (gm || (token.dono && token.dono === viewer.conta) || (!token.escondido && fogShows(AN.doAndar(scene, AN.andarDe(scene, token)), token.x, token.y))))
+      .map(token => ({ x: token.x, y: token.y, claro: emPx(scene, token.luz.claro), penumbra: emPx(scene, token.luz.penumbra), token: true, ...noAndar(scene, token) }));
     return [...doCenario, ...dosTokens];
   }
   // O que a visão precisa saber da luz para quem olha: a luz global, as luzes (com o raio maior e o cone de cada uma) e,
@@ -506,14 +507,23 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   // A arma como o dono e o mestre veem: com os modos que ela faz e se a carga Tech ainda vale (mesa-regras.js).
   const armaParaVer = (arma, campaignId) => ({ ...arma, modos: R.modosDaArma(arma), carregada: R.cargaValida(arma.carga, tableOf(campaignId).state.combate) });
   // Os olhos e as luzes de quem olha, iguais para todos os tokens da cena: conta uma vez só por envio (e só se precisar).
+  // Com andares (M27, onda 5), uma conta por andar: os olhos e as luzes do andar pedido.
   function vistaDe(viewer, scene) {
-    let pronta = null;
-    return () => (pronta = pronta || { olhos: olhosDe(viewer, scene), ambiente: ambienteDe(viewer, scene) });
+    const prontas = new Map();
+    return (andar = '') => {
+      if (!prontas.has(andar)) { const naquele = AN.doAndar(scene, andar); prontas.set(andar, { olhos: olhosDe(viewer, naquele), ambiente: ambienteDe(viewer, naquele) }); }
+      return prontas.get(andar);
+    };
   }
-  // O token (que não é de quem olha) aparece para o jogador no ponto: não está escondido, a névoa não cobre e um olho vê.
+  // O andar de cada coisa, para a tela (só na cena com andares).
+  const noAndar = (scene, item) => (AN.varios(scene) ? { andar: AN.andarDe(scene, item) } : {});
+  // O token (que não é de quem olha) aparece para o jogador no ponto: não está escondido, a névoa não cobre e um olho vê
+  // (os do mesmo andar, com as paredes, a névoa e as luzes dele).
   function apareceEm(scene, token, ponto, vista) {
-    if (token.escondido || !fogShows(scene, ponto.x, ponto.y)) return false;
-    return !scene.visao || algumVe(vista().olhos, ponto, scene.paredes || [], (token.tamanho || 1) * scene.grade.tamanho * 0.4, vista().ambiente);
+    const andar = AN.andarDe(scene, token);
+    const naquele = AN.doAndar(scene, andar);
+    if (token.escondido || !fogShows(naquele, ponto.x, ponto.y)) return false;
+    return !scene.visao || algumVe(vista(andar).olhos, ponto, naquele.paredes || [], (token.tamanho || 1) * scene.grade.tamanho * 0.4, vista(andar).ambiente);
   }
   // O caminho que o token acabou de andar, como quem olha pode ver: o mestre e o dono, inteiro; os outros, só o pedaço que
   // aparece para eles (o fim, se ele chegou à vista; o começo, se saiu dela). O resto não sai do servidor.
@@ -526,7 +536,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const gm = isGm(viewer);
     const mine = Boolean(token.dono) && token.dono === viewer.conta;
     if (!gm && !mine && !apareceEm(scene, token, token, vista)) return null;
-    const view = { id: token.id, nome: token.nome, x: token.x, y: token.y, tamanho: token.tamanho, cor: corDoToken(token, campaignId), imagem: token.imagem || mediaUrl(viewer, campaignId, token.midia), tipo: token.tipo, meu: mine, estado: woundState(token.hp) };
+    const view = { id: token.id, nome: token.nome, x: token.x, y: token.y, tamanho: token.tamanho, cor: corDoToken(token, campaignId), imagem: token.imagem || mediaUrl(viewer, campaignId, token.midia), tipo: token.tipo, meu: mine, estado: woundState(token.hp), ...noAndar(scene, token) };
     // O grupo vê o HP dos personagens; de NPC e de token livre, só o estado de ferimento. Morto e Suprimido, todos veem.
     if (gm || mine || token.tipo === 'pj') view.hp = token.hp;
     if (token.morto) view.morto = true;
@@ -592,12 +602,13 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     let ambiente = null;
     const vista = nota => {
       if (nota.mostrar === 'sempre') return true;
+      if (AN.varios(scene)) return vePonto(viewer, AN.doAndar(scene, AN.andarDe(scene, nota)), nota);
       if (nota.mostrar !== 'vista' || !fogShows(scene, nota.x, nota.y)) return false;
       if (!scene.visao) return true;
       if (!olhos) { olhos = olhosDe(viewer, scene); ambiente = ambienteDe(viewer, scene); }
       return pontoVisto(olhos, nota, scene.paredes || [], ambiente);
     };
-    return (scene.notas || []).filter(nota => gm || vista(nota)).map(nota => notaVista(viewer, nota, campaignId));
+    return (scene.notas || []).filter(nota => gm || vista(nota)).map(nota => ({ ...notaVista(viewer, nota, campaignId), ...noAndar(scene, nota) }));
   }
   // As áreas e os desenhos: todos na cena veem (o escondido, só o mestre). meu: quem pode mexer (o autor e o mestre).
   const desenhosFor = (viewer, scene) => (scene.desenhos || []).filter(desenho => isGm(viewer) || !desenho.escondido)
@@ -605,7 +616,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   // As regiões (M27): o mestre recebe todas; o jogador, só as visíveis, e delas só a forma e o terreno (o teleporte e o
   // aviso ficam com o mestre).
   const regioesFor = (viewer, scene) => (scene.regioes || []).filter(regiao => isGm(viewer) || regiao.visivel)
-    .map(regiao => (isGm(viewer) ? regiao : { id: regiao.id, nome: regiao.nome, formas: regiao.formas, terreno: regiao.terreno, visivel: true }));
+    .map(regiao => (isGm(viewer) ? regiao : { id: regiao.id, nome: regiao.nome, formas: regiao.formas, terreno: regiao.terreno, visivel: true, ...noAndar(scene, regiao) }));
   // Os sons com lugar (M27, onda 4): o mestre recebe todos; o jogador, os que tocam (o escondido não toca), sem o nome.
   const sonsFor = (viewer, scene, campaignId) => (scene.sons || []).filter(som => isGm(viewer) || !som.escondido)
     .map(({ midia, nome, escondido, importada, ...som }) => ({ ...som, url: mediaUrl(viewer, campaignId, midia), ...(isGm(viewer) ? { nome, midia, escondido: Boolean(escondido) } : {}) }));
@@ -643,9 +654,21 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       tiles: tilesFor(viewer, scene, campaignId),
       tokens, visao: Boolean(scene.visao), paredes,
       luz: luzDaCena(scene), luzes, notas, desenhos: desenhosFor(viewer, scene), regioes: regioesFor(viewer, scene), sons: sonsFor(viewer, scene, campaignId), ...netDaCena(viewer, scene, campaignId, connection),
-      ...(gm ? { origem: scene.origem || null, musica: scene.musica || null } : scene.visao ? { explorado: explorado.para(campaignId, scene, viewer.conta) } : {})
+      ...(gm ? { origem: scene.origem || null, musica: scene.musica || null } : scene.visao ? { explorado: explorado.para(campaignId, scene, viewer.conta), ...exploradosDosAndares(campaignId, scene, viewer.conta) } : {}),
+      ...andaresDaCena(viewer, scene, campaignId)
     };
   }
+  // Os andares (M27, onda 5): o nome, o mapa e os que aparecem por baixo de cada um; e onde abre quem não tem token.
+  const andaresDaCena = (viewer, scene, campaignId) => (AN.varios(scene) ? {
+    andares: scene.andares.map((andar, i) => {
+      const midia = i === 0 ? scene.imagem : andar.imagem;
+      return { id: andar.id, nome: andar.nome, imagem: mediaUrl(viewer, campaignId, midia), video: VIDEO_FILE.test(midia || ''), ve: (andar.ve || []).filter(id => AN.existe(scene, id) && id !== andar.id) };
+    }),
+    andarInicial: AN.inicial(scene)
+  } : {});
+  // O explorado de cada andar (o do primeiro é o explorado de sempre).
+  const exploradosDosAndares = (campaignId, scene, conta) => (AN.varios(scene)
+    ? { explorados: Object.fromEntries(scene.andares.map(andar => [andar.id, explorado.para(campaignId, scene, conta, andar.id)])) } : {});
   // A NET (M13): os pontos de acesso que cada um vê e os netruns dele. connection.netVisto: o último que foi (só manda o que mudou).
   function netDaCena(viewer, scene, campaignId, connection) {
     const state = tableOf(campaignId).state;
@@ -667,11 +690,11 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   // porta) e, aberta, não chega.
   function wallsFor(viewer, scene) {
     const paredes = scene.paredes || [];
-    if (isGm(viewer)) return paredes.map(({ id, c, porta, estado, visao, luz, movimento, som }) => ({ id, c, porta, estado, visao, luz, movimento, som }));
+    if (isGm(viewer)) return paredes.map(({ id, c, porta, estado, visao, luz, movimento, som, andar }) => ({ id, c, porta, estado, visao, luz, movimento, som, ...noAndar(scene, { andar }) }));
     // Com um som ligado na cena, vão também as paredes que seguram o som (o navegador de cada um faz a conta de quanto ouve).
     const comSom = (scene.sons || []).some(som => !som.escondido);
     return paredes.filter(parede => parede.porta === 1 || (scene.visao && (bloqueiaVista(parede) || bloqueiaLuz(parede))) || (comSom && SM.SOM.bloqueia(parede)))
-      .map(({ id, c, porta, estado, visao, luz, movimento, som }) => ({ id, c, porta: porta === 1 ? 1 : 0, estado: porta === 1 ? estado : 0, visao, luz, movimento, som }));
+      .map(({ id, c, porta, estado, visao, luz, movimento, som, andar }) => ({ id, c, porta: porta === 1 ? 1 : 0, estado: porta === 1 ? estado : 0, visao, luz, movimento, som, ...noAndar(scene, { andar }) }));
   }
   const scenesList = (state, campaignId) => state.cenas.map(scene => ({ id: scene.id, nome: scene.nome, tokens: scene.tokens.length, ativa: scene.id === state.cenaAtiva,
     // A miniatura vale enquanto o mapa for o mesmo; sem ela, o mestre a faz no navegador (mesa-listas.js).
@@ -969,7 +992,10 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const aviso = input.aviso !== undefined ? input.aviso : atual.aviso;
     const texto = aviso && typeof aviso === 'object' ? block(aviso.texto, 300).trim() : '';
     const teleporte = input.teleporte !== undefined ? input.teleporte : atual.teleporte;
+    const leva = input.leva !== undefined ? input.leva : atual.leva;
     return {
+      // A escada (M27, onda 5): quem entra vai ao andar dela, no mesmo lugar.
+      ...(leva ? { leva: line(leva, 40) } : {}),
       nome: line(input.nome ?? atual.nome, 60), formas, visivel: Boolean(input.visivel ?? atual.visivel), terreno: RG.terrenoDe(input.terreno ?? atual.terreno ?? 1),
       teleporte: teleporte ? line(teleporte, 40) : null,
       aviso: texto ? { texto, quem: aviso.quem === 'mestre' ? 'mestre' : 'todos', quando: aviso.quando === 'sair' ? 'sair' : 'entrar' } : null
@@ -978,6 +1004,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   // O destino do teleporte é outra região desta cena.
   function conferirTeleporte(scene, regiao) {
     if (regiao.teleporte && (regiao.teleporte === regiao.id || !(scene.regioes || []).some(outra => outra.id === regiao.teleporte))) throw fail(400, 'O destino do teleporte é outra região desta cena.');
+    if (regiao.leva && !AN.existe(scene, regiao.leva)) throw fail(400, 'A escada leva a outro andar desta cena.');
   }
   function regiaoArg(state, id) {
     for (const scene of state.cenas) {
@@ -1519,7 +1546,10 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     critTables: () => ({ corpo: wikiData().critBody, cabeca: wikiData().critHead })
   });
   // O ponto de acesso que o jogador vê: a névoa não cobre e, com a visão ligada, um token dele vê o ponto (como as notas).
-  const vePonto = (viewer, scene, ponto) => fogShows(scene, ponto.x, ponto.y) && (!scene.visao || pontoVisto(olhosDe(viewer, scene), ponto, scene.paredes || [], ambienteDe(viewer, scene)));
+  const vePonto = (viewer, cena, ponto) => {
+    const scene = AN.doAndar(cena, AN.andarDe(cena, ponto));
+    return fogShows(scene, ponto.x, ponto.y) && (!scene.visao || pontoVisto(olhosDe(viewer, scene), ponto, scene.paredes || [], ambienteDe(viewer, scene)));
+  };
   const netFlow = createNet({
     fail, int, line, block, newId, pool, isGm, canControl, tokenArg, sceneArg, naCena, writeSheet, addEntry, authorOf, atravessa, vePonto, enxerga: V.enxerga,
     prazo: prazoDefesa, tableOf, save, broadcast: (campaignId, effects) => broadcast(campaignId, effects), ajuda: combatFlow.ajuda, distanciaAoPonto: (scene, token, ponto) => combatFlow.ajuda.distancia(scene, token, ponto),
@@ -1628,9 +1658,55 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     copia.musica = null;
     return { copia, fora };
   }
-  const midiasDaCena = scene => [scene.imagem, scene.miniatura && scene.miniatura.midia, ...(scene.tiles || []).map(tile => tile.midia),
+  const midiasDaCena = scene => [scene.imagem, scene.miniatura && scene.miniatura.midia, ...(scene.andares || []).map(andar => andar.imagem), ...(scene.tiles || []).map(tile => tile.midia),
     ...(scene.tokens || []).map(token => token.midia), ...(scene.notas || []).map(nota => nota.midia), ...(scene.sons || []).map(som => som.midia)];
 
+  // Os traços da névoa dos outros andares (na cena de um andar só, nenhum).
+  const tracosDosOutros = (scene, andar) => (AN.varios(scene) ? ((scene.nevoa && scene.nevoa.tracos) || []).filter(traco => AN.andarDe(scene, traco) !== AN.conferir(scene, andar)) : []);
+  // Um andar conferido (M27, onda 5): o nome, o mapa (o do primeiro é o da cena) e os que aparecem por baixo dele.
+  function cleanAndar(campaignId, input = {}, atual = {}) {
+    const ve = input.ve !== undefined ? input.ve : atual.ve;
+    return {
+      id: atual.id || newId(), nome: line(input.nome ?? atual.nome, 40) || 'Andar',
+      imagem: input.imagem !== undefined ? mediaArg(campaignId, input.imagem) : atual.imagem || null,
+      ve: (Array.isArray(ve) ? ve : []).map(id => line(id, 40)).filter(Boolean).slice(0, AN.MAX_ANDARES)
+    };
+  }
+  // Os andares que vêm na cena importada e o andar de cada coisa dela (o que veio sem andar, ou com um que não veio, fica
+  // no primeiro).
+  function andaresImportados(campaignId, input) {
+    const lista = (Array.isArray(input.andares) ? input.andares : []).filter(andar => andar && typeof andar === 'object' && andar.id).slice(0, AN.MAX_ANDARES);
+    if (lista.length < 2) return {};
+    const andares = lista.map((andar, i) => ({ ...cleanAndar(campaignId, { ...andar, imagem: i === 0 ? null : andar.imagem ?? null }), id: line(andar.id, 40) }));
+    const ids = new Set(andares.map(andar => andar.id));
+    for (const andar of andares) andar.ve = andar.ve.filter(id => ids.has(id) && id !== andar.id);
+    return { andares, ...(ids.has(input.andarInicial) ? { andarInicial: input.andarInicial } : {}) };
+  }
+  // O andar que veio na entrada, no item já conferido.
+  const comAndar = (de, feito) => { if (feito && de && de.andar !== undefined && de.andar !== null) feito.andar = line(de.andar, 40); return feito; };
+  function andarDoImportado(scene, input) {
+    if (!AN.varios(scene)) return;
+    // Os pontos de acesso vêm um por um, na ordem da entrada.
+    const pontos = Array.isArray(input.pontosNet) ? input.pontosNet : [];
+    (scene.pontosNet || []).forEach((ponto, i) => comAndar(pontos[i], ponto));
+    for (const lista of AN.LISTAS) for (const item of scene[lista] || []) item.andar = AN.andarDe(scene, item);
+    for (const regiao of scene.regioes || []) if (regiao.leva && !AN.existe(scene, regiao.leva)) delete regiao.leva;
+  }
+  function andarArg(scene, id) {
+    const andar = AN.varios(scene) && scene.andares.find(item => item.id === String(id || ''));
+    if (!andar) throw fail(404, 'Andar não encontrado.');
+    return andar;
+  }
+  // O que se pôs na cena sem dizer o andar (o que se criou agora) fica no andar pedido; sem ele, no do token do pedido;
+  // senão, no inicial. Roda depois de cada operação.
+  function carimbarAndares(state, body) {
+    for (const scene of state.cenas) {
+      if (!AN.varios(scene)) continue;
+      const doToken = body.token && scene.tokens.find(token => token.id === String(body.token));
+      const andar = AN.existe(scene, body.andar) ? body.andar : doToken ? AN.andarDe(scene, doToken) : AN.inicial(scene);
+      for (const lista of AN.LISTAS) for (const item of Array.isArray(scene[lista]) ? scene[lista] : []) if (item && item.andar === undefined) item.andar = andar;
+    }
+  }
   // mestre: só o mestre. local: só mexe na conexão de quem pediu (não grava nem avisa ninguém).
   const OPERATIONS = {
     'cena.criar': { mestre: true, run({ state, body, campaignId }) {
@@ -1653,29 +1729,32 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         id: anterior ? anterior.id : newId(), nome: line(input.nome, 60) || 'Cena importada', imagem: mediaArg(campaignId, input.imagem),
         largura: int(input.largura, 200, 16000, 3000), altura: int(input.altura, 200, 16000, 2000), grade: cleanGrid(input.grade), margem: cleanMargem(input.margem),
         nevoa: { ativa: Boolean(input.nevoa), tracos: [] }, visao: Boolean(input.visao), luz: cleanLuzDaCena(input.luz), tokens: [], tiles: [], paredes: [], luzes: [], origem,
+        // Os andares (os níveis do Foundry 14): os ids vêm do Foundry; o mapa do primeiro é o da cena.
+        ...andaresImportados(campaignId, input),
         // A música da cena (a playlist do Foundry, importada antes): a que não existe fica de fora.
         musica: (() => { try { return audioFlow.musicaArg(state, input.musica); } catch (error) { if (error.status) return null; throw error; } })()
       };
-      scene.tiles = (Array.isArray(input.tiles) ? input.tiles : []).slice(0, MAX_TILES).map(tile => cleanTile(campaignId, scene, tile));
-      scene.paredes = (Array.isArray(input.paredes) ? input.paredes : []).slice(0, MAX_WALLS).map(cleanWall).filter(wall => wall.c.length === 4);
-      scene.luzes = (Array.isArray(input.luzes) ? input.luzes : []).slice(0, MAX_LIGHTS).map(luz => cleanLight({ ...luz, ...LZ.guardada(luz) }));
+      scene.tiles = (Array.isArray(input.tiles) ? input.tiles : []).slice(0, MAX_TILES).map(tile => comAndar(tile, cleanTile(campaignId, scene, tile)));
+      scene.paredes = (Array.isArray(input.paredes) ? input.paredes : []).slice(0, MAX_WALLS).map(parede => comAndar(parede, cleanWall(parede))).filter(wall => wall.c.length === 4);
+      scene.luzes = (Array.isArray(input.luzes) ? input.luzes : []).slice(0, MAX_LIGHTS).map(luz => comAndar(luz, cleanLight({ ...luz, ...LZ.guardada(luz) })));
       for (const item of (Array.isArray(input.tokens) ? input.tokens : []).slice(0, MAX_TOKENS)) {
-        try { scene.tokens.push(comoEstava(buildToken(scene, campaignId, item, { fallback: true }), item)); } catch (error) { if (!error.status) throw error; }
+        try { scene.tokens.push(comAndar(item, comoEstava(buildToken(scene, campaignId, item, { fallback: true }), item))); } catch (error) { if (!error.status) throw error; }
       }
       // Os pontos de acesso da NET (os tiles do NET Architect), com a arquitetura importada do mesmo mundo.
       scene.pontosNet = netFlow.importarPontos(state, scene, input.pontosNet, origem && origem.mundo);
       // As notas do mapa. Trocar a cena troca as que vieram do Foundry: as que o mestre fez aqui ficam, e os desenhos também.
-      scene.notas = [...((anterior && anterior.notas) || []).filter(nota => !nota.importada), ...(Array.isArray(input.notas) ? input.notas : []).filter(nota => nota && typeof nota === 'object').map(nota => ({ ...cleanNota(campaignId, nota), importada: true }))].slice(0, MAX_NOTES);
+      scene.notas = [...((anterior && anterior.notas) || []).filter(nota => !nota.importada), ...(Array.isArray(input.notas) ? input.notas : []).filter(nota => nota && typeof nota === 'object').map(nota => comAndar(nota, { ...cleanNota(campaignId, nota), importada: true }))].slice(0, MAX_NOTES);
       if (anterior && anterior.desenhos) scene.desenhos = anterior.desenhos;
       // As regiões (M27): as do Foundry trocam; as que o mestre fez aqui ficam.
-      scene.regioes = [...((anterior && anterior.regioes) || []).filter(regiao => !regiao.importada), ...regioesNovas(input.regioes, item => ({ ...cleanRegiao(item), importada: true }))];
+      scene.regioes = [...((anterior && anterior.regioes) || []).filter(regiao => !regiao.importada), ...regioesNovas(input.regioes, item => comAndar(item, { ...cleanRegiao(item), importada: true }))];
       // Os sons com lugar (M27, onda 4): os do Foundry trocam; os que o mestre pôs aqui ficam. O que não tem o arquivo fica de fora.
       const sonsDoFoundry = [];
       for (const som of (Array.isArray(input.sons) ? input.sons : []).filter(item => item && typeof item === 'object')) {
-        try { sonsDoFoundry.push(cleanSom(campaignId, som, { importada: true })); } catch (error) { if (!error.status) throw error; }
+        try { sonsDoFoundry.push(comAndar(som, cleanSom(campaignId, som, { importada: true }))); } catch (error) { if (!error.status) throw error; }
       }
       scene.sons = [...((anterior && anterior.sons) || []).filter(som => !som.importada), ...sonsDoFoundry].slice(0, MAX_SONS);
       if (anterior && anterior.itens) scene.itens = anterior.itens;
+      andarDoImportado(scene, input);
       // A cena trocada fica na pasta em que o mestre a pôs.
       if (anterior && anterior.pasta) scene.pasta = anterior.pasta;
       if (anterior) {
@@ -1741,6 +1820,67 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       broadcast(destino, { cenas: true, npcs: npcs.size > 0 });
       return { resultado: { cena: copia.id, campanha: destino, fora } };
     } },
+    // Os andares (M27, onda 5), do mestre. Criar o segundo faz do mapa da cena o primeiro andar, com tudo o que já está nela
+    // (o que não diz o andar é do primeiro, e o carimbo do fim do pedido, carimbarAndares, grava).
+    'andar.criar': { mestre: true, run({ state, body, campaignId }) {
+      const scene = sceneArg(state, body.cena);
+      if (!AN.varios(scene)) scene.andares = [{ id: newId(), nome: line(body.primeiro, 40) || 'Térreo', imagem: null, ve: [] }];
+      if (scene.andares.length >= AN.MAX_ANDARES) throw fail(400, `Até ${AN.MAX_ANDARES} andares por cena.`);
+      const andar = cleanAndar(campaignId, { nome: body.nome, imagem: body.imagem ?? null, ve: body.ve });
+      scene.andares.push(andar);
+      return { cena: scene.id, resultado: { andar: andar.id } };
+    } },
+    'andar.editar': { mestre: true, run({ state, body, campaignId }) {
+      const scene = sceneArg(state, body.cena);
+      const andar = andarArg(scene, body.andar);
+      const mudancas = body.mudancas && typeof body.mudancas === 'object' ? body.mudancas : {};
+      // O mapa do primeiro andar é o da cena (a aba Cena muda).
+      if (mudancas.imagem !== undefined && andar === scene.andares[0]) throw fail(400, 'O mapa do primeiro andar é o da cena: mude na configuração da cena.');
+      Object.assign(andar, cleanAndar(campaignId, mudancas, andar));
+      if (mudancas.inicial) scene.andarInicial = andar.id;
+      // A ordem: subir (−1) ou descer (+1) na lista; o primeiro é o de baixo e o mapa dele é o da cena.
+      if (mudancas.mover === -1 || mudancas.mover === 1) {
+        const i = scene.andares.indexOf(andar);
+        const j = i + mudancas.mover;
+        if (i === 0 || j === 0) throw fail(400, 'O primeiro andar é o do mapa da cena: ele fica embaixo.');
+        if (j > 0 && j < scene.andares.length) [scene.andares[i], scene.andares[j]] = [scene.andares[j], andar];
+      }
+      return { cena: scene.id };
+    } },
+    // Apagar um andar: os tokens vão para o primeiro; o resto do que está nele sai junto. O último que sobra volta a ser a
+    // cena de um andar só.
+    'andar.apagar': { mestre: true, run({ state, body, campaignId }) {
+      const scene = sceneArg(state, body.cena);
+      const andar = andarArg(scene, body.andar);
+      if (andar === scene.andares[0]) throw fail(400, 'O primeiro andar é o mapa da cena: apague os outros.');
+      const primeiro = scene.andares[0].id;
+      const deixados = (scene.itens || []).filter(monte => AN.andarDe(scene, monte) === andar.id).flatMap(monte => monte.itens.filter(item => item.de));
+      if (deixados.length) throw fail(409, `Há ${deixados.length === 1 ? 'um item de personagem' : `${deixados.length} itens de personagens`} no chão deste andar: recolha ou apague antes.`);
+      for (const token of scene.tokens) if (AN.andarDe(scene, token) === andar.id) token.andar = primeiro;
+      for (const lista of AN.LISTAS.filter(item => item !== 'tokens')) if (Array.isArray(scene[lista])) scene[lista] = scene[lista].filter(item => AN.andarDe(scene, item) !== andar.id);
+      if (scene.nevoa) scene.nevoa.tracos = (scene.nevoa.tracos || []).filter(traco => AN.andarDe(scene, traco) !== andar.id);
+      for (const regiao of scene.regioes || []) if (regiao.leva === andar.id) delete regiao.leva;
+      for (const outro of scene.andares) outro.ve = (outro.ve || []).filter(id => id !== andar.id);
+      scene.andares = scene.andares.filter(item => item !== andar);
+      if (scene.andarInicial === andar.id) delete scene.andarInicial;
+      if (scene.andares.length < 2) {
+        delete scene.andares;
+        delete scene.andarInicial;
+        for (const lista of AN.LISTAS) for (const item of Array.isArray(scene[lista]) ? scene[lista] : []) delete item.andar;
+        for (const traco of (scene.nevoa && scene.nevoa.tracos) || []) delete traco.andar;
+      }
+      explorado.esquecer(campaignId, scene.id);
+      return { cena: scene.id, tokens: true, combate: Boolean(state.combate && state.combate.cena === scene.id) };
+    } },
+    // Levar o token (e quem está dentro dele) a outro andar, no mesmo lugar.
+    'token.andar': { mestre: true, run({ state, viewer, body }) {
+      const { scene, token } = tokenArg(state, viewer, body.token);
+      if (!AN.existe(scene, body.andar)) throw fail(404, 'Andar não encontrado.');
+      if (token.dentro) throw fail(409, 'Desça do veículo antes.');
+      token.andar = body.andar;
+      for (const ocupante of ocupantesDe(scene, token)) ocupante.andar = body.andar;
+      return { tokens: true };
+    } },
     'cena.ativar': { mestre: true, run({ state, body }) {
       const scene = sceneArg(state, body.cena);
       state.cenaAtiva = scene.id;
@@ -1761,7 +1901,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     'visao.como': { mestre: true, local: true, run({ state, viewer, body, connection, campaignId }) {
       if (!connection) throw fail(409, 'Conexão da mesa não encontrada: recarregue a página.');
       const { token, scene } = tokenArg(state, viewer, body.token);
-      sendEvent(connection, 'visao.como', { token: token.id, cena: scene.id, explorado: scene.visao && token.dono ? explorado.para(campaignId, scene, token.dono) : null });
+      sendEvent(connection, 'visao.como', { token: token.id, cena: scene.id, explorado: scene.visao && token.dono ? explorado.para(campaignId, scene, token.dono, AN.andarDe(scene, token)) : null });
       return {};
     } },
 
@@ -1795,19 +1935,30 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       // caminho: as paradas entre a origem e o destino. O jogador não atravessa parede nem porta fechada em nenhum trecho (o
       // mestre passa por tudo, como no Foundry).
       const pontos = C.montar(origem, C.limparParadas(body.caminho).map(parada => naCena(scene, parada.x, parada.y)), destino);
-      if (!isGm(viewer) && V.trechoBloqueado(scene.paredes || [], pontos) >= 0) throw fail(409, 'Uma parede bloqueia o caminho.');
+      // Com andares (M27, onda 5), as paredes e as regiões que contam são as do andar do token.
+      const doAndar = AN.doAndar(scene, AN.andarDe(scene, token));
+      if (!isGm(viewer) && V.trechoBloqueado(doAndar.paredes || [], pontos) >= 0) throw fail(409, 'Uma parede bloqueia o caminho.');
       // As regiões (M27): quem entra numa de teleporte aparece na de destino (o resto do caminho fica), como no Foundry 14;
-      // o terreno difícil pesa nos metros andados; o aviso vai ao chat.
-      const regioes = scene.regioes || [];
+      // a de destino pode estar em outro andar. A escada (a região que leva a outro andar) põe o token no meio dela, no
+      // andar de lá. O terreno difícil pesa nos metros andados; o aviso vai ao chat.
+      const regioes = doAndar.regioes || [];
       const eventos = RG.eventos(regioes, pontos, scene.grade.tamanho);
-      const destinoDe = id => { const regiao = regioes.find(item => item.id === id); const alvo = regiao && regiao.teleporte && regioes.find(item => item.id === regiao.teleporte && item !== regiao); return alvo ? RG.lugarNaRegiao(alvo, scene.grade) : null; };
+      const destinoDe = id => {
+        const regiao = regioes.find(item => item.id === id);
+        const alvo = regiao && regiao.teleporte && (scene.regioes || []).find(item => item.id === regiao.teleporte && item !== regiao);
+        if (alvo) return { ...RG.lugarNaRegiao(alvo, scene.grade), ...noAndar(scene, alvo) };
+        const leva = AN.destinoDaEscada(scene, regiao);
+        return leva ? { ...RG.lugarNaRegiao(regiao, scene.grade), andar: leva } : null;
+      };
       const salto = eventos.find(evento => evento.tipo === 'entrar' && destinoDe(evento.regiao));
       const andados = salto ? [...pontos.slice(0, salto.trecho + 1), salto.ponto] : pontos;
-      const chegou = salto ? naCena(scene, destinoDe(salto.regiao).x, destinoDe(salto.regiao).y) : destino;
+      const levou = salto && destinoDe(salto.regiao);
+      const chegou = salto ? { ...naCena(scene, levou.x, levou.y), ...(levou.andar ? { andar: levou.andar } : {}) } : destino;
       const movimentos = { [token.id]: andados };
       const saltos = salto ? [token.id] : null;
       token.x = chegou.x;
       token.y = chegou.y;
+      if (chegou.andar) token.andar = chegou.andar;
       for (const ocupante of ocupantesDe(scene, token)) { Object.assign(ocupante, chegou); movimentos[ocupante.id] = andados; if (saltos) saltos.push(ocupante.id); }
       // Quem agarra arrasta o agarrado no mesmo passo; se a parede fecha o caminho dele, ele vem atrás, até onde quem agarra
       // estava antes do último trecho.
@@ -1818,7 +1969,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       } else if (arrastado) {
         const dele = { x: arrastado.x, y: arrastado.y };
         const aoLado = pontos.map(ponto => naCena(scene, dele.x + ponto.x - origem.x, dele.y + ponto.y - origem.y));
-        const caminho = V.trechoBloqueado(scene.paredes || [], aoLado) < 0 ? aoLado : C.montar(dele, pontos.slice(0, -1), pontos[Math.max(0, pontos.length - 2)]);
+        const caminho = V.trechoBloqueado(doAndar.paredes || [], aoLado) < 0 ? aoLado : C.montar(dele, pontos.slice(0, -1), pontos[Math.max(0, pontos.length - 2)]);
         Object.assign(arrastado, caminho[caminho.length - 1]);
         movimentos[arrastado.id] = caminho;
       }
@@ -1843,6 +1994,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       if (!canControl(viewer, token)) throw fail(403, 'Esse token não é seu.');
       const veiculo = scene.tokens.find(item => item.id === String(body.veiculo || '') && item.veiculo);
       if (!veiculo || veiculo === token) throw fail(404, 'Veículo não encontrado nesta cena.');
+      if (!AN.mesmo(scene, token, veiculo)) throw fail(409, `${veiculo.nome} está em outro andar.`);
       if (token.veiculo) throw fail(400, 'Um veículo não entra em outro.');
       if (token.dentro) throw fail(409, 'Desça do outro veículo antes.');
       if (veiculo.veiculo.ocupantes.length >= veiculo.veiculo.assentos) throw fail(409, `${veiculo.nome} está cheio (${veiculo.veiculo.assentos} assentos).`);
@@ -2027,6 +2179,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       const dy = Math.round(real(mudancas.dy, -40000, 40000, 0));
       const nova = cleanRegiao({ ...mudancas, ...(dx || dy ? { formas: regiao.formas.map(forma => formaMovida(forma, dx, dy)) } : {}) }, regiao);
       conferirTeleporte(scene, { ...nova, id: regiao.id });
+      if (!nova.leva) delete regiao.leva;
       Object.assign(regiao, nova);
       return { regioes: scene.id };
     } },
@@ -2106,18 +2259,19 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       const points = (Array.isArray(body.pontos) ? body.pontos : []).slice(0, 60).filter(point => point && Number.isFinite(Number(point.x)) && Number.isFinite(Number(point.y)));
       if (!points.length) throw fail(400, 'Nenhum ponto.');
       if (scene.nevoa.tracos.length + points.length > MAX_FOG) throw fail(400, 'A névoa desta cena ficou detalhada demais: use Revelar tudo ou Cobrir tudo e pinte de novo.');
-      const strokes = points.map(point => ({ modo, x: Math.round(clamp(Number(point.x), 0, scene.largura)), y: Math.round(clamp(Number(point.y), 0, scene.altura)), r }));
+      const strokes = points.map(point => ({ modo, x: Math.round(clamp(Number(point.x), 0, scene.largura)), y: Math.round(clamp(Number(point.y), 0, scene.altura)), r, ...noAndar(scene, { andar: AN.conferir(scene, body.andar) }) }));
       scene.nevoa.tracos.push(...strokes);
       return { nevoa: { cena: scene.id, tracos: strokes } };
     } },
+    // Cobrir tudo e revelar tudo: com andares, só no andar pedido (os outros ficam como estão).
     'nevoa.limpar': { mestre: true, run({ state, body }) {
       const scene = sceneArg(state, body.cena);
-      scene.nevoa = { ativa: true, tracos: [] };
+      scene.nevoa = { ativa: true, tracos: tracosDosOutros(scene, body.andar) };
       return { cena: scene.id };
     } },
     'nevoa.tudo': { mestre: true, run({ state, body }) {
       const scene = sceneArg(state, body.cena);
-      scene.nevoa = { ativa: true, tracos: [{ modo: 'revelar', tudo: true }] };
+      scene.nevoa = { ativa: true, tracos: [...tracosDosOutros(scene, body.andar), { modo: 'revelar', tudo: true, ...noAndar(scene, { andar: AN.conferir(scene, body.andar) }) }] };
       return { cena: scene.id };
     } },
 
@@ -2167,7 +2321,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       if (parede.estado === 2) throw fail(409, 'A porta está trancada.');
       // O meio da porta fica na própria porta: ela não tapa a si mesma (encostar não conta).
       const meio = { x: (parede.c[0] + parede.c[2]) / 2, y: (parede.c[1] + parede.c[3]) / 2 };
-      if (!fogShows(scene, meio.x, meio.y) || (scene.visao && !pontoVisto(olhosDe(viewer, scene), meio, scene.paredes, ambienteDe(viewer, scene)))) throw fail(403, 'Nenhum token seu vê essa porta.');
+      if (!vePonto(viewer, scene, { ...meio, andar: parede.andar })) throw fail(403, 'Nenhum token seu vê essa porta.');
       parede.estado = parede.estado === 1 ? 0 : 1;
       return { paredes: scene.id };
     } },
@@ -2464,6 +2618,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const connection = connectionOf(body.conexao, viewer, campaignId);
     const olhares = modulos.map(modulo => modulo.antes && modulo.antes({ state: table.state, viewer, body, campaignId })).filter(Boolean);
     const effects = await operation.run({ table, state: table.state, viewer, identity, body, campaignId, connection, color: connection ? connection.cor : colorOf(viewer, campaignId) });
+    if (!operation.local) carimbarAndares(table.state, body);
     if (operation.local) return json(response, 200, { ok: true, ...(effects && effects.resultado !== undefined ? { resultado: effects.resultado } : {}) });
     for (const olhar of olhares) olhar(effects);
     // O agarrão que não vale mais (quem agarra morreu ou desmaiou, o outro saiu da cena) acaba aqui, depois de cada mudança.

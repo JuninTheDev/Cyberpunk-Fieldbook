@@ -289,3 +289,14 @@ test('as Ações do turno: o combate mostra as de quem tem a vez, quanto andou e
   await a.m.op('arma.recarregar', { token: a.jax, arma: 'u1', municao: 'u9' }, a.ana.cookie);
   assert.deepEqual((await a.estado()).combate.turno.acoes, ['Recarregar'], 'só as do turno novo');
 });
+
+test('com andares (M27, onda 5), a granada só pega quem está no mesmo andar', async t => {
+  const a = await arena(t);
+  const vizinho = (await a.m.op('token.criar', { cena: a.cena, npc: 'mooks:0', x: 1050, y: 150 })).json.resultado.token;
+  const cima = (await a.m.op('andar.criar', { cena: a.cena, nome: 'Cobertura' })).json.resultado.andar;
+  assert.equal((await a.m.op('token.andar', { token: vizinho, andar: cima })).status, 200);
+  a.m.fila.push(7, 3, 3, 3, 3, 3, 3);
+  const granada = await a.m.op('ataque', { atacante: a.jax, arma: 'u2', modo: 'explosivo', alvo: a.capanga }, a.ana.cookie);
+  assert.equal(granada.status, 200, granada.text);
+  assert.deepEqual((await a.ultima()).ataque.alvos.map(alvo => alvo.token), [a.capanga], 'o vizinho, a 2 m, está no andar de cima');
+});

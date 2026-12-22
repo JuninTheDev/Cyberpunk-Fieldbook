@@ -127,7 +127,9 @@
   const comCampanha = pathname => `${pathname}?campanha=${encodeURIComponent(S.campanha || '')}`;
   // quieto: quem chamou mostra o erro do jeito dele.
   async function op(tipo, dados = {}, { quieto = false } = {}) {
-    const response = await fetch(comCampanha('/api/mesa/op'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo, conexao: S.conexao, ...dados }) });
+    // Com andares, o pedido diz o andar que se olha: o que ele cria fica nele (o token.editar do jogador não leva campo a mais).
+    const andar = S.cena && S.cena.andares && S.andar && dados.andar === undefined && tipo !== 'token.editar' ? { andar: S.andar } : {};
+    const response = await fetch(comCampanha('/api/mesa/op'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo, conexao: S.conexao, ...andar, ...dados }) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       if (!quieto) aviso(data.erro || `A mesa recusou (${response.status}).`, 'erro');
@@ -186,7 +188,7 @@
       if (!S.cena || data.cena !== S.cena.id) return;
       const novas = new Map(data.por.map(parede => [parede.id, parede]));
       const fora = new Set(data.tirar);
-      const ficam = (S.cena.paredes || []).filter(parede => !fora.has(parede.id)).map(parede => { const nova = novas.get(parede.id); novas.delete(parede.id); return nova || parede; });
+      const ficam = (todasDa('paredes') || []).filter(parede => !fora.has(parede.id)).map(parede => { const nova = novas.get(parede.id); novas.delete(parede.id); return nova || parede; });
       S.cena.paredes = [...ficam, ...novas.values()];
       if (S.visao) S.visao.versao = (S.visao.versao || 0) + 1;
       renderParedeOpcoes();
@@ -327,9 +329,112 @@
     S.saindo.push({ token, fim: performance.now() + (token.anda ? token.anda.duracao : 0) });
     redesenhar();
   }
+  // ---------------- Os andares (M27, onda 5; mesa-andares.js) ----------------
+  // A cena guarda tudo, de todos os andares; a tela mostra o andar que se olha (S.andar), como os níveis do Foundry 14. As
+  // listas da cena e os tokens dão só os do andar; todasDa(lista) e S.tokens.todos() dão os de todos.
+  const AN = window.mesaAndares;
+  const LISTAS_DO_ANDAR = ['paredes', 'luzes', 'tiles', 'notas', 'regioes', 'sons', 'desenhos', 'pontosNet', 'nevoa'];
+  const noAndarVisto = item => !S.cena || !AN.varios(S.cena) || AN.andarDe(S.cena, item) === S.andar;
+  const todasDa = lista => (S.cena ? (S.cena.todas ? S.cena.todas(lista) : S.cena[lista]) : null);
+  class TokensDoAndar extends Map {
+    todos() { return super.values(); }
+    * entries() { for (const par of super.entries()) if (noAndarVisto(par[1])) yield par; }
+    * values() { for (const [, token] of this.entries()) yield token; }
+    * keys() { for (const [id] of this.entries()) yield id; }
+    [Symbol.iterator]() { return this.entries(); }
+    forEach(fn, este) { for (const [id, token] of this.entries()) fn.call(este, token, id, this); }
+    get size() { return [...this.entries()].length; }
+  }
+  // As listas da cena com andares: guardam todas e dão as do andar (a mesma lista enquanto nada muda, para as contas que
+  // guardam o resultado pela lista).
+  function vestirAndares(cena) {
+    if (!cena || !AN.varios(cena)) return;
+    const guardadas = {};
+    const vistas = {};
+    for (const lista of LISTAS_DO_ANDAR) {
+      guardadas[lista] = cena[lista];
+      Object.defineProperty(cena, lista, {
+        enumerable: true,
+        configurable: true,
+        get() {
+          const todas = guardadas[lista];
+          if (!todas) return todas;
+          const chave = lista === 'nevoa' ? `${S.andar}|${todas.ativa}|${(todas.tracos || []).length}` : S.andar;
+          const vista = vistas[lista];
+          if (vista && vista.de === todas && vista.chave === chave) return vista.lista;
+          const pronta = lista === 'nevoa' ? { ...todas, tracos: (todas.tracos || []).filter(noAndarVisto) } : todas.filter(noAndarVisto);
+          vistas[lista] = { de: todas, chave, lista: pronta };
+          return pronta;
+        },
+        set(valor) { guardadas[lista] = valor; }
+      });
+    }
+    Object.defineProperty(cena, 'todas', { value: lista => guardadas[lista] });
+  }
+  const meusTokensTodos = () => [...S.tokens.todos()].filter(token => token.meu);
+  // O andar ao abrir a cena: o jogador vê o do token dele (o escolhido, ou o primeiro); o mestre fica onde estava, ou vai
+  // ao inicial.
+  function andarAoAbrir(antes) {
+    const cena = S.cena;
+    if (!cena || !AN.varios(cena)) return '';
+    if (S.andarPedido && AN.existe(cena, S.andarPedido)) { const pedido = S.andarPedido; S.andarPedido = null; return pedido; }
+    if (!gm()) return AN.deQuemOlha(cena, meusTokensTodos(), S.selecionado);
+    return AN.existe(cena, antes) ? antes : AN.inicial(cena);
+  }
+  // O mapa do andar que se olha e, por baixo, os dos andares que aparecem dele (na ordem dos andares, o de baixo primeiro).
+  function fundoDoAndar() {
+    const cena = S.cena;
+    S.fundosDeBaixo = [];
+    if (!cena) return null;
+    if (!AN.varios(cena)) return cena.imagem ? midia(cena.imagem, cena.video, true) : null;
+    const andar = cena.andares.find(item => item.id === S.andar) || cena.andares[0];
+    const mapaDe = item => (item.imagem ? midia(item.imagem, item.video, true) : null);
+    S.fundosDeBaixo = cena.andares.filter(item => item !== andar && (andar.ve || []).includes(item.id)).map(mapaDe).filter(Boolean);
+    return mapaDe(andar);
+  }
+  // O explorado de cada andar: o que se viu aqui fica guardado ao trocar, e volta ao voltar.
+  const exploradoDoAndar = () => (S.cena.explorados ? S.cena.explorados[S.andar] || null : S.cena.explorado);
+  function guardarExploradoDoAndar() {
+    const mapa = motorDaLuz.explorado();
+    if (mapa && S.cena && S.cena.explorados && !S.como) S.cena.explorados[S.andar] = EXP.empacotar(mapa);
+  }
+  // Trocar o andar que se olha: o mapa, a névoa, a visão e as listas passam a ser as dele.
+  function trocarAndar(id, { visao = true } = {}) {
+    const cena = S.cena;
+    if (!cena || !AN.varios(cena) || !AN.existe(cena, id) || id === S.andar) return;
+    if (visao) guardarExploradoDoAndar();
+    S.andar = id;
+    if (S.selecionado && !noAndarVisto(S.tokens.get(S.selecionado))) S.selecionado = null;
+    S.paredeSel = null; S.tileSel = null; S.luzSel = null; S.somSel = null; S.notaSel = null; S.pontoSel = null; S.regiaoSel = null; S.areaSel = null;
+    S.fundo = fundoDoAndar();
+    tocarSoDaCena();
+    construirNevoa();
+    if (visao) prepararVisao(false);
+    renderTudo();
+    desenharConfigCena(true);
+    redesenhar();
+  }
+  // A cada quadro: o jogador olha o andar do token dele; o mestre acompanha o token escolhido que mudou de andar (a escada,
+  // o teleporte) se estava olhando o andar de onde ele saiu.
+  function conferirAndar() {
+    const cena = S.cena;
+    if (!cena || !AN.varios(cena) || S.como) return;
+    if (!gm()) { trocarAndar(AN.deQuemOlha(cena, meusTokensTodos(), S.selecionado)); return; }
+    const escolhido = S.selecionado && S.tokens.get(S.selecionado);
+    const onde = escolhido ? AN.andarDe(cena, escolhido) : '';
+    const antes = S.andarDoEscolhido;
+    S.andarDoEscolhido = escolhido ? { id: escolhido.id, andar: onde } : null;
+    if (escolhido && antes && antes.id === escolhido.id && antes.andar === S.andar && onde !== S.andar) trocarAndar(onde);
+  }
+  // Escolher o andar no topo: o mestre vai a ele; o jogador escolhe o primeiro token dele que está lá.
+  function escolherAndar(id) {
+    if (gm()) { trocarAndar(id); return; }
+    const meu = meusTokensTodos().find(token => AN.andarDe(S.cena, token) === id);
+    if (meu) { S.selecionado = meu.id; conferirAndar(); }
+  }
   // Só tocam os vídeos desta cena (os de outra, guardados, param).
   function tocarSoDaCena() {
-    const daCena = new Set([S.cena && S.cena.imagem, ...((S.cena && S.cena.tiles) || []).map(tile => tile.imagem)].filter(Boolean));
+    const daCena = new Set([S.cena && S.cena.imagem, ...((S.cena && S.cena.andares) || []).map(andar => andar.imagem), ...((S.cena && S.cena.tiles) || []).map(tile => tile.imagem)].filter(Boolean));
     for (const [src, item] of S.imagens) {
       if (item.tagName !== 'VIDEO') continue;
       if (daCena.has(src)) item.play().catch(() => {}); else item.pause();
@@ -337,20 +442,27 @@
   }
   function carregarCena(cena) {
     const mesma = S.cena && cena && S.cena.id === cena.id;
+    if (mesma) guardarExploradoDoAndar();
+    const exploradosAntes = mesma && S.cena.explorados;
     S.cena = cena ? { ...cena, tokens: undefined } : null;
+    vestirAndares(S.cena);
     S.previaGrade = null;
     const antigos = S.tokens;
-    S.tokens = new Map();
+    S.tokens = new TokensDoAndar();
     for (const token of (cena && cena.tokens) || []) {
       const atual = mesma && antigos.get(token.id);
       S.tokens.set(token.id, { ...token, vx: atual ? atual.vx : token.x, vy: atual ? atual.vy : token.y, sx: token.x, sy: token.y, anda: atual ? atual.anda : null, surgiu: -Infinity });
     }
     if (!S.tokens.has(S.selecionado)) S.selecionado = null;
+    // O andar (M27, onda 5): o que se viu em cada andar desde que a cena abriu continua (o servidor manda o que guardou).
+    S.andar = andarAoAbrir(mesma ? S.andar : '');
+    if (exploradosAntes && S.cena.explorados) for (const [andar, visto] of Object.entries(exploradosAntes)) if (visto && andar !== S.andar && S.cena.explorados[andar] !== undefined) S.cena.explorados[andar] = visto;
+    if (S.selecionado && !noAndarVisto(S.tokens.get(S.selecionado))) S.selecionado = null;
     if (S.como && !(mesma && S.tokens.has(S.como.token))) { S.como = null; setTimeout(() => avisarModulos('visao.como', null), 0); }
     S.arrasto = null;
     S.saindo = [];
     S.nevoaLocal = [];
-    S.fundo = cena && cena.imagem ? midia(cena.imagem, cena.video, true) : null;
+    S.fundo = fundoDoAndar();
     tocarSoDaCena();
     construirNevoa();
     prepararVisao(mesma);
@@ -408,7 +520,7 @@
     c.globalCompositeOperation = 'source-over';
   }
   function receberNevoa(tracos) {
-    S.cena.nevoa.tracos.push(...tracos);
+    todasDa('nevoa').tracos.push(...tracos);
     // Os meus traços voltam pelo servidor: saem da fila local (a ordem é a do envio).
     S.nevoaLocal.splice(0, Math.min(S.nevoaLocal.length, tracos.length));
     construirNevoa();
@@ -428,6 +540,7 @@
   // fica na penumbra: quem guarda é o servidor, por conta (mesa-nevoa.js), e o mestre manda esquecer. O desenho da luz, da escuridão e da vista está em mesa-luz-tela.js.
   const VIS = window.mesaVisao;
   const CAM = window.mesaCaminho;
+  const EXP = window.mesaExplorado;
   const motorDaLuz = window.mesaLuzTela.novo();
   let vezesPreparada = 0;
   // O explorado que ficava neste navegador (até 2026-12) agora é do servidor: sai daqui.
@@ -441,6 +554,7 @@
   // data: { token, explorado } do servidor, ou null para voltar a ver tudo.
   function verComo(data) {
     const token = data && S.tokens.get(data.token);
+    if (token && S.cena && AN.varios(S.cena)) trocarAndar(AN.andarDe(S.cena, token), { visao: false });
     S.como = token ? { token: token.id, nome: nomeCurto(token.nome), ids: new Set(window.mesaVerComo.olhosDe([...S.tokens.values()], token)), explorado: data.explorado || null } : null;
     prepararVisao();
     avisarModulos('visao.como', data);
@@ -465,7 +579,7 @@
     if (!mesma) motorDaLuz.esquecer();
     // O mestre no "ver como" já abriu o explorado quando pediu: a cena que volta igual não o apaga.
     if (!usaVisao() || (S.como && mesma)) return;
-    motorDaLuz.abrirExplorado(S.como ? S.como.explorado : S.cena.explorado, S.cena.largura, S.cena.altura);
+    motorDaLuz.abrirExplorado(S.como ? S.como.explorado : exploradoDoAndar(), S.cena.largura, S.cena.altura);
   }
   // Os olhos: os tokens do jogador, onde o servidor diz que estão, com o alcance da visão em px.
   // escuro: a visão no escuro (o mestre ligou, ou o Low Light / IR / UV), a única que enxerga dentro da treva.
@@ -1174,16 +1288,26 @@
     $('#regiao-dica').hidden = Boolean(regiao);
     if (!regiao) return;
     const tokens = [...S.tokens.values()].filter(token => RG.contem(regiao, { x: token.vx, y: token.vy })).map(token => token.nome);
-    $('#regiao-resumo').textContent = `${RG.descrever(regiao, regioesDaCena())[0].toUpperCase()}${RG.descrever(regiao, regioesDaCena()).slice(1)}. ${tokens.length ? `Nela: ${tokens.join(', ')}.` : 'Ninguém nela.'}`;
+    const descrita = RG.descrever(regiao, todasDa('regioes') || [], S.cena.andares || []);
+    $('#regiao-resumo').textContent = `${descrita[0].toUpperCase()}${descrita.slice(1)}. ${tokens.length ? `Nela: ${tokens.join(', ')}.` : 'Ninguém nela.'}`;
     if ($('#regioes-opcoes').contains(document.activeElement)) return;
     $('#regiao-nome').value = regiao.nome || '';
     $('#regiao-visivel').checked = Boolean(regiao.visivel);
     const terrenos = TERRENOS.some(([valor]) => valor === regiao.terreno) ? TERRENOS : [...TERRENOS, [regiao.terreno, `Cada metro custa ${String(regiao.terreno).replace('.', ',')}`]];
     $('#regiao-terreno').innerHTML = terrenos.map(([valor, nome]) => `<option value="${valor}">${esc(nome)}</option>`).join('');
     $('#regiao-terreno').value = String(regiao.terreno || 1);
-    const outras = regioesDaCena().filter(outra => outra.id !== regiao.id);
-    $('#regiao-teleporte').innerHTML = ['<option value="">Nenhum (sem teleporte)</option>', ...outras.map(outra => `<option value="${esc(outra.id)}">${esc(outra.nome || 'Região sem nome')}</option>`)].join('');
+    const varios = AN.varios(S.cena);
+    const nomeDoAndar = id => (S.cena.andares.find(andar => andar.id === id) || {}).nome || '';
+    const outras = (todasDa('regioes') || []).filter(outra => outra.id !== regiao.id);
+    const rotulo = outra => `${varios && AN.andarDe(S.cena, outra) !== S.andar ? `${nomeDoAndar(AN.andarDe(S.cena, outra))} · ` : ''}${outra.nome || 'Região sem nome'}`;
+    $('#regiao-teleporte').innerHTML = ['<option value="">Nenhum (sem teleporte)</option>', ...outras.map(outra => `<option value="${esc(outra.id)}">${esc(rotulo(outra))}</option>`)].join('');
     $('#regiao-teleporte').value = regiao.teleporte || '';
+    // A escada (M27, onda 5): quem entra vai ao outro andar, no mesmo lugar.
+    $('#regiao-leva-campo').hidden = !varios;
+    if (varios) {
+      $('#regiao-leva').innerHTML = ['<option value="">Nenhum (não é escada)</option>', ...S.cena.andares.filter(andar => andar.id !== AN.andarDe(S.cena, regiao)).map(andar => `<option value="${esc(andar.id)}">${esc(andar.nome)}</option>`)].join('');
+      $('#regiao-leva').value = regiao.leva || '';
+    }
     $('#regiao-aviso').value = regiao.aviso ? regiao.aviso.texto : '';
     $('#regiao-quando').value = regiao.aviso ? regiao.aviso.quando : 'entrar';
     $('#regiao-quem').value = regiao.aviso ? regiao.aviso.quem : 'todos';
@@ -1194,6 +1318,7 @@
   $('#regiao-visivel').addEventListener('change', event => editarRegiao({ visivel: event.target.checked }));
   $('#regiao-terreno').addEventListener('change', event => editarRegiao({ terreno: Number(event.target.value) }));
   $('#regiao-teleporte').addEventListener('change', event => editarRegiao({ teleporte: event.target.value || null }));
+  $('#regiao-leva').addEventListener('change', event => editarRegiao({ leva: event.target.value || null }));
   for (const id of ['#regiao-aviso', '#regiao-quando', '#regiao-quem']) $(id).addEventListener('change', () => editarRegiao({ aviso: avisoDoFormulario() }));
   function apagarRegiaoEscolhida() {
     const regiao = regiaoEscolhida();
@@ -1900,6 +2025,7 @@
     }
     ctx.fillStyle = '#12171a';
     ctx.fillRect(0, 0, cena.largura, cena.altura);
+    for (const baixo of S.fundosDeBaixo || []) if (pronta(baixo)) ctx.drawImage(baixo, 0, 0, cena.largura, cena.altura);
     if (pronta(S.fundo)) ctx.drawImage(S.fundo, 0, 0, cena.largura, cena.altura);
     desenharTiles(px);
     desenharCamada('chao', agora, px);
@@ -2236,6 +2362,7 @@
   // Um quadro por vez, só quando algo muda ou anima.
   function quadro(agora) {
     requestAnimationFrame(quadro);
+    conferirAndar();
     const dt = Math.min(0.05, (agora - (S.ultimoQuadro || agora)) / 1000);
     S.ultimoQuadro = agora;
     let anima = false;
@@ -3209,6 +3336,7 @@
     corpo.innerHTML = `<nav class="criar-abas" role="tablist" aria-label="Configurar o token">${aba('identidade', 'Identidade')}${aba('aparencia', 'Aparência')}${aba('visao', 'Visão')}${aba('luz', 'Luz')}</nav>
       ${pagina('identidade', `<div class="form-grade"><label class="inteiro">Nome <input data-tc="nome" type="text" maxlength="40" value="${esc(token.nome)}"></label>
         ${token.tipo === 'pj' ? '' : `<label>HP máximo <input data-tc="hp-max" type="number" min="0" max="999" value="${token.hp ? token.hp.max : 0}"></label>`}
+        ${AN.varios(S.cena) ? `<label class="inteiro">Andar <select data-tc="andar" title="Leva o token (e quem está dentro dele) a outro andar, no mesmo lugar">${S.cena.andares.map(andar => `<option value="${esc(andar.id)}"${andar.id === AN.andarDe(S.cena, token) ? ' selected' : ''}>${esc(andar.nome)}</option>`).join('')}</select></label>` : ''}
         <label class="marcar inteiro"><input data-tc="escondido" type="checkbox"${token.escondido ? ' checked' : ''}> Escondido dos jogadores</label>
         <label class="inteiro">Nota do mestre <textarea data-tc="notas" rows="3" maxlength="2000" placeholder="Só você vê.">${esc(token.notas || '')}</textarea></label></div>
         ${token.tipo === 'pj' ? '<p class="nota">O HP máximo do personagem é o da ficha.</p>' : ''}`)}
@@ -3264,7 +3392,12 @@
     // O HP máximo só vai se mudou (o atual não passa do máximo novo; sem HP antes, começa cheio).
     const max = campo('hp-max') ? Math.max(0, Number(campo('hp-max').value) || 0) : null;
     if (max !== null && max !== (token.hp ? token.hp.max : 0)) dados.hp = { atual: token.hp ? Math.min(token.hp.atual, max) : max, max };
-    op('token.editar', dados).then(() => { aviso(`${dados.nome || token.nome}: token salvo.`); janelas.fechar(`token-config:${token.id}`); }).catch(() => {});
+    const andar = campo('andar') && campo('andar').value !== AN.andarDe(S.cena, token) ? campo('andar').value : null;
+    const nomeDoAndar = andar && S.cena.andares.find(item => item.id === andar).nome;
+    op('token.editar', dados).then(() => (andar ? op('token.andar', { token: token.id, andar }) : null)).then(() => {
+      aviso(`${dados.nome || token.nome}: token salvo${andar ? `, no andar ${nomeDoAndar}` : ''}.`);
+      janelas.fechar(`token-config:${token.id}`);
+    }).catch(() => {});
   }
   // O token que saiu da cena (ou a cena que trocou) fecha a janela dele.
   function fecharConfigsSemToken() {
@@ -4107,6 +4240,12 @@
     if (gm()) {
       ver.innerHTML = S.cenas.map(cena => `<option value="${esc(cena.id)}"${S.cena && cena.id === S.cena.id ? ' selected' : ''}>${cena.ativa ? '▶ ' : ''}${esc(cena.nome)}</option>`).join('');
     }
+    // O andar: o mestre escolhe qualquer um; o jogador, os andares em que tem token.
+    const seletor = $('#andar-ver');
+    const meusAndares = new Set(meusTokensTodos().map(token => AN.andarDe(S.cena, token)));
+    const andares = S.cena && AN.varios(S.cena) ? S.cena.andares.filter(andar => gm() || meusAndares.has(andar.id)) : [];
+    seletor.hidden = andares.length < 2;
+    seletor.innerHTML = andares.map(andar => `<option value="${esc(andar.id)}"${andar.id === S.andar ? ' selected' : ''}>${esc(andar.nome)}</option>`).join('');
     $('#cena-ativar').hidden = !gm() || !S.cena || S.cena.id === S.cenaAtiva;
     $('#cena-nome').textContent = !gm() && S.cena ? S.cena.nome : gm() && S.cena && S.cena.id !== S.cenaAtiva ? 'Só você vê' : '';
     tituloDaPagina();
@@ -4127,6 +4266,7 @@
   // O nome da campanha na pastilha abre o menu, com a lista das mesas.
   $('#pastilha-campanha').addEventListener('click', () => $('#menu-abrir').click());
   $('#cena-ver').addEventListener('change', event => op('cena.ver', { cena: event.target.value === S.cenaAtiva ? null : event.target.value }).catch(() => {}));
+  $('#andar-ver').addEventListener('change', event => { escolherAndar(event.target.value); event.target.blur(); });
   // Levar todos para outra cena tira os jogadores da que estão vendo: pergunta antes (um clique errado trocava a mesa de
   // todo mundo no meio da cena).
   function levarTodosPara(id) {
@@ -7833,7 +7973,7 @@
     const margem = Math.round(((cena.margem && cena.margem.x) || 0) / g.tamanho);
     const aba = (id, nome) => `<button type="button" role="tab" data-config-aba="${id}" aria-selected="${CONFIG_CENA.aba === id}">${nome}</button>`;
     const pagina = (id, html) => `<div class="criar-pagina" data-config-pagina="${id}"${CONFIG_CENA.aba === id ? '' : ' hidden'}>${html}</div>`;
-    corpo.innerHTML = `<nav class="criar-abas" role="tablist" aria-label="Configurar a cena">${aba('basico', 'Básico')}${aba('grade', 'Grade')}${aba('luz', 'Luz e visão')}${aba('nevoa', 'Névoa')}${aba('som', 'Som')}</nav>
+    corpo.innerHTML = `<nav class="criar-abas" role="tablist" aria-label="Configurar a cena">${aba('basico', 'Básico')}${aba('grade', 'Grade')}${aba('luz', 'Luz e visão')}${aba('nevoa', 'Névoa')}${aba('som', 'Som')}${aba('andares', 'Andares')}</nav>
       ${pagina('basico', `${cena.origem ? `<p class="nota">Importada do Foundry (mundo ${esc(cena.origem.mundo)}).</p>` : ''}
         <div class="form-grade"><label class="inteiro">Nome <input id="cena-nome-campo" type="text" maxlength="60" value="${esc(cena.nome)}"></label>
         <label class="inteiro">Margem (quadrados) <input id="cena-margem" type="number" min="0" max="40" value="${margem}" data-antes="${margem}" title="Em volta do mapa: o token pode esperar ali, fora do mapa"></label></div>
@@ -7855,9 +7995,39 @@
       ${pagina('nevoa', `<label class="marcar"><input id="nevoa-ligada" type="checkbox"${cena.nevoa.ativa ? ' checked' : ''}> Névoa ligada nesta cena</label>
         <p class="nota">Com névoa, o jogador só recebe os tokens das áreas reveladas (o servidor nem manda os outros). Pinte com a ferramenta Névoa (N).</p>
         <div class="combate-acoes"><button class="botao vazado pequeno" type="button" data-nevoa="tudo"${cena.nevoa.ativa ? '' : ' disabled'}>Revelar tudo</button><button class="botao vazado pequeno" type="button" data-nevoa="limpar"${cena.nevoa.ativa ? '' : ' disabled'}>Cobrir tudo</button></div>`)}
+      ${pagina('andares', htmlDosAndares(cena))}
       ${pagina('som', `<label class="campo">Toca quando a cena abre <select id="cena-musica">${htmlDaMusicaDaCena(cena.musica)}</select></label>
         <p class="nota">Como a playlist da cena no Foundry. Se ela já está tocando, continua de onde está.</p>`)}
       <div class="config-rodape"${SALVA_NO_RODAPE.includes(CONFIG_CENA.aba) ? '' : ' hidden'}><button class="botao pequeno principal" type="button" data-salvar-cena>Salvar</button><button class="botao vazado pequeno" type="button" data-desfazer-grade>Desfazer</button><small>O Salvar guarda o nome, a margem e a grade; a luz, a visão, a névoa e o som valem na hora.</small></div>`;
+  }
+  // Os andares da cena (M27, onda 5), como os níveis do Foundry 14: cada um com o mapa, as paredes, as luzes, os tokens e
+  // a névoa dele; a escada (uma região) leva de um ao outro.
+  function htmlDosAndares(cena) {
+    const novo = `<div class="campo-linha"><label class="campo cresce">Nome do novo andar <input id="andar-novo-nome" type="text" maxlength="40" placeholder="Andar de cima"></label><button class="botao vazado pequeno" type="button" data-andar-criar>${AN.varios(cena) ? 'Criar andar' : 'Criar o segundo andar'}</button></div>`;
+    if (!AN.varios(cena)) return `<p class="nota">Esta cena tem um andar só. Com mais de um, cada andar tem o mapa, as paredes, as luzes, os tokens e a névoa dele, e a escada (uma região) leva de um ao outro, como os níveis do Foundry 14. O mapa de agora vira o primeiro andar, com tudo o que já está nele.</p>${novo}`;
+    const vendo = cena.andares.find(andar => andar.id === S.andar) || cena.andares[0];
+    const linhas = cena.andares.map((andar, i) => `<li class="andar-linha${andar === vendo ? ' atual' : ''}">
+      <input type="text" maxlength="40" value="${esc(andar.nome)}" data-andar-nome="${esc(andar.id)}" aria-label="Nome do andar">
+      ${andar === vendo ? '<small class="mesa-aqui">vendo</small>' : `<button class="botao vazado pequeno" type="button" data-andar-ver="${esc(andar.id)}">Ver</button>`}
+      ${i === 0 ? '<small class="nota" title="O mapa do primeiro andar é o da cena (aba Cena, Trocar o mapa)">mapa da cena</small>' : `<label class="botao vazado pequeno" title="O mapa deste andar (a mesma medida da cena)">Mapa<input type="file" accept="image/png,image/jpeg,image/webp,video/webm,video/mp4" data-andar-mapa="${esc(andar.id)}" hidden></label>
+      <button class="botao vazado pequeno" type="button" data-andar-mover="${esc(andar.id)},-1"${i === 1 ? ' disabled' : ''} title="Mais para baixo" aria-label="Mais para baixo">↓</button><button class="botao vazado pequeno" type="button" data-andar-mover="${esc(andar.id)},1"${i === cena.andares.length - 1 ? ' disabled' : ''} title="Mais para cima" aria-label="Mais para cima">↑</button>
+      <button class="botao vazado pequeno perigo" type="button" data-andar-apagar="${esc(andar.id)}">Apagar</button>`}</li>`).join('');
+    const outros = cena.andares.filter(andar => andar !== vendo);
+    return `<ol class="andares-lista">${linhas}</ol>
+      <label class="campo">Abre neste andar <select id="andar-inicial" title="Quem não tem token na cena (e o mestre, ao abrir) começa neste andar">${cena.andares.map(andar => `<option value="${esc(andar.id)}"${andar.id === AN.inicial(cena) ? ' selected' : ''}>${esc(andar.nome)}</option>`).join('')}</select></label>
+      <fieldset class="andares-ve"><legend>Por baixo de ${esc(vendo.nome)} aparece o mapa de</legend>${outros.map(andar => `<label class="marcar"><input type="checkbox" data-andar-ve="${esc(andar.id)}"${(vendo.ve || []).includes(andar.id) ? ' checked' : ''}> ${esc(andar.nome)}</label>`).join('')}</fieldset>
+      <p class="nota">O que você põe na cena (token, parede, luz, nota, região, som, desenho, névoa) vai para o andar que você está vendo. Cada jogador vê o andar do token dele; o token vai a outro andar pela escada (uma região com "Escada"), pelo teleporte para a região de outro andar, ou pelo Andar no cartão do token.</p>
+      ${novo}`;
+  }
+  // Apagar um andar: o que sai junto, para o mestre confirmar.
+  function confirmarApagarAndar(id) {
+    const andar = S.cena.andares.find(item => item.id === id);
+    if (!andar) return false;
+    const contar = lista => (todasDa(lista) || []).filter(item => AN.andarDe(S.cena, item) === id).length;
+    const tokens = [...S.tokens.todos()].filter(token => AN.andarDe(S.cena, token) === id).length;
+    const plural = (n, um, varios) => (n ? `${n} ${n === 1 ? um : varios}` : '');
+    const saem = [plural(contar('paredes'), 'parede', 'paredes'), plural(contar('luzes'), 'luz', 'luzes'), plural(contar('tiles'), 'tile', 'tiles'), plural(contar('notas'), 'nota', 'notas'), plural(contar('regioes'), 'região', 'regiões'), plural(contar('sons'), 'som', 'sons'), plural(contar('desenhos'), 'desenho', 'desenhos')].filter(Boolean);
+    return confirm(`Apagar o andar "${andar.nome}"?${tokens ? ` ${plural(tokens, 'token vai', 'tokens vão')} para ${S.cena.andares[0].nome}.` : ''}${saem.length ? ` Sai junto: ${saem.join(', ')}.` : ''}`);
   }
   function contarLuzes(luzes) {
     const doCenario = luzes.filter(luz => luz.id).length;
@@ -7883,6 +8053,18 @@
   function aoMudarNaCena(event) {
     const id = event.target.id;
     if (event.target.name === 'nova-fundo') { const fundo = event.target.value; for (const campo of $$('.janela [data-fundo]')) campo.hidden = campo.dataset.fundo !== fundo; return; }
+    // Os andares.
+    const campo = event.target;
+    if (campo.dataset.andarNome && S.cena) op('andar.editar', { cena: S.cena.id, andar: campo.dataset.andarNome, mudancas: { nome: campo.value } }).catch(() => {});
+    if (id === 'andar-inicial' && S.cena) op('andar.editar', { cena: S.cena.id, andar: campo.value, mudancas: { inicial: true } }).catch(() => {});
+    if (campo.dataset.andarVe && S.cena) {
+      const ve = [...campo.closest('fieldset').querySelectorAll('[data-andar-ve]')].filter(item => item.checked).map(item => item.dataset.andarVe);
+      op('andar.editar', { cena: S.cena.id, andar: S.andar, mudancas: { ve } }).catch(() => {});
+    }
+    if (campo.dataset.andarMapa && campo.files[0] && S.cena) {
+      const cena = S.cena.id;
+      enviarMidia(campo.files[0]).then(({ midia: imagem }) => op('andar.editar', { cena, andar: campo.dataset.andarMapa, mudancas: { imagem } })).catch(error => { if (error.message && !/^\d+$/.test(error.message)) aviso(error.message, 'erro'); });
+    }
     if (id === 'nevoa-ligada' && S.cena) op('nevoa.ligar', { cena: S.cena.id, ativa: event.target.checked }).catch(() => {});
     if (id === 'visao-ligada' && S.cena) op('cena.editar', { cena: S.cena.id, visao: event.target.checked }).catch(() => {});
     if (id === 'luz-global' && S.cena) op('cena.editar', { cena: S.cena.id, luz: { global: event.target.checked } }).catch(() => {});
@@ -7910,6 +8092,21 @@
       return;
     }
     if (botao.hasAttribute('data-cena-criar')) abrirCriarCena();
+    if (botao.hasAttribute('data-andar-criar') && S.cena) {
+      const nome = $('#andar-novo-nome') ? $('#andar-novo-nome').value : '';
+      op('andar.criar', { cena: S.cena.id, nome }).then(data => { S.andarPedido = data.resultado.andar; trocarAndar(S.andarPedido); }).catch(() => {});
+      return;
+    }
+    if (botao.dataset.andarVer) { trocarAndar(botao.dataset.andarVer); return; }
+    if (botao.dataset.andarMover && S.cena) {
+      const [andar, mover] = botao.dataset.andarMover.split(',');
+      op('andar.editar', { cena: S.cena.id, andar, mudancas: { mover: Number(mover) } }).catch(() => {});
+      return;
+    }
+    if (botao.dataset.andarApagar && S.cena) {
+      if (confirmarApagarAndar(botao.dataset.andarApagar)) op('andar.apagar', { cena: S.cena.id, andar: botao.dataset.andarApagar }).catch(() => {});
+      return;
+    }
     if (botao.hasAttribute('data-cena-config')) abrirConfigCena();
     if (botao.dataset.cenaVer) verCena(botao.dataset.cenaVer);
     if (botao.dataset.cenaAtivar) levarTodosPara(botao.dataset.cenaAtivar);
@@ -8036,7 +8233,7 @@
     ao, extras, alvo: fn => alvos.push(fn), renderFichas, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
     // O som desta aba (a prova das duas abas confere qual toca).
     // Os sons com lugar (M27, onda 4): o que toca agora e quem ouve.
-    sons: SONS, tocarSons, quemOuve,
+    sons: SONS, tocarSons, quemOuve, trocarAndar, todasDa,
     somDaAba: () => ({ calado: Boolean(tocador && tocador.calado), tem: temSom(), dona: (donaDoSom() || {}).nome || null, outras: SOM.outras.size, ganho: tocador ? tocador.estado('musica').ganho : null }),
     janelas, abrirFichaJanela, abrirNpcFicha, abrirItemJanela, abrirHud, abrirCriarNpc, trazerOGrupo, menuNasLinhas, abrirCriarCena, abrirConfigCena, abrirConfigToken,
     abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, obstaculo, verComo

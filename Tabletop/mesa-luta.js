@@ -10,6 +10,7 @@
 // token.caido e token.inconsciente. Ficam só no token (a ficha do personagem não guarda), e o desfazer volta.
 'use strict';
 const R = require('./mesa-regras');
+const AN = require('./mesa-andares');
 
 module.exports = function createLuta(ctx) {
   const { fail, int, isGm, canControl, tokenArg, tokenFor, writeSheet, addEntry, authorOf, critTables, ajuda } = ctx;
@@ -30,6 +31,7 @@ module.exports = function createLuta(ctx) {
     const alvo = scene.tokens.find(item => item.id === String(id || ''));
     if (!alvo || alvo === token || alvo.morto || !(isGm(viewer) || tokenFor(viewer, scene, alvo, campaignId))) throw fail(400, `Escolha ${contra} na cena.`);
     if (alvo.veiculo) throw fail(400, 'Isso não vale contra um veículo.');
+    if (!AN.mesmo(scene, token, alvo)) throw fail(400, `${alvo.nome} está em outro andar.`);
     if (!perto(scene, token, alvo)) throw fail(400, `Longe demais (${distancia(scene, token, alvo)} m; o alcance é 2 m).`);
     return alvo;
   }

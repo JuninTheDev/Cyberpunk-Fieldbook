@@ -31,6 +31,7 @@
 // registro do turno (quem acertou o quê, para os requisitos dos movimentos).
 'use strict';
 const R = require('./mesa-regras');
+const AN = require('./mesa-andares');
 const V = require('./mesa-visao');
 const N = require('./mesa-net');
 
@@ -730,7 +731,7 @@ module.exports = function createCombat(ctx) {
       if (!m.requisito) return item;
       if (!combat) return { ...item, pronto: null };
       if (m.alvo) {
-        const alvos = scene.tokens.filter(outro => outro !== token && R.requisitoDoMovimento(m.id, contextoDoRequisito(combat, token, { alvo: outro.id })).ok).map(outro => outro.id);
+        const alvos = scene.tokens.filter(outro => outro !== token && AN.mesmo(scene, token, outro) && R.requisitoDoMovimento(m.id, contextoDoRequisito(combat, token, { alvo: outro.id })).ok).map(outro => outro.id);
         return { ...item, pronto: alvos.length > 0, alvos };
       }
       const resposta = R.requisitoDoMovimento(m.id, contextoDoRequisito(combat, token, { quemAgarra }));
@@ -795,15 +796,16 @@ module.exports = function createCombat(ctx) {
       let segundoAlvo = null;
       if (modo === 'supressivo') {
         // Quem está em cobertura não rola (a wiki: "fora de cobertura", p. 174).
-        alvos = scene.tokens.filter(token => token !== atacante && !token.morto && !token.cobertura && distancia(scene, atacante, token) <= R.RAIO_SUPRESSAO);
+        alvos = scene.tokens.filter(token => token !== atacante && !token.morto && !token.cobertura && AN.mesmo(scene, atacante, token) && distancia(scene, atacante, token) <= R.RAIO_SUPRESSAO);
         if (!alvos.length) throw fail(400, 'Ninguém a até 25 m fora de cobertura.');
       } else {
         alvoPrincipal = scene.tokens.find(token => token.id === String(body.alvo || ''));
         if (!alvoPrincipal || alvoPrincipal === atacante || !visivel(alvoPrincipal)) throw fail(400, 'Escolha um alvo na cena.');
+        if (!AN.mesmo(scene, atacante, alvoPrincipal)) throw fail(400, `${alvoPrincipal.nome} está em outro andar.`);
         alvos = [alvoPrincipal];
         if (kit && kit.doisAlvos && body.alvo2 && ['tiro', 'mirado', 'ricochete'].includes(modo)) {
           segundoAlvo = scene.tokens.find(token => token.id === String(body.alvo2));
-          if (!segundoAlvo || segundoAlvo === atacante || segundoAlvo === alvoPrincipal || segundoAlvo.morto || !visivel(segundoAlvo)) throw fail(400, 'Escolha um segundo alvo na cena.');
+          if (!segundoAlvo || segundoAlvo === atacante || segundoAlvo === alvoPrincipal || segundoAlvo.morto || !visivel(segundoAlvo) || !AN.mesmo(scene, atacante, segundoAlvo)) throw fail(400, 'Escolha um segundo alvo na cena.');
           if (distancia(scene, alvoPrincipal, segundoAlvo) > R.KIT.redirecionamento) throw fail(400, `O segundo alvo tem de estar a até ${R.KIT.redirecionamento} m do primeiro.`);
         }
       }
@@ -815,8 +817,8 @@ module.exports = function createCombat(ctx) {
       const escudo = alvoPrincipal && !segundoAlvo ? atrasDoEscudo(scene, alvoPrincipal, { modo, local }) : null;
       // Espingarda com cartucho: todos à frente, até 6 m e à vista de quem atira (a parede tapa), na direção do alvo
       // escolhido.
-      const daFrente = modo === 'cartucho' ? scene.tokens.filter(token => token !== atacante && !token.morto && distancia(scene, atacante, token) <= R.ALCANCE_CARTUCHO
-        && R.naFrente(atacante, alvoPrincipal, token) && V.algumVe([{ x: atacante.x, y: atacante.y }], token, scene.paredes || [], (token.tamanho || 1) * scene.grade.tamanho * 0.4, { global: true })) : null;
+      const daFrente = modo === 'cartucho' ? scene.tokens.filter(token => token !== atacante && !token.morto && AN.mesmo(scene, atacante, token) && distancia(scene, atacante, token) <= R.ALCANCE_CARTUCHO
+        && R.naFrente(atacante, alvoPrincipal, token) && V.algumVe([{ x: atacante.x, y: atacante.y }], token, AN.doAndar(scene, AN.andarDe(scene, atacante)).paredes || [], (token.tamanho || 1) * scene.grade.tamanho * 0.4, { global: true })) : null;
       if (daFrente && !daFrente.length) throw fail(400, `Ninguém à frente até ${R.ALCANCE_CARTUCHO} m.`);
 
       // Munição: 1 por tiro, 10 no autofogo e no fogo supressivo, ou o que a arma de 2077 pede (balas por tiro, os dois
@@ -901,7 +903,7 @@ module.exports = function createCombat(ctx) {
         } else {
           // A área: 10 × 10 m em volta do alvo.
           const metade = (R.AREA_EXPLOSIVO / 2) / scene.grade.metros * scene.grade.tamanho;
-          alvos = scene.tokens.filter(token => !token.morto && Math.abs(token.x - alvoPrincipal.x) <= metade + 0.5 && Math.abs(token.y - alvoPrincipal.y) <= metade + 0.5);
+          alvos = scene.tokens.filter(token => !token.morto && AN.mesmo(scene, alvoPrincipal, token) && Math.abs(token.x - alvoPrincipal.x) <= metade + 0.5 && Math.abs(token.y - alvoPrincipal.y) <= metade + 0.5);
         }
       }
       if (modo === 'cartucho') {

@@ -3,7 +3,7 @@
 //
 // O que muda do Foundry 12 para o 14:
 //   · o mapa saiu da cena e foi para os níveis (scene.levels): cada nível tem o fundo e a frente dele. Uma cena com mais
-//     de um nível vira uma cena da mesa por nível;
+//     de um nível vira uma cena da mesa com andares (M27, onda 5), um por nível; a troca de nível vira a escada;
 //   · o x e o y do tile são a posição da âncora (texture.anchorX e anchorY), e não mais o canto de cima;
 //   · os atores e os itens são os do sistema do Fieldbook (atributos, perícias pelo id, "capanga", "arma", "armadura"…).
 const { caminhoDe, DO_PROGRAMA, resto, nivelDoFoundry, textoDe, idDoAtor, juntar, sonsDoMapa } = require('./importar-foundry-comum');
@@ -145,7 +145,7 @@ const SAIR = ['tokenAnimateOut', 'tokenMoveOut', 'tokenExit'];
 // Da região do Foundry 14 para a da mesa: ref (o id dela), o nome, as formas, se os jogadores a veem (sempre visível), o
 // terreno (o custo de andar), o teleporte (o ref do destino nesta cena) e o aviso. naCena: os ids das regiões que vieram
 // para esta cena (o teleporte para outra fica de fora). fora: conta o que não veio.
-function converterRegiao(regiao, { origemX, origemY, cenaId, naCena, fora }) {
+function converterRegiao(regiao, { origemX, origemY, cenaId, naCena, fora, levaDe = null }) {
   const formas = [];
   for (const forma of Array.isArray(regiao.shapes) ? regiao.shapes : []) {
     const convertidas = forma && formasDaRegiao(forma, origemX, origemY);
@@ -166,6 +166,9 @@ function converterRegiao(regiao, { origemX, origemY, cenaId, naCena, fora }) {
       const aqui = destinos.map(uuid => ({ uuid, cena: (/Scene.([^.]+)/.exec(uuid) || [])[1], regiao: (/Region.([^.]+)$/.exec(uuid) || [])[1] }))
         .find(destino => destino.regiao && (!destino.cena || destino.cena === cenaId) && naCena.has(destino.regiao) && destino.regiao !== regiao._id);
       if (aqui && !saida.teleporte) saida.teleporte = aqui.regiao; else fora.teleporte += 1;
+    } else if (comportamento.type === 'changeLevel' && levaDe && levaDe(regiao)) {
+      // A troca de nível (M27, onda 5): a escada leva ao andar mais perto, o de cima primeiro (o Foundry pergunta qual).
+      saida.leva = levaDe(regiao);
     } else if (comportamento.type === 'displayScrollingText' || comportamento.type === 'pauseGame') {
       const eventos = Array.isArray(sistema.events) ? sistema.events : [];
       const quando = comportamento.type === 'pauseGame' || eventos.some(nome => ENTRAR.includes(nome)) ? 'entrar' : eventos.some(nome => SAIR.includes(nome)) ? 'sair' : null;
@@ -180,7 +183,7 @@ function converterRegiao(regiao, { origemX, origemY, cenaId, naCena, fora }) {
 }
 
 // ---------------- As cenas ----------------
-// Da cena do Foundry 14 para a da mesa: uma por nível. embutidos: os documentos de dentro da cena (niveis, tokens, tiles,
+// Da cena do Foundry 14 para a da mesa: uma cena, com um andar por nível. embutidos: os documentos de dentro da cena (niveis, tokens, tiles,
 // paredes, luzes, notas, desenhos, sons, regioes, e deltas: do id do token para { delta, efeitos }). contexto:
 // { mundo, atores, diario (os bancos, pela chave do LevelDB), vinculos }. Cada cena volta com os avisos (o que não veio
 // igual), as mídias (o caminho na pasta Data) e os sons do lugar.
@@ -192,12 +195,42 @@ function converterCena14(cena, embutidos, contexto) {
     : [{ _id: '', name: '', background: cena.background, foreground: typeof cena.foreground === 'string' ? { src: cena.foreground } : cena.foreground }];
   const inicial = niveis.find(nivel => nivel._id === cena.initialLevel) || niveis[0];
   if (niveis.length === 1) return [converterNivel(cena, e, contexto, { nivel: inicial, inicial, niveis })];
-  // Um nível sem nada (nem mapa) não vira cena.
-  const convertidas = niveis.map(nivel => converterNivel(cena, e, contexto, { nivel, inicial, niveis }));
+  // Um nível sem nada (nem mapa) não vira andar; sobrando um só, a cena não tem andares.
+  const convertidas = niveis.map(nivel => ({ nivel, ...converterNivel(cena, e, contexto, { nivel, inicial, niveis, junto: true }) }));
   const cheias = convertidas.filter(({ cena: c }) => c.imagem || c.tokens.length || c.tiles.length || c.paredes.length);
-  return cheias.length ? cheias : convertidas.slice(0, 1);
+  if (cheias.length < 2) { const { nivel } = cheias[0] || convertidas[0]; return [converterNivel(cena, e, contexto, { nivel, inicial: nivel, niveis: [nivel] })]; }
+  return [juntarNiveis(cena, e, cheias, inicial, contexto)];
 }
-function converterNivel(cena, e, { mundo, atores = new Map(), diario = new Map(), vinculos = new Map() }, { nivel, inicial, niveis }) {
+// Os níveis numa cena só (M27, onda 5): o de baixo dá o mapa da cena; cada coisa vai ao andar do nível dela, e a que vale
+// em mais de um nível vem uma vez em cada andar. O que aparece por baixo de cada andar é o visibility.levels do nível.
+function juntarNiveis(cena, e, convertidas, inicial, { mundo }) {
+  const [primeira] = convertidas;
+  const ids = new Set(convertidas.map(({ nivel }) => nivel._id));
+  const juntas = { ...primeira.cena, nome: cena.name || 'Cena', origem: { mundo, id: cena._id }, visao: convertidas.some(({ cena: c }) => c.visao) };
+  juntas.andares = convertidas.map(({ nivel, cena: c }) => ({
+    id: nivel._id, nome: nivel.name || 'Nível', imagem: c.imagem || null,
+    ve: [...((nivel.visibility && nivel.visibility.levels) || [])].filter(id => ids.has(id) && id !== nivel._id)
+  }));
+  juntas.andarInicial = ids.has(inicial._id) ? inicial._id : primeira.nivel._id;
+  const vistas = new Set();
+  for (const lista of ['tokens', 'tiles', 'paredes', 'luzes', 'pontosNet', 'notas', 'regioes', 'sons']) {
+    juntas[lista] = convertidas.flatMap(({ nivel, cena: c }) => c[lista].map(item => {
+      const pronto = { ...item, andar: nivel._id };
+      // A região de vários níveis: a primeira guarda o id do Foundry (o destino dos teleportes); as outras, com o nível.
+      if (lista === 'regioes') { if (vistas.has(item.ref)) pronto.ref = `${item.ref}.${nivel._id}`; vistas.add(item.ref); }
+      if (pronto.leva && !ids.has(pronto.leva)) delete pronto.leva;
+      return pronto;
+    }));
+  }
+  const avisos = convertidas.flatMap(({ nivel, avisos: deste }) => deste.map(aviso => `${nivel.name || 'Nível'}: ${aviso}`));
+  const emQuantos = doc => (Array.isArray(doc.levels) && doc.levels.length ? doc.levels.filter(id => ids.has(id)).length : ids.size);
+  const repetidas = ['paredes', 'luzes', 'tiles', 'notas', 'desenhos', 'sons', 'regioes'].reduce((soma, lista) => soma + e[lista].filter(doc => emQuantos(doc) > 1).length, 0);
+  if (repetidas) avisos.push(repetidas === 1 ? '1 coisa de mais de um nível veio uma vez em cada andar' : `${repetidas} coisas de mais de um nível vieram uma vez em cada andar`);
+  const sons = [];
+  for (const som of convertidas.flatMap(({ sons: deste }) => deste)) if (!sons.some(outro => outro.midia === som.midia)) sons.push(som);
+  return { avisos, midias: new Set(convertidas.flatMap(({ midias }) => [...midias])), sons, cena: juntas };
+}
+function converterNivel(cena, e, { mundo, atores = new Map(), diario = new Map(), vinculos = new Map() }, { nivel, inicial, niveis, junto = false }) {
   const varios = niveis.length > 1;
   const avisos = [];
   const midias = new Set();
@@ -327,8 +360,16 @@ function converterNivel(cena, e, { mundo, atores = new Map(), diario = new Map()
   // As regiões (M27): as deste nível, com o que a mesa tem (o terreno, o teleporte nesta cena, o aviso).
   const daqueles = e.regioes.filter(daqui);
   const fora = { formas: 0, vazias: 0, bloqueio: 0, teleporte: 0, avisos: 0, comportamentos: new Set() };
-  const naCena = new Set(daqueles.map(regiao => regiao._id));
-  const regioes = daqueles.map(regiao => converterRegiao(regiao, { origemX, origemY, cenaId: cena._id, naCena, fora })).filter(Boolean);
+  // Com os andares, o teleporte vai à região de outro nível; e a troca de nível leva ao nível mais perto da região, o de
+  // cima primeiro.
+  const naCena = new Set((junto ? e.regioes : daqueles).map(regiao => regiao._id));
+  const levaDe = junto ? regiao => {
+    const dela = Array.isArray(regiao.levels) && regiao.levels.length ? regiao.levels : niveis.map(item => item._id);
+    const i = niveis.indexOf(nivel);
+    const perto = niveis.slice(i + 1).find(item => dela.includes(item._id)) || niveis.slice(0, i).reverse().find(item => dela.includes(item._id));
+    return perto ? perto._id : '';
+  } : null;
+  const regioes = daqueles.map(regiao => converterRegiao(regiao, { origemX, origemY, cenaId: cena._id, naCena, fora, levaDe })).filter(Boolean);
   contar(fora.formas, '1 forma de região ficou de fora (a emanação, a do token ou a da grade)', '# formas de região ficaram de fora (a emanação, a do token ou a da grade)');
   contar(fora.vazias, '1 região sem forma que a mesa tenha ficou de fora', '# regiões sem forma que a mesa tenha ficaram de fora');
   contar(fora.bloqueio, '1 região que barra o movimento não barra (a mesa usa as paredes)', '# regiões que barram o movimento não barram (a mesa usa as paredes)');

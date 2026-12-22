@@ -484,3 +484,11 @@ test('a expulsão: só quem percebeu, uma Ação, WILL + Concentração contra a
   assert.deepEqual((await r.neuroport(r.ana.cookie)).invasores, []);
   assert.match((await r.acao('net.jackin')).json.erro, /^Depois do Jack Out inseguro/);
 });
+
+test('com andares (M27, onda 5), o Jack In e a conexão direta só no mesmo andar', async t => {
+  const r = await mesa(t);
+  const cima = (await r.m.op('andar.criar', { cena: r.cena, nome: 'Cobertura' })).json.resultado.andar;
+  assert.equal((await r.m.op('token.andar', { token: r.jax, andar: cima })).status, 200);
+  assert.match((await r.acao('net.jackin')).json.erro, /não está à vista: o Jack In precisa ver o alvo/);
+  assert.match((await r.acao('net.direta')).json.erro, /está em outro andar: o cabo não passa/);
+});

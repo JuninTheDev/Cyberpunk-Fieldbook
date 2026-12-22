@@ -446,3 +446,15 @@ test('importar: o tile com o ponto de acesso (Foundry 12 e 14) vira o marcador, 
   await m.op('cena.ativar', { cena: deOutro.json.resultado.cena });
   assert.equal((await m.pedir('/api/mesa/estado')).json.cena.pontosNet[0].arquitetura, '');
 });
+
+test('com andares (M27, onda 5), o ponto de acesso de outro andar não conecta, e quem sobe a escada cai da NET', async t => {
+  const r = await netrun(t);
+  const cima = (await r.m.op('andar.criar', { cena: r.cena, nome: 'Cobertura' })).json.resultado.andar;
+  const rua = (await r.estado()).cena.andares[0].id;
+  assert.equal((await r.acao('net.conectar')).status, 200);
+  assert.equal((await r.m.op('regiao.criar', { cena: r.cena, andar: rua, regiao: { nome: 'Escada', formas: [{ tipo: 'retangulo', x: 100, y: 200, w: 100, h: 100 }], leva: cima } })).status, 200);
+  assert.equal((await r.m.op('token.mover', { token: r.nyx, x: 150, y: 250 }, r.bruno.cookie)).status, 200);
+  const nyx = (await r.estado()).cena.tokens.find(token => token.id === r.nyx);
+  assert.deepEqual([nyx.andar, nyx.naNet], [cima, undefined], 'subiu, a 4 m do ponto, e caiu da NET');
+  assert.match((await r.acao('net.conectar')).json.erro, /outro andar/);
+});

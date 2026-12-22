@@ -126,11 +126,14 @@
   }
 
   // O que a região faz, em palavras (o cartão do mestre e a lista).
-  function descrever(regiao, regioes = []) {
+  // andares: os da cena (M27, onda 5), para dizer aonde a escada leva.
+  function descrever(regiao, regioes = [], andares = []) {
     const partes = [];
     if ((regiao.terreno || 1) > 1) partes.push(`terreno × ${String(regiao.terreno).replace('.', ',')}`);
     const destino = regiao.teleporte && regioes.find(outra => outra.id === regiao.teleporte);
     if (regiao.teleporte) partes.push(destino ? `teleporte para ${destino.nome || 'outra região'}` : 'teleporte sem destino');
+    const andar = regiao.leva && andares.find(item => item.id === regiao.leva);
+    if (andar) partes.push(`escada para ${andar.nome}`);
     if (regiao.aviso) partes.push(`aviso ao ${regiao.aviso.quando === 'sair' ? 'sair' : 'entrar'}`);
     return partes.join(' · ') || 'sem efeito';
   }

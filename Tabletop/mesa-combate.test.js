@@ -322,3 +322,13 @@ test('o dano à mão, o Death Save e o estabilizar contam só a quem vê o token
   assert.ok(!ouvido.eventos.some(item => /Atirador Oculto|Vigia do Cofre/.test(JSON.stringify(item.data))), 'ao vivo, nada do escondido nem do de trás da parede');
   assert.ok(!doCaio.eventos.some(item => /Atirador Oculto|Vigia do Cofre/.test(JSON.stringify(item.data))), 'nem para quem não tem token');
 });
+
+test('com andares (M27, onda 5), o fogo supressivo só pega quem está no mesmo andar', async t => {
+  const a = await arena(t);
+  const cima = (await a.m.op('andar.criar', { cena: a.cena, nome: 'Cobertura' })).json.resultado.andar;
+  assert.equal((await a.m.op('token.andar', { token: a.nyx, andar: cima })).status, 200);
+  a.m.fila.push(5, 3, 3);
+  const supressivo = await a.m.op('ataque', { atacante: a.jax, arma: 'u2', modo: 'supressivo' }, a.ana.cookie);
+  assert.equal(supressivo.status, 200, supressivo.text);
+  assert.equal((await a.token(a.nyx, a.bruno.cookie)).suprimido, undefined, 'a Nyx, no andar de cima, nem rola');
+});

@@ -22,6 +22,7 @@
         <button id="pastilha-campanha" class="pastilha-campanha" type="button" title="As mesas das suas campanhas" hidden></button>
         <div class="topo-cena">
           <select id="cena-ver" class="topo-campo" aria-label="Cena que você está vendo" hidden></select>
+          <select id="andar-ver" class="topo-campo" aria-label="Andar que você está vendo" title="O andar desta cena que você está vendo" hidden></select>
           <button id="cena-ativar" class="botao vazado pequeno" type="button" title="Levar todos os jogadores para esta cena" hidden>Levar todos</button>
           <span id="cena-nome" class="cena-nome"></span>
         </div>
@@ -135,6 +136,7 @@
           <label class="marcar"><input id="regiao-visivel" type="checkbox"> Os jogadores veem a região</label>
           <label class="campo">Terreno <select id="regiao-terreno"></select></label>
           <label class="campo">Teleporte: quem entra vai para <select id="regiao-teleporte"></select></label>
+          <label id="regiao-leva-campo" class="campo" hidden>Escada: quem entra vai ao andar <select id="regiao-leva"></select></label>
           <label class="campo">Aviso no chat <textarea id="regiao-aviso" maxlength="300" rows="2" placeholder="O texto (vazio: nenhum aviso)"></textarea></label>
           <div class="campo-linha">
             <label class="campo cresce">Quando <select id="regiao-quando"><option value="entrar">Ao entrar</option><option value="sair">Ao sair</option></select></label>
@@ -412,6 +414,7 @@
   <script src="/mesa-visao.js"></script>
   <script src="/mesa-som.js"></script>
   <script src="/mesa-som-tela.js"></script>
+  <script src="/mesa-andares.js"></script>
   <script src="/mesa-luz.js"></script>
   <script src="/mesa-explorado.js"></script>
   <script src="/mesa-luz-tela.js"></script>

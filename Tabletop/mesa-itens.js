@@ -11,6 +11,7 @@ const MAX_MONTES = 100;
 const MAX_NO_MONTE = 60;
 const MAX_EB = 9_999_999;
 const MAX_COPIAS = 20;
+const AN = require('./mesa-andares');
 
 module.exports = function criarItens({ fail, int, line, newId, isGm, canControl, tokenArg, sceneArg, sceneById, sceneIdOf, naCena, tokenFor, fogShows, olhosDe, ambienteDe, fichas, catalog,
   readCharacter, writeCharacter, characterArg, refreshTokensOf, gravando, addEntry, authorOf, connections, sendEvent, gravarJa, ajuda, V, ajusteDoDinheiro }) {
@@ -23,14 +24,16 @@ module.exports = function criarItens({ fail, int, line, newId, isGm, canControl,
   // ---------------- O que cada um vê ----------------
   const nomeDoItem = pacote => { const cat = catalog().item(pacote.catalogo) || catalog().porNome(pacote.nome); return line(cat && cat.nome && pacote.nome === cat.en ? cat.nome : pacote.nome, 80) || 'Item'; };
   const linhaDaFicha = (doc, id) => ((doc && doc.mesa && doc.mesa.itens) || []).find(item => item.id === String(id || '').replace(/^foundry:/, '')) || null;
-  const noAlcance = (scene, token, monte) => ajuda.distancia(scene, token, monte) <= ALCANCE && !V.atravessa(scene.paredes || [], token, monte);
+  // Com andares (M27, onda 5), o monte e o token no mesmo andar, com as paredes de lá.
+  const paredesDoAndar = (scene, item) => AN.doAndar(scene, AN.andarDe(scene, item)).paredes || [];
+  const noAlcance = (scene, token, monte) => AN.mesmo(scene, token, monte) && ajuda.distancia(scene, token, monte) <= ALCANCE && !V.atravessa(paredesDoAndar(scene, token), token, monte);
   const tokensDe = (viewer, scene) => scene.tokens.filter(token => token.tipo === 'pj' && !token.morto && (isGm(viewer) || token.dono === viewer.conta));
   function verMonte(viewer, scene, monte) {
     const mestre = isGm(viewer);
     const perto = tokensDe(viewer, scene).filter(token => noAlcance(scene, token, monte)).map(token => token.id);
     const aberto = mestre || monte.tipo === 'chao' || (!monte.trancado && perto.length > 0);
     return {
-      id: monte.id, x: monte.x, y: monte.y, nome: monte.nome, tipo: monte.tipo, perto, aberto,
+      id: monte.id, x: monte.x, y: monte.y, nome: monte.nome, tipo: monte.tipo, perto, aberto, ...(AN.varios(scene) ? { andar: AN.andarDe(scene, monte) } : {}),
       ...(monte.trancado ? { trancado: true } : {}), ...(mestre && monte.escondido ? { escondido: true } : {}),
       ...(aberto ? {
         eb: monte.eb,
@@ -39,13 +42,16 @@ module.exports = function criarItens({ fail, int, line, newId, isGm, canControl,
     };
   }
   // Os olhos e as luzes de quem olha, contados uma vez só para todos os montes.
-  function olhar(viewer, scene) {
-    let vista = null;
+  function olhar(viewer, cena) {
+    const vistas = new Map();
     return monte => {
       if (isGm(viewer)) return true;
+      const andar = AN.andarDe(cena, monte);
+      const scene = AN.doAndar(cena, andar);
       if (monte.escondido || !fogShows(scene, monte.x, monte.y)) return false;
       if (!scene.visao) return true;
-      vista = vista || { olhos: olhosDe(viewer, scene), ambiente: ambienteDe(viewer, scene) };
+      if (!vistas.has(andar)) vistas.set(andar, { olhos: olhosDe(viewer, scene), ambiente: ambienteDe(viewer, scene) });
+      const vista = vistas.get(andar);
       return V.pontoVisto(vista.olhos, monte, scene.paredes || [], vista.ambiente);
     };
   }
@@ -78,7 +84,8 @@ module.exports = function criarItens({ fail, int, line, newId, isGm, canControl,
   }
   function exigirAlcance(viewer, scene, token, ponto, nome) {
     if (isGm(viewer)) return;
-    if (V.atravessa(scene.paredes || [], token, ponto)) throw fail(409, `Uma parede separa ${token.nome} de ${nome}.`);
+    if (!AN.mesmo(scene, token, ponto)) throw fail(409, `${nome} está em outro andar.`);
+    if (V.atravessa(paredesDoAndar(scene, token), token, ponto)) throw fail(409, `Uma parede separa ${token.nome} de ${nome}.`);
     const metros = ajuda.distancia(scene, token, ponto);
     if (metros > ALCANCE) throw fail(409, `Longe demais: ${nome} está a ${Math.round(metros)} m (alcance ${ALCANCE} m).`);
   }
@@ -104,10 +111,11 @@ module.exports = function criarItens({ fail, int, line, newId, isGm, canControl,
     scene.itens = [...itensDe(scene), monte];
     return monte;
   }
-  // O monte do chão em que o token está (o mesmo quadrado), ou um novo ali.
+  // O monte do chão em que o token está (o mesmo quadrado, no andar dele), ou um novo ali (o carimbo do fim do pedido põe
+  // o andar do token nele).
   function chaoDe(scene, ponto) {
     const meio = scene.grade.tamanho / 2;
-    return itensDe(scene).find(monte => monte.tipo === 'chao' && !monte.escondido && Math.abs(monte.x - ponto.x) <= meio && Math.abs(monte.y - ponto.y) <= meio) || novoMonte(scene, { x: ponto.x, y: ponto.y });
+    return itensDe(scene).find(monte => monte.tipo === 'chao' && !monte.escondido && AN.mesmo(scene, monte, ponto) && Math.abs(monte.x - ponto.x) <= meio && Math.abs(monte.y - ponto.y) <= meio) || novoMonte(scene, { x: ponto.x, y: ponto.y });
   }
   function limpar(scene) {
     scene.itens = itensDe(scene).filter(monte => monte.tipo === 'recipiente' || monte.itens.length || monte.eb);
@@ -159,7 +167,7 @@ module.exports = function criarItens({ fail, int, line, newId, isGm, canControl,
         return { cena, destino: monte };
       };
       conferirLugar();
-      const onde = { x: token.x, y: token.y };
+      const onde = { x: token.x, y: token.y, andar: token.andar };
       const partes = [];
       let pacote = null;
       if (body.item) {

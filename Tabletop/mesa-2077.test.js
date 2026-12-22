@@ -399,3 +399,15 @@ test('o Low Light / IR / UV dos cyberolhos: a visão no escuro da mesa', () => {
   assert.equal(cromoDe([{ nome: 'Low Light / Infrared / UV' }]).visaoNoEscuro, true, 'o nome da wiki');
   assert.equal(cromoDe([{ nome: 'Cybereye' }, { nome: 'TeleOptics' }]).visaoNoEscuro, undefined, 'sem ele, nada');
 });
+
+test('com andares (M27, onda 5), o cartucho só pega quem está à frente no mesmo andar', async t => {
+  const a = await arena(t, solo('Espingarda', [item('w', 'core_weapons:shotgun', 'equipado', 'am'), item('am', 'core_ammo:shotgun-shell-basic', 'carregando')]));
+  const frente = await a.npc(350, 150);
+  const diagonal = await a.npc(350, 250);
+  const cima = (await a.m.op('andar.criar', { cena: a.cena, nome: 'Cobertura' })).json.resultado.andar;
+  assert.equal((await a.m.op('token.andar', { token: diagonal, andar: cima })).status, 200);
+  a.m.fila.push(2, 4, 4, 4);
+  const tiro = await a.m.op('ataque', { atacante: a.atirador, arma: 'w', modo: 'cartucho', alvo: frente }, a.ana.cookie);
+  assert.equal(tiro.status, 200, tiro.text);
+  assert.deepEqual((await a.ultima()).ataque.alvos.map(alvo => alvo.token), [frente], 'o da diagonal está no andar de cima');
+});
