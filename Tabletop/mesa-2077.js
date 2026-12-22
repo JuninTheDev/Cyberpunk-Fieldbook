@@ -83,6 +83,9 @@ const CYBERPERNA = /^cyberlegs?\b|^cyberperna/i;
 // A luneta de precisão montada na arma (o acessório Sniping Scope).
 const LUNETA_DE_PRECISAO = /sniping scope|luneta de precis/i;
 const CYBEROLHO = /^cybereyes?\b|^cyberolho/i;
+// O Neuroport (a NET de 2077: quem tem pode ser hackeado) e os Self-ICE (cada um põe um Passwall nele).
+const NEUROPORT = /^neuroport\b/i;
+const SELF_ICE = /^self[- ]?ice\b/i;
 // As outras só aparecem quando há (o cromo sem elas é o de antes).
 function cromoDe(pecas) {
   const cromo = {
@@ -96,6 +99,9 @@ function cromoDe(pecas) {
   if (pernas) cromo.cyberpernas = pernas;
   const olhos = pecas.filter(peca => CYBEROLHO.test(String(peca.nome || '').trim()) || (peca.tipo === 'cyberEye' && peca.base)).length;
   if (olhos) cromo.cyberolhos = olhos;
+  if (pecas.some(peca => NEUROPORT.test(String(peca.nome || '').trim()))) cromo.neuroport = true;
+  const selfIce = pecas.filter(peca => SELF_ICE.test(String(peca.nome || '').trim())).length;
+  if (selfIce) cromo.selfIce = selfIce;
   return cromo;
 }
 

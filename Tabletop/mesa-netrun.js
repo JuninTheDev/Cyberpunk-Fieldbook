@@ -906,19 +906,247 @@ module.exports = function createNet(ctx) {
     });
   }
 
+  // ---------------- O Neuroport (M13 fase 5; a wiki, "Quickhacks no Neuroport"; o sistema do Foundry 14) ----------------
+  // O netrunner entra no Neuroport de um alvo à vista, no alcance do deck (net.jackin, com o firewall de fábrica antes no
+  // Rank 1 e 2), passa os Passwalls (net.breach) e faz os quickhacks (net.quickhack, um por alvo por rodada de combate);
+  // net.jackout sai. A ligação fica na cena (scene.neuroport.ligacoes: [{ netrunner, alvo, nome, percebido, passados,
+  // ultimo }]); as Ações NET fora da arquitetura, por token (scene.neuroport.acoes: { [token]: { combate, rodada, usadas } }).
+  // O alvo resiste ao Jack In com WILL + 1d10, rolado pelo servidor; o alvo netrunner sempre sabe.
+  // Quem tem Neuroport: o personagem pela ficha (o cromo: o Neuroport e os Self-ICE instalados; a ficha que não diz o
+  // cromo, a mesa não cobra), o NPC e o token livre pelo que o mestre marca no token (token.neuroport: { selfIce }).
+  const neuroportDaCena = scene => (scene.neuroport && typeof scene.neuroport === 'object' ? scene.neuroport : (scene.neuroport = { ligacoes: [], acoes: {} }));
+  function neuroportDoAlvo(token) {
+    if (token.tipo === 'pj') return !token.cromo ? { selfIce: 0 } : token.cromo.neuroport ? { selfIce: Number(token.cromo.selfIce) || 0 } : null;
+    return token.neuroport ? { selfIce: int(token.neuroport.selfIce, 0, 3, 0) } : null;
+  }
+  // O Black ICE do deck do alvo (o Neuroport usa o do cyberdeck ligado a ele): os nomes, para os andares.
+  const blackIceDoAlvo = token => ((netrunnerDe(token) || {}).programas || []).filter(programa => programa.classe === 'blackice' && !programa.destruido).map(programa => programa.nome);
+  // A rodada do combate em que o token está ({ combate, rodada }), ou null fora dele.
+  const agoraDe = (state, scene, token) => (emCombate(state, scene, token) ? { combate: state.combate.id, rodada: state.combate.rodada } : null);
+  // A Ação NET fora da arquitetura: em combate, as do Rank por rodada (o mestre passa do limite, como na arquitetura).
+  function gastarAcaoNet(state, scene, token, netrunner, viewer) {
+    const agora = agoraDe(state, scene, token);
+    if (!agora) return;
+    const dados = neuroportDaCena(scene);
+    const registro = dados.acoes[token.id];
+    const max = netrunner.acoes || N.acoesPorRank(netrunner.rank);
+    if (!ctx.isGm(viewer) && N.semAcaoNet(registro, agora, max)) throw fail(409, `Sem Ações NET neste turno (${N.acoesNetNaRodada(registro, agora)} de ${max}).`);
+    dados.acoes[token.id] = { ...agora, usadas: N.acoesNetNaRodada(registro, agora) + 1 };
+  }
+  // O netrunner que age: o token dele (de quem pede), a Interface e o deck, e o alvo na mesma cena.
+  function netrunnerEAlvo(state, viewer, body) {
+    const { scene, token } = ctx.tokenArg(state, viewer, body.token);
+    if (!ctx.canControl(viewer, token)) throw fail(403, 'Esse token não é seu.');
+    const alvo = scene.tokens.find(item => item.id === String(body.alvo || ''));
+    if (!alvo) throw fail(404, 'O alvo não está nesta cena.');
+    if (alvo === token) throw fail(400, 'O Jack In é no Neuroport de outra pessoa.');
+    if (token.morto || token.inconsciente) throw fail(400, `${token.nome} não está em condição de hackear.`);
+    const netrunner = netrunnerDe(token);
+    if (!netrunner || !netrunner.rank) throw fail(400, `${token.nome} não tem Interface: só o Netrunner faz o Jack In.`);
+    if (token.tipo === 'pj' && !netrunner.deck) throw fail(400, `${token.nome} não tem cyberdeck equipado.`);
+    return { scene, token, alvo, netrunner };
+  }
+  // A ligação do netrunner no alvo (a que existe).
+  function ligacaoArg(state, viewer, body) {
+    const dados = netrunnerEAlvo(state, viewer, body);
+    const ligacao = neuroportDaCena(dados.scene).ligacoes.find(item => item.netrunner === dados.token.id && item.alvo === dados.alvo.id);
+    if (!ligacao) throw fail(409, `${dados.token.nome} não está no Neuroport de ${dados.alvo.nome}.`);
+    return { ...dados, ligacao };
+  }
+  // O cartão do Neuroport: só o mestre, o dono do netrunner e, se o alvo percebeu, o dono dele.
+  const cartaoDoNeuroport = (state, viewer, color, { token, alvo, percebido, acao, titulo, rolagens, frase, notas = [], resultado }) => ctx.addEntry(state, {
+    tipo: 'net', autor: ctx.authorOf(viewer, color), quem: token.nome, para: [...new Set([token.dono, percebido ? alvo.dono : null].filter(Boolean))],
+    net: { acao, titulo, quem: token.nome, alvo: alvo.nome, rolagens, frase, notas, resultado }
+  });
+  // O que o quickhack que deu certo faz (mesa-net.js QUICKHACKS, efeito): o dano direto no HP, o fogo, o MOVE a menos por
+  // 20 rodadas (token.penalidadesNet, com a rodada em que acaba) e o System Reset (inconsciente e caído, até o dano; o
+  // efeito 'reset' de mesa-regras.js). Os outros, o mestre aplica pelo cartão. Devolve a nota.
+  function efeitoDoQuickhack(state, scene, alvo, quickhack, sujos) {
+    const efeito = quickhack.efeito || {};
+    const rodada = state.combate && state.combate.cena === scene.id ? state.combate.rodada : null;
+    if (efeito.dano) {
+      const total = dadosDe(efeito.dano);
+      const hp = ctx.ajuda.direto(alvo, total);
+      sujar(sujos, alvo);
+      // O HP do NPC, só o mestre vê (o cartão vai ao dono do netrunner).
+      return `${total} direto no HP de ${alvo.nome}, sem a armadura${alvo.tipo === 'pj' && hp.antes !== null ? ` (HP ${hp.antes} → ${hp.depois})` : ''}.`;
+    }
+    if (efeito.fogo) {
+      alvo.fogo = { dano: R.fogoMaior(alvo.fogo, efeito.fogo) };
+      sujar(sujos, alvo);
+      return `${alvo.nome} pegou fogo: ${alvo.fogo.dano} direto no HP no fim de cada turno dele, até apagar (uma Ação).`;
+    }
+    if (efeito.move) {
+      const quanto = /^\d+$/.test(efeito.move) ? Number(efeito.move) : dadosDe(efeito.move);
+      const ice = `qh:${quickhack.chave}`;
+      alvo.penalidadesNet = [...(alvo.penalidadesNet || []).filter(item => item.ice !== ice), { ice, nome: quickhack.nome, valores: { MOVE: -quanto }, ...(rodada ? { ate: rodada + N.RODADAS_DO_QUICKHACK } : {}) }];
+      return `O MOVE de ${alvo.nome} cai ${quanto} por 60 segundos (20 rodadas).`;
+    }
+    if (efeito.reset) {
+      alvo.efeitos = [...(alvo.efeitos || []).filter(item => item.id !== 'reset'), { id: 'reset', ate: R.fimDoEfeito(rodada) }];
+      alvo.inconsciente = true;
+      alvo.caido = true;
+      sujar(sujos, alvo);
+      return `${alvo.nome} cai inconsciente por 60 segundos (20 rodadas), ou até sofrer dano, e fica caído.`;
+    }
+    return `O mestre aplica: ${quickhack.texto}`;
+  }
+
+  // O Jack Out inseguro: o netrunner saiu do alcance, o alvo morreu ou um dos dois saiu da cena. A ligação cai, ele não
+  // entra de novo nesse Neuroport por 60 minutos (scene.neuroport.bloqueios: { 'netrunner:alvo': até quando, em ms) e o
+  // Black ICE do deck do alvo pode agir (o mestre rola). Devolve os cartões.
+  function cairDoNeuroport(state, scene, ligacao, motivo) {
+    const dados = neuroportDaCena(scene);
+    dados.ligacoes = dados.ligacoes.filter(item => item !== ligacao);
+    dados.bloqueios = { ...Object.fromEntries(Object.entries(dados.bloqueios || {}).filter(([, ate]) => ate > Date.now())), [`${ligacao.netrunner}:${ligacao.alvo}`]: Date.now() + N.JACK_OUT_INSEGURO };
+    const token = scene.tokens.find(item => item.id === ligacao.netrunner);
+    const alvo = scene.tokens.find(item => item.id === ligacao.alvo);
+    const nome = token ? token.nome : 'O netrunner';
+    const blackIce = alvo ? blackIceDoAlvo(alvo) : [];
+    return ctx.addEntry(state, {
+      tipo: 'net', autor: { nome: 'NET', cor: '#00f0ff' }, quem: nome, para: [...new Set([token && token.dono, ligacao.percebido && alvo ? alvo.dono : null].filter(Boolean))],
+      net: { acao: 'jackout', titulo: 'Jack Out inseguro', quem: nome, alvo: ligacao.nome, rolagens: [], frase: `${nome} caiu do Neuroport de ${ligacao.nome} (${motivo}): Jack Out inseguro, sem voltar a ele por 60 minutos.`,
+        notas: blackIce.length ? [`O Black ICE do deck de ${ligacao.nome} pode agir: ${blackIce.join(', ')} (o mestre rola).`] : [], resultado: 'falhou' }
+    });
+  }
+  // Confere as ligações do Neuroport em que o token está: fora do alcance ou com o alvo morto, caem. Devolve os cartões.
+  function conferirNeuroport(state, scene, token = null) {
+    const cartoes = [];
+    for (const ligacao of [...((scene.neuroport && scene.neuroport.ligacoes) || [])]) {
+      if (token && ligacao.netrunner !== token.id && ligacao.alvo !== token.id) continue;
+      const netrunner = scene.tokens.find(item => item.id === ligacao.netrunner);
+      const alvo = scene.tokens.find(item => item.id === ligacao.alvo);
+      if (!netrunner || !alvo) { cartoes.push(cairDoNeuroport(state, scene, ligacao, 'saiu da cena')); continue; }
+      if (alvo.morto) { cartoes.push(cairDoNeuroport(state, scene, ligacao, `${alvo.nome} morreu`)); continue; }
+      if (ctx.ajuda.distancia(scene, netrunner, alvo) > N.alcanceDoJackIn(netrunnerDe(netrunner)) + 0.01) cartoes.push(cairDoNeuroport(state, scene, ligacao, 'saiu do alcance'));
+    }
+    return cartoes;
+  }
+
+  // Jack In: { token, alvo, mod, sorte }. O alvo à vista (sem parede no meio), no alcance do deck, com Neuroport; 1 Ação NET.
+  operations['net.jackin'] = { async run({ state, viewer, body, campaignId, color }) {
+    const { scene, token, alvo, netrunner } = netrunnerEAlvo(state, viewer, body);
+    const neuroport = neuroportDoAlvo(alvo);
+    if (!neuroport) throw fail(400, `${alvo.nome} não tem Neuroport: só dá para hackear quem tem.`);
+    const dados = neuroportDaCena(scene);
+    if (dados.ligacoes.some(item => item.netrunner === token.id && item.alvo === alvo.id)) throw fail(409, `${token.nome} já está no Neuroport de ${alvo.nome}.`);
+    if (alvo.morto) throw fail(400, `${alvo.nome} está morto: o Neuroport não responde.`);
+    const bloqueio = (dados.bloqueios || {})[`${token.id}:${alvo.id}`];
+    if (bloqueio && bloqueio > Date.now()) throw fail(409, `Depois do Jack Out inseguro, ${token.nome} só volta ao Neuroport de ${alvo.nome} em ${Math.ceil((bloqueio - Date.now()) / 60000)} min.`);
+    const longe = ctx.ajuda.distancia(scene, token, alvo);
+    const alcance = N.alcanceDoJackIn(netrunner);
+    if (longe > alcance + 0.01) throw fail(400, `${alvo.nome} está longe demais para o Jack In: ${longe} m (alcance ${alcance} m).`);
+    if (!ctx.enxerga(scene.paredes || [], token, alvo)) throw fail(400, `${alvo.nome} não está à vista: o Jack In precisa ver o alvo.`);
+    gastarAcaoNet(state, scene, token, netrunner, viewer);
+    const mudancas = {};
+    const rolagens = [];
+    // O firewall de fábrica (Rank 1 e 2): falhando, não entra, e o alvo não sabe.
+    if (N.pedeOFirewall(netrunner.rank)) {
+      const passe = testeDeInterface(token, netrunner, { mod: body.mod }, mudancas);
+      rolagens.push({ quem: token.nome, rotulo: 'Firewall de fábrica', rolagem: passe });
+      if (!N.passouOFirewall(passe.total)) {
+        const registro = cartaoDoNeuroport(state, viewer, color, { token, alvo, percebido: false, acao: 'firewall', titulo: 'Jack In', rolagens,
+          frase: `${token.nome} não passou o firewall de fábrica do Neuroport de ${alvo.nome} (${passe.total} contra DV ${N.FIREWALL_DE_FABRICA.dv}), e ${alvo.nome} não percebe.`, resultado: 'falhou' });
+        return { net: scene.id, registro, resultado: { firewall: passe.total, entrou: false } };
+      }
+    }
+    const teste = testeDeInterface(token, netrunner, { mod: body.mod, sorte: body.sorte }, mudancas);
+    if (Object.keys(mudancas).length) await ctx.writeSheet(campaignId, token, mudancas);
+    rolagens.push({ quem: token.nome, rotulo: 'Jack In', rolagem: teste });
+    const sabe = N.sabeDoJackIn((netrunnerDe(alvo) || {}).rank);
+    let defesa = null;
+    if (!sabe) {
+      const will = ctx.ajuda.numerosDe(campaignId, alvo).stats.WILL || 0;
+      const resistencia = ctx.ajuda.rolar([{ rotulo: 'WILL', valor: will }]);
+      rolagens.push({ quem: alvo.nome, rotulo: 'Resistência', rolagem: resistencia });
+      defesa = resistencia.total;
+    }
+    const percebido = sabe || N.percebeuOJackIn(teste.total, defesa);
+    dados.ligacoes.push({ netrunner: token.id, alvo: alvo.id, nome: alvo.nome, percebido, passados: 0 });
+    const conta = sabe ? `Jack In ${teste.total}` : `${teste.total} contra ${defesa}`;
+    const frase = sabe ? `${token.nome} entrou no Neuroport de ${alvo.nome} (${conta}), mas ${alvo.nome} é netrunner e sempre sabe.`
+      : percebido ? `${token.nome} entrou no Neuroport de ${alvo.nome} (${conta}), mas ${alvo.nome} percebeu.` : `${token.nome} entrou no Neuroport de ${alvo.nome} (${conta}) sem ser percebido.`;
+    const { quantos, dv } = N.passwallsDoAlvo(neuroport.selfIce);
+    const notas = [quantos ? `${quantos} Passwall${quantos > 1 ? 's' : ''} (DV ${dv}) antes dos quickhacks: o Breach.` : 'Sem Passwall: os quickhacks já valem.'];
+    const registro = cartaoDoNeuroport(state, viewer, color, { token, alvo, percebido, acao: 'jackin', titulo: 'Jack In', rolagens, frase, notas, resultado: percebido ? 'falhou' : 'passou' });
+    return { net: scene.id, tokens: Object.keys(mudancas).length > 0, registro, resultado: { total: teste.total, defesa, percebido } };
+  } };
+  // Jack Out: { token, alvo }, sai com segurança.
+  operations['net.jackout'] = { run({ state, viewer, body, color }) {
+    const { scene, token, alvo, ligacao } = ligacaoArg(state, viewer, body);
+    const dados = neuroportDaCena(scene);
+    dados.ligacoes = dados.ligacoes.filter(item => item !== ligacao);
+    const registro = cartaoDoNeuroport(state, viewer, color, { token, alvo, percebido: ligacao.percebido, acao: 'jackout', titulo: 'Jack Out', rolagens: [], frase: `${token.nome} saiu do Neuroport de ${alvo.nome} (Jack Out).`, resultado: 'ok' });
+    return { net: scene.id, registro };
+  } };
+  // Breach: { token, alvo, mod, sorte }, o próximo Passwall, contra a DV pelo número de Self-ICE; 1 Ação NET.
+  operations['net.breach'] = { async run({ state, viewer, body, campaignId, color }) {
+    const { scene, token, alvo, netrunner, ligacao } = ligacaoArg(state, viewer, body);
+    const { quantos, dv } = N.passwallsDoAlvo((neuroportDoAlvo(alvo) || {}).selfIce);
+    const antes = N.passwallsPassados(ligacao, quantos);
+    if (antes >= quantos) throw fail(409, quantos ? `${token.nome} já passou os Passwalls de ${alvo.nome}.` : `${alvo.nome} não tem Passwall (nenhum Self-ICE).`);
+    gastarAcaoNet(state, scene, token, netrunner, viewer);
+    const mudancas = {};
+    const teste = testeDeInterface(token, netrunner, { mod: body.mod, sorte: body.sorte, extras: N.bonusDosProgramas(netrunner, 'backdoor') }, mudancas);
+    if (Object.keys(mudancas).length) await ctx.writeSheet(campaignId, token, mudancas);
+    const passou = N.passouOPasswall(teste.total, dv);
+    if (passou) ligacao.passados = antes + 1;
+    const faltam = quantos - (passou ? antes + 1 : antes);
+    const conta = `Breach ${teste.total} contra DV ${dv}`;
+    const frase = passou ? `${token.nome} passou um Passwall de ${alvo.nome} (${conta}): ${faltam ? `falta${faltam > 1 ? 'm' : ''} ${faltam}` : 'o Neuroport está aberto aos quickhacks'}.`
+      : `${token.nome} não passou o Passwall de ${alvo.nome} (${conta}).`;
+    const registro = cartaoDoNeuroport(state, viewer, color, { token, alvo, percebido: false, acao: 'breach', titulo: 'Breach', rolagens: [{ quem: token.nome, rotulo: 'Breach', rolagem: teste }], frase, resultado: passou ? 'passou' : 'falhou' });
+    return { net: scene.id, tokens: Object.keys(mudancas).length > 0, registro, resultado: { total: teste.total, passou, faltam } };
+  } };
+  // Quickhack: { token, alvo, quickhack (a chave), mod, sorte }. Com os Passwalls passados, um dos do Rank, contra a DV
+  // dele; um por alvo por rodada de combate; o que deu certo alerta o alvo (menos o que não alerta). 1 Ação NET.
+  operations['net.quickhack'] = { async run({ state, viewer, body, campaignId, color }) {
+    const { scene, token, alvo, netrunner, ligacao } = ligacaoArg(state, viewer, body);
+    const quickhack = N.quickhackDe(String(body.quickhack || ''));
+    if (!quickhack) throw fail(400, 'Quickhack desconhecido.');
+    if (!N.fazOQuickhack(netrunner.rank, quickhack)) throw fail(400, `O ${quickhack.nome} pede Interface Rank ${quickhack.rank} (${token.nome} tem ${netrunner.rank}).`);
+    const { quantos } = N.passwallsDoAlvo((neuroportDoAlvo(alvo) || {}).selfIce);
+    if (N.passwallsPassados(ligacao, quantos) < quantos) throw fail(409, `Passe antes os Passwalls de ${alvo.nome} (o Breach).`);
+    const agora = agoraDe(state, scene, token);
+    if (N.jaFezOQuickhack(ligacao.ultimo, agora)) throw fail(409, `Um quickhack por alvo por turno: ${token.nome} já tentou um em ${alvo.nome} nesta rodada.`);
+    gastarAcaoNet(state, scene, token, netrunner, viewer);
+    const mudancas = {};
+    const teste = testeDeInterface(token, netrunner, { mod: body.mod, sorte: body.sorte }, mudancas);
+    if (Object.keys(mudancas).length) await ctx.writeSheet(campaignId, token, mudancas);
+    const passou = N.passouOQuickhack(teste.total, quickhack.dv);
+    const alertou = passou && quickhack.alerta;
+    if (agora) ligacao.ultimo = agora;
+    if (alertou) ligacao.percebido = true;
+    const sujos = new Map();
+    const nota = passou ? efeitoDoQuickhack(state, scene, alvo, quickhack, sujos) : '';
+    await gravarSujos(campaignId, sujos);
+    // O alvo que morreu (o Synapse Burnout): as ligações nele caem.
+    if (alvo.morto) for (const cartao of conferirNeuroport(state, scene, alvo)) ctx.broadcast(campaignId, { registro: cartao });
+    const conta = `${teste.total} contra DV ${quickhack.dv}`;
+    const frase = passou ? `${token.nome} fez o ${quickhack.nome} em ${alvo.nome} (${conta})${alertou ? `, e ${alvo.nome} percebeu` : ' sem alertar o alvo'}.`
+      : `${token.nome} não conseguiu o ${quickhack.nome} em ${alvo.nome} (${conta}).`;
+    const registro = cartaoDoNeuroport(state, viewer, color, { token, alvo, percebido: ligacao.percebido, acao: 'quickhack', titulo: quickhack.nome, rolagens: [{ quem: token.nome, rotulo: quickhack.nome, rolagem: teste }], frase, notas: nota ? [nota] : [], resultado: passou ? 'passou' : 'falhou' });
+    return { net: scene.id, tokens: true, registro, resultado: { total: teste.total, passou, alertou } };
+  } };
+
   // ---------------- Os ganchos da mesa ----------------
   // O começo da vez de alguém no combate: o netrunner dela ganha as Ações NET de volta (mesa-net.js comecoDoTurno).
-  function aoPassarAVez(state) {
+  function aoPassarAVez(state, campaignId = null) {
     const combat = state.combate;
     const scene = combat && state.cenas.find(item => item.id === combat.cena);
     const atual = combat && combat.ordem[combat.vez];
     if (!scene || !atual) return false;
-    let mudou = false;
+    // O alvo do Neuroport que morreu no turno que acabou: as ligações nele caem.
+    const caidas = conferirNeuroport(state, scene);
+    if (caidas.length && campaignId) for (const cartao of caidas) ctx.broadcast(campaignId, { registro: cartao });
+    let mudou = caidas.length > 0;
     for (const est of Object.values(runsDe(scene))) for (const corredor of est.corredores) if (corredor.token === atual.token) { N.comecoDoTurno(corredor); mudou = true; }
     return mudou;
   }
   // O token andou: fora do alcance do ponto, ou com uma parede no meio, cai da NET (desconexão insegura).
   function conferirAlcance(state, scene, token, campaignId = null) {
+    // O Neuroport: o netrunner ou o alvo que andou para fora do alcance cai (Jack Out inseguro).
+    for (const cartao of conferirNeuroport(state, scene, token)) if (campaignId) ctx.broadcast(campaignId, { registro: cartao });
     if (!token.netConexao) return false;
     const ponto = pontosDe(scene).find(item => item.id === token.netConexao.ponto);
     const est = ponto && runsDe(scene)[ponto.id];
@@ -934,6 +1162,11 @@ module.exports = function createNet(ctx) {
   }
   // O token saiu da cena: cai da NET, como na desconexão insegura (sem ninguém, as defesas reiniciam).
   function tirarToken(state, scene, tokenId, campaignId = null) {
+    for (const ligacao of [...((scene.neuroport && scene.neuroport.ligacoes) || [])]) {
+      if (ligacao.netrunner !== tokenId && ligacao.alvo !== tokenId) continue;
+      const cartao = cairDoNeuroport(state, scene, ligacao, 'saiu da cena');
+      if (campaignId) ctx.broadcast(campaignId, { registro: cartao });
+    }
     for (const [id, est] of Object.entries(runsDe(scene))) {
       const corredor = est.corredores.find(item => item.token === tokenId);
       const ponto = pontosDe(scene).find(item => item.id === id);
@@ -1001,5 +1234,35 @@ module.exports = function createNet(ctx) {
     });
   }
 
-  return { operations, arquiteturasFor, netrunnerDaFicha, netrunnerDoNpc, netrunnerDe, importarPontos, aoPassarAVez, conferirAlcance, tirarToken, pontosFor, netFor };
+  // O Neuroport de cada um: as ligações dos netrunners dele (o mestre vê todas), com os andares, os Passwalls e as Ações
+  // NET da rodada; e os netrunners percebidos no Neuroport dos tokens dele.
+  function neuroportFor(viewer, state, scene) {
+    const gm = ctx.isGm(viewer);
+    const dados = scene.neuroport || { ligacoes: [], acoes: {} };
+    const doToken = id => scene.tokens.find(item => item.id === id);
+    const meu = token => Boolean(token && (gm || (token.dono && token.dono === viewer.conta)));
+    const ligacoes = [];
+    const invasores = [];
+    for (const ligacao of dados.ligacoes || []) {
+      const token = doToken(ligacao.netrunner);
+      const alvo = doToken(ligacao.alvo);
+      if (!token || !alvo) continue;
+      if (meu(token)) {
+        const neuroport = neuroportDoAlvo(alvo) || { selfIce: 0 };
+        const { quantos, dv } = N.passwallsDoAlvo(neuroport.selfIce);
+        const agora = agoraDe(state, scene, token);
+        ligacoes.push({ netrunner: token.id, alvo: alvo.id, nome: alvo.nome, percebido: Boolean(ligacao.percebido), passados: N.passwallsPassados(ligacao, quantos), quantos, dv,
+          andares: N.andaresDoNeuroport({ blackIce: blackIceDoAlvo(alvo), selfIce: neuroport.selfIce }), jaFez: N.jaFezOQuickhack(ligacao.ultimo, agora) });
+      }
+      if (!gm && ligacao.percebido && alvo.dono && alvo.dono === viewer.conta) invasores.push({ netrunner: token.id, nome: token.nome, alvo: alvo.id, alvoNome: alvo.nome });
+    }
+    const acoes = {};
+    for (const token of scene.tokens) {
+      const netrunner = meu(token) && netrunnerDe(token);
+      const agora = netrunner && netrunner.rank ? agoraDe(state, scene, token) : null;
+      if (agora) acoes[token.id] = { usadas: N.acoesNetNaRodada(dados.acoes && dados.acoes[token.id], agora), max: netrunner.acoes || N.acoesPorRank(netrunner.rank) };
+    }
+    return { ligacoes, invasores, acoes };
+  }
+  return { operations, arquiteturasFor, netrunnerDaFicha, netrunnerDoNpc, netrunnerDe, importarPontos, aoPassarAVez, conferirAlcance, tirarToken, pontosFor, netFor, neuroportFor };
 };

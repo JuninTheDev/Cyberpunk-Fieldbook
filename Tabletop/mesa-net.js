@@ -736,6 +736,71 @@
   const dvDoVirus = valor => Math.min(30, Math.max(2, Math.round(Number(valor) || 10)));
   const acoesDoVirus = valor => Math.min(10, Math.max(1, Math.round(Number(valor) || 1)));
 
+  // ---------------- O Neuroport (a wiki, "Quickhacks no Neuroport", Kit p. 16–17 e 26–27; o sistema do Foundry 14) ----------------
+  // O netrunner entra no Neuroport de um alvo à vista, no alcance do deck (o Jack In), passa os Passwalls (o Breach) e faz
+  // os quickhacks. Fora da arquitetura, as Ações NET contam só em combate, as do Rank por rodada.
+  // O Jack In: Interface + 1d10 contra WILL + 1d10 do alvo; falhando (o empate é do alvo), entra assim mesmo, mas o alvo
+  // percebe. O alvo netrunner sempre sabe. O alcance do deck externo: 6 m, 8 m com o Range Upgrade.
+  const JACK_IN = { alcance: 6, rangeUpgrade: 2 };
+  const alcanceDoJackIn = (netrunner = {}) => JACK_IN.alcance + (netrunner && netrunner.rangeUpgrade ? JACK_IN.rangeUpgrade : 0);
+  const percebeuOJackIn = (ataque, defesa) => !(Number(ataque) > Number(defesa));
+  const sabeDoJackIn = rankDoAlvo => Number(rankDoAlvo) > 0;
+  // O firewall de fábrica: com Interface Rank 1 ou 2, antes do Jack In, Interface contra DV6 (falhar não alerta o alvo).
+  const FIREWALL_DE_FABRICA = { dv: 6, rankSemTeste: 3 };
+  const pedeOFirewall = rank => Number(rank) < FIREWALL_DE_FABRICA.rankSemTeste;
+  const passouOFirewall = total => Number(total) > FIREWALL_DE_FABRICA.dv;
+  // Os Passwalls: um por Self-ICE (até 3), DV 6 com um, 8 com dois, 10 com três; o Breach passa um por vez.
+  const DV_DO_PASSWALL = { 1: 6, 2: 8, 3: 10 };
+  function passwallsDoAlvo(selfIce) {
+    const quantos = Math.max(0, Math.min(3, Math.trunc(Number(selfIce)) || 0));
+    return { quantos, dv: DV_DO_PASSWALL[quantos] || null };
+  }
+  const passouOPasswall = (total, dv) => Number(total) > Number(dv);
+  const passwallsPassados = (ligacao, quantos) => Math.min(Number(ligacao && ligacao.passados) || 0, quantos);
+  // O Neuroport como arquitetura (só para ver): o Black ICE do deck do alvo, os Passwalls e o nó do Holophone (DV10).
+  const HOLOPHONE = { dv: 10 };
+  function andaresDoNeuroport({ blackIce = [], selfIce = 0 } = {}) {
+    const { quantos, dv } = passwallsDoAlvo(selfIce);
+    return [...blackIce.map(nome => `Black ICE: ${nome} (do deck)`), ...Array.from({ length: quantos }, () => `Passwall (DV${dv})`), `Nó de controle: Holophone (DV${HOLOPHONE.dv})`];
+  }
+  // Os quickhacks (os 11 do Kit e os 5 do suplemento de fã que a mesa aprovou; system-net.js): a DV dá o Rank de Interface
+  // que os faz (DV6 no Rank 1, DV8 no 2, DV10 no 3, DV12 no 4). O que deu certo alerta o alvo, menos os marcados. efeito:
+  // o que a mesa aplica (o dano direto no HP, o fogo, o MOVE a menos, o System Reset); o resto vai ao cartão.
+  const RANK_DO_NIVEL = { 6: 1, 8: 2, 10: 3, 12: 4 };
+  const qh = (nome, dv, texto, extra = {}) => ({ chave: nome.toLowerCase().replace(/[^a-z0-9]+/g, '-'), nome, dv, rank: RANK_DO_NIVEL[dv], alerta: true, texto, ...extra });
+  const QUICKHACKS = [
+    qh('Impair Movement', 6, 'o MOVE do alvo cai 1 por 60 segundos (20 rodadas).', { efeito: { move: '1' } }),
+    qh('Sonic Shock', 6, 'o alvo sofre a lesão Ouvido Danificado, sem o dano bônus, por 60 segundos (20 rodadas).'),
+    qh('Overheat', 8, 'o alvo pega fogo: 4 direto no HP no fim de cada turno dele, até apagar (uma Ação).', { efeito: { fogo: 4 } }),
+    qh('Short Circuit', 8, 'o mestre escolhe três implantes do alvo (não os membros, os olhos, o Cyberaudio nem o Neuroport), que param por 60 segundos.'),
+    qh('Cyberware Malfunction', 10, 'um implante do alvo (não o Neuroport) para por 60 segundos; o cybermembro parado vale como Braço ou Perna Quebrada.'),
+    qh('Lure', 10, 'no começo do próximo turno do alvo, ele faz uma Ação de Movimento que você controla (só se ele não sabe de você; não alerta).', { alerta: false }),
+    qh('Slow', 10, 'o MOVE do alvo cai 1d6 por 60 segundos (20 rodadas).', { efeito: { move: '1d6' } }),
+    qh('Synapse Burnout', 10, '3d6 direto no HP do alvo, sem a armadura.', { efeito: { dano: '3d6' } }),
+    qh('Puppet', 12, 'você controla a Ação e a Ação de Movimento do alvo no próximo turno dele, com as STATs e perícias dele.'),
+    qh('Shard Ejection', 12, 'arranca um chip (shard) do alvo para um quadrado vizinho (não com o Shard Slot tampado).'),
+    qh('System Reset', 12, 'o alvo cai inconsciente por 60 segundos (20 rodadas), ou até sofrer dano, e fica caído.', { efeito: { reset: true } }),
+    qh('Reboot Optics', 6, 'o alvo com cyberolhos sofre a lesão Olho Danificado por 3 rodadas.', { fa: true }),
+    qh('Request Backup', 8, 'pede reforço aos aliados mais próximos do alvo, como se fosse ele (não alerta).', { fa: true, alerta: false }),
+    qh('Weapon Glitch', 8, 'trava a arma Smart conectada ao alvo (ou o Ballistic Coprocessor) por 2 rodadas.', { fa: true }),
+    qh('Contagion', 8, '1d6 direto no HP do alvo por rodada, por 2 rodadas; infecta mais um alvo com Neuroport a até 6 m.', { fa: true }),
+    qh('Memory Wipe', 10, 'o alvo esquece os últimos três minutos e não grava memórias pelos dois seguintes (não alerta).', { fa: true, alerta: false })
+  ];
+  const quickhackDe = chave => QUICKHACKS.find(item => item.chave === chave) || null;
+  const fazOQuickhack = (rank, quickhack) => Boolean(quickhack) && Number(rank) >= quickhack.rank;
+  const quickhacksDoRank = rank => QUICKHACKS.filter(item => fazOQuickhack(rank, item));
+  const passouOQuickhack = (total, dv) => Number(total) > Number(dv);
+  // Um quickhack por alvo por turno (em combate; errado ou certo, o daquela rodada já foi). agora: { combate, rodada } ou null.
+  const jaFezOQuickhack = (ultimo, agora) => Boolean(agora && ultimo && ultimo.combate === agora.combate && ultimo.rodada === agora.rodada);
+  // As Ações NET fora da arquitetura (o Jack In, o Breach e o quickhack, 1 cada): em combate, as do Rank por rodada.
+  // registro: { combate, rodada, usadas }.
+  const acoesNetNaRodada = (registro, agora) => (agora && registro && registro.combate === agora.combate && registro.rodada === agora.rodada ? Number(registro.usadas) || 0 : 0);
+  const semAcaoNet = (registro, agora, max) => Boolean(agora) && acoesNetNaRodada(registro, agora) >= Number(max);
+  // 60 segundos são 20 rodadas.
+  const RODADAS_DO_QUICKHACK = 20;
+  // Depois do Jack Out inseguro, 60 minutos sem voltar ao mesmo Neuroport (em ms; a mesa não tem o tempo do mundo).
+  const JACK_OUT_INSEGURO = 60 * 60 * 1000;
+
   return {
     ENTRADA, RAMOS, ANDAR_MAX, MAX_LINHAS, TIPOS_DE_ANDAR, COM_DV, DV_SEM_ANDARES, DIFICULDADES, BLACK_ICE, ICE_GENERICO, iceDe, DEMONIOS, demonioDe, TABELAS,
     limparLinha, limparAndares, lerArquitetura, filhosDe, paiDoNo, vizinhos, ehFundo, revelarPathfinder, gerarAndares,
@@ -748,6 +813,9 @@
     UMA_VEZ_POR_NETRUN, ehDeAtaque, motivoParaNaoAtacar, alvoDoPrograma, danoDoPrograma, resolverGolpe, resolverAtaqueDePrograma, EFEITOS_DE_PROGRAMA, efeitoDoPrograma,
     PROGRAMAS_DE_ATAQUE, atkContra, contaDoCerebro, destruir, prisaoDoSuperglue,
     TIPOS_DE_LIGACAO, ESTADOS_DA_PORTA, MAX_LIGACOES, objetosDaCena, controlesDe, limparLigacoes, ligacoesDo, nomeDaLigacao, situacaoDaLigacao, devolverAssumidos, acionarLigacao,
-    RAIO_DO_SCANNER, achadosDoScanner, EXEMPLOS_DE_VIRUS, dvDoVirus, acoesDoVirus
+    RAIO_DO_SCANNER, achadosDoScanner, EXEMPLOS_DE_VIRUS, dvDoVirus, acoesDoVirus,
+    JACK_IN, alcanceDoJackIn, percebeuOJackIn, sabeDoJackIn, FIREWALL_DE_FABRICA, pedeOFirewall, passouOFirewall, DV_DO_PASSWALL, passwallsDoAlvo, passouOPasswall,
+    passwallsPassados, HOLOPHONE, andaresDoNeuroport, RANK_DO_NIVEL, QUICKHACKS, quickhackDe, fazOQuickhack, quickhacksDoRank, passouOQuickhack, jaFezOQuickhack,
+    acoesNetNaRodada, semAcaoNet, RODADAS_DO_QUICKHACK, JACK_OUT_INSEGURO
   };
 });

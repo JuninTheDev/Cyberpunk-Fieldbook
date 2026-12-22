@@ -158,11 +158,13 @@ module.exports = function createCombat(ctx) {
   // ---------------- Os efeitos das munições ----------------
   // A munição especial da arma (mesa-regras.js MUNICOES), ou null (a básica).
   const municaoDaArma = arma => R.municaoDoTipo(arma && arma.tipoMunicao);
-  // Acorda quem dorme pela sonífera (o dano ou a Ação de outra pessoa): sai o efeito e o inconsciente; continua caído.
+  // Acorda quem dorme pela sonífera ou pelo System Reset do Neuroport (o dano ou a Ação de outra pessoa): sai o efeito e o
+  // inconsciente; continua caído.
+  const DORMINDO = ['sono', 'reset'];
   function acordar(token) {
     const efeitos = token.efeitos || [];
-    if (!efeitos.some(efeito => efeito.id === 'sono')) return false;
-    token.efeitos = efeitos.filter(efeito => efeito.id !== 'sono');
+    if (!efeitos.some(efeito => DORMINDO.includes(efeito.id))) return false;
+    token.efeitos = efeitos.filter(efeito => !DORMINDO.includes(efeito.id));
     if (!token.efeitos.length) delete token.efeitos;
     delete token.inconsciente;
     return true;
@@ -171,7 +173,7 @@ module.exports = function createCombat(ctx) {
   function encerrarEfeito(token, id) {
     const efeito = (token.efeitos || []).find(item => item.id === id);
     if (!efeito) return false;
-    if (id === 'sono') return acordar(token);
+    if (DORMINDO.includes(id)) return acordar(token);
     token.efeitos = token.efeitos.filter(item => item !== efeito);
     if (!token.efeitos.length) delete token.efeitos;
     const tirar = new Set(efeito.lesoes || []);
@@ -1262,6 +1264,14 @@ module.exports = function createCombat(ctx) {
       const dano = danoDoAmbiente(saiu, 6);
       feito.escritas.push([saiu, mudancasDoRetrato(saiu)]);
       feito.textos.push([saiu, `Eletrocução: ${saiu.nome} leva ${dano.total} − SP ${dano.spEfetivo} → −${dano.perda} HP, até se afastar da fonte.${dano.acordou ? ' Acordou.' : ''}`, dano.hp]);
+    }
+    // O MOVE a menos dos quickhacks do Neuroport (token.penalidadesNet com a rodada em que acaba).
+    for (const token of (scene && scene.tokens) || []) {
+      const vencidas = (token.penalidadesNet || []).filter(item => R.efeitoAcabou(item, combat.rodada));
+      if (!vencidas.length) continue;
+      token.penalidadesNet = token.penalidadesNet.filter(item => !vencidas.includes(item));
+      if (!token.penalidadesNet.length) delete token.penalidadesNet;
+      feito.textos.push([token, `${token.nome}: ${vencidas.map(item => item.nome).join(' e ')} ${vencidas.length > 1 ? 'acabaram' : 'acabou'} (60 segundos).`]);
     }
     for (const token of (scene && scene.tokens) || []) {
       const acabaram = (token.efeitos || []).filter(efeito => R.efeitoAcabou(efeito, combat.rodada));

@@ -51,7 +51,8 @@
     // Os pontos de acesso: o escolhido na ferramenta NET, o arrasto, o ponto que as opções mostram e o que está sob o mouse.
     // A janela da NET: o netrun aberto, o netrunner, o andar escolhido no mapa, o netrun que espera o evento e os campos.
     pontoSel: null, pontoPrevia: null, pontoArrastando: false, pontoForm: null, pontoSobre: null,
-    netAberto: null, netCorredor: null, netNo: null, netAbrir: null, netCampos: { mod: 0, sorte: 0, comando: '', virus: '', programaInimigo: '', dvVirus: 10, acoesVirus: 1 },
+    netAberto: null, netCorredor: null, netNo: null, netAbrir: null, netCampos: { mod: 0, sorte: 0, comando: '', virus: '', programaInimigo: '', dvVirus: 10, acoesVirus: 1, modNeuroport: 0, alvoNeuroport: '', quickhack: '' },
+    neuroportToken: null,
     // O Painel Tático: o token fixado, o painel de baixo aberto (perícias, equipamento), a busca, o HP sendo digitado.
     painel: { fixo: null, aberto: null, busca: '', segurando: false, pendente: false, ultimoRetrato: '', mostra: null },
     // O estilo do painel: o padrão da mesa (do mestre), o rascunho da janela de estilo e a prévia que o painel mostra.
@@ -1162,6 +1163,7 @@
     if (!S.cena || data.cena !== S.cena.id) return;
     S.cena.pontosNet = data.pontos || [];
     S.cena.net = data.runs || [];
+    S.cena.neuroport = data.neuroport || null;
     if (!S.pontoArrastando) S.pontoPrevia = null;
     renderPontoOpcoes();
     renderNetruns();
@@ -2547,7 +2549,7 @@
       token.fogo ? `<span class="tag falha" title="${esc(`${token.queima || 2} direto no HP no fim de cada turno dele, até uma Ação para apagar.`)}">Em chamas · ${token.queima || 2} por turno</span>` : '',
       ...Object.entries(PERIGOS_QUE_FICAM).filter(([campo]) => token[campo]).map(([, dele]) => `<span class="tag falha" title="${esc(dele.texto)}">${esc(dele.nome)}</span>`),
       token.cobertura ? `<span class="tag sucesso" title="O tiro acerta a cobertura até ela quebrar (não protege do corpo a corpo nem do ricochete).">Em cobertura · ${esc(token.cobertura.nome)} ${token.cobertura.hp}/${token.cobertura.max} HP</span>` : '',
-      ...(token.penalidadesNet || []).map(item => `<span class="tag lesao" title="O ${esc(item.nome)} da NET: por 1 hora (o atributo não cai abaixo de 1). Passou a hora, tire no botão.">${esc(item.nome)} · ${Object.entries(item.valores).map(([stat, valor]) => `${stat} ${valor}`).join(', ')}</span>`),
+      ...(token.penalidadesNet || []).map(item => `<span class="tag lesao" title="${/^qh:/.test(item.ice) ? `O quickhack ${esc(item.nome)}: por 60 segundos (20 rodadas), e sai sozinho no combate (o atributo não cai abaixo de 1).` : `O ${esc(item.nome)} da NET: por 1 hora (o atributo não cai abaixo de 1). Passou a hora, tire no botão.`}">${esc(item.nome)} · ${Object.entries(item.valores).map(([stat, valor]) => `${stat} ${valor}`).join(', ')}</span>`),
       ...(token.efeitos || []).map(efeito => { const dele = EFEITOS_DA_MUNICAO[efeito.id] || { nome: efeito.id, texto: '' };
         return `<span class="tag lesao" title="${esc(dele.texto)}">${esc(dele.nome)}${efeito.ate ? ` · até a rodada ${efeito.ate}` : ''}</span>`; })].filter(Boolean);
     if (estados.length) partes.push(`<div>${estados.join('')}</div>`);
@@ -2757,6 +2759,8 @@
     if (meu) esquerda.push(botao('rolar', 'Rolar um teste', 'dado'));
     // O Scanner (o Mission Kit): o netrunner, fora da NET, procura os pontos de acesso por perto.
     if (meu && !token.morto && !token.naNet && token.netrunner && token.netrunner.rank) esquerda.push(botao('scanner', 'Scanner: procurar pontos de acesso por perto (Interface + 1d10, até o resultado × 10 m)', 'radar'));
+    // O Neuroport (o Mission Kit): o Jack In no alvo à vista e os quickhacks, na aba NET.
+    if (meu && !token.morto && !token.naNet && token.netrunner && token.netrunner.rank) esquerda.push(botao('neuroport', 'Neuroport: o Jack In num alvo por perto e os quickhacks', 'cerebro'));
     if (meu && token.hp && token.hp.atual < 1 && !token.morto) esquerda.push(botao('deathsave', 'Death Save', 'caveira', 'perigo'));
     esquerda.push(botao('abrir', 'Abrir o cartão: armas, munição, ataque e aparência', 'cartao'));
     if (gm()) {
@@ -3153,6 +3157,7 @@
     const tipo = acao.dataset.cartao;
     if (tipo === 'fechar') { S.ataque = null; selecionar(null); }
     if (tipo === 'abrir') abrirCartaoNaBarra();
+    if (tipo === 'neuroport') { S.neuroportToken = token.id; renderNetruns(); abrirAba('net'); return; }
     if (tipo === 'scanner') {
       op('net.scanner', { token: token.id }).then(({ resultado }) => aviso(resultado.achados.length ? `Scanner (${resultado.total}): ${resultado.achados.join(', ')}.` : `Scanner (${resultado.total}): nenhum ponto de acesso por perto.`)).catch(() => {});
       return;
@@ -3494,6 +3499,7 @@
     const tokens = [...S.tokens.values()];
     if (mudou('quem', JSON.stringify(fontesDeRolagem()))) renderRolarQuem();
     if (runsDaCena().some(run => run.corredores.some(corredor => corredor.token === id))) renderNetruns();
+    else if (mudou('neuroport', htmlDoNeuroport())) renderNetruns();
     if (mudou('fichas', JSON.stringify(gm() ? [S.cena && S.cena.id, tokens.map(token => (token.personagem ? `${token.personagem}:${token.hp ? token.hp.atual : ''}` : token.npc || '')).filter(Boolean).sort()] : tokens.filter(token => token.meu).map(token => [token.personagem, token.hp])))) renderFichas();
     redesenhar();
   }
@@ -6161,7 +6167,7 @@
   // A aba NET: o mestre sempre; o jogador, enquanto tem um token na NET.
   function renderAbaDaNet() {
     const botao = $('.abas [data-aba="net"]');
-    const mostra = gm() || runsDaCena().length > 0;
+    const mostra = gm() || runsDaCena().length > 0 || meusNetrunners().length > 0 || neuroportDaCena().invasores.length > 0;
     botao.hidden = !mostra;
     if (!mostra && botao.classList.contains('ativa')) abrirAba('rolagens', { expandir: false });
   }
@@ -6353,6 +6359,75 @@
   // O registro do netrun (o mais novo em cima): o que cada um fez e, só aqui, o que o arquivo e o nó revelaram.
   const htmlDoRegistroDaNet = run => `<div class="grupo-npc">Registro da NET</div><ol class="net-log">${run.log.slice(-15).reverse().map(item => `<li class="${esc(item.tipo)}"><small>${esc(hora(item.t))}</small> ${esc(item.texto)}</li>`).join('') || '<li class="nota">Nada ainda.</li>'}</ol>`;
 
+  // ---------------- O Neuroport (M13, fase 5) ----------------
+  // Na aba NET, acima do netrun: o netrunner fora da arquitetura, os alvos à vista no alcance do Jack In, as ligações (o
+  // Breach, os quickhacks do Rank e o Jack Out) e, para o dono do alvo, quem ele percebeu no Neuroport. O servidor confere
+  // tudo (o Neuroport do alvo, a parede no meio, as Ações NET): a lista é só a sugestão.
+  const NEUROPORT_VAZIO = { ligacoes: [], invasores: [], acoes: {} };
+  const neuroportDaCena = () => (S.cena && S.cena.neuroport) || NEUROPORT_VAZIO;
+  const meusNetrunners = () => [...S.tokens.values()].filter(token => (gm() || token.meu) && token.netrunner && token.netrunner.rank > 0 && !token.morto && !token.naNet);
+  function netrunnerDoNeuroport() {
+    const lista = meusNetrunners();
+    return lista.find(token => token.id === S.neuroportToken) || lista.find(token => token.id === S.selecionado) || lista[0] || null;
+  }
+  function htmlDoNeuroport() {
+    const dados = neuroportDaCena();
+    const atual = netrunnerDoNeuroport();
+    const invasores = dados.invasores || [];
+    if (!atual && !invasores.length) return '';
+    const avisos = invasores.map(item => `<p class="aviso">Você percebeu <b>${esc(item.nome)}</b> no Neuroport de <b>${esc(item.alvoNome)}</b>. Para expulsar: uma Ação, WILL + Concentração + 1d10 contra a Interface + 1d10 dele (peça ao mestre).</p>`).join('');
+    if (!atual) return `<section class="net-neuroport" aria-label="Neuroport">${avisos}</section>`;
+    const lista = meusNetrunners();
+    const chips = lista.length > 1 ? `<div class="net-chips">${lista.map(token => `<button class="${token === atual ? 'ativo' : ''}" type="button" data-np-token="${esc(token.id)}">${esc(token.nome)}</button>`).join('')}</div>` : '';
+    const ligacoes = (dados.ligacoes || []).filter(item => item.netrunner === atual.id);
+    const alcance = NET.alcanceDoJackIn(atual.netrunner);
+    const alvos = [...S.tokens.values()].filter(token => token !== atual && !token.morto && !ligacoes.some(item => item.alvo === token.id))
+      .map(token => ({ token, metros: medir(atual, token).metros })).filter(item => item.metros <= alcance).sort((a, b) => a.metros - b.metros);
+    const escolhido = alvos.some(item => item.token.id === S.netCampos.alvoNeuroport) ? S.netCampos.alvoNeuroport : alvos.length ? alvos[0].token.id : '';
+    const acoes = dados.acoes && dados.acoes[atual.id];
+    const doRank = NET.quickhacksDoRank(atual.netrunner.rank);
+    const quickhack = doRank.some(item => item.chave === S.netCampos.quickhack) ? S.netCampos.quickhack : doRank.length ? doRank[0].chave : '';
+    const opcoes = doRank.map(item => `<option value="${esc(item.chave)}"${item.chave === quickhack ? ' selected' : ''}>${esc(item.nome)} (DV${item.dv})${item.alerta ? '' : ', não alerta'}</option>`).join('');
+    const linha = ligacao => {
+      const faltam = ligacao.quantos - ligacao.passados;
+      const passwalls = ligacao.quantos ? `Passwalls ${ligacao.passados} de ${ligacao.quantos} (DV ${ligacao.dv})` : 'sem Passwall';
+      const comando = faltam > 0
+        ? `<button class="botao pequeno" type="button" data-np="breach" data-alvo="${esc(ligacao.alvo)}" title="Interface + 1d10 contra DV ${ligacao.dv} (1 Ação NET)">Breach</button>`
+        : `<select data-net-campo="quickhack" aria-label="Quickhack" title="${esc((NET.quickhackDe(quickhack) || {}).texto || '')}">${opcoes}</select>
+          <button class="botao pequeno" type="button" data-np="quickhack" data-alvo="${esc(ligacao.alvo)}"${ligacao.jaFez ? ' disabled title="Um quickhack por alvo por turno: já foi nesta rodada."' : ' title="Interface + 1d10 contra a DV do quickhack (1 Ação NET)"'}>Quickhack</button>`;
+      return `<li><div><b>${esc(ligacao.nome)}</b> ${ligacao.percebido ? '<span class="tag perigo" title="O alvo sabe que você está no Neuroport dele.">percebido</span>' : '<span class="tag sucesso" title="O alvo não sabe de você.">sem ser percebido</span>'} <small>${passwalls}</small></div>
+        <small class="nota">${ligacao.andares.map(esc).join(' → ')}</small>
+        <div class="campo-linha">${comando}<button class="botao vazado pequeno" type="button" data-np="jackout" data-alvo="${esc(ligacao.alvo)}" title="Sair com segurança">Jack Out</button></div></li>`;
+    };
+    return `<section class="net-neuroport" aria-label="Neuroport">
+      <div class="net-topo"><b>Neuroport</b><small>${esc(atual.nome)} · Interface ${atual.netrunner.rank} · alcance ${alcance} m</small>${acoes ? `<span class="tag" title="As Ações NET fora da arquitetura, nesta rodada.">Ações NET ${acoes.usadas} de ${acoes.max}</span>` : ''}</div>
+      ${chips}${avisos}
+      <div class="campo-linha">${alvos.length
+        ? `<select data-net-campo="alvoNeuroport" aria-label="Alvo do Jack In">${alvos.map(item => `<option value="${esc(item.token.id)}"${item.token.id === escolhido ? ' selected' : ''}>${esc(item.token.nome)} (${item.metros} m)</option>`).join('')}</select>
+          <label class="mini">Mod <input data-net-campo="modNeuroport" type="number" min="-30" max="30" value="${Number(S.netCampos.modNeuroport) || 0}"></label>
+          <button class="botao pequeno" type="button" data-np="jackin" data-alvo="${esc(escolhido)}" title="Interface + 1d10 contra o WILL + 1d10 do alvo; falhando, entra, mas ele percebe (1 Ação NET)${NET.pedeOFirewall(atual.netrunner.rank) ? '. Antes, o firewall de fábrica: Interface + 1d10 contra DV6' : ''}">Jack In</button>`
+        : `<p class="nota">Ninguém a até ${alcance} m para o Jack In.</p>`}</div>
+      ${ligacoes.length ? `<ul class="net-neuroport-ligacoes">${ligacoes.map(linha).join('')}</ul>` : ''}
+    </section>`;
+  }
+  $('#net-runs').addEventListener('change', event => {
+    const campo = event.target.dataset.netCampo;
+    if (campo === 'alvoNeuroport' || campo === 'quickhack') { S.netCampos[campo] = event.target.value; renderNetruns(); }
+  });
+  $('#net-runs').addEventListener('click', event => {
+    const chip = event.target.closest('[data-np-token]');
+    if (chip) { S.neuroportToken = chip.dataset.npToken; renderNetruns(); return; }
+    const botao = event.target.closest('[data-np]');
+    const atual = botao && netrunnerDoNeuroport();
+    if (!atual || !botao.dataset.alvo) return;
+    const tipo = botao.dataset.np;
+    const corpo = { token: atual.id, alvo: botao.dataset.alvo };
+    if (tipo !== 'jackout') corpo.mod = Number(S.netCampos.modNeuroport) || 0;
+    if (tipo === 'quickhack') corpo.quickhack = S.netCampos.quickhack || (NET.quickhacksDoRank(atual.netrunner.rank)[0] || {}).chave;
+    botao.disabled = true;
+    op(`net.${tipo}`, corpo).then(() => { S.netCampos.modNeuroport = 0; }).catch(() => {}).finally(() => renderNetruns());
+  });
+
   function renderNetruns() {
     const caixa = $('#net-runs');
     renderAbaDaNet();
@@ -6361,8 +6436,11 @@
     const ativo = document.activeElement;
     const campo = ativo && caixa.contains(ativo) ? ativo.dataset.netCampo : '';
     const cursor = campo && ativo.type === 'text' ? [ativo.selectionStart, ativo.selectionEnd] : null;
+    const neuroport = htmlDoNeuroport();
+    mudou('neuroport', neuroport);
     if (!runs.length) {
-      caixa.innerHTML = gm() ? '<p class="nota net-ninguem" title="Ponha um ponto de acesso pela ferramenta NET (K); o jogador conecta clicando nele.">Ninguém na NET nesta cena.</p>' : '';
+      caixa.innerHTML = neuroport + (gm() ? '<p class="nota net-ninguem" title="Ponha um ponto de acesso pela ferramenta NET (K); o jogador conecta clicando nele.">Ninguém na NET nesta cena.</p>' : '');
+      if (campo) { const novo = caixa.querySelector(`[data-net-campo="${campo}"]`); if (novo) novo.focus(); }
       return;
     }
     const run = netrunAberto();
@@ -6375,7 +6453,7 @@
     const meus = run.corredores.filter(item => item.meu);
     const outros = runs.length > 1 ? `<div class="net-chips">${runs.map(item => `<button class="${item === run ? 'ativo' : ''}" type="button" data-net-run="${esc(item.ponto)}">${esc(item.nome)} <small>${item.corredores.length}</small></button>`).join('')}</div>` : '';
     const chips = meus.length > 1 ? `<div class="net-chips">${meus.map(item => `<button class="${corredor && item.token === corredor.token ? 'ativo' : ''}" type="button" data-net-corredor="${esc(item.token)}">${esc(item.nome)}</button>`).join('')}</div>` : '';
-    caixa.innerHTML = `${outros}<div class="net-topo"><b>${esc(run.arquitetura)}</b><span>DV ${run.dv}</span><small>${esc(run.nome)}</small>${run.mapa ? '<span class="tag sucesso">mapa revelado</span>' : ''}</div>
+    caixa.innerHTML = `${neuroport}${outros}<div class="net-topo"><b>${esc(run.arquitetura)}</b><span>DV ${run.dv}</span><small>${esc(run.nome)}</small>${run.mapa ? '<span class="tag sucesso">mapa revelado</span>' : ''}</div>
       ${chips}${corredor ? htmlDoCorredor(nos, corredor, token) : '<p class="nota">Ninguém conectado neste ponto agora.</p>'}
       <div class="net-mapa">${svgDoNetrun(run, nos, corredor, escolhido)}</div>
       ${htmlDoAndar(nos, corredor, escolhido)}

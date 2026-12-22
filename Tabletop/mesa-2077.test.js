@@ -45,7 +45,7 @@ test('perfil de 2077: a classe, as regras de cada arma e o Rebuild, do system-20
   assert.equal(fatos.armas.a.rebuild, 'power');
   assert.deepEqual(fatos.armas.a.municao, { cartucho: false, smartMelhorada: true });
   assert.deepEqual(fatos.armas.e.municao, { cartucho: true, smartMelhorada: false });
-  assert.deepEqual(fatos.cromo, { conexaoSmart: true, coprocessador: false, bracoForte: false });
+  assert.deepEqual(fatos.cromo, { conexaoSmart: true, coprocessador: false, bracoForte: false, neuroport: true }, 'o Neuroport: o alvo dos quickhacks');
   assert.deepEqual(K.municaoDe(catalogo.item('core_ammo:heavy-pistol-smart') || { id: 'core_ammo:shotgun-slug-smart', municao: { variedade: 'shotgunSlug', tipo: 'smart' } }).smartMelhorada, false, 'a Smart do RED não é a melhorada');
   assert.equal(K.daFicha({ resultado: {} }, catalogo).cromo, null, 'sem a lista de itens, a mesa não sabe o cromo');
   // Do Foundry: o Rebuild instalado (dentro) e o cyberware instalado.

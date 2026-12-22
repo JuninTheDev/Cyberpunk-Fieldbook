@@ -125,6 +125,8 @@ const INTELIGENTE = { base: 10, margem: 4 };
 // Os efeitos que duram (no token: token.efeitos), com o que cada um faz. O fogo fica à parte (token.fogo): não tem prazo.
 const EFEITOS = {
   sono: { nome: 'Dormindo', texto: 'Inconsciente e caído por 1 minuto; dano ou uma Ação de outra pessoa acorda (sem levantar).' },
+  // O quickhack do Neuroport (mesa-netrun.js): inconsciente e caído por 60 segundos, ou até sofrer dano.
+  reset: { nome: 'System Reset', texto: 'Inconsciente e caído por 60 segundos (20 rodadas), ou até sofrer dano.' },
   flashbang: { nome: 'Flashbang', texto: 'Olho e Ouvido danificados por 1 minuto, sem dano bônus.' },
   gas: { nome: 'Gás lacrimogêneo', texto: 'Olho danificado por 1 minuto, sem dano bônus.' },
   emp: { nome: 'EMP', texto: 'O mestre escolhe até 2 cyberwares ou eletrônicos em uso, que param por 1 minuto. Um cybermembro parado fica pendurado.' }

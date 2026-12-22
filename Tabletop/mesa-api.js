@@ -548,7 +548,9 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         sp: token.sp || null, armas: (token.armas || []).map(arma => armaParaVer(arma, campaignId)), lesoes: token.lesoes || [], deathSave: token.deathSave || 0,
         ...(token.corrigidas && token.corrigidas.length ? { corrigidas: [...token.corrigidas] } : {}),
         // A penalidade de 1 hora do Black ICE (o Liche, o Scorpion; mesa-netrun.js): já entra nos números (mesa-combate.js).
-        ...(token.penalidadesNet && token.penalidadesNet.length ? { penalidadesNet: token.penalidadesNet.map(item => ({ ice: item.ice, nome: item.nome, valores: { ...item.valores } })) } : {}),
+        ...(token.penalidadesNet && token.penalidadesNet.length ? { penalidadesNet: token.penalidadesNet.map(item => ({ ice: item.ice, nome: item.nome, valores: { ...item.valores }, ...(Number.isFinite(item.ate) ? { ate: item.ate } : {}) })) } : {}),
+        // O Neuroport do NPC e do token livre (o mestre marca; o do personagem vem da ficha, no cromo).
+        ...(token.neuroport ? { neuroport: { selfIce: token.neuroport.selfIce || 0 } } : {}),
         ...(token.sorte ? { sorte: token.sorte } : {}), ...(token.humanidade ? { humanidade: token.humanidade } : {}), ...(token.cromo ? { cromo: token.cromo } : {})
       });
       // A NET (M13): o rank de Interface, o deck e os programas (o personagem pela ficha; o NPC pela perícia Interface).
@@ -622,7 +624,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   }
   // A NET (M13): os pontos de acesso que cada um vê e os netruns dele. connection.netVisto: o último que foi (só manda o que mudou).
   function netDaCena(viewer, scene, campaignId, connection) {
-    const dados = { pontosNet: netFlow.pontosFor(viewer, scene, tableOf(campaignId).state), net: netFlow.netFor(viewer, tableOf(campaignId).state, scene) };
+    const state = tableOf(campaignId).state;
+    const dados = { pontosNet: netFlow.pontosFor(viewer, scene, state), net: netFlow.netFor(viewer, state, scene), neuroport: netFlow.neuroportFor(viewer, state, scene) };
     if (connection) connection.netVisto = JSON.stringify(dados);
     return dados;
   }
@@ -633,7 +636,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const texto = JSON.stringify(dados);
     if (connection.netVisto === texto) return;
     connection.netVisto = texto;
-    sendEvent(connection, 'net', { cena: scene.id, pontos: dados.pontosNet, runs: dados.net });
+    sendEvent(connection, 'net', { cena: scene.id, pontos: dados.pontosNet, runs: dados.net, neuroport: dados.neuroport });
   }
   // As paredes: o mestre recebe todas (para ver e editar). O jogador recebe as portas (para abrir e fechar) e, com a
   // visão ligada, as paredes que bloqueiam a vista agora; a porta secreta fechada chega como parede (ele não sabe que é
@@ -1402,7 +1405,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   // O ponto de acesso que o jogador vê: a névoa não cobre e, com a visão ligada, um token dele vê o ponto (como as notas).
   const vePonto = (viewer, scene, ponto) => fogShows(scene, ponto.x, ponto.y) && (!scene.visao || pontoVisto(olhosDe(viewer, scene), ponto, scene.paredes || [], ambienteDe(viewer, scene)));
   const netFlow = createNet({
-    fail, int, line, block, newId, pool, isGm, canControl, tokenArg, sceneArg, naCena, writeSheet, addEntry, authorOf, atravessa, vePonto,
+    fail, int, line, block, newId, pool, isGm, canControl, tokenArg, sceneArg, naCena, writeSheet, addEntry, authorOf, atravessa, vePonto, enxerga: V.enxerga,
     prazo: prazoDefesa, tableOf, save, broadcast: (campaignId, effects) => broadcast(campaignId, effects), ajuda: combatFlow.ajuda, distanciaAoPonto: (scene, token, ponto) => combatFlow.ajuda.distancia(scene, token, ponto),
     // O arquivo do Eye-Dee no diário (o módulo do diário vem depois: a chamada é na hora da operação).
     arquivoNoDiario: (...args) => { const daNet = modulos.map(modulo => modulo.daNet).find(Boolean); return daNet ? daNet.arquivo(...args) : null; }
@@ -1758,6 +1761,11 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         if (body.midia !== undefined && token.tipo !== 'pj') token.midia = mediaArg(campaignId, body.midia);
         if (body.notas !== undefined) token.notas = block(body.notas, 2000);
         if (body.alcance !== undefined) token.alcance = Math.round(real(body.alcance, 0, 1000, token.alcance ?? ALCANCE_PADRAO));
+        // O Neuroport do NPC e do token livre (o do personagem vem da ficha): { selfIce } ou null (sem).
+        if (body.neuroport !== undefined && token.tipo !== 'pj') {
+          if (body.neuroport && typeof body.neuroport === 'object') token.neuroport = { selfIce: int(body.neuroport.selfIce, 0, 3, 0) };
+          else delete token.neuroport;
+        }
         mudarVisao(token, body.visao);
       }
       return { tokens: true };
@@ -1980,7 +1988,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       // turnos: conta as vezes que passaram (o Suprimido sai no fim da vez seguinte de quem foi suprimido).
       state.combate = { id: newId(), cena: scene.id, rodada: 1, vez: 0, ordem, turnos: 0, inicioDaVez: 0, deathSave: null };
       combatFlow.aoPassarAVez(state, null);
-      netFlow.aoPassarAVez(state);
+      netFlow.aoPassarAVez(state, campaignId);
       return { combate: true, registro: systemEntry(state, 'Começou o combate. Rodada 1.') };
     } },
     // Passar a vez: o mestre, sempre; o jogador, só na vez do token dele (o Fim do turno do Painel Tático). Quem passa
@@ -2009,7 +2017,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       }
       // O fogo de quem acabou a vez e os efeitos das munições que acabaram (mesa-combate.js).
       await combatFlow.depoisDaVez(state, campaignId, combatFlow.aoPassarAVez(state, anterior));
-      netFlow.aoPassarAVez(state);
+      netFlow.aoPassarAVez(state, campaignId);
       const atual = combat.deathSave && scene && scene.tokens.find(item => item.id === combat.deathSave);
       const aviso = atual ? systemEntry(state, `${atual.nome} está Mortalmente Ferido: Death Save no começo da vez.`) : null;
       return { combate: true, tokens: true, ...(aviso || entry ? { registro: aviso || entry } : {}) };

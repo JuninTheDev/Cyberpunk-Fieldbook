@@ -1174,6 +1174,14 @@ input.cresce { flex: 1; }
 .ponto-controle li { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .net-virus .campo-linha { flex-wrap: wrap; align-items: flex-end; }
 .net-virus .campo-linha .botao { white-space: nowrap; }
+/* O Neuroport (M13, fase 5): acima do netrun, na aba NET. */
+.net-neuroport { display: grid; gap: 6px; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--linha, rgba(255, 255, 255, .12)); }
+.net-neuroport .campo-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.net-neuroport .campo-linha .botao { white-space: nowrap; }
+.net-neuroport select { min-width: 0; max-width: 100%; }
+.net-neuroport label.mini input { width: 4.5em; }
+.net-neuroport-ligacoes { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.net-neuroport-ligacoes li { display: grid; gap: 3px; }
 .net-virus table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .net-virus td, .net-virus th { padding: 2px 4px; text-align: left; border-bottom: 1px solid rgba(255, 255, 255, .08); }
 .net-hud .grupo-npc, .net-mestre .grupo-npc { margin-top: 0; }
