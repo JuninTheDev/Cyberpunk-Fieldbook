@@ -57,12 +57,13 @@
         <button type="button" data-ferramenta="ping" aria-label="Ping (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><circle cx="12" cy="12" r="6"/><path d="M12 2a10 10 0 0 1 10 10M2 12A10 10 0 0 1 12 2" opacity=".6"/></svg></button>
         <span class="ferramentas-sep so-mestre" aria-hidden="true"></span>
         <button type="button" data-ferramenta="nevoa" class="so-mestre" aria-label="Névoa (N)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6.2 9.4 4.3 4.3 0 0 0 7 18z"/></svg></button>
-        <!-- Construir ▸ (só o mestre): o 2º nível ao lado da coluna, aberto até fechar; W, T, L, J, K e G já abrem nele. -->
-        <button type="button" data-acao="construir" class="so-mestre construir-abrir" aria-label="Construir: paredes, tiles, luzes, notas, NET e itens" aria-expanded="false" aria-controls="construir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12l-8.5 8.5a2.1 2.1 0 0 1-3-3L12 9"/><path d="M17.6 15L22 10.6"/><path d="M20.9 11.7l-1.3-1.3c-.6-.6-.9-1.4-.9-2.2v-.9L16 4.6A5.6 5.6 0 0 0 12.1 3H9l.9.8A6.2 6.2 0 0 1 12 8.4V10l2 2h2.5l2.3 1.9"/></svg></button>
+        <!-- Construir ▸ (só o mestre): o 2º nível ao lado da coluna, aberto até fechar; W, T, L, E, J, K e G já abrem nele. -->
+        <button type="button" data-acao="construir" class="so-mestre construir-abrir" aria-label="Construir: paredes, tiles, luzes, regiões, notas, NET e itens" aria-expanded="false" aria-controls="construir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12l-8.5 8.5a2.1 2.1 0 0 1-3-3L12 9"/><path d="M17.6 15L22 10.6"/><path d="M20.9 11.7l-1.3-1.3c-.6-.6-.9-1.4-.9-2.2v-.9L16 4.6A5.6 5.6 0 0 0 12.1 3H9l.9.8A6.2 6.2 0 0 1 12 8.4V10l2 2h2.5l2.3 1.9"/></svg></button>
         <div id="construir" class="construir so-mestre" role="group" aria-label="Construir" hidden>
           <button type="button" data-ferramenta="paredes" class="so-mestre" aria-label="Paredes e portas (W)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14"/><path d="M3 9.7h18M3 14.3h18M9 5v4.7M15 9.7v4.6M9 14.3V19"/></svg></button>
           <button type="button" data-ferramenta="tiles" class="so-mestre" aria-label="Tiles (T)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1"/><circle cx="9" cy="9.5" r="1.5"/><path d="M21 16l-5-5-9 9"/></svg></button>
           <button type="button" data-ferramenta="luzes" class="so-mestre" aria-label="Luzes (L)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></button>
+          <button type="button" data-ferramenta="regioes" class="so-mestre" aria-label="Regiões: terreno, teleporte e aviso (E)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l8-3 8 4-1.5 11L5 20z" stroke-dasharray="3 2"/><path d="M9 15l3-6 3 6"/></svg></button>
           <button type="button" data-ferramenta="notas" class="so-mestre" aria-label="Notas (J)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h6M9 14h6M9 17h4"/></svg></button>
           <button type="button" data-ferramenta="net" class="so-mestre" aria-label="Pontos de acesso da NET (K)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z"/><path d="M12 7.5v4M8.5 16l3.5-4.5 3.5 4.5"/></svg></button>
           <button type="button" data-ferramenta="itens" class="so-mestre" aria-label="Itens e baús (G)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v12H4zM4 8l2.5-4h11L20 8M12 8v5M9.5 13h5"/></svg></button>
@@ -104,6 +105,28 @@
         <div class="campo-linha"><label class="campo">Animação <select id="luz-animacao"><option value="">Parada</option><option value="tremular">Tremular (fogo, vela)</option><option value="pulsar">Pulsar (alarme)</option><option value="neon">Neon falhando</option><option value="estrobo">Estroboscópio (boate)</option><option value="sirene">Sirene (giroflex)</option><option value="faisca">Faísca (curto-circuito)</option><option value="onda">Onda (respira devagar)</option></select></label></div>
         <label class="campo">Velocidade <span class="faixa"><input id="luz-velocidade" type="range" min="1" max="10" step="1" value="5"></span></label>
         <div id="luz-escolhida" class="combate-acoes" hidden><label class="marcar"><input id="luz-escondida" type="checkbox"> Escondida dos jogadores</label><button id="luz-apagar" class="botao vazado pequeno perigo" type="button">Apagar</button></div>
+      </div>
+      <!-- As regiões (M27, a tecla E): a forma da nova e o que a escolhida faz (o terreno, o teleporte e o aviso). -->
+      <div id="regioes-opcoes" class="nevoa-opcoes notas-opcoes regioes-opcoes" hidden>
+        <div class="segmentado" role="radiogroup" aria-label="Forma da região">
+          <button type="button" data-regiao-forma="retangulo" title="Arraste de um canto ao outro">Retâng.</button>
+          <button type="button" data-regiao-forma="circulo" title="Arraste do centro para a borda">Círculo</button>
+          <button type="button" data-regiao-forma="poligono" title="Clique em cada canto; clique no primeiro (ou Enter) para fechar">Polígono</button>
+        </div>
+        <p id="regiao-dica" class="nota">Arraste no mapa para pôr uma região; clique numa para escolher (arrastar move). A ponta encaixa a cada meio quadrado; Shift solta.</p>
+        <div id="regiao-escolhida" class="nota-form" hidden>
+          <label class="campo">Nome <input id="regiao-nome" type="text" maxlength="60" placeholder="Lama, Esgoto, Escada…"></label>
+          <label class="marcar"><input id="regiao-visivel" type="checkbox"> Os jogadores veem a região</label>
+          <label class="campo">Terreno <select id="regiao-terreno"></select></label>
+          <label class="campo">Teleporte: quem entra vai para <select id="regiao-teleporte"></select></label>
+          <label class="campo">Aviso no chat <textarea id="regiao-aviso" maxlength="300" rows="2" placeholder="O texto (vazio: nenhum aviso)"></textarea></label>
+          <div class="campo-linha">
+            <label class="campo cresce">Quando <select id="regiao-quando"><option value="entrar">Ao entrar</option><option value="sair">Ao sair</option></select></label>
+            <label class="campo cresce">Para <select id="regiao-quem"><option value="todos">Todos</option><option value="mestre">Só eu</option></select></label>
+          </div>
+          <p id="regiao-resumo" class="nota"></p>
+          <div class="combate-acoes"><button id="regiao-apagar" class="botao vazado pequeno perigo" type="button">Apagar</button></div>
+        </div>
       </div>
       <!-- A ferramenta Notas (mestre): a nota escolhida, com o que ela mostra e quem vê. -->
       <!-- Áreas e desenhos (M19): a forma, a cor e o que muda em cada uma; a escolhida mostra quem está dentro. -->
@@ -380,6 +403,7 @@
   <script src="/mesa-tocador.js"></script>
   <script src="/mesa-painel.js"></script>
   <script src="/mesa-areas.js"></script>
+  <script src="/mesa-regioes.js"></script>
   <script src="/mesa-net.js"></script>
   <script src="/mesa-condicoes.js"></script>
   <script src="/mesa-janelas.js"></script>

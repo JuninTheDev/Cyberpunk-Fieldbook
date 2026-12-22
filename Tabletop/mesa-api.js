@@ -33,6 +33,7 @@ const createNet = require('./mesa-netrun');
 const createAudio = require('./mesa-audio');
 const createItens = require('./mesa-itens');
 const V = require('./mesa-visao');
+const RG = require('./mesa-regioes');
 const P = require('./mesa-painel');
 // As partes novas do servidor (a fase 1 da mesa nova, 2026-12): cada uma é uma função que recebe o contexto da mesa (as
 // ajudas abaixo) e devolve { operations, estado, depois }. Veja "Os módulos" no FASE-1.md.
@@ -58,6 +59,10 @@ const MAX_NOTES = 200;
 const MAX_DESENHOS = 300;
 const MAX_PONTOS = 1000;
 const TIPOS_DE_DESENHO = ['circulo', 'cone', 'linha', 'retangulo', 'livre'];
+// As regiões do mapa (M27): por cena, as formas de cada uma e os pontos de um polígono.
+const MAX_REGIOES = 100;
+const MAX_FORMAS = 16;
+const MAX_PONTOS_DA_REGIAO = 200;
 // A imagem de uma nota (o handout) e o link dela: uma página da wiki. Do endereço colado (https://wiki…/#sessao-01 ou
 // #sessao-01) só fica o que vem do # em diante: a nota abre a página na wiki de quem clica.
 const IMAGE_FILE = /\.(png|jpg|webp|svg)$/;
@@ -595,6 +600,10 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   // As áreas e os desenhos: todos na cena veem (o escondido, só o mestre). meu: quem pode mexer (o autor e o mestre).
   const desenhosFor = (viewer, scene) => (scene.desenhos || []).filter(desenho => isGm(viewer) || !desenho.escondido)
     .map(({ autor, ...desenho }) => ({ ...desenho, meu: isGm(viewer) || (Boolean(autor) && autor === viewer.conta) }));
+  // As regiões (M27): o mestre recebe todas; o jogador, só as visíveis, e delas só a forma e o terreno (o teleporte e o
+  // aviso ficam com o mestre).
+  const regioesFor = (viewer, scene) => (scene.regioes || []).filter(regiao => isGm(viewer) || regiao.visivel)
+    .map(regiao => (isGm(viewer) ? regiao : { id: regiao.id, nome: regiao.nome, formas: regiao.formas, terreno: regiao.terreno, visivel: true }));
   const notaVista = (viewer, nota, campaignId) => ({
     id: nota.id, x: nota.x, y: nota.y, titulo: nota.titulo, texto: nota.texto, imagem: mediaUrl(viewer, campaignId, nota.midia), link: nota.link, cor: nota.cor,
     // A página do diário que a nota abre: só para quem a pode ler.
@@ -628,7 +637,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       nevoa: { ativa: Boolean(scene.nevoa && scene.nevoa.ativa), tracos: (scene.nevoa && scene.nevoa.tracos) || [] },
       tiles: tilesFor(viewer, scene, campaignId),
       tokens, visao: Boolean(scene.visao), paredes,
-      luz: luzDaCena(scene), luzes, notas, desenhos: desenhosFor(viewer, scene), ...netDaCena(viewer, scene, campaignId, connection),
+      luz: luzDaCena(scene), luzes, notas, desenhos: desenhosFor(viewer, scene), regioes: regioesFor(viewer, scene), ...netDaCena(viewer, scene, campaignId, connection),
       ...(gm ? { origem: scene.origem || null, musica: scene.musica || null } : scene.visao ? { explorado: explorado.para(campaignId, scene, viewer.conta) } : {})
     };
   }
@@ -806,7 +815,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   }
   // movimentos: { token: [pontos] }, o caminho de quem andou agora. Vai junto do token que mudou (caminho), para a tela
   // levar ele por ali.
-  function diffTokens(connection, state, movimentos = null) {
+  // saltos: os tokens que o teleporte levou (aparecem lá, sem andar até lá).
+  function diffTokens(connection, state, movimentos = null, saltos = null) {
     const scene = sceneById(state, sceneIdOf(connection, state));
     const seen = new Map();
     const vista = scene && vistaDe(connection.viewer, scene);
@@ -821,7 +831,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         if (!view) continue;
         const text = JSON.stringify(view);
         seen.set(token.id, text);
-        if (connection.vistos.get(token.id) !== text) sendEvent(connection, 'token', { ...view, ...caminhoDe(token, 'chegando') });
+        if (connection.vistos.get(token.id) !== text) sendEvent(connection, 'token', { ...view, ...(saltos && saltos.includes(token.id) ? { saltou: true } : caminhoDe(token, 'chegando')) });
       }
     }
     for (const id of connection.vistos.keys()) {
@@ -872,12 +882,15 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         if (effects.paredes && effects.paredes === sceneId) diffParedes(connection, sceneById(state, sceneId));
         if (effects.tiles && effects.tiles === sceneId) sendEvent(connection, 'tiles', { cena: sceneId, tiles: tilesFor(viewer, sceneById(state, sceneId), campaignId) });
         if (effects.desenhos && effects.desenhos === sceneId) sendEvent(connection, 'desenhos', { cena: sceneId, desenhos: desenhosFor(viewer, sceneById(state, sceneId)) });
-        if (effects.tokens || effects.nevoa || effects.paredes) diffTokens(connection, state, effects.movimentos);
+        if (effects.regioes && effects.regioes === sceneId) sendEvent(connection, 'regioes', { cena: sceneId, regioes: regioesFor(viewer, sceneById(state, sceneId)) });
+        if (effects.tokens || effects.nevoa || effects.paredes) diffTokens(connection, state, effects.movimentos, effects.saltos);
         else if (effects.net || effects.combate) enviarNet(connection, state);
       }
       if (effects.cenas && isGm(viewer)) sendEvent(connection, 'cenas', { cenas: scenesList(state, campaignId), cenaAtiva: state.cenaAtiva });
       if (effects.combate || ((effects.tokens || effects.nevoa || effects.paredes || full) && state.combate)) sendEvent(connection, 'combate', combatFor(viewer, state, campaignId));
       if (effects.registro && canSeeEntry(viewer, effects.registro)) sendEvent(connection, 'registro', entryFor(viewer, effects.registro));
+      // Vários de uma vez (os avisos das regiões num passo).
+      for (const entrada of effects.registros || []) if (canSeeEntry(viewer, entrada)) sendEvent(connection, 'registro', entryFor(viewer, entrada));
       // Um cartão que mudou (o ataque resolvido, o desfeito): troca no lugar; quem não tinha, recebe agora.
       if (effects.registroTroca && canSeeEntry(viewer, effects.registroTroca)) sendEvent(connection, 'registro.troca', entryFor(viewer, effects.registroTroca));
       if (effects.registroLimpo) sendEvent(connection, 'registro.limpo', {});
@@ -924,6 +937,62 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       return { scene, desenho };
     }
     throw fail(404, 'Desenho não encontrado.');
+  }
+  // Uma forma de região: o retângulo (o canto de cima e o tamanho), o círculo (o meio e o raio) ou o polígono (os pontos,
+  // de 3 a 200); buraco tira o pedaço dela da região. Em px da cena.
+  function cleanFormaDaRegiao(input) {
+    const forma = input && typeof input === 'object' ? input : {};
+    const buraco = forma.buraco ? { buraco: true } : {};
+    const coord = valor => Math.round(real(valor, -20000, 40000, 0));
+    if (forma.tipo === 'retangulo') return { tipo: 'retangulo', x: coord(forma.x), y: coord(forma.y), w: Math.round(real(forma.w, 1, 40000, 100)), h: Math.round(real(forma.h, 1, 40000, 100)), ...buraco };
+    if (forma.tipo === 'circulo') return { tipo: 'circulo', x: coord(forma.x), y: coord(forma.y), raio: Math.round(real(forma.raio, 1, 40000, 100)), ...buraco };
+    if (forma.tipo === 'poligono') {
+      const pontos = (Array.isArray(forma.pontos) ? forma.pontos : []).slice(0, MAX_PONTOS_DA_REGIAO)
+        .filter(ponto => Array.isArray(ponto) && Number.isFinite(Number(ponto[0])) && Number.isFinite(Number(ponto[1]))).map(([x, y]) => [coord(x), coord(y)]);
+      return pontos.length >= 3 ? { tipo: 'poligono', pontos, ...buraco } : null;
+    }
+    return null;
+  }
+  // Uma região conferida (M27): as formas, o nome, se os jogadores a veem, o terreno (× 1 a × 4), o teleporte (o id da
+  // região de destino, nesta cena) e o aviso (o texto, para todos ou só o mestre, ao entrar ou ao sair). atual: o que já era.
+  function cleanRegiao(input = {}, atual = {}) {
+    const formas = input.formas !== undefined ? (Array.isArray(input.formas) ? input.formas : []).slice(0, MAX_FORMAS).map(cleanFormaDaRegiao).filter(Boolean) : atual.formas || [];
+    if (!formas.some(forma => !forma.buraco)) throw fail(400, 'A região precisa de uma forma: o retângulo, o círculo ou o polígono.');
+    const aviso = input.aviso !== undefined ? input.aviso : atual.aviso;
+    const texto = aviso && typeof aviso === 'object' ? block(aviso.texto, 300).trim() : '';
+    const teleporte = input.teleporte !== undefined ? input.teleporte : atual.teleporte;
+    return {
+      nome: line(input.nome ?? atual.nome, 60), formas, visivel: Boolean(input.visivel ?? atual.visivel), terreno: RG.terrenoDe(input.terreno ?? atual.terreno ?? 1),
+      teleporte: teleporte ? line(teleporte, 40) : null,
+      aviso: texto ? { texto, quem: aviso.quem === 'mestre' ? 'mestre' : 'todos', quando: aviso.quando === 'sair' ? 'sair' : 'entrar' } : null
+    };
+  }
+  // O destino do teleporte é outra região desta cena.
+  function conferirTeleporte(scene, regiao) {
+    if (regiao.teleporte && (regiao.teleporte === regiao.id || !(scene.regioes || []).some(outra => outra.id === regiao.teleporte))) throw fail(400, 'O destino do teleporte é outra região desta cena.');
+  }
+  function regiaoArg(state, id) {
+    for (const scene of state.cenas) {
+      const regiao = (scene.regioes || []).find(item => item.id === String(id || ''));
+      if (regiao) return { scene, regiao };
+    }
+    throw fail(404, 'Região não encontrada.');
+  }
+  const formaMovida = (forma, dx, dy) => (forma.tipo === 'poligono' ? { ...forma, pontos: forma.pontos.map(([x, y]) => [x + dx, y + dy]) } : { ...forma, x: forma.x + dx, y: forma.y + dy });
+  // Regiões com ids novos (a cena copiada, a importada): o teleporte vai para o novo id do destino. ref: o id de antes.
+  function regioesNovas(lista, conferir = item => item) {
+    const ids = new Map();
+    const novas = [];
+    for (const item of Array.isArray(lista) ? lista.slice(0, MAX_REGIOES) : []) {
+      if (!item || typeof item !== 'object') continue;
+      try {
+        const regiao = { ...conferir(item), id: newId() };
+        ids.set(String(item.ref ?? item.id ?? ''), regiao.id);
+        novas.push(regiao);
+      } catch (error) { if (!error.status) throw error; }
+    }
+    for (const regiao of novas) regiao.teleporte = (regiao.teleporte && ids.get(String(regiao.teleporte))) || null;
+    return novas;
   }
   // Um desenho conferido: a forma, o lugar (dentro do mapa e da margem) e as medidas em px da cena. atual: o que já era.
   function cleanDesenho(viewer, scene, input = {}, atual = {}) {
@@ -1515,6 +1584,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     fora.diario = (original.notas || []).filter(nota => nota.diario).length;
     copia.notas = novos(original.notas).map(nota => ({ ...nota, diario: null }));
     copia.desenhos = novos((original.desenhos || []).filter(desenho => !desenho.autor));
+    copia.regioes = regioesNovas(original.regioes);
     copia.itens = (Array.isArray(original.itens) ? original.itens : [])
       .map(monte => ({ ...monte, id: newId(), itens: (monte.itens || []).filter(item => !item.de).map(item => ({ ...item, id: newId() })) }))
       .filter(monte => monte.tipo === 'recipiente' || monte.itens.length || monte.eb);
@@ -1563,6 +1633,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       // As notas do mapa. Trocar a cena troca as que vieram do Foundry: as que o mestre fez aqui ficam, e os desenhos também.
       scene.notas = [...((anterior && anterior.notas) || []).filter(nota => !nota.importada), ...(Array.isArray(input.notas) ? input.notas : []).filter(nota => nota && typeof nota === 'object').map(nota => ({ ...cleanNota(campaignId, nota), importada: true }))].slice(0, MAX_NOTES);
       if (anterior && anterior.desenhos) scene.desenhos = anterior.desenhos;
+      // As regiões (M27): as do Foundry trocam; as que o mestre fez aqui ficam.
+      scene.regioes = [...((anterior && anterior.regioes) || []).filter(regiao => !regiao.importada), ...regioesNovas(input.regioes, item => ({ ...cleanRegiao(item), importada: true }))];
       if (anterior && anterior.itens) scene.itens = anterior.itens;
       // A cena trocada fica na pasta em que o mestre a pôs.
       if (anterior && anterior.pasta) scene.pasta = anterior.pasta;
@@ -1684,25 +1756,45 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       // mestre passa por tudo, como no Foundry).
       const pontos = C.montar(origem, C.limparParadas(body.caminho).map(parada => naCena(scene, parada.x, parada.y)), destino);
       if (!isGm(viewer) && V.trechoBloqueado(scene.paredes || [], pontos) >= 0) throw fail(409, 'Uma parede bloqueia o caminho.');
-      const movimentos = { [token.id]: pontos };
-      token.x = destino.x;
-      token.y = destino.y;
-      for (const ocupante of ocupantesDe(scene, token)) { Object.assign(ocupante, destino); movimentos[ocupante.id] = pontos; }
+      // As regiões (M27): quem entra numa de teleporte aparece na de destino (o resto do caminho fica), como no Foundry 14;
+      // o terreno difícil pesa nos metros andados; o aviso vai ao chat.
+      const regioes = scene.regioes || [];
+      const eventos = RG.eventos(regioes, pontos, scene.grade.tamanho);
+      const destinoDe = id => { const regiao = regioes.find(item => item.id === id); const alvo = regiao && regiao.teleporte && regioes.find(item => item.id === regiao.teleporte && item !== regiao); return alvo ? RG.lugarNaRegiao(alvo, scene.grade) : null; };
+      const salto = eventos.find(evento => evento.tipo === 'entrar' && destinoDe(evento.regiao));
+      const andados = salto ? [...pontos.slice(0, salto.trecho + 1), salto.ponto] : pontos;
+      const chegou = salto ? naCena(scene, destinoDe(salto.regiao).x, destinoDe(salto.regiao).y) : destino;
+      const movimentos = { [token.id]: andados };
+      const saltos = salto ? [token.id] : null;
+      token.x = chegou.x;
+      token.y = chegou.y;
+      for (const ocupante of ocupantesDe(scene, token)) { Object.assign(ocupante, chegou); movimentos[ocupante.id] = andados; if (saltos) saltos.push(ocupante.id); }
       // Quem agarra arrasta o agarrado no mesmo passo; se a parede fecha o caminho dele, ele vem atrás, até onde quem agarra
       // estava antes do último trecho.
       const arrastado = token.agarrao && token.agarrao.papel === 'agarrando' && scene.tokens.find(item => item.id === token.agarrao.outro);
-      if (arrastado) {
+      if (arrastado && salto) {
+        Object.assign(arrastado, chegou);
+        saltos.push(arrastado.id);
+      } else if (arrastado) {
         const dele = { x: arrastado.x, y: arrastado.y };
         const aoLado = pontos.map(ponto => naCena(scene, dele.x + ponto.x - origem.x, dele.y + ponto.y - origem.y));
         const caminho = V.trechoBloqueado(scene.paredes || [], aoLado) < 0 ? aoLado : C.montar(dele, pontos.slice(0, -1), pontos[Math.max(0, pontos.length - 2)]);
         Object.assign(arrastado, caminho[caminho.length - 1]);
         movimentos[arrastado.id] = caminho;
       }
-      // Os metros andados no combate (a Voadora pede 4 m neste turno).
-      combatFlow.registrarPasso(state, scene.id, token, pontos.slice(1).reduce((soma, ponto, i) => soma + combatFlow.ajuda.distancia(scene, pontos[i], ponto), 0));
+      // Os metros andados no combate (a Voadora pede 4 m neste turno); no terreno difícil, cada metro vale o fator dele.
+      combatFlow.registrarPasso(state, scene.id, token, andados.slice(1).reduce((soma, ponto, i) => soma + RG.custoDoTrecho(regioes, andados[i], ponto, combatFlow.ajuda.distancia(scene, andados[i], ponto), RG.pedacosDe(andados[i], ponto, scene.grade.tamanho)), 0));
+      // Os avisos das regiões, até o teleporte. O do token escondido vai só ao mestre.
+      const registros = [];
+      for (const evento of salto ? eventos.slice(0, eventos.indexOf(salto) + 1) : eventos) {
+        const regiao = regioes.find(item => item.id === evento.regiao);
+        if (!regiao || !regiao.aviso || regiao.aviso.quando !== evento.tipo) continue;
+        const soMestre = regiao.aviso.quem === 'mestre' || Boolean(token.escondido);
+        registros.push(addEntry(state, { tipo: 'sistema', autor: { nome: 'Mesa', papel: 'sistema', conta: null, cor: '#a9aeaa' }, texto: `${token.nome}${regiao.nome ? ` · ${regiao.nome}` : ''}: ${regiao.aviso.texto}`, ...(soMestre ? { para: [], paraNome: 'Mestre' } : {}) }));
+      }
       // Na NET: fora do alcance do ponto de acesso, ou com uma parede no meio, cai (desconexão insegura).
       netFlow.conferirAlcance(state, scene, token, campaignId);
-      return { tokens: true, movimentos };
+      return { tokens: true, movimentos, ...(saltos ? { saltos } : {}), ...(registros.length ? { registros } : {}) };
     } },
     // Veículos (M17). Embarcar: { token, veiculo }. O jogador, com o token dele perto (até 2 quadrados da borda); o mestre,
     // de qualquer lugar. Quem está dentro fica no lugar do veículo (o alcance e a visão contam dali) e anda com ele.
@@ -1856,6 +1948,32 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       const meu = desenho => (isGm(viewer) ? !desenho.autor : desenho.autor === viewer.conta);
       scene.desenhos = (scene.desenhos || []).filter(desenho => !(isGm(viewer) && body.todos ? true : meu(desenho)));
       return { desenhos: scene.id };
+    } },
+    // As regiões (M27), só do mestre: põe, muda (mudancas; dx e dy levam as formas junto) e tira. Tirar a de destino
+    // desliga o teleporte que ia para ela.
+    'regiao.criar': { mestre: true, run({ state, body }) {
+      const scene = sceneArg(state, body.cena);
+      if ((scene.regioes || []).length >= MAX_REGIOES) throw fail(400, `Até ${MAX_REGIOES} regiões por cena: apague algumas.`);
+      const regiao = { id: newId(), ...cleanRegiao(body.regiao && typeof body.regiao === 'object' ? body.regiao : {}) };
+      conferirTeleporte(scene, regiao);
+      scene.regioes = [...(scene.regioes || []), regiao];
+      return { regioes: scene.id, resultado: { regiao: regiao.id } };
+    } },
+    'regiao.editar': { mestre: true, run({ state, body }) {
+      const { scene, regiao } = regiaoArg(state, body.regiao);
+      const mudancas = body.mudancas && typeof body.mudancas === 'object' ? body.mudancas : {};
+      const dx = Math.round(real(mudancas.dx, -40000, 40000, 0));
+      const dy = Math.round(real(mudancas.dy, -40000, 40000, 0));
+      const nova = cleanRegiao({ ...mudancas, ...(dx || dy ? { formas: regiao.formas.map(forma => formaMovida(forma, dx, dy)) } : {}) }, regiao);
+      conferirTeleporte(scene, { ...nova, id: regiao.id });
+      Object.assign(regiao, nova);
+      return { regioes: scene.id };
+    } },
+    'regiao.apagar': { mestre: true, run({ state, body }) {
+      const { scene, regiao } = regiaoArg(state, body.regiao);
+      scene.regioes = scene.regioes.filter(item => item !== regiao);
+      for (const outra of scene.regioes) if (outra.teleporte === regiao.id) outra.teleporte = null;
+      return { regioes: scene.id };
     } },
     // Notas no mapa: o mestre põe, muda, move e tira. Cada um recebe só as que vê.
     'nota.criar': { mestre: true, run({ state, body, campaignId }) {

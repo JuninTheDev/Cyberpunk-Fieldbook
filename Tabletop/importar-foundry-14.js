@@ -86,6 +86,99 @@ function notaDoConteiner(ator, itens) {
 // A silhueta padrão do Foundry não é imagem nenhuma: o token fica com as iniciais.
 const imagemPropria = src => { const caminho = caminhoDe(src); return DO_PROGRAMA.test(caminho) ? '' : caminho; };
 
+// ---------------- As regiões ----------------
+// As formas da região do Foundry 14 (shapes) nas da mesa (mesa-regioes.js: o retângulo, o círculo e o polígono), já na
+// coordenada do mapa. O retângulo girado, a elipse, a linha e o cone viram polígono; o anel vira o círculo com o buraco do
+// meio. A emanação, a forma do token e a da grade ficam de fora (null).
+const LADOS_DA_CURVA = 32;
+const giro = (cx, cy, graus) => { const a = (numero(graus) * Math.PI) / 180; const c = Math.cos(a); const s = Math.sin(a); return ([x, y]) => [Math.round(cx + x * c - y * s), Math.round(cy + x * s + y * c)]; };
+function formasDaRegiao(forma, origemX, origemY) {
+  const buraco = forma.hole ? { buraco: true } : {};
+  const x = numero(forma.x) - origemX;
+  const y = numero(forma.y) - origemY;
+  const poligono = pontos => [{ tipo: 'poligono', pontos, ...buraco }];
+  if (forma.type === 'rectangle') {
+    const w = numero(forma.width);
+    const h = numero(forma.height);
+    const canto = [-numero(forma.anchorX) * w, -numero(forma.anchorY) * h];
+    if (!numero(forma.rotation)) return [{ tipo: 'retangulo', x: Math.round(x + canto[0]), y: Math.round(y + canto[1]), w: Math.round(w), h: Math.round(h), ...buraco }];
+    return poligono([[0, 0], [w, 0], [w, h], [0, h]].map(([px, py]) => [px + canto[0], py + canto[1]]).map(giro(x, y, forma.rotation)));
+  }
+  if (forma.type === 'circle') return [{ tipo: 'circulo', x: Math.round(x), y: Math.round(y), raio: Math.round(numero(forma.radius)), ...buraco }];
+  if (forma.type === 'ellipse') {
+    const rx = numero(forma.radiusX);
+    const ry = numero(forma.radiusY);
+    if (rx === ry) return [{ tipo: 'circulo', x: Math.round(x), y: Math.round(y), raio: Math.round(rx), ...buraco }];
+    return poligono(Array.from({ length: LADOS_DA_CURVA }, (_, i) => { const a = (i / LADOS_DA_CURVA) * Math.PI * 2; return [Math.cos(a) * rx, Math.sin(a) * ry]; }).map(giro(x, y, forma.rotation)));
+  }
+  if (forma.type === 'polygon') {
+    const pontos = Array.isArray(forma.points) ? forma.points : [];
+    return poligono(Array.from({ length: Math.floor(pontos.length / 2) }, (_, i) => [Math.round(numero(pontos[i * 2]) - origemX), Math.round(numero(pontos[i * 2 + 1]) - origemY)]));
+  }
+  if (forma.type === 'line') {
+    const meia = numero(forma.width) / 2;
+    return poligono([[0, -meia], [numero(forma.length), -meia], [numero(forma.length), meia], [0, meia]].map(giro(x, y, forma.rotation)));
+  }
+  if (forma.type === 'cone') {
+    const raio = numero(forma.radius);
+    const abre = numero(forma.angle, 90);
+    const arco = Array.from({ length: 17 }, (_, i) => { const a = ((-abre / 2 + (abre * i) / 16) * Math.PI) / 180; return [Math.cos(a) * raio, Math.sin(a) * raio]; });
+    return poligono([[0, 0], ...arco].map(giro(x, y, forma.rotation)));
+  }
+  if (forma.type === 'ring') {
+    const raio = numero(forma.radius);
+    const meio = { x: Math.round(x), y: Math.round(y) };
+    const dentro = Math.round(Math.max(0, raio - numero(forma.innerWidth)));
+    return [{ tipo: 'circulo', ...meio, raio: Math.round(raio + numero(forma.outerWidth)), ...buraco }, ...(dentro && !forma.hole ? [{ tipo: 'circulo', ...meio, raio: dentro, buraco: true }] : [])];
+  }
+  return null;
+}
+// Os comportamentos que a mesa não tem, pelo nome (o aviso da importação).
+const COMPORTAMENTOS_DE_FORA = {
+  adjustDarknessLevel: 'a escuridão', applyActiveEffect: 'o efeito', changeLevel: 'a troca de nível', defineSurface: 'a superfície',
+  executeMacro: 'a macro', executeScript: 'o script', suppressWeather: 'o clima', toggleBehavior: 'ligar e desligar'
+};
+// O aviso do texto que sobe: ao entrar (tokenAnimateIn, e os do Foundry 13) ou ao sair; para o mestre (a visibilidade 0) ou
+// para todos. Os da vez e da rodada a mesa não tem.
+const ENTRAR = ['tokenAnimateIn', 'tokenMoveIn', 'tokenEnter'];
+const SAIR = ['tokenAnimateOut', 'tokenMoveOut', 'tokenExit'];
+// Da região do Foundry 14 para a da mesa: ref (o id dela), o nome, as formas, se os jogadores a veem (sempre visível), o
+// terreno (o custo de andar), o teleporte (o ref do destino nesta cena) e o aviso. naCena: os ids das regiões que vieram
+// para esta cena (o teleporte para outra fica de fora). fora: conta o que não veio.
+function converterRegiao(regiao, { origemX, origemY, cenaId, naCena, fora }) {
+  const formas = [];
+  for (const forma of Array.isArray(regiao.shapes) ? regiao.shapes : []) {
+    const convertidas = forma && formasDaRegiao(forma, origemX, origemY);
+    if (convertidas) formas.push(...convertidas); else fora.formas += 1;
+  }
+  if (!formas.some(forma => !forma.buraco)) { fora.vazias += 1; return null; }
+  const saida = { ref: regiao._id, nome: regiao.name || '', formas, visivel: numero(regiao.visibility) === 2, terreno: 1, teleporte: null, aviso: null };
+  if (regiao.restriction && regiao.restriction.enabled) fora.bloqueio += 1;
+  for (const comportamento of Array.isArray(regiao.behaviors) ? regiao.behaviors : []) {
+    if (!comportamento || typeof comportamento !== 'object' || comportamento.disabled) continue;
+    const sistema = comportamento.system || {};
+    if (comportamento.type === 'modifyMovementCost') {
+      const custos = sistema.difficulties || {};
+      const andar = custos.walk ?? Math.max(...Object.values(custos).map(valor => numero(valor, 1)), 1);
+      saida.terreno = Math.max(saida.terreno, numero(andar, 1));
+    } else if (comportamento.type === 'teleportToken') {
+      const destinos = (Array.isArray(sistema.destinations) ? sistema.destinations : []).map(String);
+      const aqui = destinos.map(uuid => ({ uuid, cena: (/Scene.([^.]+)/.exec(uuid) || [])[1], regiao: (/Region.([^.]+)$/.exec(uuid) || [])[1] }))
+        .find(destino => destino.regiao && (!destino.cena || destino.cena === cenaId) && naCena.has(destino.regiao) && destino.regiao !== regiao._id);
+      if (aqui && !saida.teleporte) saida.teleporte = aqui.regiao; else fora.teleporte += 1;
+    } else if (comportamento.type === 'displayScrollingText' || comportamento.type === 'pauseGame') {
+      const eventos = Array.isArray(sistema.events) ? sistema.events : [];
+      const quando = comportamento.type === 'pauseGame' || eventos.some(nome => ENTRAR.includes(nome)) ? 'entrar' : eventos.some(nome => SAIR.includes(nome)) ? 'sair' : null;
+      const texto = comportamento.type === 'pauseGame' ? 'entrou (no Foundry, o jogo pausava aqui).' : String(sistema.text || '').trim();
+      if (!quando || !texto || saida.aviso) { fora.avisos += 1; continue; }
+      saida.aviso = { texto, quando, quem: comportamento.type === 'pauseGame' || numero(sistema.visibility) === 0 ? 'mestre' : 'todos' };
+    } else {
+      fora.comportamentos.add(COMPORTAMENTOS_DE_FORA[comportamento.type] || `"${comportamento.type}"`);
+    }
+  }
+  return saida;
+}
+
 // ---------------- As cenas ----------------
 // Da cena do Foundry 14 para a da mesa: uma por nível. embutidos: os documentos de dentro da cena (niveis, tokens, tiles,
 // paredes, luzes, notas, desenhos, sons, regioes, e deltas: do id do token para { delta, efeitos }). contexto:
@@ -231,7 +324,17 @@ function converterNivel(cena, e, { mundo, atores = new Map(), diario = new Map()
   const riscos = e.desenhos.filter(daqui);
   const notas = [...e.notas.filter(daqui).map(nota => notaDoMapa(nota, { origemX, origemY, diario, mundo, usar })), ...riscos.map(desenho => notaDoDesenho(desenho, { origemX, origemY })).filter(Boolean)];
   contar(riscos.filter(desenho => !String(desenho.text || '').trim()).length, '1 desenho sem texto ficou de fora', '# desenhos sem texto ficaram de fora');
-  contar(e.regioes.length, '1 região ficou de fora (a mesa não tem)', '# regiões ficaram de fora (a mesa não tem)');
+  // As regiões (M27): as deste nível, com o que a mesa tem (o terreno, o teleporte nesta cena, o aviso).
+  const daqueles = e.regioes.filter(daqui);
+  const fora = { formas: 0, vazias: 0, bloqueio: 0, teleporte: 0, avisos: 0, comportamentos: new Set() };
+  const naCena = new Set(daqueles.map(regiao => regiao._id));
+  const regioes = daqueles.map(regiao => converterRegiao(regiao, { origemX, origemY, cenaId: cena._id, naCena, fora })).filter(Boolean);
+  contar(fora.formas, '1 forma de região ficou de fora (a emanação, a do token ou a da grade)', '# formas de região ficaram de fora (a emanação, a do token ou a da grade)');
+  contar(fora.vazias, '1 região sem forma que a mesa tenha ficou de fora', '# regiões sem forma que a mesa tenha ficaram de fora');
+  contar(fora.bloqueio, '1 região que barra o movimento não barra (a mesa usa as paredes)', '# regiões que barram o movimento não barram (a mesa usa as paredes)');
+  contar(fora.teleporte, '1 teleporte para outra cena (ou outro nível) ficou de fora', '# teleportes para outra cena (ou outro nível) ficaram de fora');
+  contar(fora.avisos, '1 texto de região ficou de fora (o da vez e o da rodada, ou o segundo da mesma região)', '# textos de região ficaram de fora (o da vez e o da rodada, ou o segundo da mesma região)');
+  if (fora.comportamentos.size) avisos.push(`nas regiões, ficou de fora: ${[...fora.comportamentos].join(', ')}`);
   // Os sons do lugar, o ligado de maior alcance primeiro (playlistDosLugares).
   const sons = e.sons.filter(daqui).filter(som => imagemPropria(som.path)).sort((a, b) => Number(Boolean(a.hidden)) - Number(Boolean(b.hidden)) || numero(b.radius) - numero(a.radius))
     .map(som => ({ nome: som.name || '', midia: caminhoDe(som.path), volume: nivelDoFoundry(som.volume ?? 0.5), desligado: Boolean(som.hidden) }));
@@ -248,7 +351,7 @@ function converterNivel(cena, e, { mundo, atores = new Map(), diario = new Map()
       // A visão liga como no Foundry, se ela muda alguma coisa (paredes ou escuro). explorado: a névoa do Foundry (o que o
       // token já viu continua na penumbra).
       nevoa: false, visao: Boolean(cena.tokenVision) && (paredes.length > 0 || !luz.global), explorado: numero(cena.fog && cena.fog.mode, 1) !== 0,
-      luz, tokens, tiles, paredes, luzes, pontosNet, notas, origem: { mundo, id: varios && nivel !== inicial ? `${cena._id}.${nivel._id}` : cena._id },
+      luz, tokens, tiles, paredes, luzes, pontosNet, notas, regioes, origem: { mundo, id: varios && nivel !== inicial ? `${cena._id}.${nivel._id}` : cena._id },
       musica: cena.playlist ? { playlist: cena.playlist, faixa: cena.playlistSound || null } : null
     }
   };

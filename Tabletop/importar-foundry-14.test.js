@@ -105,6 +105,58 @@ test('a cena com mais de um nível vira uma por nível, cada coisa no seu', () =
   assert.equal(converterCena14(cena(), { niveis: [nivel(), nivel({ _id: 'n3', background: {} })], paredes: [] }, { mundo: 'mundo' }).length, 1, 'o nível sem nada não vira cena');
 });
 
+test('as regiões: as formas na coordenada do mapa, o terreno, o teleporte nesta cena, o aviso e o que fica de fora', () => {
+  const r = (id, extra) => ({ _id: id, name: id.toUpperCase(), shapes: [{ type: 'rectangle', x: X, y: Y, width: 100, height: 100 }], behaviors: [], ...extra });
+  const regioes = [
+    r('a', { visibility: 2, behaviors: [
+      { type: 'modifyMovementCost', system: { difficulties: { walk: 3, fly: 4 } } },
+      { type: 'teleportToken', system: { destinations: ['Scene.cena1.Region.b'] } },
+      { type: 'displayScrollingText', system: { events: ['tokenAnimateIn'], text: '  Água até o joelho.  ', visibility: 2 } },
+      { type: 'displayScrollingText', system: { events: ['tokenAnimateOut'], text: 'O segundo.' } },
+      { type: 'adjustDarknessLevel', system: {} },
+      { type: 'executeMacro', system: {} },
+      { type: 'pauseGame', disabled: true, system: {} }
+    ] }),
+    r('b', { visibility: 0, shapes: [
+      { type: 'circle', x: X + 500, y: Y + 500, radius: 100 },
+      { type: 'circle', x: X + 500, y: Y + 500, radius: 20, hole: true },
+      { type: 'ellipse', x: X, y: Y, radiusX: 50, radiusY: 50 },
+      { type: 'emanation', radius: 10 }
+    ], behaviors: [{ type: 'teleportToken', system: { destinations: ['Scene.outra.Region.a'] } }, { type: 'displayScrollingText', system: { events: ['tokenAnimateOut'], text: 'Saiu.', visibility: 0 } }] }),
+    r('c', { shapes: [{ type: 'polygon', points: [X, Y, X + 100, Y, X + 100, Y + 50] }, { type: 'rectangle', x: X + 100, y: Y, width: 100, height: 50, rotation: 90 }], restriction: { enabled: true },
+      behaviors: [{ type: 'teleportToken', system: { destinations: ['.Region.zz'] } }, { type: 'pauseGame', system: {} }, { type: 'modifyMovementCost', system: { difficulties: { swim: 2, walk: null } } }, { type: 'displayScrollingText', system: { events: ['tokenTurnStart'], text: 'Na vez.' } }] }),
+    r('d', { shapes: [{ type: 'ellipse', x: X, y: Y, radiusX: 100, radiusY: 50 }, { type: 'line', x: X, y: Y, length: 200, width: 20 }, { type: 'cone', x: X, y: Y, radius: 100, angle: 90 }, { type: 'ring', x: X, y: Y, radius: 50, innerWidth: 10, outerWidth: 10 }], behaviors: [{ type: 'displayScrollingText', system: { events: ['tokenTurnEnd'], text: 'Fim da vez.' } }] }),
+    r('e', { shapes: [{ type: 'token' }] }),
+    r('f', { levels: ['outro'] })
+  ];
+  const { cena: c, avisos } = converterUma(cena(), { regioes });
+  const porRef = Object.fromEntries(c.regioes.map(regiao => [regiao.ref, regiao]));
+  assert.deepEqual(Object.keys(porRef), ['a', 'b', 'c', 'd'], 'a sem forma e a de outro nível ficam de fora');
+  assert.deepEqual(porRef.a, { ref: 'a', nome: 'A', formas: [{ tipo: 'retangulo', x: 0, y: 0, w: 100, h: 100 }], visivel: true, terreno: 3, teleporte: 'b', aviso: { texto: 'Água até o joelho.', quando: 'entrar', quem: 'todos' } });
+  assert.deepEqual(porRef.b.formas, [{ tipo: 'circulo', x: 500, y: 500, raio: 100 }, { tipo: 'circulo', x: 500, y: 500, raio: 20, buraco: true }, { tipo: 'circulo', x: 0, y: 0, raio: 50 }]);
+  assert.deepEqual([porRef.b.visivel, porRef.b.teleporte, porRef.b.aviso], [false, null, { texto: 'Saiu.', quando: 'sair', quem: 'mestre' }], 'o teleporte para outra cena não vem (nem para a região de mesmo id de lá)');
+  assert.deepEqual([porRef.c.teleporte, porRef.d.aviso], [null, null], 'o destino que não veio; o texto só da vez');
+  assert.deepEqual(porRef.c.formas[0], { tipo: 'poligono', pontos: [[0, 0], [100, 0], [100, 50]] });
+  assert.deepEqual(porRef.c.formas[1], { tipo: 'poligono', pontos: [[100, 0], [100, 100], [50, 100], [50, 0]] }, 'o retângulo girado em volta da âncora');
+  assert.deepEqual([porRef.c.terreno, porRef.c.aviso], [2, { texto: 'entrou (no Foundry, o jogo pausava aqui).', quando: 'entrar', quem: 'mestre' }], 'sem o andar, o maior custo; a pausa vira o aviso do mestre');
+  const [elipse, linha, cone, anel, buraco] = porRef.d.formas;
+  assert.equal(elipse.pontos.length, 32);
+  assert.deepEqual(elipse.pontos[0], [100, 0]);
+  assert.deepEqual(elipse.pontos[8], [0, 50]);
+  assert.deepEqual(linha.pontos, [[0, -10], [200, -10], [200, 10], [0, 10]]);
+  assert.deepEqual([cone.pontos.length, cone.pontos[0], cone.pontos[1], cone.pontos[9]], [18, [0, 0], [71, -71], [100, 0]]);
+  assert.deepEqual([anel, buraco], [{ tipo: 'circulo', x: 0, y: 0, raio: 60 }, { tipo: 'circulo', x: 0, y: 0, raio: 40, buraco: true }]);
+  assert.deepEqual(avisos, [
+    '2 formas de região ficaram de fora (a emanação, a do token ou a da grade)',
+    '1 região sem forma que a mesa tenha ficou de fora',
+    '1 região que barra o movimento não barra (a mesa usa as paredes)',
+    '2 teleportes para outra cena (ou outro nível) ficaram de fora',
+    '3 textos de região ficaram de fora (o da vez e o da rodada, ou o segundo da mesma região)',
+    'nas regiões, ficou de fora: a escuridão, a macro'
+  ]);
+  assert.deepEqual(converterUma(cena(), {}).cena.regioes, [], 'sem regiões');
+});
+
 // Os atores do mundo inventado: um personagem da wiki, um sem ficha, um capanga com armadura pesada, um netrunner, um Black
 // ICE, um carro e uma loja.
 const atributos = valores => Object.fromEntries(Object.entries(valores).map(([id, valor]) => [id, { valor }]));
@@ -299,6 +351,8 @@ async function mundoInventado(t) {
       ['!scenes.tiles!cena1.i2', { _id: 'i2', x: X, y: Y, width: 300, height: 300, elevation: 10, sort: 9, texture: { src: 'tiles/caixa.png', anchorX: 0.5, anchorY: 0.5 } }],
       ['!scenes.sounds!cena1.s1', { _id: 's1', x: X, y: Y, path: 'sons/chuva.ogg', radius: 10, volume: 0.5 }],
       ['!scenes.notes!cena1.o1', { _id: 'o1', x: X + 50, y: Y + 50, entryId: 'j1', pageId: 'p1' }],
+      ['!scenes.regions!cena1.r1', { _id: 'r1', name: 'Lama', visibility: 2, shapes: [{ type: 'rectangle', x: X, y: Y, width: 200, height: 100 }], behaviors: ['b1'] }],
+      ['!scenes.regions.behaviors!cena1.r1.b1', { _id: 'b1', type: 'modifyMovementCost', system: { difficulties: { walk: 2 } } }],
       ['!scenes.tokens!cena1.t1', { _id: 't1', name: 'Jax', actorId: 'pj1', actorLink: true, x: X, y: Y, width: 1, height: 1 }],
       ['!scenes.tokens!cena1.t2', { _id: 't2', name: 'Bruto', actorId: 'cap1', actorLink: false, x: X + 100, y: Y, width: 1, height: 1 }],
       ['!scenes.tokens.delta!cena1.t2.d2', { _id: 'd2', system: { hp: { value: 0 } } }],
@@ -340,6 +394,7 @@ test('o mundo inteiro, da pasta Data para a mesa: rodar de novo não duplica nem
   const { cena: naMesa, meusNpcs, audio } = await ver();
   assert.equal((await m.pedir(naMesa.imagem)).status, 200, 'o mapa com colchetes e acento no nome subiu');
   assert.deepEqual([naMesa.paredes.length, naMesa.paredes[0].porta, naMesa.luzes.length, naMesa.tiles.length, naMesa.notas.length], [1, 1, 1, 2, 1]);
+  assert.deepEqual(naMesa.regioes.map(regiao => [regiao.nome, regiao.terreno, regiao.visivel, regiao.formas]), [['Lama', 2, true, [{ tipo: 'retangulo', x: 0, y: 0, w: 200, h: 100 }]]], 'a região, com o comportamento que estava em outra chave');
   assert.deepEqual(naMesa.tiles.map(tile => tile.acima), [undefined, true], 'o tile acima dos tokens');
   const [jax, bruto, bau] = naMesa.tokens;
   assert.deepEqual([jax.tipo, jax.personagem], ['pj', ana.personagem.id], 'o token do ator ligado é o personagem da wiki');

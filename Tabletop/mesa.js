@@ -75,6 +75,8 @@
     saindo: [],
     // Quantos passos meus de cada token o servidor ainda não respondeu.
     passosNoAr: new Map(),
+    // As regiões (M27): a forma da nova, a escolhida, a que está sendo desenhada, o polígono pela metade e o arrasto.
+    regiao: { forma: 'retangulo' }, regiaoSel: null, regiaoPrevia: null, poligono: null, regiaoMovida: null,
     visao: null, paredeTipo: 'parede', paredeSel: null, tileSel: null, tilePrevia: null, cartaoMaisAberto: false, luzSel: null, luzPrevia: null,
     // A ficha de jogo: as fichas que o mestre abriu na aba Fichas, a munição escolhida para recarregar cada arma e a
     // ficha que mudou enquanto alguém digitava nela (redesenha quando o campo perde o foco).
@@ -194,6 +196,7 @@
     // Um tile, uma luz ou uma nota que mudou não recarrega a cena: o arrasto, a vista e os tokens de cada um continuam. A
     // prévia de quem mexeu sai quando o novo chega (sem pulo).
     on('tiles', data => { if (S.cena && data.cena === S.cena.id) { S.cena.tiles = data.tiles; S.tilePrevia = null; tocarSoDaCena(); renderTileOpcoes(); renderCenaPainel(); redesenhar(); } });
+    on('regioes', data => { if (S.cena && data.cena === S.cena.id) { S.cena.regioes = data.regioes; S.regiaoMovida = null; renderRegioesOpcoes(); redesenhar(); } });
     on('luzes', data => { if (S.cena && data.cena === S.cena.id) { S.cena.luzes = data.luzes; S.luzPrevia = null; renderLuzOpcoes(); renderCenaPainel(); redesenhar(); } });
     // As notas que um token do jogador vê aparecem e somem enquanto ele anda; o mestre pode abrir uma na tela de todos.
     on('notas', data => { if (S.cena && data.cena === S.cena.id) { S.cena.notas = data.notas; S.notaPrevia = null; renderNotaOpcoes(); atualizarNotaAberta(); redesenhar(); } });
@@ -279,8 +282,14 @@
     renderDefesas();
   }
   // caminho: por onde ele andou agora (o pedaço que dá para ver daqui).
-  function guardarToken({ caminho, ...data }) {
+  // saltou: o teleporte de uma região o levou (aparece lá, sem andar até lá).
+  function guardarToken({ caminho, saltou, ...data }) {
     const atual = S.tokens.get(data.id);
+    if (saltou) {
+      S.tokens.set(data.id, { ...data, vx: data.x, vy: data.y, sx: data.x, sy: data.y, anda: null, surgiu: performance.now() });
+      redesenhar();
+      return;
+    }
     // sx, sy: onde o servidor diz que o token está (a visão conta daí, não do lugar que o arrasto ainda não confirmou).
     const token = { ...data, vx: atual ? atual.vx : data.x, vy: atual ? atual.vy : data.y, sx: data.x, sy: data.y, anda: atual ? atual.anda : null, surgiu: atual ? atual.surgiu : performance.now() };
     // Um passo meu ainda vai a caminho do servidor: este evento é do passo anterior e não puxa o token de volta.
@@ -755,6 +764,21 @@
   // livre. Todos na cena veem (o escondido do mestre, só ele); quem fez muda e apaga. A área escolhida mostra quem está
   // dentro (o centro do token). As contas são as do mesa-areas.js.
   const MA = window.MesaAreas;
+  // ---------------- As regiões (M27) ----------------
+  const RG = window.MesaRegioes;
+  const regioesDaCena = () => (S.cena && S.cena.regioes) || [];
+  const regiaoEscolhida = () => regioesDaCena().find(regiao => regiao.id === S.regiaoSel) || null;
+  // A região como aparece agora: com o arrasto do mestre.
+  function regiaoVista(regiao) {
+    const movida = S.regiaoMovida && S.regiaoMovida.id === regiao.id ? S.regiaoMovida : null;
+    if (!movida) return regiao;
+    return { ...regiao, formas: regiao.formas.map(forma => (forma.tipo === 'poligono' ? { ...forma, pontos: forma.pontos.map(([x, y]) => [x + movida.dx, y + movida.dy]) } : { ...forma, x: forma.x + movida.dx, y: forma.y + movida.dy })) };
+  }
+  const regiaoEm = ponto => [...regioesDaCena()].reverse().find(regiao => RG.contem(regiao, ponto)) || null;
+  function novaFormaDeRegiao(forma, a, b) {
+    if (forma === 'circulo') return { tipo: 'circulo', x: Math.round(a.x), y: Math.round(a.y), raio: Math.round(Math.hypot(b.x - a.x, b.y - a.y)) };
+    return { tipo: 'retangulo', x: Math.round(Math.min(a.x, b.x)), y: Math.round(Math.min(a.y, b.y)), w: Math.round(Math.abs(b.x - a.x)), h: Math.round(Math.abs(b.y - a.y)) };
+  }
   const desenhosDaCena = () => (S.cena && S.cena.desenhos) || [];
   const areaEscolhida = () => desenhosDaCena().find(desenho => desenho.id === S.areaSel) || null;
   const corComAlfa = (hex, alfa) => { const n = parseInt(String(hex).slice(1), 16) || 0; return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alfa})`; };
@@ -818,6 +842,139 @@
     ctx.restore();
     if (destaque && d.tipo !== 'livre') rotulo(MA.descrever(d, grade()), d.x, d.y - 34 * px, px, { borda: d.cor, tamanho: 12 });
   }
+  // As regiões: o mestre vê todas com a ferramenta E; fora dela (e os jogadores), só as visíveis. O terreno difícil tem a
+  // hachura amarela; o teleporte, a cor roxa; a escondida, a borda tracejada.
+  let hachura = null;
+  function tracarRegiao(regiao) {
+    ctx.beginPath();
+    for (const forma of regiao.formas) {
+      if (forma.tipo === 'circulo') { ctx.moveTo(forma.x + forma.raio, forma.y); ctx.arc(forma.x, forma.y, forma.raio, 0, Math.PI * 2); continue; }
+      RG.contorno(forma).forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+    }
+  }
+  function desenharRegioes(px) {
+    const ferramenta = gm() && S.ferramenta === 'regioes';
+    if (!hachura) {
+      const tela = document.createElement('canvas');
+      tela.width = tela.height = 24;
+      const c = tela.getContext('2d');
+      Object.assign(c, { strokeStyle: 'rgba(248, 239, 2, .55)', lineWidth: 3 });
+      c.beginPath();
+      c.moveTo(-6, 30); c.lineTo(30, -6); c.moveTo(-18, 18); c.lineTo(18, -18); c.moveTo(6, 42); c.lineTo(42, 6);
+      c.stroke();
+      hachura = ctx.createPattern(tela, 'repeat');
+    }
+    for (const original of regioesDaCena()) {
+      if (!ferramenta && !original.visivel) continue;
+      const regiao = regiaoVista(original);
+      const escolhida = ferramenta && regiao.id === S.regiaoSel;
+      const dificil = (regiao.terreno || 1) > 1;
+      const cor = regiao.teleporte ? '#b48cff' : dificil ? '#f8ef02' : '#00ffd2';
+      const regra = regiao.formas.some(forma => forma.buraco) ? 'evenodd' : 'nonzero';
+      ctx.save();
+      tracarRegiao(regiao);
+      ctx.fillStyle = corComAlfa(cor, escolhida ? 0.2 : 0.08);
+      ctx.fill(regra);
+      if (dificil && hachura) { ctx.fillStyle = hachura; ctx.fill(regra); }
+      if (!regiao.visivel) ctx.setLineDash([8 * px, 6 * px]);
+      ctx.strokeStyle = cor;
+      ctx.lineWidth = (escolhida ? 3 : 1.5) * px;
+      ctx.stroke();
+      ctx.restore();
+      const c = ferramenta && RG.caixa(regiao);
+      if (c) rotulo(regiao.nome || 'Região', (c.x0 + c.x1) / 2, c.y0 + 6 * px, px, { tamanho: 11, borda: cor });
+    }
+    if (!ferramenta) return;
+    // A que está sendo desenhada, e o polígono pela metade (até o mouse).
+    if (S.regiaoPrevia) {
+      ctx.save();
+      tracarRegiao({ formas: [S.regiaoPrevia] });
+      ctx.fillStyle = 'rgba(0, 255, 210, .14)';
+      ctx.fill();
+      Object.assign(ctx, { strokeStyle: '#00ffd2', lineWidth: 2 * px });
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (S.poligono) {
+      const pontos = [...S.poligono, ...(S.mouse ? [S.mouse] : [])];
+      ctx.save();
+      ctx.beginPath();
+      pontos.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      Object.assign(ctx, { strokeStyle: '#00ffd2', lineWidth: 2 * px });
+      ctx.stroke();
+      for (const [i, p] of S.poligono.entries()) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, (i ? 4 : 7) * px, 0, Math.PI * 2);
+        ctx.fillStyle = i ? '#00ffd2' : '#f8ef02';
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+  // O polígono: cada clique põe um canto; o clique no primeiro (ou Enter) fecha e cria a região.
+  function pontoDoPoligono(ponto) {
+    const primeiro = S.poligono && S.poligono[0];
+    if (primeiro && S.poligono.length >= 3 && Math.hypot(ponto.x - primeiro.x, ponto.y - primeiro.y) * S.vista.escala <= 12) { fecharPoligono(); return; }
+    S.poligono = [...(S.poligono || []), ponto];
+    redesenhar();
+  }
+  function fecharPoligono() {
+    const pontos = S.poligono || [];
+    S.poligono = null;
+    redesenhar();
+    if (pontos.length >= 3) criarRegiao({ tipo: 'poligono', pontos: pontos.map(p => [Math.round(p.x), Math.round(p.y)]) });
+  }
+  function criarRegiao(forma) {
+    op('regiao.criar', { cena: S.cena.id, regiao: { formas: [forma] } }).then(({ resultado }) => { S.regiaoPrevia = null; S.regiaoSel = resultado.regiao; renderRegioesOpcoes(); redesenhar(); })
+      .catch(() => { S.regiaoPrevia = null; redesenhar(); });
+  }
+  // O painel da ferramenta: a forma da nova e, com uma escolhida, o que ela faz.
+  const TERRENOS = [[1, 'Normal'], [2, 'Difícil: cada metro custa 2 (nadar, escalar)'], [3, 'Muito difícil: cada metro custa 3'], [4, 'Cada metro custa 4']];
+  function renderRegioesOpcoes() {
+    for (const botao of $$('[data-regiao-forma]')) botao.classList.toggle('ativo', botao.dataset.regiaoForma === S.regiao.forma);
+    const regiao = regiaoEscolhida();
+    if (!regiao) S.regiaoSel = null;
+    $('#regiao-escolhida').hidden = !regiao;
+    $('#regiao-dica').hidden = Boolean(regiao);
+    if (!regiao) return;
+    const tokens = [...S.tokens.values()].filter(token => RG.contem(regiao, { x: token.vx, y: token.vy })).map(token => token.nome);
+    $('#regiao-resumo').textContent = `${RG.descrever(regiao, regioesDaCena())[0].toUpperCase()}${RG.descrever(regiao, regioesDaCena()).slice(1)}. ${tokens.length ? `Nela: ${tokens.join(', ')}.` : 'Ninguém nela.'}`;
+    if ($('#regioes-opcoes').contains(document.activeElement)) return;
+    $('#regiao-nome').value = regiao.nome || '';
+    $('#regiao-visivel').checked = Boolean(regiao.visivel);
+    const terrenos = TERRENOS.some(([valor]) => valor === regiao.terreno) ? TERRENOS : [...TERRENOS, [regiao.terreno, `Cada metro custa ${String(regiao.terreno).replace('.', ',')}`]];
+    $('#regiao-terreno').innerHTML = terrenos.map(([valor, nome]) => `<option value="${valor}">${esc(nome)}</option>`).join('');
+    $('#regiao-terreno').value = String(regiao.terreno || 1);
+    const outras = regioesDaCena().filter(outra => outra.id !== regiao.id);
+    $('#regiao-teleporte').innerHTML = ['<option value="">Nenhum (sem teleporte)</option>', ...outras.map(outra => `<option value="${esc(outra.id)}">${esc(outra.nome || 'Região sem nome')}</option>`)].join('');
+    $('#regiao-teleporte').value = regiao.teleporte || '';
+    $('#regiao-aviso').value = regiao.aviso ? regiao.aviso.texto : '';
+    $('#regiao-quando').value = regiao.aviso ? regiao.aviso.quando : 'entrar';
+    $('#regiao-quem').value = regiao.aviso ? regiao.aviso.quem : 'todos';
+  }
+  const editarRegiao = mudancas => { const regiao = regiaoEscolhida(); if (regiao) op('regiao.editar', { regiao: regiao.id, mudancas }).catch(() => renderRegioesOpcoes()); };
+  const avisoDoFormulario = () => ({ texto: $('#regiao-aviso').value, quando: $('#regiao-quando').value, quem: $('#regiao-quem').value });
+  $('#regiao-nome').addEventListener('change', event => editarRegiao({ nome: event.target.value }));
+  $('#regiao-visivel').addEventListener('change', event => editarRegiao({ visivel: event.target.checked }));
+  $('#regiao-terreno').addEventListener('change', event => editarRegiao({ terreno: Number(event.target.value) }));
+  $('#regiao-teleporte').addEventListener('change', event => editarRegiao({ teleporte: event.target.value || null }));
+  for (const id of ['#regiao-aviso', '#regiao-quando', '#regiao-quem']) $(id).addEventListener('change', () => editarRegiao({ aviso: avisoDoFormulario() }));
+  function apagarRegiaoEscolhida() {
+    const regiao = regiaoEscolhida();
+    if (!regiao || !confirm(`Apagar a região "${regiao.nome || 'sem nome'}"?`)) return;
+    S.regiaoSel = null;
+    renderRegioesOpcoes();
+    op('regiao.apagar', { regiao: regiao.id }).catch(() => {});
+  }
+  $('#regiao-apagar').addEventListener('click', apagarRegiaoEscolhida);
+  for (const botao of $$('[data-regiao-forma]')) botao.addEventListener('click', () => {
+    S.regiao.forma = botao.dataset.regiaoForma;
+    S.regiaoSel = null;
+    S.poligono = null;
+    renderRegioesOpcoes();
+    redesenhar();
+  });
   function desenharAreas(px) {
     for (const desenho of desenhosDaCena()) if (verTudo() || !desenho.escondido) desenharUmaArea(areaVista(desenho), px, desenho.id === S.areaSel);
     if (S.areaPrevia) desenharUmaArea(S.areaPrevia, px, true);
@@ -1522,6 +1679,7 @@
     ctx.strokeStyle = 'rgba(0, 255, 210, .35)';
     ctx.lineWidth = 2 * px;
     ctx.strokeRect(0, 0, cena.largura, cena.altura);
+    desenharRegioes(px);
     desenharAreas(px);
     if (gm() && S.ferramenta === 'paredes') desenharParedes(px);
     desenharNotas(px);
@@ -1699,7 +1857,9 @@
     const fechado = gm() ? -1 : VIS.trechoBloqueado((S.cena && S.cena.paredes) || [], pontos);
     const move = emMetros() ? token.move : 0;
     const passos = [];
+    const regioes = regioesDaCena();
     let metros = 0;
+    let custo = 0;
     let quadrados = 0;
     for (let i = 1; i < pontos.length; i += 1) {
       const a = pontos[i - 1];
@@ -1708,12 +1868,15 @@
       const n = Math.max(1, trecho.quadrados ?? 12);
       for (let k = 1; k <= n; k += 1) {
         const ponto = t => ({ x: a.x + (b.x - a.x) * t / n, y: a.y + (b.y - a.y) * t / n });
-        passos.push({ a: ponto(k - 1), b: ponto(k), cor: fechado >= 0 && i - 1 >= fechado ? CORES_DO_PASSO.alem : CORES_DO_PASSO[CAM.faixa(metros + trecho.metros * k / n, move)] });
+        // O terreno difícil (as regiões que eu vejo): o passo custa o fator do meio dele.
+        custo += (trecho.metros / n) * RG.fatorEm(regioes, ponto(k - 0.5));
+        passos.push({ a: ponto(k - 1), b: ponto(k), cor: fechado >= 0 && i - 1 >= fechado ? CORES_DO_PASSO.alem : CORES_DO_PASSO[CAM.faixa(custo, move)] });
       }
       metros += trecho.metros;
       quadrados += trecho.quadrados || 0;
     }
     metros = Math.round(metros * 10) / 10;
+    custo = Math.round(custo * 10) / 10;
     const cor = passos.length ? passos[passos.length - 1].cor : CORES_DO_PASSO.livre;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -1755,6 +1918,7 @@
     desenharToken(token, pos.x, pos.y, agora, px);
     const unidade = grade().unidade || 'm';
     let texto = `${grade().tipo === 'nenhuma' ? '' : `${quadrados} ${quadrados === 1 ? 'quadrado' : 'quadrados'} · `}${metros} ${unidade}`;
+    if (custo > metros) texto += ` · custa ${custo} ${unidade} (terreno difícil)`;
     if (move) { const { anda, corre } = CAM.limites(move); texto += `\nMOVE ${move}: anda ${anda} m, corre ${corre} m`; }
     if (fechado >= 0) texto += '\nUma parede no caminho';
     rotulo(texto, pos.x + raioDe(token) + 8 * px, pos.y - 20 * px, px, { alinhar: 'left', cor, borda: cor });
@@ -2011,6 +2175,26 @@
       redesenhar();
       return;
     }
+    // Regiões (M27): clique numa escolhe (arrastar move); no vazio, arrastar põe uma nova. O polígono vai de clique em
+    // clique (arrastar move o mapa).
+    if (S.ferramenta === 'regioes' && gm()) {
+      const ponto = event.shiftKey ? dentro(mundo) : encaixarMeio(mundo);
+      const regiao = !S.poligono && regiaoEm(mundo);
+      if (S.poligono || (!regiao && S.regiao.forma === 'poligono')) {
+        if (S.regiaoSel) { S.regiaoSel = null; renderRegioesOpcoes(); }
+        gesto = { tipo: 'pan-talvez', inicio: tela, vista: { ...S.vista }, alvo: { abrir: () => pontoDoPoligono(ponto) } };
+      } else if (regiao) {
+        S.regiaoSel = regiao.id;
+        renderRegioesOpcoes();
+        gesto = { tipo: 'regiao-mover', inicio: tela, regiao: regiao.id, de: mundo };
+      } else {
+        if (S.regiaoSel) { S.regiaoSel = null; renderRegioesOpcoes(); }
+        gesto = { tipo: 'regiao-nova', inicio: tela, a: ponto };
+        S.regiaoPrevia = novaFormaDeRegiao(S.regiao.forma, ponto, ponto);
+      }
+      redesenhar();
+      return;
+    }
     // Áreas: clique numa escolhe (a sua, arrastar move); arrastar no vazio põe uma nova.
     if (S.ferramenta === 'areas') {
       const tolerancia = 6 / S.vista.escala;
@@ -2092,6 +2276,7 @@
       return;
     }
     if (!gesto) {
+      if (S.poligono) redesenhar();
       const sobre = S.ferramenta === 'mover' && S.cena && tokenEm(mundo);
       // O ponto de acesso sob o mouse mostra o alcance (no Mover e na ferramenta NET).
       const ponto = S.cena && !sobre && (S.ferramenta === 'mover' || S.ferramenta === 'net') ? pontoEm(mundo) : null;
@@ -2148,6 +2333,12 @@
     } else if (gesto.tipo === 'regua') {
       S.minhaRegua.b = event.shiftKey ? dentro(mundo) : encaixar(mundo);
       if (compartilho()) atividade({ regua: [S.minhaRegua.a, S.minhaRegua.b] });
+      redesenhar();
+    } else if (gesto.tipo === 'regiao-nova') {
+      S.regiaoPrevia = novaFormaDeRegiao(S.regiao.forma, gesto.a, event.shiftKey ? mundo : encaixarMeio(mundo, false));
+      redesenhar();
+    } else if (gesto.tipo === 'regiao-mover' && gesto.moveu) {
+      S.regiaoMovida = { id: gesto.regiao, dx: Math.round(mundo.x - gesto.de.x), dy: Math.round(mundo.y - gesto.de.y) };
       redesenhar();
     } else if (gesto.tipo === 'area-nova' && S.areaPrevia) {
       if (gesto.forma === 'livre') {
@@ -2240,6 +2431,15 @@
       const previa = S.pontoPrevia && S.pontoPrevia.id === atual.ponto ? S.pontoPrevia : null;
       if (previa && !cancelar) op('net.ponto.editar', { ponto: previa.id, x: previa.x, y: previa.y }).catch(() => { S.pontoPrevia = null; redesenhar(); });
       else { S.pontoPrevia = null; redesenhar(); }
+    } else if (atual.tipo === 'regiao-nova') {
+      const previa = S.regiaoPrevia;
+      const minimo = 8 / S.vista.escala;
+      if (!previa || cancelar || (previa.tipo === 'circulo' ? previa.raio < minimo : previa.w < minimo || previa.h < minimo)) { S.regiaoPrevia = null; redesenhar(); return; }
+      criarRegiao(previa);
+    } else if (atual.tipo === 'regiao-mover') {
+      const movida = S.regiaoMovida;
+      if (!movida || cancelar || (!movida.dx && !movida.dy)) { S.regiaoMovida = null; redesenhar(); return; }
+      op('regiao.editar', { regiao: movida.id, mudancas: { dx: movida.dx, dy: movida.dy } }).catch(() => { S.regiaoMovida = null; redesenhar(); });
     } else if (atual.tipo === 'area-nova') {
       S.areaArrastando = false;
       const previa = S.areaPrevia;
@@ -2328,6 +2528,10 @@
     if ((tecla === 'w' || tecla === 'W') && gm()) return escolherFerramenta('paredes');
     if ((tecla === 't' || tecla === 'T') && gm()) return escolherFerramenta('tiles');
     if ((tecla === 'l' || tecla === 'L') && gm()) return escolherFerramenta('luzes');
+    if ((tecla === 'e' || tecla === 'E') && gm()) return escolherFerramenta('regioes');
+    // O polígono da região: Enter fecha; Backspace tira o último canto (Esc, abaixo, desiste).
+    if (S.poligono && tecla === 'Enter') { event.preventDefault(); fecharPoligono(); return; }
+    if (S.poligono && tecla === 'Backspace') { event.preventDefault(); S.poligono = S.poligono.length > 1 ? S.poligono.slice(0, -1) : null; redesenhar(); return; }
     if ((tecla === 'j' || tecla === 'J') && gm()) return escolherFerramenta('notas');
     if ((tecla === 'k' || tecla === 'K') && gm()) return escolherFerramenta('net');
     if ((tecla === 'g' || tecla === 'G') && gm()) return escolherFerramenta('itens');
@@ -2344,6 +2548,8 @@
       if (janelas.fecharDaFrente()) return;
       if (S.hudAberto) { S.hudAberto = null; renderHud(); return; }
       if (S.escolhendoAlvo) return escolherAlvoNoMapa(false);
+      if (S.poligono) { S.poligono = null; redesenhar(); return; }
+      if (S.regiaoSel) { S.regiaoSel = null; renderRegioesOpcoes(); redesenhar(); return; }
       if (S.notaSel) { S.notaSel = null; renderNotaOpcoes(); redesenhar(); return; }
       if (S.pontoSel) { S.pontoSel = null; renderPontoOpcoes(); redesenhar(); return; }
       if (S.areaSel) { S.areaSel = null; renderAreasOpcoes(); redesenhar(); return; }
@@ -2355,6 +2561,7 @@
     if (S.ferramenta === 'paredes' && S.paredeSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarParedeEscolhida(); return; }
     if (S.ferramenta === 'tiles' && S.tileSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarTileEscolhido(); return; }
     if (S.ferramenta === 'luzes' && S.luzSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarLuzEscolhida(); return; }
+    if (S.ferramenta === 'regioes' && S.regiaoSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarRegiaoEscolhida(); return; }
     if (S.ferramenta === 'notas' && S.notaSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarNotaEscolhida(); return; }
     if (S.ferramenta === 'net' && S.pontoSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarPontoEscolhido(); return; }
     if (S.ferramenta === 'areas' && S.areaSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarAreaEscolhida(); return; }
@@ -2418,7 +2625,7 @@
   }
   // Construir ▸: as ferramentas de montar o mapa ficam num 2º nível, que abre com o botão (ou já na ferramenta, pela tecla)
   // e fica aberto até fechar. Fechar com uma delas escolhida volta ao Mover.
-  const DO_CONSTRUIR = new Set(['paredes', 'tiles', 'luzes', 'notas', 'net', 'itens']);
+  const DO_CONSTRUIR = new Set(['paredes', 'tiles', 'luzes', 'regioes', 'notas', 'net', 'itens']);
   function construirAberto(aberto) {
     if (!gm()) aberto = false;
     $('#construir').hidden = !aberto;
@@ -2429,7 +2636,7 @@
   }
   $('[data-acao="construir"]').addEventListener('click', () => construirAberto($('#construir').hidden));
   function escolherFerramenta(nome) {
-    if (['nevoa', 'paredes', 'tiles', 'luzes', 'notas', 'net', 'itens'].includes(nome) && !gm()) return;
+    if (['nevoa', 'paredes', 'tiles', 'luzes', 'regioes', 'notas', 'net', 'itens'].includes(nome) && !gm()) return;
     if (DO_CONSTRUIR.has(nome) && $('#construir').hidden) construirAberto(true);
     S.ferramenta = nome;
     for (const botao of $$('[data-ferramenta]')) botao.classList.toggle('ativa', botao.dataset.ferramenta === nome);
@@ -2441,6 +2648,9 @@
     $('#notas-opcoes').hidden = nome !== 'notas';
     $('#net-opcoes').hidden = nome !== 'net';
     $('#areas-opcoes').hidden = nome !== 'areas';
+    $('#regioes-opcoes').hidden = nome !== 'regioes';
+    if (nome !== 'regioes') Object.assign(S, { regiaoSel: null, regiaoPrevia: null, poligono: null, regiaoMovida: null });
+    else renderRegioesOpcoes();
     avisarModulos('ferramenta', nome);
     if (nome !== 'areas' && S.areaSel) S.areaSel = null;
     if (nome === 'areas') renderAreasOpcoes();

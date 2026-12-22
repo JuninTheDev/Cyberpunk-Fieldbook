@@ -400,7 +400,7 @@ async function converterMundo(fonte, mundo, ClassicLevel, opcoes, vinculos) {
     const deltas = [...banco.entries()].filter(([chave]) => chave.startsWith(`!scenes.tokens.delta!${cena._id}.`)).map(([chave, valor]) => [chave.slice('!scenes.tokens.delta!'.length), valor]);
     if (!temNiveis) return [converter(cena, { ...comuns, deltas: new Map(deltas) }, atores, mundo)];
     const porToken = new Map(deltas.map(([chave, delta]) => [chave.split('.')[1], { delta, efeitos: de('tokens.delta.effects', chave) }]));
-    return converterCena14(cena, { ...comuns, niveis: de('levels', cena._id), notas: de('notes', cena._id), desenhos: de('drawings', cena._id), sons: de('sounds', cena._id), regioes: de('regions', cena._id), deltas: porToken },
+    return converterCena14(cena, { ...comuns, niveis: de('levels', cena._id), notas: de('notes', cena._id), desenhos: de('drawings', cena._id), sons: de('sounds', cena._id), regioes: de('regions', cena._id).map(regiao => ({ ...regiao, behaviors: de('regions.behaviors', `${cena._id}.${regiao._id}`) })), deltas: porToken },
       { mundo, atores, diario: documentos, vinculos });
   });
   const ambiente = opcoes['sem-audio'] ? null : playlistDosLugares(convertidas, mundo);

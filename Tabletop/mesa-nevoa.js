@@ -133,7 +133,9 @@ module.exports = function createExplorado({ dirDaMesa, escrever, olhoDe, ambient
       // Parado e com tudo igual em volta: nada de novo (quem andou e voltou ao mesmo lugar viu o caminho).
       if (!andou && registro.chaves.get(token.id) === chave) continue;
       registro.chaves.set(token.id, chave);
-      const pontos = andou ? C.amostras(caminho, scene.grade.tamanho, maximo).slice(1) : [olho];
+      // Quem foi pelo teleporte (o caminho acaba na borda da região) vê também onde chegou.
+      const fim = andou && caminho[caminho.length - 1];
+      const pontos = andou ? [...C.amostras(caminho, scene.grade.tamanho, maximo).slice(1), ...(fim.x !== olho.x || fim.y !== olho.y ? [olho] : [])] : [olho];
       for (const ponto of pontos) mesa.fila.push({ cena: scene.id, conta: token.dono, olho: { ...olho, x: ponto.x, y: ponto.y }, paredes });
     }
     // Um instante de folga: a conta não disputa com a próxima operação de quem está jogando.
