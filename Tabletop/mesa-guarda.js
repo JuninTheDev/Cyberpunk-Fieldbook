@@ -1,5 +1,6 @@
-// Onde a mesa de uma campanha fica gravada: o mesa.json (tudo, menos as cenas e o diário), o diario.json (os textos do
-// mestre, que pesam e mudam pouco) e um arquivo por cena, em cenas/. Um token
+// Onde a mesa de uma campanha fica gravada: o mesa.json (tudo, menos as cenas, o diário e o desfazer), o diario.json (os
+// textos do mestre, que pesam e mudam pouco), o desfazer.json (o que cada pessoa pode desfazer no mapa, que muda a cada
+// passo) e um arquivo por cena, em cenas/. Um token
 // que anda grava só a cena dele, e não a mesa inteira (como no Foundry, que grava só o documento que mudou).
 //
 // - Quem muda a mesa não diz o que mudou: cada cena vira texto e é comparada com o que está no disco. Nenhuma mudança se
@@ -32,9 +33,11 @@ async function escrever(file, texto) {
 module.exports = function criarGuarda(pasta) {
   const base = path.join(pasta, 'mesa.json');
   const pastaDasCenas = path.join(pasta, 'cenas');
-  // '' é o mesa.json e DIARIO, o diario.json (nenhuma cena tem um id com espaço).
+  // '' é o mesa.json, DIARIO o diario.json e DESFAZER o desfazer.json (nenhuma cena tem um id com espaço).
   const DIARIO = ' diario';
-  const arquivoDa = id => (id === DIARIO ? path.join(pasta, 'diario.json') : path.join(pastaDasCenas, `${id}.json`));
+  const DESFAZER = ' desfazer';
+  const ARQUIVOS = { [DIARIO]: 'diario.json', [DESFAZER]: 'desfazer.json' };
+  const arquivoDa = id => (Object.hasOwn(ARQUIVOS, id) ? path.join(pasta, ARQUIVOS[id]) : path.join(pastaDasCenas, `${id}.json`));
   const ID = /^[\w-]{1,80}$/;
   // O que está no disco agora: o texto de cada arquivo, pela marca dele ('' é o mesa.json).
   const noDisco = new Map();
@@ -69,6 +72,8 @@ module.exports = function criarGuarda(pasta) {
       const diario = lerArquivo(arquivoDa(DIARIO));
       if (!lido && !ids.length && !diario) return null;
       if (diario) noDisco.set(DIARIO, marcaDe(diario.texto));
+      const desfazer = lerArquivo(arquivoDa(DESFAZER));
+      if (desfazer) noDisco.set(DESFAZER, marcaDe(desfazer.texto));
       const cenas = [];
       for (const id of ids) {
         const cena = lerArquivo(arquivoDa(id));
@@ -77,7 +82,7 @@ module.exports = function criarGuarda(pasta) {
         cenas.push(cena.dado);
       }
       if (lido) noDisco.set('', marcaDe(lido.texto));
-      return { ...guardado, ...(diario ? { diario: diario.dado } : {}), cenas };
+      return { ...guardado, ...(diario ? { diario: diario.dado } : {}), ...(desfazer ? { desfazer: desfazer.dado } : {}), cenas };
     },
     // Grava o que mudou. versao(): um número que sobe a cada mudança da mesa. Devolve quantos arquivos e bytes gravou.
     async gravar(state, versao) {
@@ -86,7 +91,7 @@ module.exports = function criarGuarda(pasta) {
         const inicio = versao();
         mudou = [];
         const conferir = (id, dado) => { const texto = JSON.stringify(dado); const marca = marcaDe(texto); if (noDisco.get(id) !== marca) mudou.push({ id, texto, marca }); };
-        const { cenas, diario, ...resto } = state;
+        const { cenas, diario, desfazer, ...resto } = state;
         let inteiro = true;
         for (const cena of cenas) {
           conferir(cena.id, cena);
@@ -95,6 +100,7 @@ module.exports = function criarGuarda(pasta) {
         }
         if (!inteiro) continue;
         if (diario) conferir(DIARIO, diario);
+        if (desfazer) conferir(DESFAZER, desfazer);
         conferir('', { ...resto, cenas: cenas.map(cena => cena.id) });
         break;
       }
@@ -108,7 +114,7 @@ module.exports = function criarGuarda(pasta) {
         bytes += Buffer.byteLength(texto);
       }
       for (const id of [...noDisco.keys()]) {
-        if (!id || id === DIARIO || vivas.has(id)) continue;
+        if (!id || Object.hasOwn(ARQUIVOS, id) || vivas.has(id)) continue;
         await fs.promises.rm(arquivoDa(id), { force: true });
         noDisco.delete(id);
       }

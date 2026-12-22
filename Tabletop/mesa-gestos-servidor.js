@@ -1,8 +1,9 @@
-// Os gestos da mesa, no servidor: vários tokens de uma vez (mover, esconder, travar, apagar, copiar, pôr no combate), as
-// condições ligadas à mão, desfazer a última ação no mapa, a pausa do jogo e a ordem, as fixadas, as pastas e a miniatura
-// das cenas.
+// Os gestos da mesa, no servidor: vários tokens de uma vez (mover, esconder, travar, apagar, copiar, pôr no combate), várias
+// coisas de uma camada (o grupo do Construir: mover e apagar), as condições ligadas à mão, desfazer a última ação no mapa
+// (guardado com a mesa), a pausa do jogo e a ordem, as fixadas, as pastas e a miniatura das cenas.
 // Entra em MODULOS (mesa-api.js). Cada token passa pela mesma conferência da operação de um só (a parede, o dono, o
 // agarrão): o jogador não ganha nada por mandar uma lista.
+const crypto = require('crypto');
 const MC = require('./mesa-condicoes');
 
 // O nome de mais um token igual: "Guarda-costas", "Guarda-costas 2", "Guarda-costas 3"… Conta do maior número que está
@@ -26,11 +27,18 @@ const PARADAS_NA_PAUSA = new Set(['token.mover', 'tokens.mover', 'veiculo.embarc
 const PARADAS_NO_TRAVADO = new Set(['token.mover', 'veiculo.embarcar', 'veiculo.descer']);
 
 // O desfazer: a lista da cena que cada família de operação muda. As outras operações não entram.
-const LISTAS = { token: 'tokens', tokens: 'tokens', veiculo: 'tokens', parede: 'paredes', luz: 'luzes', tile: 'tiles', desenho: 'desenhos', nota: 'notas' };
+const LISTAS = { token: 'tokens', tokens: 'tokens', veiculo: 'tokens', parede: 'paredes', luz: 'luzes', tile: 'tiles', desenho: 'desenhos', nota: 'notas', regiao: 'regioes' };
+// A NET tem muitas operações: só as do ponto de acesso mudam o mapa.
+const LISTAS_DA_OPERACAO = { 'net.ponto.criar': 'pontosNet', 'net.ponto.editar': 'pontosNet', 'net.ponto.apagar': 'pontosNet' };
 const SEM_DESFAZER = new Set(['token.ficha', 'token.estado', 'nota.mostrar', 'tokens.combate']);
+// A névoa não é uma lista: o desfazer guarda o que ela era (ou, na pincelada, quantos traços tinha).
+const NEVOA = { 'nevoa.traco': 'pintar a névoa', 'nevoa.tudo': 'revelar tudo', 'nevoa.limpar': 'cobrir tudo', 'nevoa.ligar': 'ligar ou desligar a névoa' };
+// As camadas do grupo do Construir (camada.mover e camada.apagar), e a operação de cada coisa delas.
+const CAMADAS = { paredes: 'parede', luzes: 'luz', tiles: 'tile', notas: 'nota', regioes: 'regiao', desenhos: 'desenho' };
 // Do token, só o que é do mapa: o HP, a armadura e a munição não voltam por aqui (o cartão do ataque tem o desfazer dele).
 const CAMPOS_DO_TOKEN = ['nome', 'x', 'y', 'dentro', 'veiculo', 'escondido', 'travado', 'virado', 'tamanho', 'cor', 'midia', 'notas', 'alcance', 'luz', 'condicoes'];
-const NOME_DA_LISTA = { tokens: ['token', 'tokens'], paredes: ['parede', 'paredes'], luzes: ['luz', 'luzes'], tiles: ['tile', 'tiles'], desenhos: ['desenho', 'desenhos'], notas: ['nota', 'notas'] };
+const NOME_DA_LISTA = { tokens: ['token', 'tokens'], paredes: ['parede', 'paredes'], luzes: ['luz', 'luzes'], tiles: ['tile', 'tiles'], desenhos: ['desenho', 'desenhos'], notas: ['nota', 'notas'], regioes: ['região', 'regiões'], pontosNet: ['ponto de acesso', 'pontos de acesso'] };
+const marcaDa = valor => crypto.createHash('sha1').update(JSON.stringify(valor ?? null)).digest('base64');
 
 module.exports = function createGestos(ctx) {
   const { fail, int, line, isGm, canControl, tokenArg, sceneArg, naCena, sceneById, sceneIdOf, newId, sendEvent, operacoes, combate: ordemDoCombate } = ctx;
@@ -199,23 +207,70 @@ module.exports = function createGestos(ctx) {
       return { cenas: true };
     } },
 
+    // ---------------- Várias coisas de uma camada ----------------
+    // { cena, lista, ids, dx, dy }: andam juntas, cada uma pela operação dela (que confere como sempre); a parede, pelas
+    // pontas. Uma ação só no desfazer.
+    'camada.mover': { mestre: true, run(contexto) {
+      const { scene, lista, ids } = daCamada(contexto.state, contexto.body);
+      const dx = Math.round(Number(contexto.body.dx) || 0);
+      const dy = Math.round(Number(contexto.body.dy) || 0);
+      if (!dx && !dy) throw fail(400, 'Nada para mover.');
+      return paraCada(ids, id => moverNaCamada(contexto, scene, lista, id, dx, dy));
+    } },
+    // { cena, lista, ids }: saem juntas, cada uma pela operação dela (a região de destino desliga o teleporte que ia para ela).
+    'camada.apagar': { mestre: true, run(contexto) {
+      const { scene, lista, ids } = daCamada(contexto.state, contexto.body);
+      return paraCada(ids, id => rodar(`${CAMADAS[lista]}.apagar`, contexto, { cena: scene.id, [CAMADAS[lista]]: id }));
+    } },
+
     // ---------------- Desfazer ----------------
     'mapa.desfazer': { run: desfazer }
   };
 
-  // Uma pilha por pessoa em cada campanha, só na memória: reiniciar o servidor esquece.
-  const pilhas = new Map();
-  const pilhaDe = (campaignId, viewer) => {
-    const chave = `${campaignId}:${isGm(viewer) ? 'mestre' : viewer.conta}`;
-    if (!pilhas.has(chave)) pilhas.set(chave, []);
-    return pilhas.get(chave);
+  function daCamada(state, body) {
+    const lista = Object.hasOwn(CAMADAS, String(body.lista)) ? String(body.lista) : null;
+    if (!lista) throw fail(400, 'Escolha a camada: paredes, luzes, tiles, notas, regiões ou desenhos.');
+    const scene = sceneArg(state, body.cena);
+    const existem = new Set((scene[lista] || []).map(item => item.id));
+    const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map(String))].filter(id => existem.has(id)).slice(0, MAX_DE_UMA_VEZ);
+    if (!ids.length) throw fail(400, 'Nada escolhido nesta cena.');
+    return { scene, lista, ids };
+  }
+  function moverNaCamada(contexto, scene, lista, id, dx, dy) {
+    const item = scene[lista].find(outro => outro.id === id);
+    if (!item) throw fail(404, 'Não está mais na cena.');
+    if (lista === 'paredes') {
+      item.c = item.c.map((valor, i) => Math.max(-50000, Math.min(50000, Math.round(valor + (i % 2 ? dy : dx)))));
+      return { paredes: scene.id };
+    }
+    if (lista === 'regioes') return rodar('regiao.editar', contexto, { regiao: id, mudancas: { dx, dy } });
+    if (lista === 'desenhos') return rodar('desenho.editar', contexto, { desenho: id, mudancas: item.tipo === 'livre' ? { dx, dy } : { x: item.x + dx, y: item.y + dy } });
+    return rodar(`${CAMADAS[lista]}.editar`, contexto, { [CAMADAS[lista]]: id, x: item.x + dx, y: item.y + dy });
+  }
+
+  // Uma pilha por pessoa em cada campanha, guardada com a mesa (o desfazer.json, mesa-guarda.js): reiniciar o servidor não
+  // esquece.
+  const pilhaDe = (state, viewer) => {
+    const chave = isGm(viewer) ? 'mestre' : `conta:${viewer.conta}`;
+    // O mesa-guarda só deixa entrar um objeto (o desfazer.json que não é põe de lado).
+    if (!state.desfazer) state.desfazer = {};
+    if (!Array.isArray(state.desfazer[chave])) state.desfazer[chave] = [];
+    return state.desfazer[chave];
   };
+  const empilhar = (pilha, acao) => { pilha.push(acao); if (pilha.length > MAX_DESFAZER) pilha.shift(); };
+  function listaDa(body) {
+    const tipo = String(body.tipo);
+    if (tipo === 'camada.mover' || tipo === 'camada.apagar') return Object.hasOwn(CAMADAS, String(body.lista)) ? String(body.lista) : null;
+    if (Object.hasOwn(LISTAS_DA_OPERACAO, tipo)) return LISTAS_DA_OPERACAO[tipo];
+    const familia = tipo.split('.')[0];
+    return Object.hasOwn(LISTAS, familia) ? LISTAS[familia] : null;
+  }
   const doMapa = token => Object.fromEntries(CAMPOS_DO_TOKEN.filter(campo => token[campo] !== undefined).map(campo => [campo, token[campo]]));
   // A cena em que a operação mexe: a que veio no pedido ou a dona do primeiro item.
   function cenaDoPedido(state, body, lista) {
     if (body.cena) return sceneById(state, String(body.cena));
     const primeiro = value => { const item = Array.isArray(value) ? value[0] : value; return item && typeof item === 'object' ? item.token : item; };
-    const id = String([body.token, body.tokens, body.parede, body.paredes, body.luz, body.tile, body.desenho, body.nota].map(primeiro).find(value => typeof value === 'string') || '');
+    const id = String([body.token, body.tokens, body.parede, body.paredes, body.luz, body.tile, body.desenho, body.nota, body.regiao, body.ponto].map(primeiro).find(value => typeof value === 'string') || '');
     return id ? state.cenas.find(scene => (scene[lista] || []).some(item => item.id === id)) || null : null;
   }
   function fotoDa(scene, lista, inteiro) {
@@ -225,12 +280,15 @@ module.exports = function createGestos(ctx) {
   }
   // Antes de cada operação do mapa: confere a pausa e a trava, e fotografa a lista que ela vai mudar. A função que volta roda
   // depois (se a operação não foi recusada) e guarda a diferença.
-  function antes({ state, viewer, body, campaignId }) {
+  function antes({ state, viewer, body }) {
     if (!isGm(viewer)) {
       if (state.pausa && PARADAS_NA_PAUSA.has(body.tipo)) throw fail(409, 'O jogo está em pausa.');
       if (PARADAS_NO_TRAVADO.has(body.tipo)) conferirParado(viewer, state, body.token);
     }
-    const lista = Object.hasOwn(LISTAS, String(body.tipo).split('.')[0]) ? LISTAS[String(body.tipo).split('.')[0]] : null;
+    if (Object.hasOwn(NEVOA, String(body.tipo))) return olharNevoa(state, viewer, body);
+    // A cena apagada leva junto o que se desfaria nela.
+    if (body.tipo === 'cena.apagar') return () => { for (const pilha of Object.values(state.desfazer || {})) if (Array.isArray(pilha)) pilha.splice(0, pilha.length, ...pilha.filter(acao => acao.cena !== String(body.cena))); };
+    const lista = listaDa(body);
     if (!lista || SEM_DESFAZER.has(body.tipo)) return null;
     const scene = cenaDoPedido(state, body, lista);
     if (!scene) return null;
@@ -254,23 +312,47 @@ module.exports = function createGestos(ctx) {
       if (!acao.somem.length && !acao.voltam.length && !acao.mudam.length && !acao.sequencia) return;
       const voltam = new Set(acao.voltam.map(volta => volta.item.id));
       acao.ordem = ordem.filter(entry => voltam.has(entry.token));
-      const pilha = pilhaDe(campaignId, viewer);
-      pilha.push(acao);
-      if (pilha.length > MAX_DESFAZER) pilha.shift();
+      empilhar(pilhaDe(state, viewer), acao);
     };
+  }
+  function olharNevoa(state, viewer, body) {
+    const scene = sceneById(state, String(body.cena || ''));
+    if (!scene) return null;
+    const antes = marcaDa(scene.nevoa);
+    const pincelada = body.tipo === 'nevoa.traco';
+    const tamanho = scene.nevoa && Array.isArray(scene.nevoa.tracos) ? scene.nevoa.tracos.length : 0;
+    const copia = pincelada ? null : JSON.parse(JSON.stringify(scene.nevoa ?? null));
+    return () => {
+      const marca = marcaDa(scene.nevoa);
+      if (marca === antes) return;
+      const pilha = pilhaDe(state, viewer);
+      // A pincelada vai em vários pedidos: os do mesmo gesto se desfazem juntos.
+      const gesto = pincelada && body.gesto ? String(body.gesto).slice(0, 40) : null;
+      const ultima = pilha[pilha.length - 1];
+      if (gesto && ultima && ultima.lista === 'nevoa' && ultima.gesto === gesto && ultima.cena === scene.id && ultima.marca === antes) { ultima.marca = marca; return; }
+      empilhar(pilha, { cena: scene.id, lista: 'nevoa', tipo: body.tipo, marca, ...(pincelada ? { tamanho } : { antes: copia }), ...(gesto ? { gesto } : {}) });
+    };
+  }
+  function desfazerNevoa(scene, acao) {
+    if (marcaDa(scene.nevoa) !== acao.marca) return 0;
+    if (acao.tipo === 'nevoa.traco') scene.nevoa.tracos = scene.nevoa.tracos.slice(0, acao.tamanho);
+    else if (acao.antes) scene.nevoa = acao.antes;
+    else delete scene.nevoa;
+    return 1;
   }
   const contar = (lista, n, nomes) => (n === 1 && nomes[0] ? nomes[0] : `${n} ${NOME_DA_LISTA[lista][n === 1 ? 0 : 1]}`);
   function textoDa(acao, scene) {
+    if (acao.lista === 'nevoa') return NEVOA[acao.tipo] || 'mudar a névoa';
     const nomeDe = id => { const item = (scene[acao.lista] || []).find(outro => outro.id === id); return item && acao.lista === 'tokens' ? item.nome : ''; };
     if (acao.voltam.length) return `apagar ${contar(acao.lista, acao.voltam.length, [acao.lista === 'tokens' ? acao.voltam[0].item.nome : ''])}`;
     if (acao.somem.length) return `pôr ${contar(acao.lista, acao.somem.length, [nomeDe(acao.somem[0])])}`;
-    const andaram = acao.mudam.filter(({ antes: de, depois: para }) => ['x', 'y', 'c', 'pontos'].some(campo => JSON.stringify(de[campo]) !== JSON.stringify(para[campo])));
+    const andaram = acao.mudam.filter(({ antes: de, depois: para }) => ['x', 'y', 'c', 'pontos', 'formas'].some(campo => JSON.stringify(de[campo]) !== JSON.stringify(para[campo])));
     return `${andaram.length ? 'mover' : 'mudar'} ${contar(acao.lista, acao.mudam.length || 1, [nomeDe((acao.mudam[0] || {}).id)])}`;
   }
   // Desfaz a última ação da pessoa na cena que ela vê. O que já mudou de novo depois (outra pessoa moveu o token) fica.
   async function desfazer(contexto) {
-    const { state, viewer, campaignId, connection } = contexto;
-    const pilha = pilhaDe(campaignId, viewer);
+    const { state, viewer, connection } = contexto;
+    const pilha = pilhaDe(state, viewer);
     const aberta = sceneIdOf(connection || { viewer, cena: null }, state);
     let i = pilha.length - 1;
     while (i >= 0 && pilha[i].cena !== aberta) i -= 1;
@@ -279,19 +361,24 @@ module.exports = function createGestos(ctx) {
     const [acao] = pilha.splice(i, 1);
     const texto = textoDa(acao, scene);
     const combatia = Boolean(state.combate);
-    const feitos = acao.lista === 'tokens' ? await desfazerTokens(contexto, scene, acao) : desfazerLista(scene, acao);
+    const feitos = acao.lista === 'tokens' ? await desfazerTokens(contexto, scene, acao) : acao.lista === 'nevoa' ? desfazerNevoa(scene, acao) : await desfazerLista(contexto, scene, acao);
     if (!feitos) throw fail(409, `Não deu para desfazer (${texto}): mudou de novo depois.`);
     const lista = acao.lista;
     return {
-      // Só a lista que mudou vai para cada um: as luzes e as notas saem junto com os tokens, para quem as vê.
-      ...(['paredes', 'tiles', 'desenhos'].includes(lista) ? { [lista]: scene.id } : { tokens: true, ...(lista === 'tokens' ? { cenas: true, combate: combatia } : {}) }),
+      // Só a lista que mudou vai para cada um: as luzes, as notas e os pontos de acesso saem junto com os tokens, para quem
+      // os vê (o diffTokens manda a NET junto); a névoa, com a cena inteira.
+      ...(lista === 'nevoa' ? { cena: scene.id } : ['paredes', 'tiles', 'desenhos', 'regioes'].includes(lista) ? { [lista]: scene.id } : { tokens: true, ...(lista === 'tokens' ? { cenas: true, combate: combatia } : {}) }),
       resultado: { texto: `Desfeito: ${texto}.` }
     };
   }
-  function desfazerLista(scene, acao) {
+  async function desfazerLista(contexto, scene, acao) {
     let itens = [...(scene[acao.lista] || [])];
     let feitos = 0;
-    if (acao.somem.length) {
+    // O ponto de acesso sai pela operação dele: quem estava conectado cai fora.
+    if (acao.lista === 'pontosNet') {
+      for (const id of acao.somem) if (itens.some(item => item.id === id)) { await rodar('net.ponto.apagar', contexto, { ponto: id }); feitos += 1; }
+      itens = [...(scene.pontosNet || [])];
+    } else if (acao.somem.length) {
       const fora = new Set(acao.somem);
       const ficam = itens.filter(item => !fora.has(item.id));
       feitos += itens.length - ficam.length;

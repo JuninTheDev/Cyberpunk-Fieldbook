@@ -492,7 +492,8 @@
       ['I', 'abre o inventário do seu personagem', 'jogador'], ['I', 'abre o inventário do personagem escolhido', 'mestre']]],
     ['Combate', [['.', 'passa a vez (e escolhe o token da vez)', 'mestre'], ['.', 'encerra a sua vez', 'jogador'], ['Espaço', 'centraliza no token da vez']]],
     ['Mapa', [['Botão direito', 'arrasta o mapa (o do meio também)'], ['Roda', 'aproxima e afasta'], ['0', 'mostra a cena inteira'], ['P', 'faz um ping (ou segure o clique)'], ['Shift+P', 'traz todos para o ponto do mouse', 'mestre'], ['Shift', 'solta da grade ao arrastar']]],
-    ['Ferramentas', [['V', 'mover'], ['R', 'régua'], ['A', 'áreas e desenhos'], ['N', 'névoa', 'mestre'], ['W', 'paredes e portas', 'mestre'], ['T', 'tiles', 'mestre'], ['L', 'luzes', 'mestre'], ['J', 'notas', 'mestre'], ['K', 'pontos da NET', 'mestre'], ['G', 'itens e baús', 'mestre']]],
+    ['Ferramentas', [['V', 'mover'], ['R', 'régua'], ['A', 'áreas e desenhos'], ['N', 'névoa', 'mestre'], ['W', 'paredes e portas', 'mestre'], ['T', 'tiles', 'mestre'], ['L', 'luzes', 'mestre'], ['E', 'regiões', 'mestre'], ['J', 'notas', 'mestre'], ['K', 'pontos da NET', 'mestre'], ['G', 'itens e baús', 'mestre'],
+      ['Ctrl + arrastar', 'nas paredes, luzes, tiles, notas, regiões e áreas: escolhe as do retângulo (arraste uma delas para mover todas; Delete tira)', 'mestre'], ['Ctrl + clique', 'soma ou tira uma da escolha', 'mestre']]],
     ['Tela', [['B', 'abre e recolhe a barra lateral'], ['Shift+H', 'recolhe e abre o Painel Tático'], ['O', 'vê o mapa como o token escolhido vê', 'mestre'], ['F', 'limpa a tela (só o mapa)'], ['Shift+Espaço', 'pausa o jogo', 'mestre'], ['Esc', 'solta o que está escolhido'], ['?', 'mostra esta lista']]]
   ];
   const atalhos = document.createElement('div');

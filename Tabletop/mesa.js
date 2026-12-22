@@ -780,6 +780,117 @@
     return { tipo: 'retangulo', x: Math.round(Math.min(a.x, b.x)), y: Math.round(Math.min(a.y, b.y)), w: Math.round(Math.abs(b.x - a.x)), h: Math.round(Math.abs(b.y - a.y)) };
   }
   const desenhosDaCena = () => (S.cena && S.cena.desenhos) || [];
+
+  // ---------------- O grupo do Construir (M27, onda 3) ----------------
+  // Como no Foundry, nas camadas do Construir (paredes, luzes, tiles, notas, regiões, áreas): Ctrl+arrastar no vazio escolhe
+  // as que têm o centro no retângulo; Ctrl+clique soma e tira; arrastar uma das escolhidas move todas; Delete tira todas da
+  // cena; Esc (ou um clique sem Ctrl) solta. Só o mestre. O servidor faz cada uma pela operação dela (mesa-gestos-servidor.js).
+  const CAMADA_DA_FERRAMENTA = { paredes: 'paredes', luzes: 'luzes', tiles: 'tiles', notas: 'notas', regioes: 'regioes', areas: 'desenhos' };
+  const NOME_DA_CAMADA = { paredes: ['parede', 'paredes'], luzes: ['luz', 'luzes'], tiles: ['tile', 'tiles'], notas: ['nota', 'notas'], regioes: ['região', 'regiões'], desenhos: ['área', 'áreas'] };
+  S.grupo = { lista: null, ids: new Set() };
+  const camadaDaFerramenta = () => (gm() && S.cena && Object.hasOwn(CAMADA_DA_FERRAMENTA, S.ferramenta) ? CAMADA_DA_FERRAMENTA[S.ferramenta] : null);
+  const itensDaCamada = lista => ({ paredes: (S.cena && S.cena.paredes) || [], luzes: luzesDoCenario(), tiles: (S.cena && S.cena.tiles) || [], notas: notasDaCena(), regioes: regioesDaCena(), desenhos: desenhosDaCena() }[lista] || []);
+  const contarDaCamada = (lista, n) => `${n} ${NOME_DA_CAMADA[lista][n === 1 ? 0 : 1]}`;
+  function itemDaCamadaEm(lista, ponto) {
+    if (lista === 'paredes') return paredeEm(ponto);
+    if (lista === 'luzes') return luzEm(ponto);
+    if (lista === 'tiles') return tileEm(ponto);
+    if (lista === 'notas') return notaEm(ponto);
+    if (lista === 'regioes') return regiaoEm(ponto);
+    return [...desenhosDaCena()].reverse().find(desenho => MA.acerta(desenho, ponto, 6 / S.vista.escala)) || null;
+  }
+  // A caixa de cada coisa, em px da cena (o centro dela decide o retângulo; o contorno amarelo mostra a escolha).
+  function caixaDoItem(lista, item) {
+    const dosPontos = pontos => ({ x0: Math.min(...pontos.map(p => p.x)), y0: Math.min(...pontos.map(p => p.y)), x1: Math.max(...pontos.map(p => p.x)), y1: Math.max(...pontos.map(p => p.y)) });
+    if (lista === 'paredes') return dosPontos([{ x: item.c[0], y: item.c[1] }, { x: item.c[2], y: item.c[3] }]);
+    if (lista === 'tiles') return { x0: item.x, y0: item.y, x1: item.x + item.largura, y1: item.y + item.altura };
+    if (lista === 'regioes') return RG.caixa(item) || { x0: 0, y0: 0, x1: 0, y1: 0 };
+    if (lista === 'desenhos') return dosPontos(item.tipo === 'livre' ? (item.pontos || []).map(([x, y]) => ({ x, y })) : MA.contorno(item, 16));
+    const raio = lista === 'luzes' ? raioDoIcone() : raioDaNota();
+    return { x0: item.x - raio, y0: item.y - raio, x1: item.x + raio, y1: item.y + raio };
+  }
+  // Os escolhidos que ainda estão na cena, na camada da ferramenta.
+  function idsDoGrupo() {
+    const lista = camadaDaFerramenta();
+    if (!lista || S.grupo.lista !== lista) return [];
+    const existem = new Set(itensDaCamada(lista).map(item => item.id));
+    return [...S.grupo.ids].filter(id => existem.has(id));
+  }
+  function soltarGrupo() {
+    const tinha = S.grupo.ids.size > 0;
+    Object.assign(S, { grupo: { lista: null, ids: new Set() }, grupoLaco: null, grupoMovido: null });
+    if (tinha) redesenhar();
+    return tinha;
+  }
+  function alternarNoGrupo(lista, id) {
+    const ids = new Set(S.grupo.lista === lista ? S.grupo.ids : []);
+    if (ids.has(id)) ids.delete(id); else ids.add(id);
+    S.grupo = { lista, ids };
+    redesenhar();
+  }
+  function escolherNoRetangulo(lista, a, b) {
+    const r = { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) };
+    const dentroDele = item => { const c = caixaDoItem(lista, item); const x = (c.x0 + c.x1) / 2; const y = (c.y0 + c.y1) / 2; return x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1; };
+    const ids = itensDaCamada(lista).filter(dentroDele).map(item => item.id);
+    S.grupo = { lista, ids: new Set([...(S.grupo.lista === lista ? S.grupo.ids : []), ...ids]) };
+    redesenhar();
+  }
+  function moverGrupo(dx, dy) {
+    const lista = S.grupo.lista;
+    const ids = idsDoGrupo();
+    if (!ids.length || (!dx && !dy)) { S.grupoMovido = null; redesenhar(); return; }
+    op('camada.mover', { cena: S.cena.id, lista, ids, dx, dy }).then(({ resultado }) => {
+      S.grupoMovido = null;
+      redesenhar();
+      const recusados = (resultado && resultado.recusados) || [];
+      if (recusados.length) aviso(`${contarDaCamada(lista, recusados.length)} não ${recusados.length === 1 ? 'andou' : 'andaram'}: ${recusados[0].erro}`, 'erro');
+    }).catch(() => { S.grupoMovido = null; redesenhar(); });
+  }
+  function apagarGrupo() {
+    const lista = S.grupo.lista;
+    const ids = idsDoGrupo();
+    if (!ids.length) return false;
+    op('camada.apagar', { cena: S.cena.id, lista, ids }).then(({ resultado }) => {
+      soltarGrupo();
+      const n = (resultado && resultado.feitos) || ids.length;
+      const texto = `${contarDaCamada(lista, n)} ${n === 1 ? 'saiu' : 'saíram'} da cena.`;
+      if (window.Mesa.avisoComDesfazer) window.Mesa.avisoComDesfazer(texto); else aviso(texto);
+    }).catch(() => {});
+    return true;
+  }
+  function desenharGrupo(px) {
+    const lista = camadaDaFerramenta();
+    if (!lista) return;
+    const ids = new Set(idsDoGrupo());
+    const { dx = 0, dy = 0 } = S.grupoMovido || {};
+    ctx.save();
+    ctx.strokeStyle = '#ffd400';
+    ctx.lineWidth = 2 * px;
+    ctx.setLineDash([6 * px, 4 * px]);
+    for (const item of itensDaCamada(lista)) {
+      if (!ids.has(item.id)) continue;
+      if (lista === 'paredes') {
+        ctx.lineWidth = 5 * px;
+        ctx.beginPath();
+        ctx.moveTo(item.c[0] + dx, item.c[1] + dy);
+        ctx.lineTo(item.c[2] + dx, item.c[3] + dy);
+        ctx.stroke();
+        continue;
+      }
+      const c = caixaDoItem(lista, item);
+      const folga = 6 * px;
+      ctx.strokeRect(c.x0 + dx - folga, c.y0 + dy - folga, c.x1 - c.x0 + folga * 2, c.y1 - c.y0 + folga * 2);
+    }
+    if (S.grupoLaco) {
+      const { a, b } = S.grupoLaco;
+      ctx.lineWidth = 1.5 * px;
+      ctx.setLineDash([4 * px, 4 * px]);
+      ctx.fillStyle = 'rgba(255, 212, 0, .08)';
+      ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+      ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    }
+    ctx.restore();
+  }
   const areaEscolhida = () => desenhosDaCena().find(desenho => desenho.id === S.areaSel) || null;
   const corComAlfa = (hex, alfa) => { const n = parseInt(String(hex).slice(1), 16) || 0; return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alfa})`; };
   // O desenho como aparece agora: com o arrasto de quem está movendo.
@@ -1698,6 +1809,7 @@
     ctx.globalAlpha = 1;
     desenharRotulosDosAgarroes(px);
     desenharTiles(px, true);
+    desenharGrupo(px);
     desenharCamada('tokens', agora, px);
     desenharTokensNaArea(px);
     if (gm() && S.ferramenta === 'tiles') desenharTileEscolhido(px);
@@ -2060,7 +2172,7 @@
     g.timer = null;
     if (!g.pontos.length) return;
     const pontos = g.pontos.splice(0, 60);
-    op('nevoa.traco', { cena: S.cena.id, modo: g.modo, r: Math.round(S.nevoaRaio * grade().tamanho), pontos }).catch(() => construirNevoa());
+    op('nevoa.traco', { cena: S.cena.id, modo: g.modo, r: Math.round(S.nevoaRaio * grade().tamanho), pontos, gesto: g.id }).catch(() => construirNevoa());
     if (g.pontos.length) g.timer = setTimeout(() => enviarNevoa(g), 120);
   }
 
@@ -2102,9 +2214,26 @@
     if (S.ferramenta === 'ping') { fazerPing(mundo, event.shiftKey); gesto = null; return; }
     if (S.ferramenta === 'nevoa' && gm()) {
       if (!S.cena.nevoa.ativa) { aviso('Ligue a névoa desta cena na aba Cena.'); return; }
-      gesto = { tipo: 'nevoa', modo: event.altKey ? (S.nevoaModo === 'revelar' ? 'cobrir' : 'revelar') : S.nevoaModo, pontos: [], ultimo: null, timer: null };
+      // O id junta os pedidos da mesma pincelada num desfazer só. O inicio mede o arrasto (sem ele, o pointermove quebrava e
+      // a pincelada ficava só no primeiro ponto).
+      gesto = { tipo: 'nevoa', inicio: tela, modo: event.altKey ? (S.nevoaModo === 'revelar' ? 'cobrir' : 'revelar') : S.nevoaModo, pontos: [], ultimo: null, timer: null, id: Math.random().toString(36).slice(2, 10) };
       pintar(mundo);
       return;
+    }
+    const camada = camadaDaFerramenta();
+    if (camada && !S.poligono) {
+      const item = itemDaCamadaEm(camada, mundo);
+      if (event.ctrlKey || event.metaKey) {
+        if (item) { alternarNoGrupo(camada, item.id); gesto = null; return; }
+        gesto = { tipo: 'grupo-laco', inicio: tela, lista: camada, a: mundo };
+        S.grupoLaco = { a: mundo, b: mundo };
+        return;
+      }
+      if (item && S.grupo.lista === camada && S.grupo.ids.has(item.id) && idsDoGrupo().length > 1) {
+        gesto = { tipo: 'grupo-mover', inicio: tela, de: mundo };
+        return;
+      }
+      soltarGrupo();
     }
     if (S.ferramenta === 'luzes' && gm()) {
       const luz = luzEm(mundo);
@@ -2297,6 +2426,15 @@
     }
     if (gesto.tipo === 'pan-talvez' && gesto.moveu) gesto.tipo = gesto.alvo && gesto.alvo.mover ? 'alvo-mover' : gesto.laco ? 'laco' : 'pan';
     if (gesto.tipo === 'laco') { ganchos.laco(gesto.laco, mundo); return; }
+    if (gesto.tipo === 'grupo-laco') { S.grupoLaco = { a: gesto.a, b: mundo }; redesenhar(); return; }
+    if (gesto.tipo === 'grupo-mover') {
+      if (!gesto.moveu) return;
+      // De meio em meio quadrado (Shift solta), como cada uma delas anda sozinha.
+      const passo = event.shiftKey || grade().tipo === 'nenhuma' ? 1 : grade().tamanho / 2;
+      S.grupoMovido = { dx: Math.round((mundo.x - gesto.de.x) / passo) * passo, dy: Math.round((mundo.y - gesto.de.y) / passo) * passo };
+      redesenhar();
+      return;
+    }
     if (gesto.tipo === 'alvo-mover') {
       gesto.ponto = event.shiftKey ? dentro(mundo) : encaixar(mundo);
       gesto.alvo.mover(gesto.ponto);
@@ -2398,6 +2536,13 @@
       else if (token.dentro) op('veiculo.descer', { token: token.id, x: alvo.x, y: alvo.y }).catch(() => {});
       else moverToken(atual.token, alvo, paradas);
       redesenhar();
+    } else if (atual.tipo === 'grupo-laco') {
+      const laco = S.grupoLaco;
+      S.grupoLaco = null;
+      if (laco && !cancelar) escolherNoRetangulo(atual.lista, laco.a, laco.b); else redesenhar();
+    } else if (atual.tipo === 'grupo-mover') {
+      const movido = S.grupoMovido;
+      if (!movido || cancelar || !atual.moveu) { S.grupoMovido = null; redesenhar(); } else moverGrupo(movido.dx, movido.dy);
     } else if (atual.tipo === 'laco') {
       ganchos.laco(atual.laco, telaParaMundo(posicao(event).x, posicao(event).y), { fim: true, cancelar, somar: event.shiftKey });
     } else if (atual.tipo === 'pan' && atual.menu && !atual.moveu && !cancelar && ganchos.menu) {
@@ -2549,6 +2694,7 @@
       if (S.hudAberto) { S.hudAberto = null; renderHud(); return; }
       if (S.escolhendoAlvo) return escolherAlvoNoMapa(false);
       if (S.poligono) { S.poligono = null; redesenhar(); return; }
+      if (soltarGrupo()) return;
       if (S.regiaoSel) { S.regiaoSel = null; renderRegioesOpcoes(); redesenhar(); return; }
       if (S.notaSel) { S.notaSel = null; renderNotaOpcoes(); redesenhar(); return; }
       if (S.pontoSel) { S.pontoSel = null; renderPontoOpcoes(); redesenhar(); return; }
@@ -2558,6 +2704,7 @@
       if (S.luzSel) { S.luzSel = null; renderLuzOpcoes(); redesenhar(); return; }
       selecionar(null); escolherFerramenta('mover'); return;
     }
+    if ((tecla === 'Delete' || tecla === 'Backspace') && idsDoGrupo().length && apagarGrupo()) { event.preventDefault(); return; }
     if (S.ferramenta === 'paredes' && S.paredeSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarParedeEscolhida(); return; }
     if (S.ferramenta === 'tiles' && S.tileSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarTileEscolhido(); return; }
     if (S.ferramenta === 'luzes' && S.luzSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarLuzEscolhida(); return; }
@@ -2638,6 +2785,7 @@
   function escolherFerramenta(nome) {
     if (['nevoa', 'paredes', 'tiles', 'luzes', 'regioes', 'notas', 'net', 'itens'].includes(nome) && !gm()) return;
     if (DO_CONSTRUIR.has(nome) && $('#construir').hidden) construirAberto(true);
+    if (S.ferramenta !== nome) soltarGrupo();
     S.ferramenta = nome;
     for (const botao of $$('[data-ferramenta]')) botao.classList.toggle('ativa', botao.dataset.ferramenta === nome);
     canvas.className = nome === 'mover' ? '' : nome;
