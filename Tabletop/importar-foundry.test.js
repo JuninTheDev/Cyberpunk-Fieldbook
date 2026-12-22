@@ -8,15 +8,23 @@ const N = require('./mesa-net');
 // Margem de 25% numa cena de 1000 × 800 com grade de 100: o mapa começa em (300, 200) no canvas do Foundry.
 const cena = (extra = {}) => ({ _id: 'cena1', name: 'Clínica', width: 1000, height: 800, padding: 0.25, grid: { size: 100, type: 1, distance: 2, units: 'm' }, background: { src: 'mapas/clinica.webp' }, ...extra });
 const embutidos = paredes => ({ tokens: [], tiles: [], luzes: [], deltas: new Map(), paredes });
-const paredes = [{ c: [300, 200, 400, 200] }, { c: [400, 200, 400, 300], door: 1, ds: 2, sight: 10, move: 0 }];
+const paredes = [{ c: [300, 200, 400, 200] }, { c: [400, 200, 400, 300], door: 1, ds: 2, sight: 10, move: 0, sound: 0 }];
 
 test('as paredes vêm para a coordenada do mapa, com porta, trinco e o quanto bloqueiam', () => {
   const { cena: convertida } = converter(cena({ tokenVision: true }), embutidos(paredes), new Map(), 'mundo');
   assert.deepEqual(convertida.paredes, [
-    { c: [0, 0, 100, 0], porta: 0, estado: 0, movimento: 20, visao: 20, luz: 20 },
-    { c: [100, 0, 100, 100], porta: 1, estado: 2, movimento: 0, visao: 10, luz: 20 }
+    { c: [0, 0, 100, 0], porta: 0, estado: 0, movimento: 20, visao: 20, luz: 20, som: 20 },
+    { c: [100, 0, 100, 100], porta: 1, estado: 2, movimento: 0, visao: 10, luz: 20, som: 0 }
   ]);
   assert.equal(convertida.visao, true, 'a cena com a visão dos tokens ligada no Foundry chega com a visão ligada');
+});
+
+test('os sons do lugar (Foundry 12) vêm no mapa, na coordenada dele e com o arquivo junto', () => {
+  const comSons = { ...embutidos([]), sons: [{ path: 'sons/chuva.ogg', x: 400, y: 300, radius: 6, volume: 1, walls: false, hidden: true }, { path: '' }] };
+  const { cena: convertida, midias } = converter(cena(), comSons, new Map(), 'mundo');
+  assert.deepEqual(convertida.sons, [{ nome: '', midia: 'sons/chuva.ogg', x: 100, y: 100, raio: 6, volume: 1, paredes: false, suave: true, repetir: false, escondido: true }]);
+  assert.ok(midias.has('sons/chuva.ogg'));
+  assert.deepEqual(converter(cena(), embutidos([]), new Map(), 'mundo').cena.sons, [], 'sem sons');
 });
 
 test('a margem do Foundry vem junto, e o token que estava nela fica fora do mapa', () => {

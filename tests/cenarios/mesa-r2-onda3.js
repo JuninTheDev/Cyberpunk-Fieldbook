@@ -252,7 +252,7 @@ module.exports = async ({ edge, r }) => {
       return [ok, `${JSON.stringify(linha)} · inteiro ${inteiro} · de volta ${deVolta} · Shift+H ${recolheu}/${abriu}`];
     });
     // ---------------- 3. Construir ▸ e o zoom ----------------
-    await r.passo('a coluna do mestre tem 6 botões; o Construir ▸ abre as 8 de montar ao lado, a tecla W já abre nele, e fechar volta ao Mover', async () => {
+    await r.passo('a coluna do mestre tem 6 botões; o Construir ▸ abre as 9 de montar ao lado, a tecla W já abre nele, e fechar volta ao Mover', async () => {
       const coluna = await edge.evaluate(`[...document.querySelectorAll('#ferramentas > button')].filter(el => el.getBoundingClientRect().width > 0).map(el => el.dataset.ferramenta || el.dataset.acao)`);
       await clicar(edge, '[data-acao="construir"]');
       const aberto = await edge.evaluate(`(() => { const caixa = document.querySelector('#construir'); const r = caixa.getBoundingClientRect(); const coluna = document.querySelector('#ferramentas').getBoundingClientRect(); return { visivel: !caixa.hidden && r.width > 0, botoes: caixa.querySelectorAll('button').length, aoLado: r.left >= coluna.right, expandido: document.querySelector('[data-acao="construir"]').getAttribute('aria-expanded') }; })()`);
@@ -263,7 +263,7 @@ module.exports = async ({ edge, r }) => {
       const pelaTecla = await ate(edge, `Mesa.S.ferramenta === 'paredes' && !document.querySelector('#construir').hidden`);
       await clicar(edge, '[data-acao="construir"]');
       const voltou = await ate(edge, `Mesa.S.ferramenta === 'mover' && document.querySelector('#construir').hidden`);
-      const ok = coluna.join(',') === 'mover,regua,areas,ping,nevoa,construir' && aberto.visivel && aberto.botoes === 8 && aberto.aoLado && aberto.expandido === 'true' && fechou && pelaTecla && voltou;
+      const ok = coluna.join(',') === 'mover,regua,areas,ping,nevoa,construir' && aberto.visivel && aberto.botoes === 9 && aberto.aoLado && aberto.expandido === 'true' && fechou && pelaTecla && voltou;
       return [ok, `coluna ${coluna.join(',')} · ${JSON.stringify(aberto)} · fechou ${fechou} · W ${pelaTecla} · voltou ${voltou}`];
     });
 

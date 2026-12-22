@@ -34,6 +34,7 @@ const createAudio = require('./mesa-audio');
 const createItens = require('./mesa-itens');
 const V = require('./mesa-visao');
 const RG = require('./mesa-regioes');
+const SM = require('./mesa-som');
 const P = require('./mesa-painel');
 // As partes novas do servidor (a fase 1 da mesa nova, 2026-12): cada uma é uma função que recebe o contexto da mesa (as
 // ajudas abaixo) e devolve { operations, estado, depois }. Veja "Os módulos" no FASE-1.md.
@@ -61,6 +62,7 @@ const MAX_PONTOS = 1000;
 const TIPOS_DE_DESENHO = ['circulo', 'cone', 'linha', 'retangulo', 'livre'];
 // As regiões do mapa (M27): por cena, as formas de cada uma e os pontos de um polígono.
 const MAX_REGIOES = 100;
+const MAX_SONS = 100;
 const MAX_FORMAS = 16;
 const MAX_PONTOS_DA_REGIAO = 200;
 // A imagem de uma nota (o handout) e o link dela: uma página da wiki. Do endereço colado (https://wiki…/#sessao-01 ou
@@ -604,6 +606,9 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   // aviso ficam com o mestre).
   const regioesFor = (viewer, scene) => (scene.regioes || []).filter(regiao => isGm(viewer) || regiao.visivel)
     .map(regiao => (isGm(viewer) ? regiao : { id: regiao.id, nome: regiao.nome, formas: regiao.formas, terreno: regiao.terreno, visivel: true }));
+  // Os sons com lugar (M27, onda 4): o mestre recebe todos; o jogador, os que tocam (o escondido não toca), sem o nome.
+  const sonsFor = (viewer, scene, campaignId) => (scene.sons || []).filter(som => isGm(viewer) || !som.escondido)
+    .map(({ midia, nome, escondido, importada, ...som }) => ({ ...som, url: mediaUrl(viewer, campaignId, midia), ...(isGm(viewer) ? { nome, midia, escondido: Boolean(escondido) } : {}) }));
   const notaVista = (viewer, nota, campaignId) => ({
     id: nota.id, x: nota.x, y: nota.y, titulo: nota.titulo, texto: nota.texto, imagem: mediaUrl(viewer, campaignId, nota.midia), link: nota.link, cor: nota.cor,
     // A página do diário que a nota abre: só para quem a pode ler.
@@ -637,7 +642,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       nevoa: { ativa: Boolean(scene.nevoa && scene.nevoa.ativa), tracos: (scene.nevoa && scene.nevoa.tracos) || [] },
       tiles: tilesFor(viewer, scene, campaignId),
       tokens, visao: Boolean(scene.visao), paredes,
-      luz: luzDaCena(scene), luzes, notas, desenhos: desenhosFor(viewer, scene), regioes: regioesFor(viewer, scene), ...netDaCena(viewer, scene, campaignId, connection),
+      luz: luzDaCena(scene), luzes, notas, desenhos: desenhosFor(viewer, scene), regioes: regioesFor(viewer, scene), sons: sonsFor(viewer, scene, campaignId), ...netDaCena(viewer, scene, campaignId, connection),
       ...(gm ? { origem: scene.origem || null, musica: scene.musica || null } : scene.visao ? { explorado: explorado.para(campaignId, scene, viewer.conta) } : {})
     };
   }
@@ -662,9 +667,11 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   // porta) e, aberta, não chega.
   function wallsFor(viewer, scene) {
     const paredes = scene.paredes || [];
-    if (isGm(viewer)) return paredes.map(({ id, c, porta, estado, visao, luz, movimento }) => ({ id, c, porta, estado, visao, luz, movimento }));
-    return paredes.filter(parede => parede.porta === 1 || (scene.visao && (bloqueiaVista(parede) || bloqueiaLuz(parede))))
-      .map(({ id, c, porta, estado, visao, luz, movimento }) => ({ id, c, porta: porta === 1 ? 1 : 0, estado: porta === 1 ? estado : 0, visao, luz, movimento }));
+    if (isGm(viewer)) return paredes.map(({ id, c, porta, estado, visao, luz, movimento, som }) => ({ id, c, porta, estado, visao, luz, movimento, som }));
+    // Com um som ligado na cena, vão também as paredes que seguram o som (o navegador de cada um faz a conta de quanto ouve).
+    const comSom = (scene.sons || []).some(som => !som.escondido);
+    return paredes.filter(parede => parede.porta === 1 || (scene.visao && (bloqueiaVista(parede) || bloqueiaLuz(parede))) || (comSom && SM.SOM.bloqueia(parede)))
+      .map(({ id, c, porta, estado, visao, luz, movimento, som }) => ({ id, c, porta: porta === 1 ? 1 : 0, estado: porta === 1 ? estado : 0, visao, luz, movimento, som }));
   }
   const scenesList = (state, campaignId) => state.cenas.map(scene => ({ id: scene.id, nome: scene.nome, tokens: scene.tokens.length, ativa: scene.id === state.cenaAtiva,
     // A miniatura vale enquanto o mapa for o mesmo; sem ela, o mestre a faz no navegador (mesa-listas.js).
@@ -883,6 +890,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
         if (effects.tiles && effects.tiles === sceneId) sendEvent(connection, 'tiles', { cena: sceneId, tiles: tilesFor(viewer, sceneById(state, sceneId), campaignId) });
         if (effects.desenhos && effects.desenhos === sceneId) sendEvent(connection, 'desenhos', { cena: sceneId, desenhos: desenhosFor(viewer, sceneById(state, sceneId)) });
         if (effects.regioes && effects.regioes === sceneId) sendEvent(connection, 'regioes', { cena: sceneId, regioes: regioesFor(viewer, sceneById(state, sceneId)) });
+        if (effects.sons && effects.sons === sceneId) sendEvent(connection, 'sons', { cena: sceneId, sons: sonsFor(viewer, sceneById(state, sceneId), campaignId) });
         if (effects.tokens || effects.nevoa || effects.paredes) diffTokens(connection, state, effects.movimentos, effects.saltos);
         else if (effects.net || effects.combate) enviarNet(connection, state);
       }
@@ -1021,6 +1029,30 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     }
     throw fail(404, 'Nota não encontrada.');
   }
+  // O som com lugar: o arquivo (um áudio enviado à mesa), o raio em metros, o volume (o nível do controle, de 0 a 1), se as
+  // paredes o seguram (o padrão, como no Foundry), a curva suave, repetir, escondido (não toca) e a faixa de escuridão da
+  // cena em que toca. atual: o de antes (editar troca só o que veio).
+  function cleanSom(campaignId, input, atual = {}) {
+    const de = campo => (input[campo] === undefined ? atual[campo] : input[campo]);
+    const midia = String(de('midia') || '');
+    if (!createAudio.AUDIO_FILE.test(midia) || !fs.existsSync(path.join(tableDir(campaignId), 'midia', midia))) throw fail(400, 'Escolha o arquivo do som (um áudio enviado à mesa).');
+    const faixa = de('escuro') && typeof de('escuro') === 'object' ? de('escuro') : null;
+    const ponta = (valor, padrao) => Math.round(real(valor, 0, 1, padrao) * 100) / 100;
+    const [min, max] = faixa ? [ponta(faixa.min, 0), ponta(faixa.max, 1)].sort((a, b) => a - b) : [0, 1];
+    return {
+      id: atual.id || newId(), nome: line(de('nome'), 60), x: Math.round(real(de('x'), -50000, 50000, 0)), y: Math.round(real(de('y'), -50000, 50000, 0)),
+      raio: Math.round(real(de('raio'), 0.5, 200, 10) * 10) / 10, midia, volume: Math.round(real(de('volume'), 0, 1, 0.5) * 100) / 100,
+      paredes: de('paredes') !== false, suave: de('suave') !== false, repetir: de('repetir') !== false, escondido: Boolean(de('escondido')),
+      ...(min > 0 || max < 1 ? { escuro: { min, max } } : {}), ...(atual.importada ? { importada: true } : {})
+    };
+  }
+  function somArg(state, id) {
+    for (const scene of state.cenas) {
+      const som = (scene.sons || []).find(item => item.id === String(id || ''));
+      if (som) return { scene, som };
+    }
+    throw fail(404, 'Som não encontrado.');
+  }
   function lightArg(state, id) {
     for (const scene of state.cenas) {
       const luz = (scene.luzes || []).find(item => item.id === String(id || ''));
@@ -1092,7 +1124,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   const cleanWall = input => ({
     id: newId(), c: (Array.isArray(input.c) ? input.c : []).slice(0, 4).map(value => Math.round(real(value, -50000, 50000, 0))),
     porta: int(input.porta, 0, 2, 0), estado: int(input.estado, 0, 2, 0),
-    movimento: int(input.movimento, 0, 30, 20), visao: int(input.visao, 0, 30, 20), luz: int(input.luz, 0, 30, 20)
+    movimento: int(input.movimento, 0, 30, 20), visao: int(input.visao, 0, 30, 20), luz: int(input.luz, 0, 30, 20),
+    ...(input.som !== undefined && input.som !== null ? { som: int(input.som, 0, 30, 20) } : {})
   });
   // A luz da cena: global (a cena toda clara) e a escuridão (de 0, dia, a 1, noite fechada).
   const cleanLuzDaCena = (input = {}, atual = {}) => ({ global: input.global === undefined ? atual.global !== false : Boolean(input.global), escuridao: Math.round(real(input.escuridao ?? atual.escuridao, 0, 1, 0) * 100) / 100 });
@@ -1581,6 +1614,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     copia.tiles = novos(original.tiles);
     copia.paredes = novos(original.paredes);
     copia.luzes = novos(original.luzes);
+    copia.sons = novos(original.sons);
     fora.diario = (original.notas || []).filter(nota => nota.diario).length;
     copia.notas = novos(original.notas).map(nota => ({ ...nota, diario: null }));
     copia.desenhos = novos((original.desenhos || []).filter(desenho => !desenho.autor));
@@ -1595,7 +1629,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     return { copia, fora };
   }
   const midiasDaCena = scene => [scene.imagem, scene.miniatura && scene.miniatura.midia, ...(scene.tiles || []).map(tile => tile.midia),
-    ...(scene.tokens || []).map(token => token.midia), ...(scene.notas || []).map(nota => nota.midia)];
+    ...(scene.tokens || []).map(token => token.midia), ...(scene.notas || []).map(nota => nota.midia), ...(scene.sons || []).map(som => som.midia)];
 
   // mestre: só o mestre. local: só mexe na conexão de quem pediu (não grava nem avisa ninguém).
   const OPERATIONS = {
@@ -1635,6 +1669,12 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       if (anterior && anterior.desenhos) scene.desenhos = anterior.desenhos;
       // As regiões (M27): as do Foundry trocam; as que o mestre fez aqui ficam.
       scene.regioes = [...((anterior && anterior.regioes) || []).filter(regiao => !regiao.importada), ...regioesNovas(input.regioes, item => ({ ...cleanRegiao(item), importada: true }))];
+      // Os sons com lugar (M27, onda 4): os do Foundry trocam; os que o mestre pôs aqui ficam. O que não tem o arquivo fica de fora.
+      const sonsDoFoundry = [];
+      for (const som of (Array.isArray(input.sons) ? input.sons : []).filter(item => item && typeof item === 'object')) {
+        try { sonsDoFoundry.push(cleanSom(campaignId, som, { importada: true })); } catch (error) { if (!error.status) throw error; }
+      }
+      scene.sons = [...((anterior && anterior.sons) || []).filter(som => !som.importada), ...sonsDoFoundry].slice(0, MAX_SONS);
       if (anterior && anterior.itens) scene.itens = anterior.itens;
       // A cena trocada fica na pasta em que o mestre a pôs.
       if (anterior && anterior.pasta) scene.pasta = anterior.pasta;
@@ -1645,7 +1685,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       } else {
         state.cenas.push(scene);
       }
-      return { cenas: true, cena: scene.id, combate: Boolean(anterior), resultado: { cena: scene.id, tokens: scene.tokens.length, tiles: scene.tiles.length, paredes: scene.paredes.length, luzes: scene.luzes.length, pontos: scene.pontosNet.length, ...(Array.isArray(input.notas) ? { notas: scene.notas.filter(nota => nota.importada).length } : {}) } };
+      return { cenas: true, cena: scene.id, combate: Boolean(anterior), resultado: { cena: scene.id, tokens: scene.tokens.length, tiles: scene.tiles.length, paredes: scene.paredes.length, luzes: scene.luzes.length, ...(sonsDoFoundry.length ? { sons: sonsDoFoundry.length } : {}), pontos: scene.pontosNet.length, ...(Array.isArray(input.notas) ? { notas: scene.notas.filter(nota => nota.importada).length } : {}) } };
     } },
     'cena.editar': { mestre: true, run({ state, body, campaignId }) {
       const scene = sceneArg(state, body.cena);
@@ -1919,6 +1959,27 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       scene.luzes = scene.luzes.filter(item => item !== luz);
       return { tokens: true };
     } },
+    // Os sons com lugar (M27, onda 4): o mestre põe, muda e tira. Em metros, como os do Foundry. As paredes vão junto: com
+    // um som ligado na cena, o jogador recebe também as que seguram o som (wallsFor).
+    'som.criar': { mestre: true, run({ state, body, campaignId }) {
+      const scene = sceneArg(state, body.cena);
+      if ((scene.sons || []).length >= MAX_SONS) throw fail(400, `Até ${MAX_SONS} sons por cena.`);
+      const som = cleanSom(campaignId, body.som && typeof body.som === 'object' ? body.som : {});
+      scene.sons = [...(scene.sons || []), som];
+      return { sons: scene.id, paredes: scene.id, resultado: { som: som.id } };
+    } },
+    'som.editar': { mestre: true, run({ state, body, campaignId }) {
+      const { scene, som } = somArg(state, body.som);
+      const nova = cleanSom(campaignId, body.mudancas && typeof body.mudancas === 'object' ? body.mudancas : {}, som);
+      delete som.escuro;
+      Object.assign(som, nova);
+      return { sons: scene.id, paredes: scene.id };
+    } },
+    'som.apagar': { mestre: true, run({ state, body }) {
+      const { scene, som } = somArg(state, body.som);
+      scene.sons = scene.sons.filter(item => item !== som);
+      return { sons: scene.id, paredes: scene.id };
+    } },
     // Áreas e desenhos (M19): quem está na cena põe; o autor (e o mestre) muda, move e tira. O mestre esconde os dele.
     // O jogador desenha só na cena aberta (a que ele vê).
     'desenho.criar': { run({ state, viewer, body }) {
@@ -2076,6 +2137,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       if (body.estado !== undefined) parede.estado = int(body.estado, 0, 2, parede.estado);
       if (body.visao !== undefined) parede.visao = int(body.visao, 0, 30, parede.visao);
       if (body.movimento !== undefined) parede.movimento = int(body.movimento, 0, 30, parede.movimento);
+      if (body.som !== undefined) parede.som = int(body.som, 0, 30, SM.somDa(parede));
       if (!parede.porta) parede.estado = 0;
       return { paredes: scene.id };
     } },

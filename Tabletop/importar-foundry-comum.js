@@ -29,4 +29,22 @@ const semHtml = texto => String(texto || '').replace(/<\/?(?:b|i|em|strong|u|spa
 const idDoAtor = uuid => String(uuid || '').split('.').pop();
 const juntar = partes => [...new Set(partes.filter(Boolean))].join('\n\n');
 
-module.exports = { caminhoDe, DO_PROGRAMA, resto, nivelDoFoundry, textoDe, semHtml, idDoAtor, juntar };
+// Os sons ambiente do Foundry (o AmbientSound, igual no 12 e no 14) nos sons com lugar da mesa (M27, onda 4): o raio na
+// unidade da cena (fator: dos pés para metros), o volume do controle, as paredes, a curva, repetir, escondido e a faixa
+// de escuridão. O som do programa do Foundry (que não está na pasta dele) fica de fora. usar(src): o caminho do arquivo, que
+// a importação leva junto.
+function sonsDoMapa(lista, { origemX = 0, origemY = 0, fator = 1, usar }) {
+  return (Array.isArray(lista) ? lista : []).filter(som => som && caminhoDe(som.path) && !DO_PROGRAMA.test(caminhoDe(som.path))).map(som => {
+    const faixa = som.darkness || {};
+    const min = Number(faixa.min) || 0;
+    const max = faixa.max === undefined || faixa.max === null ? 1 : Number(faixa.max);
+    return {
+      nome: String(som.name || '').slice(0, 60), midia: usar(som.path), x: (Number(som.x) || 0) - origemX, y: (Number(som.y) || 0) - origemY,
+      raio: Math.round((Number(som.radius) || 0) * fator * 10) / 10, volume: nivelDoFoundry(som.volume ?? 0.5),
+      paredes: som.walls !== false, suave: som.easing !== false, repetir: Boolean(som.repeat), escondido: Boolean(som.hidden),
+      ...(min > 0 || max < 1 ? { escuro: { min, max } } : {})
+    };
+  });
+}
+
+module.exports = { caminhoDe, DO_PROGRAMA, resto, nivelDoFoundry, textoDe, semHtml, idDoAtor, juntar, sonsDoMapa };

@@ -27,17 +27,17 @@ const PARADAS_NA_PAUSA = new Set(['token.mover', 'tokens.mover', 'veiculo.embarc
 const PARADAS_NO_TRAVADO = new Set(['token.mover', 'veiculo.embarcar', 'veiculo.descer']);
 
 // O desfazer: a lista da cena que cada família de operação muda. As outras operações não entram.
-const LISTAS = { token: 'tokens', tokens: 'tokens', veiculo: 'tokens', parede: 'paredes', luz: 'luzes', tile: 'tiles', desenho: 'desenhos', nota: 'notas', regiao: 'regioes' };
+const LISTAS = { token: 'tokens', tokens: 'tokens', veiculo: 'tokens', parede: 'paredes', luz: 'luzes', tile: 'tiles', desenho: 'desenhos', nota: 'notas', regiao: 'regioes', som: 'sons' };
 // A NET tem muitas operações: só as do ponto de acesso mudam o mapa.
 const LISTAS_DA_OPERACAO = { 'net.ponto.criar': 'pontosNet', 'net.ponto.editar': 'pontosNet', 'net.ponto.apagar': 'pontosNet' };
 const SEM_DESFAZER = new Set(['token.ficha', 'token.estado', 'nota.mostrar', 'tokens.combate']);
 // A névoa não é uma lista: o desfazer guarda o que ela era (ou, na pincelada, quantos traços tinha).
 const NEVOA = { 'nevoa.traco': 'pintar a névoa', 'nevoa.tudo': 'revelar tudo', 'nevoa.limpar': 'cobrir tudo', 'nevoa.ligar': 'ligar ou desligar a névoa' };
 // As camadas do grupo do Construir (camada.mover e camada.apagar), e a operação de cada coisa delas.
-const CAMADAS = { paredes: 'parede', luzes: 'luz', tiles: 'tile', notas: 'nota', regioes: 'regiao', desenhos: 'desenho' };
+const CAMADAS = { paredes: 'parede', luzes: 'luz', tiles: 'tile', notas: 'nota', regioes: 'regiao', desenhos: 'desenho', sons: 'som' };
 // Do token, só o que é do mapa: o HP, a armadura e a munição não voltam por aqui (o cartão do ataque tem o desfazer dele).
 const CAMPOS_DO_TOKEN = ['nome', 'x', 'y', 'dentro', 'veiculo', 'escondido', 'travado', 'virado', 'tamanho', 'cor', 'midia', 'notas', 'alcance', 'luz', 'condicoes'];
-const NOME_DA_LISTA = { tokens: ['token', 'tokens'], paredes: ['parede', 'paredes'], luzes: ['luz', 'luzes'], tiles: ['tile', 'tiles'], desenhos: ['desenho', 'desenhos'], notas: ['nota', 'notas'], regioes: ['região', 'regiões'], pontosNet: ['ponto de acesso', 'pontos de acesso'] };
+const NOME_DA_LISTA = { tokens: ['token', 'tokens'], paredes: ['parede', 'paredes'], luzes: ['luz', 'luzes'], tiles: ['tile', 'tiles'], desenhos: ['desenho', 'desenhos'], notas: ['nota', 'notas'], regioes: ['região', 'regiões'], sons: ['som', 'sons'], pontosNet: ['ponto de acesso', 'pontos de acesso'] };
 const marcaDa = valor => crypto.createHash('sha1').update(JSON.stringify(valor ?? null)).digest('base64');
 
 module.exports = function createGestos(ctx) {
@@ -244,6 +244,7 @@ module.exports = function createGestos(ctx) {
       return { paredes: scene.id };
     }
     if (lista === 'regioes') return rodar('regiao.editar', contexto, { regiao: id, mudancas: { dx, dy } });
+    if (lista === 'sons') return rodar('som.editar', contexto, { som: id, mudancas: { x: item.x + dx, y: item.y + dy } });
     if (lista === 'desenhos') return rodar('desenho.editar', contexto, { desenho: id, mudancas: item.tipo === 'livre' ? { dx, dy } : { x: item.x + dx, y: item.y + dy } });
     return rodar(`${CAMADAS[lista]}.editar`, contexto, { [CAMADAS[lista]]: id, x: item.x + dx, y: item.y + dy });
   }
@@ -270,7 +271,7 @@ module.exports = function createGestos(ctx) {
   function cenaDoPedido(state, body, lista) {
     if (body.cena) return sceneById(state, String(body.cena));
     const primeiro = value => { const item = Array.isArray(value) ? value[0] : value; return item && typeof item === 'object' ? item.token : item; };
-    const id = String([body.token, body.tokens, body.parede, body.paredes, body.luz, body.tile, body.desenho, body.nota, body.regiao, body.ponto].map(primeiro).find(value => typeof value === 'string') || '');
+    const id = String([body.token, body.tokens, body.parede, body.paredes, body.luz, body.tile, body.desenho, body.nota, body.regiao, body.ponto, body.som].map(primeiro).find(value => typeof value === 'string') || '');
     return id ? state.cenas.find(scene => (scene[lista] || []).some(item => item.id === id)) || null : null;
   }
   function fotoDa(scene, lista, inteiro) {
@@ -367,7 +368,7 @@ module.exports = function createGestos(ctx) {
     return {
       // Só a lista que mudou vai para cada um: as luzes, as notas e os pontos de acesso saem junto com os tokens, para quem
       // os vê (o diffTokens manda a NET junto); a névoa, com a cena inteira.
-      ...(lista === 'nevoa' ? { cena: scene.id } : ['paredes', 'tiles', 'desenhos', 'regioes'].includes(lista) ? { [lista]: scene.id } : { tokens: true, ...(lista === 'tokens' ? { cenas: true, combate: combatia } : {}) }),
+      ...(lista === 'nevoa' ? { cena: scene.id } : lista === 'sons' ? { sons: scene.id, paredes: scene.id } : ['paredes', 'tiles', 'desenhos', 'regioes'].includes(lista) ? { [lista]: scene.id } : { tokens: true, ...(lista === 'tokens' ? { cenas: true, combate: combatia } : {}) }),
       resultado: { texto: `Desfeito: ${texto}.` }
     };
   }

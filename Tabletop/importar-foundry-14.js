@@ -6,7 +6,7 @@
 //     de um nível vira uma cena da mesa por nível;
 //   · o x e o y do tile são a posição da âncora (texture.anchorX e anchorY), e não mais o canto de cima;
 //   · os atores e os itens são os do sistema do Fieldbook (atributos, perícias pelo id, "capanga", "arma", "armadura"…).
-const { caminhoDe, DO_PROGRAMA, resto, nivelDoFoundry, textoDe, idDoAtor, juntar } = require('./importar-foundry-comum');
+const { caminhoDe, DO_PROGRAMA, resto, nivelDoFoundry, textoDe, idDoAtor, juntar, sonsDoMapa } = require('./importar-foundry-comum');
 
 const doBanco = (banco, colecao, dono) => [...banco.entries()].filter(([chave]) => chave.startsWith(`!${colecao}!${dono}.`)).map(([, valor]) => valor);
 const numero = (valor, padrao = 0) => (valor !== null && valor !== '' && Number.isFinite(Number(valor)) ? Number(valor) : padrao);
@@ -299,10 +299,10 @@ function converterNivel(cena, e, { mundo, atores = new Map(), diario = new Map()
   const muros = e.paredes.filter(daqui).filter(parede => Array.isArray(parede.c) && parede.c.length === 4);
   const paredes = muros.map(parede => ({
     c: [parede.c[0] - origemX, parede.c[1] - origemY, parede.c[2] - origemX, parede.c[3] - origemY],
-    porta: numero(parede.door), estado: numero(parede.ds), movimento: bloqueio(parede.move), visao: bloqueio(parede.sight), luz: bloqueio(parede.light)
+    porta: numero(parede.door), estado: numero(parede.ds), movimento: bloqueio(parede.move), visao: bloqueio(parede.sight), luz: bloqueio(parede.light), som: bloqueio(parede.sound)
   }));
   contar(muros.filter(parede => numero(parede.dir)).length, '1 parede de um lado só bloqueia os dois', '# paredes de um lado só bloqueiam os dois');
-  contar(muros.filter(parede => ['move', 'sight', 'light'].some(campo => numero(parede[campo], 20) > 20)).length, '1 parede de proximidade bloqueia sempre', '# paredes de proximidade bloqueiam sempre');
+  contar(muros.filter(parede => ['move', 'sight', 'light', 'sound'].some(campo => numero(parede[campo], 20) > 20)).length, '1 parede de proximidade bloqueia sempre', '# paredes de proximidade bloqueiam sempre');
   if (!varios) contar(e.paredes.filter(parede => !daqui(parede)).length, '1 parede de outro nível ficou de fora', '# paredes de outro nível ficaram de fora');
 
   const ambiente = cena.environment || {};
@@ -335,7 +335,9 @@ function converterNivel(cena, e, { mundo, atores = new Map(), diario = new Map()
   contar(fora.teleporte, '1 teleporte para outra cena (ou outro nível) ficou de fora', '# teleportes para outra cena (ou outro nível) ficaram de fora');
   contar(fora.avisos, '1 texto de região ficou de fora (o da vez e o da rodada, ou o segundo da mesma região)', '# textos de região ficaram de fora (o da vez e o da rodada, ou o segundo da mesma região)');
   if (fora.comportamentos.size) avisos.push(`nas regiões, ficou de fora: ${[...fora.comportamentos].join(', ')}`);
-  // Os sons do lugar, o ligado de maior alcance primeiro (playlistDosLugares).
+  // Os sons com lugar (M27, onda 4), no mapa; e, à parte, os mesmos para a playlist de ambiente (playlistDosLugares), o
+  // ligado de maior alcance primeiro.
+  const sonsNoMapa = sonsDoMapa(e.sons.filter(daqui), { origemX, origemY, fator, usar });
   const sons = e.sons.filter(daqui).filter(som => imagemPropria(som.path)).sort((a, b) => Number(Boolean(a.hidden)) - Number(Boolean(b.hidden)) || numero(b.radius) - numero(a.radius))
     .map(som => ({ nome: som.name || '', midia: caminhoDe(som.path), volume: nivelDoFoundry(som.volume ?? 0.5), desligado: Boolean(som.hidden) }));
 
@@ -351,7 +353,7 @@ function converterNivel(cena, e, { mundo, atores = new Map(), diario = new Map()
       // A visão liga como no Foundry, se ela muda alguma coisa (paredes ou escuro). explorado: a névoa do Foundry (o que o
       // token já viu continua na penumbra).
       nevoa: false, visao: Boolean(cena.tokenVision) && (paredes.length > 0 || !luz.global), explorado: numero(cena.fog && cena.fog.mode, 1) !== 0,
-      luz, tokens, tiles, paredes, luzes, pontosNet, notas, regioes, origem: { mundo, id: varios && nivel !== inicial ? `${cena._id}.${nivel._id}` : cena._id },
+      luz, tokens, tiles, paredes, luzes, pontosNet, notas, regioes, sons: sonsNoMapa, origem: { mundo, id: varios && nivel !== inicial ? `${cena._id}.${nivel._id}` : cena._id },
       musica: cena.playlist ? { playlist: cena.playlist, faixa: cena.playlistSound || null } : null
     }
   };
@@ -391,19 +393,18 @@ function notaDoDesenho(desenho, { origemX, origemY }) {
 }
 
 // ---------------- Os sons do lugar ----------------
-// No Foundry, o som de um ponto do mapa toca para quem chega perto. A mesa não tem som por lugar: os das cenas viram uma
-// playlist de ambiente (cada arquivo uma vez), e a cena sem música própria abre tocando o maior dos dela.
+// No Foundry, o som de um ponto do mapa toca para quem chega perto. Na mesa também (desde o M27, onda 4: vêm no mapa da
+// cena); os arquivos deles vêm também numa playlist de ambiente (cada arquivo uma vez), para o mestre tocar à mão. A cena
+// não abre mais tocando o maior deles: ele já toca no mapa, para quem está perto.
 function playlistDosLugares(convertidas, mundo) {
   const origem = { mundo, id: 'sons-do-lugar' };
   const faixas = new Map();
-  for (const { cena, sons = [] } of convertidas) {
+  for (const { sons = [] } of convertidas) {
     for (const som of sons) {
       if (faixas.has(som.midia)) continue;
       const nome = som.nome || som.midia.split('/').pop().replace(/\.\w+$/, '').replace(/[_-]+/g, ' ');
       faixas.set(som.midia, { nome: nome.slice(0, 80), midia: som.midia, volume: som.volume, repetir: true, origem: `lugar:${faixas.size}` });
     }
-    const ligado = sons.find(som => !som.desligado);
-    if (ligado && !cena.musica) cena.musica = { playlist: origem.id, faixa: faixas.get(ligado.midia).origem };
   }
   return faixas.size ? { nome: 'Ambiente das cenas', canal: 'ambiente', modo: 'sequencia', repetir: true, faixas: [...faixas.values()], origem } : null;
 }

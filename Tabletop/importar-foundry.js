@@ -37,7 +37,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { caminhoDe, resto, nivelDoFoundry, textoDe, semHtml, idDoAtor, juntar } = require('./importar-foundry-comum');
+const { caminhoDe, resto, nivelDoFoundry, textoDe, semHtml, idDoAtor, juntar, sonsDoMapa } = require('./importar-foundry-comum');
 const { tipoDe, porQueNaoVai, classicLevel, lerBanco, origemTar, origemDados, mundosDe, backupMaisNovo, enviarMidia, emMB, LIMITE_MB, PESADO_MB } = require('./importar-foundry-arquivos');
 const { converterCena14, converterAtores14, converterDiario, playlistDosLugares, nomesDasPericias } = require('./importar-foundry-14');
 
@@ -113,7 +113,7 @@ function converter(cena, embutidos, atores, mundo) {
     }));
   const paredes = embutidos.paredes.filter(parede => Array.isArray(parede.c) && parede.c.length === 4).map(parede => ({
     c: [parede.c[0] - origemX, parede.c[1] - origemY, parede.c[2] - origemX, parede.c[3] - origemY],
-    porta: parede.door || 0, estado: parede.ds || 0, movimento: parede.move ?? 20, visao: parede.sight ?? 20, luz: parede.light ?? 20
+    porta: parede.door || 0, estado: parede.ds || 0, movimento: parede.move ?? 20, visao: parede.sight ?? 20, luz: parede.light ?? 20, som: parede.sound ?? 20
   }));
   const luzes = embutidos.luzes.map(luz => ({
     x: luz.x - origemX, y: luz.y - origemY, claro: (luz.config && luz.config.bright) || 0, penumbra: (luz.config && luz.config.dim) || 0,
@@ -138,6 +138,8 @@ function converter(cena, embutidos, atores, mundo) {
       // A visão liga como no Foundry (tokenVision) se ela muda alguma coisa: a cena tem paredes ou está no escuro. Com
       // luz global e sem paredes, ela só deixaria sem ver nada quem não tem token na cena.
       nevoa: false, visao: Boolean(cena.tokenVision) && (paredes.length > 0 || !luz.global), luz, tokens, tiles, paredes, luzes, pontosNet, origem: { mundo, id: cena._id },
+      // Os sons com lugar (M27, onda 4), no raio da unidade da cena.
+      sons: sonsDoMapa(embutidos.sons, { origemX, origemY, usar }),
       // A música da cena, com os ids do Foundry: a importação troca pelos da mesa depois de importar as playlists.
       musica: cena.playlist ? { playlist: cena.playlist, faixa: cena.playlistSound || null } : null
     }
@@ -396,11 +398,11 @@ async function converterMundo(fonte, mundo, ClassicLevel, opcoes, vinculos) {
   }
   const temNiveis = do14 || [...banco.keys()].some(chave => chave.startsWith('!scenes.levels!'));
   const convertidas = cenas.flatMap(cena => {
-    const comuns = { tokens: de('tokens', cena._id), tiles: de('tiles', cena._id), paredes: de('walls', cena._id), luzes: de('lights', cena._id) };
+    const comuns = { tokens: de('tokens', cena._id), tiles: de('tiles', cena._id), paredes: de('walls', cena._id), luzes: de('lights', cena._id), sons: de('sounds', cena._id) };
     const deltas = [...banco.entries()].filter(([chave]) => chave.startsWith(`!scenes.tokens.delta!${cena._id}.`)).map(([chave, valor]) => [chave.slice('!scenes.tokens.delta!'.length), valor]);
     if (!temNiveis) return [converter(cena, { ...comuns, deltas: new Map(deltas) }, atores, mundo)];
     const porToken = new Map(deltas.map(([chave, delta]) => [chave.split('.')[1], { delta, efeitos: de('tokens.delta.effects', chave) }]));
-    return converterCena14(cena, { ...comuns, niveis: de('levels', cena._id), notas: de('notes', cena._id), desenhos: de('drawings', cena._id), sons: de('sounds', cena._id), regioes: de('regions', cena._id).map(regiao => ({ ...regiao, behaviors: de('regions.behaviors', `${cena._id}.${regiao._id}`) })), deltas: porToken },
+    return converterCena14(cena, { ...comuns, niveis: de('levels', cena._id), notas: de('notes', cena._id), desenhos: de('drawings', cena._id), regioes: de('regions', cena._id).map(regiao => ({ ...regiao, behaviors: de('regions.behaviors', `${cena._id}.${regiao._id}`) })), deltas: porToken },
       { mundo, atores, diario: documentos, vinculos });
   });
   const ambiente = opcoes['sem-audio'] ? null : playlistDosLugares(convertidas, mundo);
@@ -589,12 +591,13 @@ async function importarMundo(mundo, opcoes, { mesa, cookie, ClassicLevel, log })
         ...cena, imagem: trocar(cena.imagem), musica,
         tiles: cena.tiles.map(tile => ({ ...tile, midia: trocar(tile.midia) })).filter(tile => tile.midia),
         tokens: cena.tokens.map(token => ({ ...token, midia: trocar(token.midia) })),
-        notas: (cena.notas || []).map(nota => ({ ...nota, midia: trocar(nota.midia) }))
+        notas: (cena.notas || []).map(nota => ({ ...nota, midia: trocar(nota.midia) })),
+        sons: (cena.sons || []).map(som => ({ ...som, midia: trocar(som.midia) })).filter(som => som.midia)
       };
       const feito = await mandar('', cena.nome, 'cena.importar', { cena: pronta });
       resultado.push(feito);
       if (feito.status !== 'ok') continue;
-      const partes = [[feito.tokens, 'token', 'tokens'], [feito.tiles, 'tile', 'tiles'], [feito.paredes, 'parede', 'paredes'], [feito.luzes, 'luz', 'luzes'], [feito.notas || 0, 'nota', 'notas'], [feito.pontos || 0, 'ponto de acesso', 'pontos de acesso']];
+      const partes = [[feito.tokens, 'token', 'tokens'], [feito.tiles, 'tile', 'tiles'], [feito.paredes, 'parede', 'paredes'], [feito.luzes, 'luz', 'luzes'], [feito.sons || 0, 'som', 'sons'], [feito.notas || 0, 'nota', 'notas'], [feito.pontos || 0, 'ponto de acesso', 'pontos de acesso']];
       log(`  ${cena.nome}: ${partes.filter(([quantos]) => quantos).map(([quantos, um, muitos]) => contar(quantos, um, muitos)).join(', ') || 'só o mapa'}${musica ? ', com música' : ''}${cena.imagem && !pronta.imagem ? ' · SEM O MAPA' : ''}${avisos.length ? ` (${avisos.join('; ')})` : ''}`);
     }
     for (const motivo of [...fora, ...audio.avisos, ...(temDiario ? diario.avisos : [])]) log(`  (fora: ${motivo})`);

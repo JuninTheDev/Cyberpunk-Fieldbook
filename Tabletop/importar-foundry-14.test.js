@@ -27,15 +27,15 @@ const perto = (recebido, esperado, texto) => assert.ok(Math.abs(recebido - esper
 
 test('a cena do 14: o mapa vem do nível, e a margem e o deslocamento da cena valem para tudo', () => {
   const { cena: c, midias, avisos } = converterUma(cena(), {
-    paredes: [{ c: [X, Y, X + 100, Y] }, { c: [X + 100, Y, X + 100, Y + 100], door: 1, ds: 2, sight: 10, light: 0, move: 20, dir: 1 }, { c: [X, Y, X, Y + 9], sight: 30 }, { c: [0, 0, 1, 1], levels: ['outro'] }],
+    paredes: [{ c: [X, Y, X + 100, Y] }, { c: [X + 100, Y, X + 100, Y + 100], door: 1, ds: 2, sight: 10, light: 0, move: 20, sound: 10, dir: 1 }, { c: [X, Y, X, Y + 9], sight: 30 }, { c: [0, 0, 1, 1], levels: ['outro'] }],
     tokens: [{ _id: 't1', name: 'Drone', x: X + 200, y: Y + 300, width: 0.5, height: 0.5, sight: { enabled: true, range: 30 } }]
   });
   assert.equal(c.imagem, 'mapas/galpão.webp');
   assert.deepEqual([...midias], ['mapas/galpão.webp']);
   assert.deepEqual(c.paredes, [
-    { c: [0, 0, 100, 0], porta: 0, estado: 0, movimento: 20, visao: 20, luz: 20 },
-    { c: [100, 0, 100, 100], porta: 1, estado: 2, movimento: 20, visao: 10, luz: 0 },
-    { c: [0, 0, 0, 9], porta: 0, estado: 0, movimento: 20, visao: 20, luz: 20 }
+    { c: [0, 0, 100, 0], porta: 0, estado: 0, movimento: 20, visao: 20, luz: 20, som: 20 },
+    { c: [100, 0, 100, 100], porta: 1, estado: 2, movimento: 20, visao: 10, luz: 0, som: 10 },
+    { c: [0, 0, 0, 9], porta: 0, estado: 0, movimento: 20, visao: 20, luz: 20, som: 20 }
   ], 'a parede de proximidade bloqueia, e a de outro nível não vem');
   assert.deepEqual(avisos, ['1 parede de um lado só bloqueia os dois', '1 parede de proximidade bloqueia sempre', '1 parede de outro nível ficou de fora']);
   assert.deepEqual(c.margem, { x: 340, y: 230 });
@@ -273,14 +273,27 @@ test('a nota do mapa vem ligada ao diário, e o jogador só vê a que podia abri
   assert.ok(midias.has('imagens/foto do bar.png'));
 });
 
-test('os sons do lugar viram uma playlist de ambiente, e a cena sem música abre com o maior dela', () => {
+test('os sons do lugar vêm no mapa da cena e, cada arquivo uma vez, numa playlist de ambiente (a cena não abre tocando nenhum)', () => {
   const som = (src, extra = {}) => ({ path: src, radius: 10, volume: 1, ...extra });
   const uma = converterUma(cena(), { sons: [som('sons/goteira_01.ogg'), som('sons/chuva.ogg', { radius: 50 }), som('sons/alarme.ogg', { radius: 90, hidden: true }), som('sounds/drums.wav', { radius: 99 })] });
   const outra = converterUma(cena({ _id: 'cena2', playlist: 'pl1' }), { sons: [som('sons/chuva.ogg')] });
   const playlist = playlistDosLugares([uma, outra], 'mundo');
   assert.deepEqual([playlist.canal, playlist.faixas.map(faixa => faixa.nome)], ['ambiente', ['chuva', 'goteira 01', 'alarme']], 'cada arquivo uma vez; o som do programa do Foundry não está no backup');
-  assert.deepEqual([uma.cena.musica, outra.cena.musica], [{ playlist: 'sons-do-lugar', faixa: 'lugar:0' }, { playlist: 'pl1', faixa: null }]);
+  assert.deepEqual([uma.cena.musica, outra.cena.musica], [null, { playlist: 'pl1', faixa: null }], 'o som do lugar já toca no mapa');
   assert.equal(playlistDosLugares([converterUma(cena())], 'mundo'), null);
+  assert.deepEqual(uma.cena.sons.map(item => [item.midia, item.raio, item.escondido]), [['sons/goteira_01.ogg', 10, false], ['sons/chuva.ogg', 50, false], ['sons/alarme.ogg', 90, true]], 'o do programa do Foundry fica de fora');
+  assert.ok(uma.midias.has('sons/chuva.ogg'), 'o arquivo vai junto (mesmo sem as playlists)');
+});
+
+test('o som do lugar no mapa: a coordenada, o raio em metros, o volume, as paredes, a curva, repetir e a escuridão', () => {
+  const [som] = converterUma(cena(), { sons: [{ _id: 's1', name: 'Gerador', path: 'sons/gerador.ogg', x: X + 150, y: Y + 50, radius: 12, volume: 0.125, walls: false, easing: false, repeat: true, darkness: { min: 0.5, max: 1 } }] }).cena.sons;
+  assert.deepEqual(som, { nome: 'Gerador', midia: 'sons/gerador.ogg', x: 150, y: 50, raio: 12, volume: 0.25, paredes: false, suave: false, repetir: true, escondido: false, escuro: { min: 0.5, max: 1 } });
+  const padrao = converterUma(cena(), { sons: [{ path: 'sons/gerador.ogg', x: X, y: Y, radius: 5 }] }).cena.sons[0];
+  assert.deepEqual([padrao.paredes, padrao.suave, padrao.repetir, padrao.volume, 'escuro' in padrao], [true, true, false, 0.63, false], 'como o Foundry: as paredes e a curva ligadas, sem repetir');
+  const emPes = converterUma(cena({ grid: { size: 100, type: 1, distance: 5, units: 'ft' } }), { sons: [{ path: 'sons/gerador.ogg', x: X, y: Y, radius: 30 }] }).cena.sons[0];
+  assert.equal(emPes.raio, 12, '30 pés viram 12 m');
+  const perto = converterUma(cena(), { paredes: [{ c: [X, Y, X + 100, Y], sound: 30 }] });
+  assert.deepEqual([perto.cena.paredes[0].som, perto.avisos], [20, ['1 parede de proximidade bloqueia sempre']], 'a parede de som de proximidade');
 });
 
 test('o arquivo que a mesa não aceita fica de fora com o motivo, e o backup mais novo é o do 14', t => {
@@ -404,6 +417,8 @@ test('o mundo inteiro, da pasta Data para a mesa: rodar de novo não duplica nem
   assert.deepEqual([bau.tipo, bau.notas], ['livre', 'Contêiner do Foundry (loja): Baú do Zé. Dinheiro: 300 eb.\n\nItens: Atadura (5).']);
   assert.deepEqual(audio.playlists.map(playlist => [playlist.nome, playlist.faixas.length]), [['Combate', 1], ['Ambiente das cenas', 1]]);
   assert.equal(naMesa.notas[0].titulo, 'O cliente');
+  assert.equal(naMesa.sons.length, 1, 'o som do lugar, com o arquivo enviado à mesa');
+  assert.equal(naMesa.sons[0].midia, audio.playlists.find(playlist => playlist.nome === 'Combate').faixas[0].url.split('/api/mesa/midia/')[1].split('?')[0], 'o mesmo arquivo da faixa');
 
   // O mestre põe uma nota dele, e o importador roda de novo.
   await m.op('nota.criar', { cena: naMesa.id, x: 10, y: 10, titulo: 'Minha' });
@@ -416,6 +431,7 @@ test('o mundo inteiro, da pasta Data para a mesa: rodar de novo não duplica nem
   const depois = await ver();
   assert.deepEqual([depois.cenas.length, depois.cena.id, depois.meusNpcs.length], [1, naMesa.id, 4]);
   assert.deepEqual(depois.cena.notas.map(nota => nota.titulo).sort(), ['Minha', 'O cliente']);
+  assert.equal(depois.cena.sons.length, 1, 'o som do Foundry não vem em dobro');
 });
 
 // Um servidor na frente da mesa, para contar e mexer no que passa: devolve true quando respondeu no lugar dela.

@@ -196,6 +196,7 @@
     // Um tile, uma luz ou uma nota que mudou não recarrega a cena: o arrasto, a vista e os tokens de cada um continuam. A
     // prévia de quem mexeu sai quando o novo chega (sem pulo).
     on('tiles', data => { if (S.cena && data.cena === S.cena.id) { S.cena.tiles = data.tiles; S.tilePrevia = null; tocarSoDaCena(); renderTileOpcoes(); renderCenaPainel(); redesenhar(); } });
+    on('sons', data => { if (S.cena && data.cena === S.cena.id) { S.cena.sons = data.sons; S.somPrevia = null; renderSomOpcoes(); redesenhar(); } });
     on('regioes', data => { if (S.cena && data.cena === S.cena.id) { S.cena.regioes = data.regioes; S.regiaoMovida = null; renderRegioesOpcoes(); redesenhar(); } });
     on('luzes', data => { if (S.cena && data.cena === S.cena.id) { S.cena.luzes = data.luzes; S.luzPrevia = null; renderLuzOpcoes(); renderCenaPainel(); redesenhar(); } });
     // As notas que um token do jogador vê aparecem e somem enquanto ele anda; o mestre pode abrir uma na tela de todos.
@@ -353,9 +354,10 @@
     tocarSoDaCena();
     construirNevoa();
     prepararVisao(mesma);
-    if (!mesma) { S.paredeSel = null; S.tileSel = null; S.luzSel = null; S.notaSel = null; S.pontoSel = null; S.netNo = null; }
+    if (!mesma) { S.paredeSel = null; S.tileSel = null; S.luzSel = null; S.somSel = null; S.notaSel = null; S.pontoSel = null; S.netNo = null; }
     S.tilePrevia = null;
     S.luzPrevia = null;
+    S.somPrevia = null;
     S.notaPrevia = null;
     S.pontoPrevia = null;
     renderNotaOpcoes();
@@ -661,7 +663,9 @@
     if (!parede) { S.paredeSel = null; caixa.hidden = true; caixa.innerHTML = ''; return; }
     const tipo = tipoDaParede(parede);
     caixa.hidden = false;
-    caixa.innerHTML = `<span>Escolhida</span><select id="parede-tipo" aria-label="Tipo da parede">${Object.keys(TIPOS_DE_PAREDE).map(nome => `<option value="${nome}"${nome === tipo ? ' selected' : ''}>${{ parede: 'Parede', porta: 'Porta', secreta: 'Porta secreta', janela: 'Janela (vê, não passa)', limitada: 'Limitada (vê através de uma)' }[nome]}</option>`).join('')}</select><button class="botao vazado pequeno" type="button" data-parede-apagar>Apagar</button>`;
+    const som = SM.somDa(parede);
+    const somDaParede = [[20, 'Segura o som'], [10, 'O som passa por uma, não por duas'], [0, 'O som passa']];
+    caixa.innerHTML = `<span>Escolhida</span><select id="parede-tipo" aria-label="Tipo da parede">${Object.keys(TIPOS_DE_PAREDE).map(nome => `<option value="${nome}"${nome === tipo ? ' selected' : ''}>${{ parede: 'Parede', porta: 'Porta', secreta: 'Porta secreta', janela: 'Janela (vê, não passa)', limitada: 'Limitada (vê através de uma)' }[nome]}</option>`).join('')}</select><select id="parede-som" aria-label="O som na parede" title="Os sons com lugar (S): se esta parede segura o som">${somDaParede.map(([valor, nome]) => `<option value="${valor}"${valor === som || (valor === 20 && som > 20) ? ' selected' : ''}>${nome}</option>`).join('')}</select><button class="botao vazado pequeno" type="button" data-parede-apagar>Apagar</button>`;
   }
   // ---------------- Luzes (mestre) ----------------
   // As luzes do cenário (as dos tokens andam com eles e mudam no cartão). O mestre recebe a luz com o id e os metros.
@@ -751,6 +755,125 @@
     op('luz.apagar', { luz: luz.id }).catch(() => {});
   }
 
+  // ---------------- Os sons com lugar (M27, onda 4; mestre) ----------------
+  // O som que toca num ponto do mapa para quem está perto (mesa-som.js faz a conta; mesa-som-tela.js toca). O mestre põe,
+  // escolhe, move e apaga pela ferramenta Sons (S); o jogador não vê nada no mapa: só ouve.
+  const SM = window.mesaSom;
+  const sonsDaCena = () => (S.cena && S.cena.sons) || [];
+  const somVisto = som => (S.somPrevia && S.somPrevia.id === som.id ? { ...som, ...S.somPrevia } : som);
+  const somEscolhido = () => sonsDaCena().find(som => som.id === S.somSel) || null;
+  const somEm = ponto => [...sonsDaCena()].reverse().find(som => { const s = somVisto(som); return Math.hypot(ponto.x - s.x, ponto.y - s.y) <= raioDoIcone() * 1.4; }) || null;
+  // Os arquivos de áudio da biblioteca (as músicas enviadas das playlists) e os enviados aqui, sem repetir.
+  S.sonsEnviados = [];
+  const midiaDaUrl = url => decodeURIComponent((String(url || '').split('/api/mesa/midia/')[1] || '').split('?')[0]);
+  function arquivosDeSom() {
+    const vistos = new Map();
+    for (const item of S.sonsEnviados) vistos.set(item.midia, item.nome);
+    for (const playlist of (S.audio && S.audio.playlists) || []) for (const faixa of playlist.faixas || []) { const midia = midiaDaUrl(faixa.url); if (midia && !vistos.has(midia)) vistos.set(midia, faixa.nome); }
+    for (const som of sonsDaCena()) if (som.midia && !vistos.has(som.midia)) vistos.set(som.midia, som.nome || 'O arquivo de um som da cena');
+    return [...vistos.entries()];
+  }
+  function desenharSons(px) {
+    const r = raioDoIcone();
+    for (const original of sonsDaCena()) {
+      const som = somVisto(original);
+      const escolhido = S.somSel === som.id;
+      const raio = metrosEmPx(som.raio);
+      // O alcance: o do escolhido, recortado pelas paredes que seguram o som (o que ouve de fato); os outros, o círculo.
+      if (escolhido && som.paredes !== false && (S.cena.paredes || []).length) {
+        const area = VIS.poligono(S.cena.paredes, som, S.cena.largura, S.cena.altura, margem(), { tipo: SM.SOM, raio });
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(som.x, som.y, raio, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.beginPath();
+        area.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(0, 240, 255, .16)';
+        ctx.fill();
+        ctx.restore();
+      } else if (escolhido) {
+        ctx.beginPath();
+        ctx.arc(som.x, som.y, raio, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0, 240, 255, .16)';
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(som.x, som.y, raio, 0, Math.PI * 2);
+      ctx.setLineDash([6 * px, 5 * px]);
+      ctx.lineWidth = (escolhido ? 1.8 : 1) * px;
+      ctx.strokeStyle = escolhido ? 'rgba(248, 239, 2, .85)' : som.escondido ? 'rgba(160, 160, 160, .45)' : 'rgba(0, 240, 255, .45)';
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(som.x, som.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(11, 13, 15, .88)';
+      ctx.fill();
+      ctx.lineWidth = 2 * px;
+      ctx.strokeStyle = escolhido ? '#f8ef02' : som.escondido ? '#8a8a8a' : '#00f0ff';
+      if (som.escondido) ctx.setLineDash([4 * px, 3 * px]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // O alto-falante: a caixa e duas ondas.
+      ctx.beginPath();
+      ctx.moveTo(som.x - r * 0.5, som.y - r * 0.2);
+      ctx.lineTo(som.x - r * 0.25, som.y - r * 0.2);
+      ctx.lineTo(som.x + r * 0.05, som.y - r * 0.45);
+      ctx.lineTo(som.x + r * 0.05, som.y + r * 0.45);
+      ctx.lineTo(som.x - r * 0.25, som.y + r * 0.2);
+      ctx.lineTo(som.x - r * 0.5, som.y + r * 0.2);
+      ctx.closePath();
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(som.x + r * 0.05, som.y, r * 0.35, -0.8, 0.8);
+      ctx.moveTo(som.x + r * 0.05 + Math.cos(-0.8) * r * 0.6, som.y + Math.sin(-0.8) * r * 0.6);
+      ctx.arc(som.x + r * 0.05, som.y, r * 0.6, -0.8, 0.8);
+      ctx.lineWidth = 1.4 * px;
+      ctx.stroke();
+    }
+  }
+  // A barra: o que o próximo som leva, ou o escolhido.
+  function renderSomOpcoes() {
+    const som = somEscolhido();
+    if (!som) S.somSel = null;
+    $('#som-titulo').textContent = som ? 'Som escolhido' : 'Clique no mapa para pôr um som';
+    $('#som-escolhido').hidden = !som;
+    if ($('#sons-opcoes').contains(document.activeElement)) return;
+    const arquivos = arquivosDeSom();
+    const atual = som ? som.midia : $('#som-midia').value;
+    $('#som-midia').innerHTML = arquivos.length ? arquivos.map(([midia, nome]) => `<option value="${esc(midia)}">${esc(nome)}</option>`).join('') : '<option value="">Nenhum ainda: envie um áudio</option>';
+    if (atual && arquivos.some(([midia]) => midia === atual)) $('#som-midia').value = atual;
+    if (!som) return;
+    $('#som-nome').value = som.nome || '';
+    $('#som-raio').value = som.raio;
+    $('#som-volume').value = som.volume ?? 0.5;
+    $('#som-paredes').checked = som.paredes !== false;
+    $('#som-suave').checked = som.suave !== false;
+    $('#som-repetir').checked = som.repetir !== false;
+    $('#som-escuro-min').value = som.escuro ? som.escuro.min : 0;
+    $('#som-escuro-max').value = som.escuro ? som.escuro.max : 1;
+    $('#som-escondido').checked = Boolean(som.escondido);
+    mostrarVolumeDoSom();
+  }
+  const mostrarVolumeDoSom = () => { $('#som-volume-valor').textContent = `${Math.round(Number($('#som-volume').value) * 100)}%`; };
+  const somDoFormulario = () => ({ midia: $('#som-midia').value, nome: $('#som-nome').value.trim(), raio: Number($('#som-raio').value) || 10, volume: Number($('#som-volume').value),
+    paredes: $('#som-paredes').checked, suave: $('#som-suave').checked, repetir: $('#som-repetir').checked,
+    escuro: { min: Number($('#som-escuro-min').value) || 0, max: $('#som-escuro-max').value === '' ? 1 : Number($('#som-escuro-max').value) } });
+  function porSom(ponto) {
+    const campos = somDoFormulario();
+    if (!campos.midia) { aviso('Escolha o arquivo do som (ou envie um áudio) antes de pôr no mapa.', 'erro'); return; }
+    const nome = campos.nome || (arquivosDeSom().find(([midia]) => midia === campos.midia) || [])[1] || '';
+    op('som.criar', { cena: S.cena.id, som: { ...campos, nome, x: Math.round(ponto.x), y: Math.round(ponto.y) } }).then(({ resultado }) => { S.somSel = resultado.som; renderSomOpcoes(); redesenhar(); }).catch(() => {});
+  }
+  function apagarSomEscolhido() {
+    const som = somEscolhido();
+    if (!som || !confirm(`Apagar o som "${som.nome || 'sem nome'}"?`)) return;
+    S.somSel = null;
+    renderSomOpcoes();
+    op('som.apagar', { som: som.id }).catch(() => {});
+  }
+
   // ---------------- Notas no mapa ----------------
   // Um alfinete no mapa que abre um handout (o título, a imagem, o texto) e, se tiver, uma página da wiki. O mestre põe e
   // muda pela ferramenta Notas (J); o jogador só recebe as que pode ver (o servidor decide) e abre com um clique.
@@ -785,15 +908,16 @@
   // Como no Foundry, nas camadas do Construir (paredes, luzes, tiles, notas, regiões, áreas): Ctrl+arrastar no vazio escolhe
   // as que têm o centro no retângulo; Ctrl+clique soma e tira; arrastar uma das escolhidas move todas; Delete tira todas da
   // cena; Esc (ou um clique sem Ctrl) solta. Só o mestre. O servidor faz cada uma pela operação dela (mesa-gestos-servidor.js).
-  const CAMADA_DA_FERRAMENTA = { paredes: 'paredes', luzes: 'luzes', tiles: 'tiles', notas: 'notas', regioes: 'regioes', areas: 'desenhos' };
-  const NOME_DA_CAMADA = { paredes: ['parede', 'paredes'], luzes: ['luz', 'luzes'], tiles: ['tile', 'tiles'], notas: ['nota', 'notas'], regioes: ['região', 'regiões'], desenhos: ['área', 'áreas'] };
+  const CAMADA_DA_FERRAMENTA = { paredes: 'paredes', luzes: 'luzes', sons: 'sons', tiles: 'tiles', notas: 'notas', regioes: 'regioes', areas: 'desenhos' };
+  const NOME_DA_CAMADA = { paredes: ['parede', 'paredes'], luzes: ['luz', 'luzes'], sons: ['som', 'sons'], tiles: ['tile', 'tiles'], notas: ['nota', 'notas'], regioes: ['região', 'regiões'], desenhos: ['área', 'áreas'] };
   S.grupo = { lista: null, ids: new Set() };
   const camadaDaFerramenta = () => (gm() && S.cena && Object.hasOwn(CAMADA_DA_FERRAMENTA, S.ferramenta) ? CAMADA_DA_FERRAMENTA[S.ferramenta] : null);
-  const itensDaCamada = lista => ({ paredes: (S.cena && S.cena.paredes) || [], luzes: luzesDoCenario(), tiles: (S.cena && S.cena.tiles) || [], notas: notasDaCena(), regioes: regioesDaCena(), desenhos: desenhosDaCena() }[lista] || []);
+  const itensDaCamada = lista => ({ paredes: (S.cena && S.cena.paredes) || [], luzes: luzesDoCenario(), sons: sonsDaCena(), tiles: (S.cena && S.cena.tiles) || [], notas: notasDaCena(), regioes: regioesDaCena(), desenhos: desenhosDaCena() }[lista] || []);
   const contarDaCamada = (lista, n) => `${n} ${NOME_DA_CAMADA[lista][n === 1 ? 0 : 1]}`;
   function itemDaCamadaEm(lista, ponto) {
     if (lista === 'paredes') return paredeEm(ponto);
     if (lista === 'luzes') return luzEm(ponto);
+    if (lista === 'sons') return somEm(ponto);
     if (lista === 'tiles') return tileEm(ponto);
     if (lista === 'notas') return notaEm(ponto);
     if (lista === 'regioes') return regiaoEm(ponto);
@@ -806,7 +930,7 @@
     if (lista === 'tiles') return { x0: item.x, y0: item.y, x1: item.x + item.largura, y1: item.y + item.altura };
     if (lista === 'regioes') return RG.caixa(item) || { x0: 0, y0: 0, x1: 0, y1: 0 };
     if (lista === 'desenhos') return dosPontos(item.tipo === 'livre' ? (item.pontos || []).map(([x, y]) => ({ x, y })) : MA.contorno(item, 16));
-    const raio = lista === 'luzes' ? raioDoIcone() : raioDaNota();
+    const raio = lista === 'luzes' || lista === 'sons' ? raioDoIcone() : raioDaNota();
     return { x0: item.x - raio, y0: item.y - raio, x1: item.x + raio, y1: item.y + raio };
   }
   // Os escolhidos que ainda estão na cena, na camada da ferramenta.
@@ -1814,6 +1938,7 @@
     desenharTokensNaArea(px);
     if (gm() && S.ferramenta === 'tiles') desenharTileEscolhido(px);
     if (gm() && S.ferramenta === 'luzes') desenharLuzes(px);
+    if (gm() && S.ferramenta === 'sons') desenharSons(px);
     desenharPortas(px);
     if (S.arrasto) desenharArrasto(agora, px);
     if (S.minhaRegua) desenharRegua(S.minhaRegua.a, S.minhaRegua.b, S.eu.cor, px);
@@ -2252,6 +2377,23 @@
       redesenhar();
       return;
     }
+    // Sons: clique num escolhe (e arrastar move); com um escolhido, o clique fora solta; senão, põe um som ali.
+    if (S.ferramenta === 'sons' && gm()) {
+      const som = somEm(mundo);
+      if (som) {
+        S.somSel = som.id;
+        renderSomOpcoes();
+        gesto = { tipo: 'som-mover', inicio: tela, som: som.id, desloc: { x: mundo.x - som.x, y: mundo.y - som.y } };
+      } else if (S.somSel) {
+        S.somSel = null;
+        renderSomOpcoes();
+        gesto = { tipo: 'pan-talvez', inicio: tela, vista: { ...S.vista } };
+      } else {
+        gesto = { tipo: 'som-novo', inicio: tela, vista: { ...S.vista }, ponto: dentro(mundo) };
+      }
+      redesenhar();
+      return;
+    }
     // Notas: clique numa escolhe (e arrastar move); com uma escolhida, o clique fora solta; senão, põe uma nota ali.
     if (S.ferramenta === 'notas' && gm()) {
       const nota = notaEm(mundo);
@@ -2441,6 +2583,7 @@
       return;
     }
     if (gesto.tipo === 'luz-nova' && gesto.moveu) gesto = { tipo: 'pan', inicio: gesto.inicio, vista: gesto.vista, moveu: true };
+    if (gesto.tipo === 'som-novo' && gesto.moveu) gesto = { tipo: 'pan', inicio: gesto.inicio, vista: gesto.vista, moveu: true };
     if (gesto.tipo === 'nota-nova' && gesto.moveu) gesto = { tipo: 'pan', inicio: gesto.inicio, vista: gesto.vista, moveu: true };
     if (gesto.tipo === 'ponto-novo' && gesto.moveu) gesto = { tipo: 'pan', inicio: gesto.inicio, vista: gesto.vista, moveu: true };
     if (gesto.tipo === 'ponto-mover' && gesto.moveu) {
@@ -2500,6 +2643,9 @@
       redesenhar();
     } else if (gesto.tipo === 'luz-mover' && gesto.moveu) {
       S.luzPrevia = { id: gesto.luz, ...dentro({ x: mundo.x - gesto.desloc.x, y: mundo.y - gesto.desloc.y }) };
+      redesenhar();
+    } else if (gesto.tipo === 'som-mover' && gesto.moveu) {
+      S.somPrevia = { id: gesto.som, ...dentro({ x: mundo.x - gesto.desloc.x, y: mundo.y - gesto.desloc.y }) };
       redesenhar();
     } else if ((gesto.tipo === 'tile-mover' || gesto.tipo === 'tile-tamanho') && gesto.moveu) {
       const tile = (S.cena.tiles || []).find(item => item.id === gesto.tile);
@@ -2607,6 +2753,11 @@
       enviarNevoa(atual);
     } else if (atual.tipo === 'luz-nova' && !atual.moveu && !cancelar) {
       op('luz.criar', { cena: S.cena.id, x: atual.ponto.x, y: atual.ponto.y, ...luzDoFormulario() }).then(({ resultado }) => { S.luzSel = resultado.luz; renderLuzOpcoes(); redesenhar(); }).catch(() => {});
+    } else if (atual.tipo === 'som-novo' && !atual.moveu && !cancelar) {
+      porSom(atual.ponto);
+    } else if (atual.tipo === 'som-mover' && S.somPrevia && S.somPrevia.id === atual.som) {
+      const { id, x, y } = S.somPrevia;
+      if (cancelar) { S.somPrevia = null; redesenhar(); } else op('som.editar', { som: id, mudancas: { x: Math.round(x), y: Math.round(y) } }).catch(() => { S.somPrevia = null; redesenhar(); });
     } else if (atual.tipo === 'luz-mover' && S.luzPrevia && S.luzPrevia.id === atual.luz) {
       const { id, x, y } = S.luzPrevia;
       if (cancelar) { S.luzPrevia = null; redesenhar(); } else op('luz.editar', { luz: id, x, y }).catch(() => { S.luzPrevia = null; redesenhar(); });
@@ -2673,6 +2824,7 @@
     if ((tecla === 'w' || tecla === 'W') && gm()) return escolherFerramenta('paredes');
     if ((tecla === 't' || tecla === 'T') && gm()) return escolherFerramenta('tiles');
     if ((tecla === 'l' || tecla === 'L') && gm()) return escolherFerramenta('luzes');
+    if ((tecla === 's' || tecla === 'S') && gm()) return escolherFerramenta('sons');
     if ((tecla === 'e' || tecla === 'E') && gm()) return escolherFerramenta('regioes');
     // O polígono da região: Enter fecha; Backspace tira o último canto (Esc, abaixo, desiste).
     if (S.poligono && tecla === 'Enter') { event.preventDefault(); fecharPoligono(); return; }
@@ -2708,6 +2860,7 @@
     if (S.ferramenta === 'paredes' && S.paredeSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarParedeEscolhida(); return; }
     if (S.ferramenta === 'tiles' && S.tileSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarTileEscolhido(); return; }
     if (S.ferramenta === 'luzes' && S.luzSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarLuzEscolhida(); return; }
+    if (S.ferramenta === 'sons' && S.somSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarSomEscolhido(); return; }
     if (S.ferramenta === 'regioes' && S.regiaoSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarRegiaoEscolhida(); return; }
     if (S.ferramenta === 'notas' && S.notaSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarNotaEscolhida(); return; }
     if (S.ferramenta === 'net' && S.pontoSel && (tecla === 'Delete' || tecla === 'Backspace')) { event.preventDefault(); apagarPontoEscolhido(); return; }
@@ -2772,7 +2925,7 @@
   }
   // Construir ▸: as ferramentas de montar o mapa ficam num 2º nível, que abre com o botão (ou já na ferramenta, pela tecla)
   // e fica aberto até fechar. Fechar com uma delas escolhida volta ao Mover.
-  const DO_CONSTRUIR = new Set(['paredes', 'tiles', 'luzes', 'regioes', 'notas', 'net', 'itens']);
+  const DO_CONSTRUIR = new Set(['paredes', 'tiles', 'luzes', 'sons', 'regioes', 'notas', 'net', 'itens']);
   function construirAberto(aberto) {
     if (!gm()) aberto = false;
     $('#construir').hidden = !aberto;
@@ -2783,7 +2936,7 @@
   }
   $('[data-acao="construir"]').addEventListener('click', () => construirAberto($('#construir').hidden));
   function escolherFerramenta(nome) {
-    if (['nevoa', 'paredes', 'tiles', 'luzes', 'regioes', 'notas', 'net', 'itens'].includes(nome) && !gm()) return;
+    if (['nevoa', 'paredes', 'tiles', 'luzes', 'sons', 'regioes', 'notas', 'net', 'itens'].includes(nome) && !gm()) return;
     if (DO_CONSTRUIR.has(nome) && $('#construir').hidden) construirAberto(true);
     if (S.ferramenta !== nome) soltarGrupo();
     S.ferramenta = nome;
@@ -2793,6 +2946,7 @@
     $('#paredes-opcoes').hidden = nome !== 'paredes';
     $('#tiles-opcoes').hidden = nome !== 'tiles';
     $('#luzes-opcoes').hidden = nome !== 'luzes';
+    $('#sons-opcoes').hidden = nome !== 'sons';
     $('#notas-opcoes').hidden = nome !== 'notas';
     $('#net-opcoes').hidden = nome !== 'net';
     $('#areas-opcoes').hidden = nome !== 'areas';
@@ -2803,6 +2957,8 @@
     if (nome !== 'areas' && S.areaSel) S.areaSel = null;
     if (nome === 'areas') renderAreasOpcoes();
     if (nome !== 'luzes' && S.luzSel) { S.luzSel = null; renderLuzOpcoes(); }
+    if (nome !== 'sons' && S.somSel) S.somSel = null;
+    if (nome === 'sons') renderSomOpcoes();
     if (nome !== 'notas' && S.notaSel) { S.notaSel = null; renderNotaOpcoes(); }
     if (nome !== 'net' && S.pontoSel) { S.pontoSel = null; renderPontoOpcoes(); }
     if (nome !== 'paredes' && S.paredeSel) { S.paredeSel = null; renderParedeOpcoes(); }
@@ -2826,6 +2982,39 @@
     event.target.blur();
   });
   $('#luz-apagar').addEventListener('click', apagarLuzEscolhida);
+  $('#som-volume').addEventListener('input', mostrarVolumeDoSom);
+  $('#sons-opcoes').addEventListener('change', event => {
+    if (event.target.id === 'som-arquivo') return;
+    const som = somEscolhido();
+    if (som) {
+      const { nome: _, ...campos } = somDoFormulario();
+      const mudancas = event.target.id === 'som-escondido' ? { escondido: event.target.checked } : event.target.id === 'som-nome' ? { nome: event.target.value.trim() } : campos;
+      op('som.editar', { som: som.id, mudancas }).catch(() => renderSomOpcoes());
+    }
+    event.target.blur();
+  });
+  $('#som-apagar').addEventListener('click', apagarSomEscolhido);
+  $('#som-enviar').addEventListener('click', () => $('#som-arquivo').click());
+  $('#som-arquivo').addEventListener('change', async event => {
+    const arquivo = event.target.files[0];
+    event.target.value = '';
+    if (!arquivo) return;
+    const tipo = TIPO_DO_AUDIO[arquivo.name.split('.').pop().toLowerCase()] || arquivo.type;
+    aviso(`Enviando ${arquivo.name}…`);
+    try {
+      const response = await fetch(comCampanha('/api/mesa/midia'), { method: 'POST', headers: { 'Content-Type': tipo }, body: arquivo });
+      const resposta = await response.json().catch(() => ({}));
+      if (!response.ok) { aviso(`${arquivo.name}: ${resposta.erro || 'não subiu.'}`, 'erro'); return; }
+      const nome = arquivo.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+      S.sonsEnviados.unshift({ midia: resposta.midia, nome });
+      const som = somEscolhido();
+      if (som) await op('som.editar', { som: som.id, mudancas: { midia: resposta.midia } });
+      renderSomOpcoes();
+      $('#som-midia').value = resposta.midia;
+      if (!$('#som-nome').value) $('#som-nome').value = nome;
+      aviso(som ? 'O som escolhido toca o arquivo novo.' : 'Pronto: clique no mapa para pôr o som.');
+    } catch { /* o aviso já saiu */ }
+  });
   $('#tile-novo').addEventListener('change', event => { const escolhido = event.target.files[0]; event.target.value = ''; if (escolhido) novoTile(escolhido); });
   $('#tile-escolhido').addEventListener('change', event => {
     const campo = event.target.dataset.tile;
@@ -2844,6 +3033,7 @@
   });
   $('#paredes-escolhida').addEventListener('click', event => { if (event.target.closest('[data-parede-apagar]')) apagarParedeEscolhida(); });
   $('#paredes-escolhida').addEventListener('change', event => {
+    if (event.target.id === 'parede-som' && S.paredeSel) { op('parede.editar', { parede: S.paredeSel, som: Number(event.target.value) }).catch(() => renderParedeOpcoes()); return; }
     if (event.target.id !== 'parede-tipo' || !S.paredeSel) return;
     op('parede.editar', { parede: S.paredeSel, ...TIPOS_DE_PAREDE[event.target.value] }).catch(() => {});
   });
@@ -6986,7 +7176,28 @@
   const nivelGuardado = canal => { const valor = Number(store.get(`som:${canal}`)); return store.get(`som:${canal}`) !== null && Number.isFinite(valor) ? Math.min(1, Math.max(0, valor)) : 0.8; };
   if (tocador) for (const canal of CANAIS) tocador.volume(canal, nivelGuardado(canal));
   // O navegador só deixa tocar depois de um clique na página: o primeiro clique (ou tecla) liga o som.
-  const liberarSom = () => { if (tocador && tocador.bloqueado) tocador.liberar(); };
+  // ---------------- O som com lugar: quem ouve quanto (M27, onda 4) ----------------
+  // Quem ouve, como no Foundry 14 (getListenerPositions): o jogador, pelo token escolhido dele ou, sem escolha, por todos
+  // os dele; o mestre, pelos tokens do Ver como, pelo token escolhido ou, na ferramenta Sons, de onde está o mouse; sem
+  // nada disso, o mestre não ouve os sons do mapa. O volume é o do canal Ambiente de cada um; a outra aba que toca cala esta.
+  const SONS = window.MesaSons && SM ? window.MesaSons.criar() : null;
+  function quemOuve() {
+    const ponto = token => ({ x: token.vx, y: token.vy });
+    const tokens = [...S.tokens.values()];
+    if (S.como) return tokens.filter(token => S.como.ids.has(token.id)).map(ponto);
+    const escolhido = S.selecionado && S.tokens.get(S.selecionado);
+    if (gm()) return escolhido ? [ponto(escolhido)] : S.ferramenta === 'sons' && S.mouse ? [S.mouse] : [];
+    if (escolhido && escolhido.meu) return [ponto(escolhido)];
+    return tokens.filter(token => token.meu).map(ponto);
+  }
+  function tocarSons() {
+    if (!SONS) return;
+    const sons = S.cena ? sonsDaCena().map(som => ({ ...somVisto(som), raio: metrosEmPx(som.raio) })) : [];
+    const agora = sons.length ? SM.tocando({ sons, ouvintes: quemOuve(), paredes: S.cena.paredes || [], escuridao: (S.cena.luz && S.cena.luz.escuridao) || 0 }) : new Map();
+    SONS.aplicar([...agora.values()].map(({ chave, som, ganho, abafado }) => ({ chave, url: som.url, ganho, abafado, repetir: som.repetir !== false })), tocador && tocador.calado ? 0 : nivelGuardado('ambiente'));
+  }
+  if (SONS) setInterval(tocarSons, 250);
+  const liberarSom = () => { if (tocador && tocador.bloqueado) tocador.liberar(); if (SONS) SONS.liberar(); };
   document.addEventListener('pointerdown', liberarSom, true);
   document.addEventListener('keydown', liberarSom, true);
 
@@ -7824,6 +8035,8 @@
     S, $, $$, esc, gm, op, aviso, store, redesenhar, grade, ctx, canvas, config,
     ao, extras, alvo: fn => alvos.push(fn), renderFichas, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
     // O som desta aba (a prova das duas abas confere qual toca).
+    // Os sons com lugar (M27, onda 4): o que toca agora e quem ouve.
+    sons: SONS, tocarSons, quemOuve,
     somDaAba: () => ({ calado: Boolean(tocador && tocador.calado), tem: temSom(), dona: (donaDoSom() || {}).nome || null, outras: SOM.outras.size, ganho: tocador ? tocador.estado('musica').ganho : null }),
     janelas, abrirFichaJanela, abrirNpcFicha, abrirItemJanela, abrirHud, abrirCriarNpc, trazerOGrupo, menuNasLinhas, abrirCriarCena, abrirConfigCena, abrirConfigToken,
     abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, obstaculo, verComo

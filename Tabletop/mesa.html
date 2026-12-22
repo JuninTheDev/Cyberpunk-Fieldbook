@@ -57,12 +57,13 @@
         <button type="button" data-ferramenta="ping" aria-label="Ping (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><circle cx="12" cy="12" r="6"/><path d="M12 2a10 10 0 0 1 10 10M2 12A10 10 0 0 1 12 2" opacity=".6"/></svg></button>
         <span class="ferramentas-sep so-mestre" aria-hidden="true"></span>
         <button type="button" data-ferramenta="nevoa" class="so-mestre" aria-label="Névoa (N)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6.2 9.4 4.3 4.3 0 0 0 7 18z"/></svg></button>
-        <!-- Construir ▸ (só o mestre): o 2º nível ao lado da coluna, aberto até fechar; W, T, L, E, J, K e G já abrem nele. -->
-        <button type="button" data-acao="construir" class="so-mestre construir-abrir" aria-label="Construir: paredes, tiles, luzes, regiões, notas, NET e itens" aria-expanded="false" aria-controls="construir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12l-8.5 8.5a2.1 2.1 0 0 1-3-3L12 9"/><path d="M17.6 15L22 10.6"/><path d="M20.9 11.7l-1.3-1.3c-.6-.6-.9-1.4-.9-2.2v-.9L16 4.6A5.6 5.6 0 0 0 12.1 3H9l.9.8A6.2 6.2 0 0 1 12 8.4V10l2 2h2.5l2.3 1.9"/></svg></button>
+        <!-- Construir ▸ (só o mestre): o 2º nível ao lado da coluna, aberto até fechar; W, T, L, S, E, J, K e G já abrem nele. -->
+        <button type="button" data-acao="construir" class="so-mestre construir-abrir" aria-label="Construir: paredes, tiles, luzes, sons, regiões, notas, NET e itens" aria-expanded="false" aria-controls="construir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12l-8.5 8.5a2.1 2.1 0 0 1-3-3L12 9"/><path d="M17.6 15L22 10.6"/><path d="M20.9 11.7l-1.3-1.3c-.6-.6-.9-1.4-.9-2.2v-.9L16 4.6A5.6 5.6 0 0 0 12.1 3H9l.9.8A6.2 6.2 0 0 1 12 8.4V10l2 2h2.5l2.3 1.9"/></svg></button>
         <div id="construir" class="construir so-mestre" role="group" aria-label="Construir" hidden>
           <button type="button" data-ferramenta="paredes" class="so-mestre" aria-label="Paredes e portas (W)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14"/><path d="M3 9.7h18M3 14.3h18M9 5v4.7M15 9.7v4.6M9 14.3V19"/></svg></button>
           <button type="button" data-ferramenta="tiles" class="so-mestre" aria-label="Tiles (T)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1"/><circle cx="9" cy="9.5" r="1.5"/><path d="M21 16l-5-5-9 9"/></svg></button>
           <button type="button" data-ferramenta="luzes" class="so-mestre" aria-label="Luzes (L)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></button>
+          <button type="button" data-ferramenta="sons" class="so-mestre" aria-label="Sons com lugar (S)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
           <button type="button" data-ferramenta="regioes" class="so-mestre" aria-label="Regiões: terreno, teleporte e aviso (E)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l8-3 8 4-1.5 11L5 20z" stroke-dasharray="3 2"/><path d="M9 15l3-6 3 6"/></svg></button>
           <button type="button" data-ferramenta="notas" class="so-mestre" aria-label="Notas (J)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h6M9 14h6M9 17h4"/></svg></button>
           <button type="button" data-ferramenta="net" class="so-mestre" aria-label="Pontos de acesso da NET (K)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z"/><path d="M12 7.5v4M8.5 16l3.5-4.5 3.5 4.5"/></svg></button>
@@ -105,6 +106,21 @@
         <div class="campo-linha"><label class="campo">Animação <select id="luz-animacao"><option value="">Parada</option><option value="tremular">Tremular (fogo, vela)</option><option value="pulsar">Pulsar (alarme)</option><option value="neon">Neon falhando</option><option value="estrobo">Estroboscópio (boate)</option><option value="sirene">Sirene (giroflex)</option><option value="faisca">Faísca (curto-circuito)</option><option value="onda">Onda (respira devagar)</option></select></label></div>
         <label class="campo">Velocidade <span class="faixa"><input id="luz-velocidade" type="range" min="1" max="10" step="1" value="5"></span></label>
         <div id="luz-escolhida" class="combate-acoes" hidden><label class="marcar"><input id="luz-escondida" type="checkbox"> Escondida dos jogadores</label><button id="luz-apagar" class="botao vazado pequeno perigo" type="button">Apagar</button></div>
+      </div>
+      <!-- Os sons com lugar (M27, onda 4; a tecla S): o arquivo e o jeito do próximo som, ou os do escolhido. -->
+      <div id="sons-opcoes" class="nevoa-opcoes luzes-opcoes sons-opcoes" hidden>
+        <p id="som-titulo" class="luz-titulo">Clique no mapa para pôr um som</p>
+        <label class="campo">Arquivo <select id="som-midia"></select></label>
+        <div class="campo-linha"><button id="som-enviar" class="botao vazado pequeno" type="button" title="Um MP3, OGG, M4A, WAV ou FLAC">Enviar um áudio…</button><input id="som-arquivo" type="file" accept="audio/*,.ogg,.opus,.flac,.m4a" hidden></div>
+        <label class="campo">Nome <input id="som-nome" type="text" maxlength="60" placeholder="Gerador, chuva, boate…"></label>
+        <div class="campo-linha"><label class="campo" title="Até onde se ouve">Raio (m) <input id="som-raio" type="number" min="0.5" max="200" step="0.5" value="10"></label></div>
+        <label class="campo">Volume <span class="faixa"><input id="som-volume" type="range" min="0" max="1" step="0.05" value="0.5"><output id="som-volume-valor">50%</output></span></label>
+        <label class="marcar" title="Ligado (como no Foundry): a parede de som cala o som. Desligado: o som passa a parede, abafado."><input id="som-paredes" type="checkbox" checked> A parede segura (sem isso, passa abafado)</label>
+        <label class="marcar" title="Ligado: mais baixo quanto mais longe. Desligado: o mesmo volume até o raio."><input id="som-suave" type="checkbox" checked> Mais baixo de longe</label>
+        <label class="marcar"><input id="som-repetir" type="checkbox" checked> Repetir</label>
+        <div class="campo-linha"><label class="campo" title="O som só toca com a escuridão da cena nesta faixa (0 é dia, 1 é noite fechada)">Toca com a escuridão de <input id="som-escuro-min" type="number" min="0" max="1" step="0.05" value="0"></label><label class="campo">até <input id="som-escuro-max" type="number" min="0" max="1" step="0.05" value="1"></label></div>
+        <p class="nota">Quem ouve: os tokens de cada jogador. O mestre ouve pelo token escolhido e, nesta ferramenta, de onde está o mouse.</p>
+        <div id="som-escolhido" class="combate-acoes" hidden><label class="marcar"><input id="som-escondido" type="checkbox"> Desligado (não toca)</label><button id="som-apagar" class="botao vazado pequeno perigo" type="button">Apagar</button></div>
       </div>
       <!-- As regiões (M27, a tecla E): a forma da nova e o que a escolhida faz (o terreno, o teleporte e o aviso). -->
       <div id="regioes-opcoes" class="nevoa-opcoes notas-opcoes regioes-opcoes" hidden>
@@ -394,6 +410,8 @@
 
   <script src="/system-rules.js"></script>
   <script src="/mesa-visao.js"></script>
+  <script src="/mesa-som.js"></script>
+  <script src="/mesa-som-tela.js"></script>
   <script src="/mesa-luz.js"></script>
   <script src="/mesa-explorado.js"></script>
   <script src="/mesa-luz-tela.js"></script>
