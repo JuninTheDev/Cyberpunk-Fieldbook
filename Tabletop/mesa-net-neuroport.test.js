@@ -90,7 +90,7 @@ test('o cromo da ficha diz o Neuroport e quantos Self-ICE', () => {
 const deck = { uid: 'd1', id: 'core_gear:cyberdeck', nome: 'Cyberdeck', uso: 'equipado' };
 const fichaDaNyx = {
   nome: 'Iris "Nyx" Tanaka', role: 'netrunner', rankRole: 6, stats: { REF: 6, INT: 8, DEX: 5, MOVE: 5, LUCK: 4 },
-  resultado: { stats: { REF: 6, INT: 8, DEX: 5, MOVE: 5, LUCK: 4 }, derivados: { hp: 40 }, pericias: [], itens: [deck] }
+  resultado: { stats: { REF: 6, INT: 8, DEX: 5, MOVE: 5, LUCK: 4 }, derivados: { hp: 40 }, pericias: [], itens: [deck, { uid: 'n', id: 'cyberware-2077:neuroport', nome: 'Neuroport' }] }
 };
 const fichaDaCarla = {
   nome: 'Carla', role: 'netrunner', rankRole: 2, stats: { REF: 6, INT: 6, MOVE: 5 },
@@ -159,7 +159,7 @@ test('o Jack In: o alvo com Neuroport, à vista e no alcance; o WILL resiste, e 
   assert.equal(await tela.esperar(item => item.evento === 'registro' && JSON.stringify(item.data).includes('jackin'), 300), null, 'nem ao vivo');
   assert.deepEqual((await r.neuroport()).ligacoes, [{ netrunner: r.nyx, alvo: r.jax, nome: 'Jax', percebido: false, passados: 0, quantos: 2, dv: 8,
     andares: ['Passwall (DV8)', 'Passwall (DV8)', 'Nó de controle: Holophone (DV10)'], jaFez: false }]);
-  assert.deepEqual((await r.neuroport(r.ana.cookie)), { ligacoes: [], invasores: [], acoes: {} }, 'o Jax não sabe');
+  assert.deepEqual((await r.neuroport(r.ana.cookie)), { ligacoes: [], invasores: [], pedidos: [], acoes: {} }, 'o Jax não sabe');
   assert.deepEqual((await r.neuroport()).acoes, {}, 'fora do combate, sem a conta das Ações NET');
   assert.equal((await r.neuroport()).ligacoes.length, 1);
   assert.equal((await r.neuroport(null)).ligacoes.length, 1, 'o mestre vê');
@@ -350,4 +350,137 @@ test('o Jack Out inseguro: fora do alcance, o alvo morto ou fora da cena; 60 min
   await r.m.op('token.mover', { token: fugitivo, x: 1150, y: 150 });
   assert.deepEqual((await r.neuroport()).ligacoes, []);
   assert.match((await r.ultimo()).frase, /\(saiu do alcance\): Jack Out inseguro/);
+});
+
+// ---------------- A onda 5: a defesa do alvo ----------------
+test('a expulsão e a conexão direta: as regras puras', () => {
+  assert.deepEqual([N.expulsou(11, 11), N.expulsou(12, 11)], [false, true], 'o empate é do netrunner');
+  assert.deepEqual(N.CONEXAO_DIRETA, { alcance: 2, acoesNet: 1 });
+  assert.deepEqual([N.acoesNetComDireta(3, false), N.acoesNetComDireta(3, true)], [3, 4]);
+  assert.equal(N.alcanceDaLigacao({ direta: true }, { rangeUpgrade: true }), 2);
+  assert.equal(N.alcanceDaLigacao({}, { rangeUpgrade: true }), 8);
+  assert.equal(N.alcanceDaLigacao(null), 6);
+  assert.equal(N.comoADireta({ inconsciente: true, agarrao: { papel: 'agarrado' } }), 'inconsciente');
+  assert.equal(N.comoADireta({ agarrao: { papel: 'agarrado' } }), 'agarrado');
+  assert.equal(N.comoADireta({ agarrao: { papel: 'agarrando' } }), null, 'quem agarra não está contido');
+  assert.equal(N.comoADireta({}), null);
+});
+
+test('a conexão direta: o inconsciente não sabe, o agarrado sabe, o acordado decide; os Passwalls passados e o cabo de 2 m', async t => {
+  const r = await mesa(t);
+  await r.m.op('token.editar', { token: r.guarda, neuroport: { selfIce: 2 } });
+  const direta = (corpo = {}, cookie = r.bruno.cookie) => r.m.op('net.direta', { token: r.nyx, ...corpo }, cookie);
+  assert.equal((await direta({ alvo: r.guarda })).json.erro, 'Guarda está longe demais para a conexão direta: 4 m (o cabo vai até 2 m).');
+  await r.m.op('token.mover', { token: r.guarda, x: 150, y: 250 });
+  // O inconsciente: liga sem rolar, sem ser percebido, com os dois Passwalls passados.
+  await r.m.op('token.estado', { token: r.guarda, inconsciente: true });
+  const ligou = await direta({ alvo: r.guarda });
+  assert.equal(ligou.status, 200, ligou.text);
+  assert.deepEqual(ligou.json.resultado, { entrou: true, como: 'inconsciente' });
+  assert.equal((await r.ultimo()).frase, `${fichaDaNyx.nome} se ligou direto ao Neuroport de Guarda pelo Personal Link (Guarda está inconsciente e não percebe).`);
+  const ligacao = (await r.neuroport()).ligacoes[0];
+  assert.deepEqual([ligacao.direta, ligacao.percebido, ligacao.passados, ligacao.quantos], [true, false, 2, 2]);
+  r.m.fila.push(5);
+  assert.equal((await r.acao('net.quickhack', { alvo: r.guarda, quickhack: 'sonic-shock' })).status, 200, 'o quickhack já vale');
+  // Em combate: uma Ação NET a mais.
+  await r.m.op('combate.iniciar', { cena: r.cena, tokens: [r.nyx, r.jax] });
+  assert.deepEqual((await r.neuroport()).acoes[r.nyx], { usadas: 0, max: 4 });
+  await r.m.op('combate.encerrar', {});
+  // O guarda arrastado para longe: o cabo não chega.
+  await r.m.op('token.mover', { token: r.guarda, x: 150, y: 350 });
+  assert.deepEqual((await r.neuroport()).ligacoes, []);
+  assert.equal((await r.ultimo()).frase, `${fichaDaNyx.nome} caiu do Neuroport de Guarda (o cabo não chega a mais de 2 m): Jack Out inseguro, sem voltar a ele por 60 minutos.`);
+  // O Jax acordado e solto: o dono decide.
+  const pediu = await direta({ alvo: r.jax });
+  assert.deepEqual(pediu.json.resultado, { entrou: false, esperando: true });
+  assert.equal((await r.ultimo(r.ana.cookie)).frase, `${fichaDaNyx.nome} quer se ligar direto ao Neuroport de Jax pelo Personal Link e espera a resposta.`);
+  assert.deepEqual((await r.neuroport(r.ana.cookie)).pedidos, [{ netrunner: r.nyx, nome: fichaDaNyx.nome, alvo: r.jax, alvoNome: 'Jax' }]);
+  assert.deepEqual((await r.neuroport()).pedidos, [], 'o pedido fica com o dono do alvo');
+  assert.equal((await direta({ alvo: r.jax })).json.erro, `${fichaDaNyx.nome} já pediu a conexão direta a Jax: espere a resposta.`);
+  assert.equal((await r.m.op('net.consentir', { token: r.jax, netrunner: r.nyx, aceitar: true }, r.bruno.cookie)).status, 403);
+  assert.deepEqual((await r.m.op('net.consentir', { token: r.jax, netrunner: r.nyx, aceitar: false }, r.ana.cookie)).json.resultado, { aceitou: false });
+  assert.equal((await r.ultimo()).frase, `Jax não aceitou a conexão direta de ${fichaDaNyx.nome}.`);
+  assert.deepEqual((await r.neuroport()).ligacoes, []);
+  assert.equal((await r.m.op('net.consentir', { token: r.jax, netrunner: r.nyx, aceitar: true }, r.ana.cookie)).status, 404, 'o pedido já foi respondido');
+  await direta({ alvo: r.jax });
+  assert.deepEqual((await r.m.op('net.consentir', { token: r.jax, netrunner: r.nyx, aceitar: true }, r.ana.cookie)).json.resultado, { aceitou: true });
+  const aceita = (await r.neuroport()).ligacoes[0];
+  assert.deepEqual([aceita.alvo, aceita.direta, aceita.percebido, aceita.passados], [r.jax, true, true, 2]);
+  assert.deepEqual((await r.neuroport(r.ana.cookie)).invasores, [{ netrunner: r.nyx, nome: fichaDaNyx.nome, alvo: r.jax, alvoNome: 'Jax', direta: true }]);
+  // O Jax arranca o cabo: cai à força.
+  assert.equal((await r.m.op('net.cabo', { token: r.jax, netrunner: r.nyx }, r.bruno.cookie)).status, 403);
+  assert.equal((await r.m.op('net.cabo', { token: r.jax, netrunner: r.nyx }, r.ana.cookie)).status, 200);
+  assert.deepEqual((await r.neuroport()).ligacoes, []);
+  assert.equal((await r.ultimo(r.ana.cookie)).frase, `${fichaDaNyx.nome} caiu do Neuroport de Jax (Jax arrancou o cabo): Jack Out inseguro, sem voltar a ele por 60 minutos.`);
+  assert.match((await direta({ alvo: r.jax })).json.erro, /^Depois do Jack Out inseguro/);
+  // O agarrado: liga e sabe.
+  const npc = (await r.m.op('npc.salvar', { npc: { nome: 'Fixer', hp: 20, stats: { WILL: 2 } } })).json.resultado.id;
+  const fixer = (await r.m.op('token.criar', { cena: r.cena, npc, x: 50, y: 250 })).json.resultado.token;
+  await r.m.op('token.editar', { token: fixer, neuroport: { selfIce: 1 } });
+  const capanga = (await r.m.op('token.criar', { cena: r.cena, npc, x: 50, y: 350 })).json.resultado.token;
+  assert.match((await direta({ alvo: capanga })).json.erro, / não tem Neuroport: só dá para hackear quem tem\.$/, 'o capanga sem Neuroport');
+  await r.m.op('parede.criar', { cena: r.cena, paredes: [{ c: [0, 200, 120, 200] }] });
+  assert.equal((await direta({ alvo: fixer })).json.erro, `Uma parede fica entre ${fichaDaNyx.nome} e Fixer: o cabo não passa.`);
+  const parede = (await r.estado()).cena.paredes[0].id;
+  await r.m.op('parede.apagar', { cena: r.cena, paredes: [parede] });
+  assert.equal((await r.estado()).cena.paredes.length, 0, 'a parede saiu');
+  r.m.fila.push(9, 2);
+  assert.equal((await r.m.op('luta.agarrar', { token: capanga, alvo: fixer })).json.resultado.agarrou, true);
+  assert.deepEqual((await direta({ alvo: fixer })).json.resultado, { entrou: true, como: 'agarrado' });
+  assert.equal((await r.ultimo()).frase, `${fichaDaNyx.nome} se ligou direto ao Neuroport de Fixer pelo Personal Link (Fixer está agarrado e percebe).`);
+  assert.equal((await r.neuroport()).ligacoes[0].percebido, true);
+  // Sem o Neuroport, sem o Personal Link; com Interface 2, o firewall de fábrica antes.
+  const carla = await r.m.jogador('Carla', fichaDaCarla);
+  const daCarla = (await r.m.op('token.criar', { cena: r.cena, personagem: carla.personagem.id, x: 250, y: 250 })).json.resultado.token;
+  assert.equal((await r.m.op('net.direta', { token: daCarla, alvo: r.jax }, carla.cookie)).json.erro, 'Carla não tem o Personal Link (vem no Neuroport).');
+  const vex = await r.m.jogador('Vex', { ...fichaDaCarla, nome: 'Vex', resultado: { ...fichaDaCarla.resultado, itens: [deck, { uid: 'n', id: 'cyberware-2077:neuroport', nome: 'Neuroport' }] } });
+  const daVex = (await r.m.op('token.criar', { cena: r.cena, personagem: vex.personagem.id, x: 350, y: 150 })).json.resultado.token;
+  r.m.fila.push(3);
+  assert.deepEqual((await r.m.op('net.direta', { token: daVex, alvo: r.jax }, vex.cookie)).json.resultado, { entrou: false });
+  assert.equal((await r.ultimo(vex.cookie)).frase, 'Vex não passou o firewall de fábrica do Neuroport de Jax (5 contra DV 6), e Jax não percebe.');
+  assert.deepEqual((await r.neuroport(r.ana.cookie)).pedidos, [], 'sem pedido ao Jax');
+  // 2 + 6 = 8 passa o firewall: o pedido vai ao Jax.
+  r.m.fila.push(6);
+  assert.deepEqual((await r.m.op('net.direta', { token: daVex, alvo: r.jax }, vex.cookie)).json.resultado, { entrou: false, esperando: true });
+  assert.deepEqual((await r.ultimo(vex.cookie)).rolagens.map(item => [item.rotulo, item.rolagem.total]), [['Firewall de fábrica', 8]]);
+  assert.deepEqual((await r.neuroport(r.ana.cookie)).pedidos.map(item => item.nome), ['Vex']);
+});
+
+test('a expulsão: só quem percebeu, uma Ação, WILL + Concentração contra a Interface; expulso, cai', async t => {
+  const r = await mesa(t);
+  await r.m.op('token.editar', { token: r.guarda, neuroport: { selfIce: 0 } });
+  // O guarda não percebeu: não há o que expulsar.
+  r.m.fila.push(6, 4);
+  await r.acao('net.jackin', { alvo: r.guarda });
+  assert.equal((await r.m.op('net.expulsar', { token: r.guarda, netrunner: r.nyx })).json.erro, `Guarda não percebeu ${fichaDaNyx.nome}: só dá para expulsar quem se percebeu.`);
+  await r.m.op('token.estado', { token: r.guarda, inconsciente: true });
+  assert.equal((await r.m.op('net.expulsar', { token: r.guarda, netrunner: r.nyx })).json.erro, 'Guarda não está em condição de agir.');
+  const expulsar = (corpo = {}, cookie = r.ana.cookie) => r.m.op('net.expulsar', { token: r.jax, netrunner: r.nyx, ...corpo }, cookie);
+  // O Jax não percebeu (12 contra 10): para ele, não há ninguém.
+  r.m.fila.push(6, 4);
+  await r.acao('net.jackin');
+  assert.equal((await expulsar()).json.erro, 'Esse netrunner não está no Neuroport de Jax.');
+  assert.equal((await r.m.op('net.cabo', { token: r.jax, netrunner: r.nyx }, r.ana.cookie)).json.erro, 'Esse netrunner não está no Neuroport de Jax.');
+  await r.acao('net.jackout');
+  // O Jax percebeu (9 contra 11).
+  r.m.fila.push(3, 5);
+  await r.acao('net.jackin');
+  assert.equal((await r.m.op('net.cabo', { token: r.jax, netrunner: r.nyx }, r.ana.cookie)).json.erro, `${fichaDaNyx.nome} não está ligado por cabo a Jax.`, 'sem cabo, nada a arrancar');
+  assert.equal((await expulsar({}, r.bruno.cookie)).status, 403);
+  assert.equal((await expulsar({ netrunner: r.guarda })).json.erro, 'Esse netrunner não está no Neuroport de Jax.');
+  // 6 + 0 + 5 = 11 contra 6 + 5 = 11: o empate é do netrunner.
+  r.m.fila.push(5, 5);
+  assert.deepEqual((await expulsar()).json.resultado, { total: 11, defesa: 11, expulsou: false });
+  const cartao = await r.ultimo(r.bruno.cookie);
+  assert.equal(cartao.frase, `Jax não conseguiu expulsar ${fichaDaNyx.nome} do Neuroport dele (11 contra 11).`);
+  assert.deepEqual(cartao.rolagens.map(item => item.rolagem.total), [11, 11]);
+  assert.equal((await r.neuroport()).ligacoes.filter(item => item.alvo === r.jax).length, 1, 'continua no Jax');
+  // Com o modificador 3: 6 + 5 + 3 = 14 contra 6 + 6 = 12, expulso.
+  r.m.fila.push(5, 6);
+  assert.deepEqual((await expulsar({ mod: 3 })).json.resultado, { total: 14, defesa: 12, expulsou: true });
+  assert.deepEqual((await r.neuroport()).ligacoes.filter(item => item.alvo === r.jax), []);
+  const registro = (await r.estado(r.ana.cookie)).registro.filter(item => item.net).slice(-2).map(item => item.net.frase);
+  assert.deepEqual(registro, [`Jax expulsou ${fichaDaNyx.nome} do Neuroport dele (14 contra 12).`, `${fichaDaNyx.nome} caiu do Neuroport de Jax (expulso): Jack Out inseguro, sem voltar a ele por 60 minutos.`]);
+  assert.deepEqual((await r.neuroport(r.ana.cookie)).invasores, []);
+  assert.match((await r.acao('net.jackin')).json.erro, /^Depois do Jack Out inseguro/);
 });

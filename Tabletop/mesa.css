@@ -1182,6 +1182,9 @@ input.cresce { flex: 1; }
 .net-neuroport label.mini input { width: 4.5em; }
 .net-neuroport-ligacoes { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .net-neuroport-ligacoes li { display: grid; gap: 3px; }
+/* A defesa do alvo: quem está no Neuroport dele e os pedidos de conexão direta. */
+.net-neuroport .net-invasor { display: grid; gap: 4px; }
+.net-neuroport .net-invasor p { margin: 0; }
 .net-virus table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .net-virus td, .net-virus th { padding: 2px 4px; text-align: left; border-bottom: 1px solid rgba(255, 255, 255, .08); }
 .net-hud .grupo-npc, .net-mestre .grupo-npc { margin-top: 0; }

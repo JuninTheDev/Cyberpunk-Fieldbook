@@ -923,13 +923,15 @@ module.exports = function createNet(ctx) {
   const blackIceDoAlvo = token => ((netrunnerDe(token) || {}).programas || []).filter(programa => programa.classe === 'blackice' && !programa.destruido).map(programa => programa.nome);
   // A rodada do combate em que o token está ({ combate, rodada }), ou null fora dele.
   const agoraDe = (state, scene, token) => (emCombate(state, scene, token) ? { combate: state.combate.id, rodada: state.combate.rodada } : null);
+  // As Ações NET fora da arquitetura por rodada: as do Rank, e uma a mais com uma conexão direta.
+  const maxAcoesNet = (scene, token, netrunner) => N.acoesNetComDireta(netrunner.acoes || N.acoesPorRank(netrunner.rank), ((scene.neuroport && scene.neuroport.ligacoes) || []).some(item => item.netrunner === token.id && item.direta));
   // A Ação NET fora da arquitetura: em combate, as do Rank por rodada (o mestre passa do limite, como na arquitetura).
   function gastarAcaoNet(state, scene, token, netrunner, viewer) {
     const agora = agoraDe(state, scene, token);
     if (!agora) return;
     const dados = neuroportDaCena(scene);
     const registro = dados.acoes[token.id];
-    const max = netrunner.acoes || N.acoesPorRank(netrunner.rank);
+    const max = maxAcoesNet(scene, token, netrunner);
     if (!ctx.isGm(viewer) && N.semAcaoNet(registro, agora, max)) throw fail(409, `Sem Ações NET neste turno (${N.acoesNetNaRodada(registro, agora)} de ${max}).`);
     dados.acoes[token.id] = { ...agora, usadas: N.acoesNetNaRodada(registro, agora) + 1 };
   }
@@ -1018,7 +1020,7 @@ module.exports = function createNet(ctx) {
       const alvo = scene.tokens.find(item => item.id === ligacao.alvo);
       if (!netrunner || !alvo) { cartoes.push(cairDoNeuroport(state, scene, ligacao, 'saiu da cena')); continue; }
       if (alvo.morto) { cartoes.push(cairDoNeuroport(state, scene, ligacao, `${alvo.nome} morreu`)); continue; }
-      if (ctx.ajuda.distancia(scene, netrunner, alvo) > N.alcanceDoJackIn(netrunnerDe(netrunner)) + 0.01) cartoes.push(cairDoNeuroport(state, scene, ligacao, 'saiu do alcance'));
+      if (ctx.ajuda.distancia(scene, netrunner, alvo) > N.alcanceDaLigacao(ligacao, netrunnerDe(netrunner)) + 0.01) cartoes.push(cairDoNeuroport(state, scene, ligacao, ligacao.direta ? 'o cabo não chega a mais de 2 m' : 'saiu do alcance'));
     }
     return cartoes;
   }
@@ -1127,6 +1129,120 @@ module.exports = function createNet(ctx) {
       : `${token.nome} não conseguiu o ${quickhack.nome} em ${alvo.nome} (${conta}).`;
     const registro = cartaoDoNeuroport(state, viewer, color, { token, alvo, percebido: ligacao.percebido, acao: 'quickhack', titulo: quickhack.nome, rolagens: [{ quem: token.nome, rotulo: quickhack.nome, rolagem: teste }], frase, notas: nota ? [nota] : [], resultado: passou ? 'passou' : 'falhou' });
     return { net: scene.id, tokens: true, registro, resultado: { total: teste.total, passou, alertou } };
+  } };
+
+  // O firewall de fábrica (Interface 1 e 2), antes do Jack In e da conexão direta: falhando, não entra, e o alvo não sabe.
+  // Devolve a rolagem, ou o cartão da falha.
+  function firewallAntes(state, viewer, color, token, alvo, netrunner, mod, mudancas, rolagens) {
+    if (!N.pedeOFirewall(netrunner.rank)) return null;
+    const passe = testeDeInterface(token, netrunner, { mod }, mudancas);
+    rolagens.push({ quem: token.nome, rotulo: 'Firewall de fábrica', rolagem: passe });
+    if (N.passouOFirewall(passe.total)) return null;
+    return cartaoDoNeuroport(state, viewer, color, { token, alvo, percebido: false, acao: 'firewall', titulo: 'Firewall de fábrica', rolagens,
+      frase: `${token.nome} não passou o firewall de fábrica do Neuroport de ${alvo.nome} (${passe.total} contra DV ${N.FIREWALL_DE_FABRICA.dv}), e ${alvo.nome} não percebe.`, resultado: 'falhou' });
+  }
+  // Liga direto (o alvo inconsciente, agarrado ou que aceitou): os Passwalls passados; o alvo acordado sabe.
+  function ligarDireto(state, viewer, color, scene, token, alvo, como) {
+    const { quantos } = N.passwallsDoAlvo((neuroportDoAlvo(alvo) || {}).selfIce);
+    const percebido = como !== 'inconsciente';
+    neuroportDaCena(scene).ligacoes.push({ netrunner: token.id, alvo: alvo.id, nome: alvo.nome, percebido, passados: quantos, direta: true });
+    const porque = { inconsciente: `${alvo.nome} está inconsciente e não percebe`, agarrado: `${alvo.nome} está agarrado e percebe`, aceitou: `${alvo.nome} aceitou` }[como];
+    return cartaoDoNeuroport(state, viewer, color, { token, alvo, percebido, acao: 'direta', titulo: 'Conexão direta', rolagens: [],
+      frase: `${token.nome} se ligou direto ao Neuroport de ${alvo.nome} pelo Personal Link (${porque}).`,
+      notas: ['Conexão direta: uma Ação NET a mais por turno e os Passwalls passados; a mais de 2 m, ou com o cabo arrancado, cai à força.'], resultado: 'passou' });
+  }
+  // Conexão direta: { token, alvo, mod }. Pelo Personal Link, a até 2 m, sem rolar contra o alvo (o firewall de fábrica
+  // vale); 1 Ação NET. Com o alvo inconsciente ou agarrado, liga; senão, pede ao dono do alvo (ao mestre, pelo NPC), que
+  // aceita ou recusa (net.consentir). O personagem precisa do Neuroport (o Personal Link vem nele).
+  operations['net.direta'] = { async run({ state, viewer, body, campaignId, color }) {
+    const { scene, token, alvo, netrunner } = netrunnerEAlvo(state, viewer, body);
+    if (token.tipo === 'pj' && token.cromo && !token.cromo.neuroport) throw fail(400, `${token.nome} não tem o Personal Link (vem no Neuroport).`);
+    if (!neuroportDoAlvo(alvo)) throw fail(400, `${alvo.nome} não tem Neuroport: só dá para hackear quem tem.`);
+    const dados = neuroportDaCena(scene);
+    if (dados.ligacoes.some(item => item.netrunner === token.id && item.alvo === alvo.id)) throw fail(409, `${token.nome} já está no Neuroport de ${alvo.nome}.`);
+    if ((dados.pedidos || []).some(item => item.netrunner === token.id && item.alvo === alvo.id)) throw fail(409, `${token.nome} já pediu a conexão direta a ${alvo.nome}: espere a resposta.`);
+    if (alvo.morto) throw fail(400, `${alvo.nome} está morto: o Neuroport não responde.`);
+    const bloqueio = (dados.bloqueios || {})[`${token.id}:${alvo.id}`];
+    if (bloqueio && bloqueio > Date.now()) throw fail(409, `Depois do Jack Out inseguro, ${token.nome} só volta ao Neuroport de ${alvo.nome} em ${Math.ceil((bloqueio - Date.now()) / 60000)} min.`);
+    const longe = ctx.ajuda.distancia(scene, token, alvo);
+    if (longe > N.CONEXAO_DIRETA.alcance + 0.01) throw fail(400, `${alvo.nome} está longe demais para a conexão direta: ${longe} m (o cabo vai até ${N.CONEXAO_DIRETA.alcance} m).`);
+    if (!ctx.enxerga(scene.paredes || [], token, alvo)) throw fail(400, `Uma parede fica entre ${token.nome} e ${alvo.nome}: o cabo não passa.`);
+    gastarAcaoNet(state, scene, token, netrunner, viewer);
+    const mudancas = {};
+    const rolagens = [];
+    const falhou = firewallAntes(state, viewer, color, token, alvo, netrunner, body.mod, mudancas, rolagens);
+    if (Object.keys(mudancas).length) await ctx.writeSheet(campaignId, token, mudancas);
+    if (falhou) return { net: scene.id, registro: falhou, resultado: { entrou: false } };
+    const como = N.comoADireta(alvo);
+    if (como) return { net: scene.id, registro: ligarDireto(state, viewer, color, scene, token, alvo, como), resultado: { entrou: true, como } };
+    // Acordado e solto: o dono do alvo (ou o mestre) responde.
+    dados.pedidos = [...(dados.pedidos || []), { netrunner: token.id, alvo: alvo.id }];
+    const registro = cartaoDoNeuroport(state, viewer, color, { token, alvo, percebido: true, acao: 'direta', titulo: 'Conexão direta', rolagens,
+      frase: `${token.nome} quer se ligar direto ao Neuroport de ${alvo.nome} pelo Personal Link e espera a resposta.`, resultado: '' });
+    return { net: scene.id, registro, resultado: { entrou: false, esperando: true } };
+  } };
+  // A resposta ao pedido da conexão direta: { token (o alvo), netrunner, aceitar }. O dono do alvo, ou o mestre.
+  operations['net.consentir'] = { run({ state, viewer, body, color }) {
+    const { scene, token: alvo } = ctx.tokenArg(state, viewer, body.token);
+    if (!ctx.canControl(viewer, alvo)) throw fail(403, 'Esse token não é seu.');
+    const dados = neuroportDaCena(scene);
+    const pedido = (dados.pedidos || []).find(item => item.alvo === alvo.id && item.netrunner === String(body.netrunner || ''));
+    if (!pedido) throw fail(404, 'Não há pedido de conexão direta para responder.');
+    dados.pedidos = dados.pedidos.filter(item => item !== pedido);
+    const token = scene.tokens.find(item => item.id === pedido.netrunner);
+    if (!token) throw fail(404, 'O netrunner não está mais na cena.');
+    if (!body.aceitar) {
+      const registro = cartaoDoNeuroport(state, viewer, color, { token, alvo, percebido: true, acao: 'direta', titulo: 'Conexão direta', rolagens: [], frase: `${alvo.nome} não aceitou a conexão direta de ${token.nome}.`, resultado: 'falhou' });
+      return { net: scene.id, registro, resultado: { aceitou: false } };
+    }
+    if (ctx.ajuda.distancia(scene, token, alvo) > N.CONEXAO_DIRETA.alcance + 0.01) throw fail(400, `${token.nome} se afastou: o cabo vai até ${N.CONEXAO_DIRETA.alcance} m.`);
+    return { net: scene.id, registro: ligarDireto(state, viewer, color, scene, token, alvo, 'aceitou'), resultado: { aceitou: true } };
+  } };
+  // O netrunner que está no Neuroport do token (de quem pede): a ligação.
+  function invasorArg(state, viewer, body) {
+    const { scene, token: alvo } = ctx.tokenArg(state, viewer, body.token);
+    if (!ctx.canControl(viewer, alvo)) throw fail(403, 'Esse token não é seu.');
+    const ligacao = ((scene.neuroport && scene.neuroport.ligacoes) || []).find(item => item.alvo === alvo.id && item.netrunner === String(body.netrunner || ''));
+    const token = ligacao && scene.tokens.find(item => item.id === ligacao.netrunner);
+    if (!token) throw fail(404, `Esse netrunner não está no Neuroport de ${alvo.nome}.`);
+    // Quem não percebeu não sabe que há alguém para tirar (o mestre sabe).
+    if (!ligacao.percebido && !ctx.isGm(viewer)) throw fail(404, `Esse netrunner não está no Neuroport de ${alvo.nome}.`);
+    if (alvo.morto || alvo.inconsciente) throw fail(400, `${alvo.nome} não está em condição de agir.`);
+    return { scene, alvo, token, ligacao };
+  }
+  // Expulsar: { token (o alvo), netrunner, mod, sorte }. Uma Ação: WILL + Concentração + 1d10 contra a Interface + 1d10 do
+  // netrunner, que o servidor rola; o empate é do netrunner. Expulso, cai (o Jack Out inseguro).
+  operations['net.expulsar'] = { async run({ state, viewer, body, campaignId, color }) {
+    const { scene, alvo, token, ligacao } = invasorArg(state, viewer, body);
+    if (!ligacao.percebido) throw fail(409, `${alvo.nome} não percebeu ${token.nome}: só dá para expulsar quem se percebeu.`);
+    const { rolar, penalidadesDe, gastarSorte, numerosDe } = ctx.ajuda;
+    const mudancas = {};
+    const base = numerosDe(campaignId, alvo).base('Concentration', 'WILL');
+    const partes = [{ rotulo: base.rotulo, valor: base.valor }, ...penalidadesDe(alvo)];
+    const ajuste = int(body.mod, -30, 30, 0);
+    if (ajuste) partes.push({ rotulo: 'Modificador', valor: ajuste });
+    const gasto = gastarSorte(alvo, body.sorte, mudancas);
+    if (gasto) partes.push(gasto);
+    const ataque = rolar(partes);
+    if (Object.keys(mudancas).length) await ctx.writeSheet(campaignId, alvo, mudancas);
+    const defesa = testeDeInterface(token, netrunnerDe(token) || { rank: 0 }, {}, {});
+    const fora = N.expulsou(ataque.total, defesa.total);
+    const conta = `${ataque.total} contra ${defesa.total}`;
+    const rolagens = [{ quem: alvo.nome, rotulo: 'Expulsar', rolagem: ataque }, { quem: token.nome, rotulo: 'Interface', rolagem: defesa }];
+    const frase = fora ? `${alvo.nome} expulsou ${token.nome} do Neuroport dele (${conta}).` : `${alvo.nome} não conseguiu expulsar ${token.nome} do Neuroport dele (${conta}).`;
+    const registro = ctx.addEntry(state, {
+      tipo: 'net', autor: ctx.authorOf(viewer, color), quem: alvo.nome, para: [...new Set([alvo.dono, token.dono].filter(Boolean))],
+      net: { acao: 'expulsar', titulo: 'Expulsar do Neuroport', quem: alvo.nome, alvo: token.nome, rolagens, frase, notas: ['Expulsar custa uma Ação.'], resultado: fora ? 'passou' : 'falhou' }
+    });
+    if (fora) ctx.broadcast(campaignId, { registro: cairDoNeuroport(state, scene, ligacao, 'expulso') });
+    return { net: scene.id, tokens: Object.keys(mudancas).length > 0, registro, resultado: { total: ataque.total, defesa: defesa.total, expulsou: fora } };
+  } };
+  // Arrancar o cabo: { token (o alvo), netrunner }. O netrunner ligado direto cai à força (o Jack Out inseguro).
+  operations['net.cabo'] = { run({ state, viewer, body }) {
+    const { scene, alvo, token, ligacao } = invasorArg(state, viewer, body);
+    if (!ligacao.direta) throw fail(409, `${token.nome} não está ligado por cabo a ${alvo.nome}.`);
+    const registro = cairDoNeuroport(state, scene, ligacao, `${alvo.nome} arrancou o cabo`);
+    return { net: scene.id, registro };
   } };
 
   // ---------------- Os ganchos da mesa ----------------
@@ -1251,18 +1367,21 @@ module.exports = function createNet(ctx) {
         const neuroport = neuroportDoAlvo(alvo) || { selfIce: 0 };
         const { quantos, dv } = N.passwallsDoAlvo(neuroport.selfIce);
         const agora = agoraDe(state, scene, token);
-        ligacoes.push({ netrunner: token.id, alvo: alvo.id, nome: alvo.nome, percebido: Boolean(ligacao.percebido), passados: N.passwallsPassados(ligacao, quantos), quantos, dv,
+        ligacoes.push({ netrunner: token.id, alvo: alvo.id, nome: alvo.nome, percebido: Boolean(ligacao.percebido), passados: N.passwallsPassados(ligacao, quantos), quantos, dv, ...(ligacao.direta ? { direta: true } : {}),
           andares: N.andaresDoNeuroport({ blackIce: blackIceDoAlvo(alvo), selfIce: neuroport.selfIce }), jaFez: N.jaFezOQuickhack(ligacao.ultimo, agora) });
       }
-      if (!gm && ligacao.percebido && alvo.dono && alvo.dono === viewer.conta) invasores.push({ netrunner: token.id, nome: token.nome, alvo: alvo.id, alvoNome: alvo.nome });
+      if ((gm || ligacao.percebido) && meu(alvo)) invasores.push({ netrunner: token.id, nome: token.nome, alvo: alvo.id, alvoNome: alvo.nome, ...(ligacao.direta ? { direta: true } : {}), ...(gm && !ligacao.percebido ? { escondido: true } : {}) });
     }
+    // Os pedidos de conexão direta ao dono do alvo (o do NPC, ao mestre).
+    const pedidos = (dados.pedidos || []).map(pedido => ({ pedido, token: doToken(pedido.netrunner), alvo: doToken(pedido.alvo) }))
+      .filter(item => item.token && item.alvo && meu(item.alvo)).map(item => ({ netrunner: item.token.id, nome: item.token.nome, alvo: item.alvo.id, alvoNome: item.alvo.nome }));
     const acoes = {};
     for (const token of scene.tokens) {
       const netrunner = meu(token) && netrunnerDe(token);
       const agora = netrunner && netrunner.rank ? agoraDe(state, scene, token) : null;
-      if (agora) acoes[token.id] = { usadas: N.acoesNetNaRodada(dados.acoes && dados.acoes[token.id], agora), max: netrunner.acoes || N.acoesPorRank(netrunner.rank) };
+      if (agora) acoes[token.id] = { usadas: N.acoesNetNaRodada(dados.acoes && dados.acoes[token.id], agora), max: maxAcoesNet(scene, token, netrunner) };
     }
-    return { ligacoes, invasores, acoes };
+    return { ligacoes, invasores, pedidos, acoes };
   }
   return { operations, arquiteturasFor, netrunnerDaFicha, netrunnerDoNpc, netrunnerDe, importarPontos, aoPassarAVez, conferirAlcance, tirarToken, pontosFor, netFor, neuroportFor };
 };

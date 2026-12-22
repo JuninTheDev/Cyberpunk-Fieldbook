@@ -6167,7 +6167,7 @@
   // A aba NET: o mestre sempre; o jogador, enquanto tem um token na NET.
   function renderAbaDaNet() {
     const botao = $('.abas [data-aba="net"]');
-    const mostra = gm() || runsDaCena().length > 0 || meusNetrunners().length > 0 || neuroportDaCena().invasores.length > 0;
+    const mostra = gm() || runsDaCena().length > 0 || meusNetrunners().length > 0 || (neuroportDaCena().invasores || []).length > 0 || (neuroportDaCena().pedidos || []).length > 0;
     botao.hidden = !mostra;
     if (!mostra && botao.classList.contains('ativa')) abrirAba('rolagens', { expandir: false });
   }
@@ -6363,7 +6363,7 @@
   // Na aba NET, acima do netrun: o netrunner fora da arquitetura, os alvos à vista no alcance do Jack In, as ligações (o
   // Breach, os quickhacks do Rank e o Jack Out) e, para o dono do alvo, quem ele percebeu no Neuroport. O servidor confere
   // tudo (o Neuroport do alvo, a parede no meio, as Ações NET): a lista é só a sugestão.
-  const NEUROPORT_VAZIO = { ligacoes: [], invasores: [], acoes: {} };
+  const NEUROPORT_VAZIO = { ligacoes: [], invasores: [], pedidos: [], acoes: {} };
   const neuroportDaCena = () => (S.cena && S.cena.neuroport) || NEUROPORT_VAZIO;
   const meusNetrunners = () => [...S.tokens.values()].filter(token => (gm() || token.meu) && token.netrunner && token.netrunner.rank > 0 && !token.morto && !token.naNet);
   function netrunnerDoNeuroport() {
@@ -6374,8 +6374,15 @@
     const dados = neuroportDaCena();
     const atual = netrunnerDoNeuroport();
     const invasores = dados.invasores || [];
-    if (!atual && !invasores.length) return '';
-    const avisos = invasores.map(item => `<p class="aviso">Você percebeu <b>${esc(item.nome)}</b> no Neuroport de <b>${esc(item.alvoNome)}</b>. Para expulsar: uma Ação, WILL + Concentração + 1d10 contra a Interface + 1d10 dele (peça ao mestre).</p>`).join('');
+    const pedidos = dados.pedidos || [];
+    if (!atual && !invasores.length && !pedidos.length) return '';
+    // A defesa do alvo (a onda 5): quem está no Neuroport dos tokens dele (o mestre vê também quem não foi percebido), com
+    // o Expulsar e, no cabo, o Arrancar; e os pedidos de conexão direta.
+    const dados2 = (item, extra = '') => `data-token="${esc(item.alvo)}" data-netrunner="${esc(item.netrunner)}"${extra}`;
+    const avisos = invasores.map(item => `<div class="aviso net-invasor"><p>${item.escondido ? `<span class="tag" title="O alvo não sabe: só você vê.">não percebido</span> <b>${esc(item.nome)}</b> está no Neuroport de <b>${esc(item.alvoNome)}</b>` : `<b>${esc(item.alvoNome)}</b> percebeu <b>${esc(item.nome)}</b> no Neuroport dele`}${item.direta ? ', ligado pelo cabo do Personal Link' : ''}.</p>
+      <div class="campo-linha">${item.escondido ? '' : `<button class="botao pequeno" type="button" data-npd="expulsar" ${dados2(item)} title="Uma Ação: WILL + Concentração + 1d10 contra a Interface + 1d10 dele; o empate é dele">Expulsar</button>`}${item.direta ? `<button class="botao vazado pequeno" type="button" data-npd="cabo" ${dados2(item)} title="Ele cai à força (o Jack Out inseguro)">Arrancar o cabo</button>` : ''}</div></div>`).join('')
+      + pedidos.map(item => `<div class="aviso net-invasor"><p><b>${esc(item.nome)}</b> quer se ligar direto ao Neuroport de <b>${esc(item.alvoNome)}</b> pelo Personal Link (o cabo).</p>
+      <div class="campo-linha"><button class="botao pequeno" type="button" data-npd="aceitar" ${dados2(item)}>Aceitar</button><button class="botao vazado pequeno" type="button" data-npd="recusar" ${dados2(item)}>Recusar</button></div></div>`).join('');
     if (!atual) return `<section class="net-neuroport" aria-label="Neuroport">${avisos}</section>`;
     const lista = meusNetrunners();
     const chips = lista.length > 1 ? `<div class="net-chips">${lista.map(token => `<button class="${token === atual ? 'ativo' : ''}" type="button" data-np-token="${esc(token.id)}">${esc(token.nome)}</button>`).join('')}</div>` : '';
@@ -6395,7 +6402,7 @@
         ? `<button class="botao pequeno" type="button" data-np="breach" data-alvo="${esc(ligacao.alvo)}" title="Interface + 1d10 contra DV ${ligacao.dv} (1 Ação NET)">Breach</button>`
         : `<select data-net-campo="quickhack" aria-label="Quickhack" title="${esc((NET.quickhackDe(quickhack) || {}).texto || '')}">${opcoes}</select>
           <button class="botao pequeno" type="button" data-np="quickhack" data-alvo="${esc(ligacao.alvo)}"${ligacao.jaFez ? ' disabled title="Um quickhack por alvo por turno: já foi nesta rodada."' : ' title="Interface + 1d10 contra a DV do quickhack (1 Ação NET)"'}>Quickhack</button>`;
-      return `<li><div><b>${esc(ligacao.nome)}</b> ${ligacao.percebido ? '<span class="tag perigo" title="O alvo sabe que você está no Neuroport dele.">percebido</span>' : '<span class="tag sucesso" title="O alvo não sabe de você.">sem ser percebido</span>'} <small>${passwalls}</small></div>
+      return `<li><div><b>${esc(ligacao.nome)}</b> ${ligacao.direta ? '<span class="tag" title="Pelo Personal Link: uma Ação NET a mais, os Passwalls passados; a mais de 2 m, cai.">cabo</span> ' : ''}${ligacao.percebido ? '<span class="tag perigo" title="O alvo sabe que você está no Neuroport dele.">percebido</span>' : '<span class="tag sucesso" title="O alvo não sabe de você.">sem ser percebido</span>'} <small>${passwalls}</small></div>
         <small class="nota">${ligacao.andares.map(esc).join(' → ')}</small>
         <div class="campo-linha">${comando}<button class="botao vazado pequeno" type="button" data-np="jackout" data-alvo="${esc(ligacao.alvo)}" title="Sair com segurança">Jack Out</button></div></li>`;
     };
@@ -6405,7 +6412,10 @@
       <div class="campo-linha">${alvos.length
         ? `<select data-net-campo="alvoNeuroport" aria-label="Alvo do Jack In">${alvos.map(item => `<option value="${esc(item.token.id)}"${item.token.id === escolhido ? ' selected' : ''}>${esc(item.token.nome)} (${item.metros} m)</option>`).join('')}</select>
           <label class="mini">Mod <input data-net-campo="modNeuroport" type="number" min="-30" max="30" value="${Number(S.netCampos.modNeuroport) || 0}"></label>
-          <button class="botao pequeno" type="button" data-np="jackin" data-alvo="${esc(escolhido)}" title="Interface + 1d10 contra o WILL + 1d10 do alvo; falhando, entra, mas ele percebe (1 Ação NET)${NET.pedeOFirewall(atual.netrunner.rank) ? '. Antes, o firewall de fábrica: Interface + 1d10 contra DV6' : ''}">Jack In</button>`
+          <button class="botao pequeno" type="button" data-np="jackin" data-alvo="${esc(escolhido)}" title="Interface + 1d10 contra o WILL + 1d10 do alvo; falhando, entra, mas ele percebe (1 Ação NET)${NET.pedeOFirewall(atual.netrunner.rank) ? '. Antes, o firewall de fábrica: Interface + 1d10 contra DV6' : ''}">Jack In</button>
+          ${(alvos.find(item => item.token.id === escolhido) || {}).metros <= NET.CONEXAO_DIRETA.alcance
+            ? `<button class="botao vazado pequeno" type="button" data-np="direta" data-alvo="${esc(escolhido)}" title="Pelo Personal Link, sem rolar contra o alvo: inconsciente ou agarrado, liga; acordado, o dono aceita ou não. Uma Ação NET a mais por turno e os Passwalls passados (1 Ação NET)">Conexão direta</button>`
+            : `<button class="botao vazado pequeno" type="button" disabled title="O cabo do Personal Link vai até ${NET.CONEXAO_DIRETA.alcance} m.">Conexão direta</button>`}`
         : `<p class="nota">Ninguém a até ${alcance} m para o Jack In.</p>`}</div>
       ${ligacoes.length ? `<ul class="net-neuroport-ligacoes">${ligacoes.map(linha).join('')}</ul>` : ''}
     </section>`;
@@ -6415,6 +6425,16 @@
     if (campo === 'alvoNeuroport' || campo === 'quickhack') { S.netCampos[campo] = event.target.value; renderNetruns(); }
   });
   $('#net-runs').addEventListener('click', event => {
+    const defesa = event.target.closest('[data-npd]');
+    if (defesa) {
+      const acao = defesa.dataset.npd;
+      const corpo = { token: defesa.dataset.token, netrunner: defesa.dataset.netrunner };
+      const tipo = acao === 'aceitar' || acao === 'recusar' ? 'net.consentir' : `net.${acao}`;
+      if (tipo === 'net.consentir') corpo.aceitar = acao === 'aceitar';
+      defesa.disabled = true;
+      op(tipo, corpo).then(({ resultado }) => { if (acao === 'expulsar' && resultado) aviso(resultado.expulsou ? `Expulso (${resultado.total} contra ${resultado.defesa}).` : `Não conseguiu expulsar (${resultado.total} contra ${resultado.defesa}).`); }).catch(() => {}).finally(() => renderNetruns());
+      return;
+    }
     const chip = event.target.closest('[data-np-token]');
     if (chip) { S.neuroportToken = chip.dataset.npToken; renderNetruns(); return; }
     const botao = event.target.closest('[data-np]');

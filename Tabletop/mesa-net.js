@@ -800,6 +800,14 @@
   const RODADAS_DO_QUICKHACK = 20;
   // Depois do Jack Out inseguro, 60 minutos sem voltar ao mesmo Neuroport (em ms; a mesa não tem o tempo do mundo).
   const JACK_OUT_INSEGURO = 60 * 60 * 1000;
+  // A expulsão: WILL + Concentração + 1d10 do alvo contra a Interface + 1d10 do netrunner; o empate é do netrunner.
+  const expulsou = (total, defesa) => Number(total) > Number(defesa);
+  // A conexão direta (o Personal Link): o cabo vai até 2 m; uma Ação NET a mais por turno e os Passwalls passados.
+  const CONEXAO_DIRETA = { alcance: 2, acoesNet: 1 };
+  const acoesNetComDireta = (acoesDoRank, direta) => Number(acoesDoRank) + (direta ? CONEXAO_DIRETA.acoesNet : 0);
+  const alcanceDaLigacao = (ligacao, netrunner = {}) => (ligacao && ligacao.direta ? CONEXAO_DIRETA.alcance : alcanceDoJackIn(netrunner));
+  // Sem rolar, a conexão direta pega o alvo inconsciente ou agarrado; acordado e solto, só se o dono aceitar.
+  const comoADireta = alvo => (alvo.inconsciente ? 'inconsciente' : alvo.agarrao && alvo.agarrao.papel === 'agarrado' ? 'agarrado' : null);
 
   return {
     ENTRADA, RAMOS, ANDAR_MAX, MAX_LINHAS, TIPOS_DE_ANDAR, COM_DV, DV_SEM_ANDARES, DIFICULDADES, BLACK_ICE, ICE_GENERICO, iceDe, DEMONIOS, demonioDe, TABELAS,
@@ -816,6 +824,6 @@
     RAIO_DO_SCANNER, achadosDoScanner, EXEMPLOS_DE_VIRUS, dvDoVirus, acoesDoVirus,
     JACK_IN, alcanceDoJackIn, percebeuOJackIn, sabeDoJackIn, FIREWALL_DE_FABRICA, pedeOFirewall, passouOFirewall, DV_DO_PASSWALL, passwallsDoAlvo, passouOPasswall,
     passwallsPassados, HOLOPHONE, andaresDoNeuroport, RANK_DO_NIVEL, QUICKHACKS, quickhackDe, fazOQuickhack, quickhacksDoRank, passouOQuickhack, jaFezOQuickhack,
-    acoesNetNaRodada, semAcaoNet, RODADAS_DO_QUICKHACK, JACK_OUT_INSEGURO
+    acoesNetNaRodada, semAcaoNet, RODADAS_DO_QUICKHACK, JACK_OUT_INSEGURO, expulsou, CONEXAO_DIRETA, acoesNetComDireta, alcanceDaLigacao, comoADireta
   };
 });
