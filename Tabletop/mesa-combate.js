@@ -610,7 +610,7 @@ module.exports = function createCombat(ctx) {
     const entrada = state.registro.find(item => item.id === registro.entrada);
     if (entrada) Object.assign(entrada, { pendente: false, ataque: resumoDoAtaque(registro), desfazer });
     save(table);
-    broadcast(campaignId, { tokens: true, combate: Boolean(state.combate), registroTroca: entrada });
+    broadcast(campaignId, { tokens: true, combate: Boolean(state.combate), registroTroca: entrada, efeito: { fase: 'desfecho', registro, entrada } });
     return true;
   }
   function resumoDoAtaque(registro) {
@@ -924,6 +924,8 @@ module.exports = function createCombat(ctx) {
       });
       registro.entrada = entrada.id;
       table.pendentes.set(registro.id, registro);
+      // O que o efeito no mapa precisa saber (mesa-efeitos.js): para onde foi, a classe de 2077, os dois canos e as balas.
+      registro.efeito = { mira: alvoPrincipal ? alvoPrincipal.id : null, classe2077: kit ? kit.classe || null : null, doisCanos, balas };
       if (registro.alvos.every(alvo => alvo.escolha)) {
         broadcast(campaignId, { tokens: true, registro: entrada });
         const concluido = await concluir(campaignId, registro);
@@ -931,7 +933,9 @@ module.exports = function createCombat(ctx) {
       }
       armarPrazo(campaignId, registro);
       avisarDefensores(campaignId, registro);
-      return { tokens: true, registro: entrada, resultado: { ataque: registro.id, concluido: false } };
+      // O tiro soa já; o que ele fez, só com a defesa.
+      registro.soou = true;
+      return { tokens: true, registro: entrada, efeito: { fase: 'disparo', registro }, resultado: { ataque: registro.id, concluido: false } };
     } },
 
     // { ataque, alvo, escolha, sorte, mod }: quem controla o alvo (ou o mestre) decide.

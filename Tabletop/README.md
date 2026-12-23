@@ -185,6 +185,7 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - A defesa que um jogador ainda não decidiu aparece na aba Chat, com o total, e você pode decidir por ele.
   - **Dano à mão**, **Estabilizar**, **Marcar morto** e **Tirar Suprimido** ficam no cartão.
   - **Desfazer** no cartão do ataque volta o HP, o SP, as lesões, a bala, a carga Tech e o ferrolho.
+- **Efeitos do combate:** o tiro, a explosão e o golpe aparecem no mapa, com o som, para quem os vê. Na aba Áudio, **Efeitos do combate** tem o volume (soltar toca uma prova) e o quanto aparece (**No mapa**: Automático, Completos, Reduzidos, Só o texto ou Desligados), só no aparelho de cada um.
 - **Áudio** (aba Áudio), como as playlists do Foundry e o yt-jukebox:
   - **Playlists:** **Criar playlist** (no alto da aba) pede o nome e o canal; aberta, a playlist tem o campo do link e o botão de enviar. A busca acha a música ou a playlist.
     - **Enviar música:** MP3, OGG, M4A, WAV ou FLAC.
@@ -437,6 +438,7 @@ A mesa faz parte da wiki oficial desde a parte 1 da mesa nova (2026-12, o [FASE-
 | `mesa-diario.js` | O diário no servidor: as entradas, quem lê cada uma, o HTML limpo, a busca, a importação do Foundry e a nota ligada. Fica em `mesa/<campanha>/diario.json`. |
 | `mesa-gestos.js`, `mesa-gestos.css`, `mesa-listas.js`, `mesa-diario-pagina.js`, `mesa-diario.css` | Na página: a escolha de vários, o menu do token, os atalhos, a pausa, a tela limpa; as listas com arrastar e busca; e a aba Diário. |
 | `mesa-token-tela.js`, `mesa-ver-como.js` | O desenho do token (o corpo pronto, os anéis, o HP, o nome) e o "ver como" do mestre. |
+| `mesa-efeitos.js`, `mesa-efeitos-servidor.js`, `mesa-efeitos-tela.js` | Os efeitos do combate: o que cada pessoa recebe, e o desenho e o som no navegador. A coreografia e os sons são os do sistema do Foundry 14 (`foundry-sistema/`), servidos em `/mesa-efeitos/`. |
 | `mesa.html`, `mesa.js`, `mesa.css` | A página da mesa: canvas (mapa ou vídeo, tiles, grade, névoa, visão, portas, tokens), ferramentas, painel (Rolagens com o chat, Combate, Fichas/Personagem, Áudio, Cena) e celular. Vão para os jogadores: nada de segredo aqui. |
 | `importar-foundry.js` | Traz um mundo do Foundry (12 ou 14) pela API da mesa, de um backup ou da pasta Data. |
 | `importar-foundry-14.js`, `importar-foundry-arquivos.js`, `importar-foundry-comum.js` | Os conversores do mundo do 14; a leitura do backup e o envio dos arquivos; e o que o do 12 e o do 14 dividem. |

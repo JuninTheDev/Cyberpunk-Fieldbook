@@ -2012,7 +2012,9 @@
     if (!cena) return;
     const e = S.vista.escala * S.dpr;
     const px = 1 / S.vista.escala;
-    ctx.setTransform(e, 0, 0, e, -S.vista.x * e, -S.vista.y * e);
+    // A explosão perto treme a tela por um instante (mesa-efeitos-tela.js).
+    const treme = S.tremor || { x: 0, y: 0 };
+    ctx.setTransform(e, 0, 0, e, -S.vista.x * e + treme.x * S.dpr, -S.vista.y * e + treme.y * S.dpr);
     const m = margem();
     if (m.x || m.y) {
       ctx.fillStyle = '#0e1214';
@@ -7559,6 +7561,7 @@
     caixa.innerHTML = `${gm() ? topoDoAudio() : ''}<div class="bloco audio-agora"><h3${gm() ? ' title="A música avança sozinha pela sua página: deixe a mesa aberta enquanto toca."' : ''}>Tocando agora</h3>
         ${segurado ? '<button class="botao pequeno" type="button" data-ligar-som>♪ Ligar o som</button><p class="nota">O navegador só toca som depois de um clique na página.</p>' : ''}
         ${canais.length ? canais.map(htmlDoCanal).join('') : '<p class="nota audio-nada">Nada tocando.</p>'}</div>
+      ${extras.audio ? extras.audio() : ''}
       ${gm() ? htmlDasPlaylists() : ''}`;
     for (const [seletor, valor, focado] of digitado) {
       const campo = caixa.querySelector(seletor);
@@ -8233,7 +8236,7 @@
     ao, extras, alvo: fn => alvos.push(fn), renderFichas, camada: (lugar, fn) => camadas[lugar].push(fn), tecla: (combinacao, fn) => teclas.set(combinacao, fn), avisarModulos,
     // O som desta aba (a prova das duas abas confere qual toca).
     // Os sons com lugar (M27, onda 4): o que toca agora e quem ouve.
-    sons: SONS, tocarSons, quemOuve, trocarAndar, todasDa,
+    sons: SONS, tocarSons, quemOuve, vistosAgora, trocarAndar, todasDa,
     somDaAba: () => ({ calado: Boolean(tocador && tocador.calado), tem: temSom(), dona: (donaDoSom() || {}).nome || null, outras: SOM.outras.size, ganho: tocador ? tocador.estado('musica').ganho : null }),
     janelas, abrirFichaJanela, abrirNpcFicha, abrirItemJanela, abrirHud, abrirCriarNpc, trazerOGrupo, menuNasLinhas, abrirCriarCena, abrirConfigCena, abrirConfigToken,
     abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, obstaculo, verComo

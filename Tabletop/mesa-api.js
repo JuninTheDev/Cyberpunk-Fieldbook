@@ -42,7 +42,8 @@ const P = require('./mesa-painel');
 const createGestos = require('./mesa-gestos-servidor');
 const createDiario = require('./mesa-diario');
 const MC = require('./mesa-condicoes');
-const MODULOS = [createItens, createGestos, createDiario];
+const createEfeitos = require('./mesa-efeitos-servidor');
+const MODULOS = [createItens, createGestos, createDiario, createEfeitos];
 
 const ROUTES = /^\/api\/mesa(\/|$)/;
 // Uma cena importada do Foundry (paredes, tiles, tokens) passa de 64 KB; o resto é bem menor.
@@ -1575,7 +1576,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     dataDir, charactersDir, wikiDir, campaigns, updateCharacter, random, die, pool, newId, fail, int, real, line, block,
     isGm, canControl, tokenArg, sceneArg, naCena, sceneById, sceneIdOf, tokenFor, buildToken, fogShows, vePonto, olhosDe, ambienteDe,
     readCharacter, readCharacters, sheetOf, combatFields, catalog, writeSheet, writeCharacter, refreshTokensOf, characterArg, gravando, fichas,
-    addEntry, systemEntry, authorOf, connections, sendEvent, sendCards, broadcast, save, tableOf, mediaArg, mediaUrl, idFor, wikiData, cleanNpc,
+    addEntry, systemEntry, authorOf, canSeeEntry, connections, sendEvent, sendCards, broadcast, save, tableOf, mediaArg, mediaUrl, idFor, wikiData, cleanNpc,
     ajuda: combatFlow.ajuda, combate: { keepTurn, sortInitiative }, operacoes: () => OPERATIONS, V, R, gravarJa: campaignId => flushTable(tableOf(campaignId)), ajusteDoDinheiro: (doc, delta, motivo) => characterGame.ajuste(doc, 'dinheiro', { delta, motivo })
   }));
   // A conexão que mudou de cena sozinha (o mestre olhando outra) recebe o que os módulos mostram nela.

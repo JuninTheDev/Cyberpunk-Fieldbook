@@ -1565,6 +1565,8 @@ button.ff-indicador:hover { border-top-color: var(--cp-ciano); background: color
 .canal-volume { display: flex; align-items: center; gap: 6px; color: #8a8d99; }
 .canal-volume svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .canal-volume input { flex: 1; min-width: 0; }
+.efeitos-nivel { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; color: #8a8d99; }
+.efeitos-nivel select { min-width: 0; }
 .canal-volume output { width: 34px; flex: none; font: 11px var(--lbl); text-align: right; }
 .audio-lista > li { border-bottom: 1px solid #1e1e29; }
 .audio-lista > li[hidden], .audio-lista [data-faixa-linha][hidden] { display: none; }

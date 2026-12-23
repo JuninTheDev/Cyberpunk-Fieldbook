@@ -13,16 +13,38 @@ const ARQUIVOS = [
   'mesa.html', 'mesa.css', 'mesa-gestos.css', 'mesa-diario.css',
   'mesa-condicoes.js', 'mesa-janelas.js', 'mesa-gestos.js', 'mesa-listas.js', 'mesa-diario-pagina.js',
   'mesa-visao.js', 'mesa-som.js', 'mesa-som-tela.js', 'mesa-andares.js', 'mesa-luz.js', 'mesa-explorado.js', 'mesa-luz-tela.js', 'mesa-caminho.js', 'mesa-token-tela.js', 'mesa-ver-como.js', 'mesa-tocador.js', 'mesa-painel.js', 'mesa-areas.js', 'mesa-regioes.js', 'mesa-net.js',
-  'mesa.js', 'mesa-itens-tela.js', 'mesa-entrada.js'
+  'mesa.js', 'mesa-itens-tela.js', 'mesa-entrada.js', 'mesa-efeitos.js', 'mesa-efeitos-tela.js'
 ];
+// Os efeitos do combate usam a coreografia e os sons do sistema do Foundry 14: a mesma fonte, servida em /mesa-efeitos/ (só
+// estes arquivos do foundry-sistema/).
+const REGRAS_DOS_EFEITOS = ['regras-coreografia.mjs', 'catalogo-efeitos.mjs', 'regras-sons.mjs', 'regras.mjs', 'regras-black-chrome.mjs'];
+const SONS_NO_FOUNDRY = 'systems/cpr-fieldbook/efeitos/sons/';
 const ROTAS = new Map([['/mesa', 'mesa.html'], ...ARQUIVOS.map(nome => [`/${nome}`, nome])]);
 
-function carregarPagina() {
-  const pagina = new Map();
+// O que os efeitos pedem: as regras, o banco (com o endereço daqui) e os sons do banco. Sem o arquivo de um som, ele sai do
+// banco: a mesa abre do mesmo jeito.
+function arquivosDosEfeitos(DOS_EFEITOS) {
+  const arquivos = new Map(REGRAS_DOS_EFEITOS.map(nome => [`/mesa-efeitos/${nome}`, { conteudo: fs.readFileSync(path.join(DOS_EFEITOS, 'scripts', nome)), tipo: TIPOS['.js'] }]));
+  const banco = JSON.parse(fs.readFileSync(path.join(DOS_EFEITOS, 'efeitos', 'sons', 'banco.json'), 'utf8'));
+  const sons = {};
+  for (const [chave, lista] of Object.entries(banco.sons)) {
+    sons[chave] = lista.filter(src => src.startsWith(SONS_NO_FOUNDRY)).map(src => src.slice(SONS_NO_FOUNDRY.length)).filter(nome => {
+      if (!/^[a-z-]+\/[a-z0-9-]+\.ogg$/.test(nome)) return false;
+      try { arquivos.set(`/mesa-efeitos/sons/${nome}`, { conteudo: fs.readFileSync(path.join(DOS_EFEITOS, 'efeitos', 'sons', nome)), tipo: 'audio/ogg' }); return true; } catch { return false; }
+    }).map(nome => `/mesa-efeitos/sons/${nome}`);
+  }
+  arquivos.set('/mesa-efeitos/sons/banco.json', { conteudo: Buffer.from(JSON.stringify({ sons })), tipo: 'application/json; charset=utf-8' });
+  return arquivos;
+}
+
+function carregarPagina({ sistema = path.join(__dirname, '..', 'foundry-sistema') } = {}) {
+  let pagina = new Map();
+  try { pagina = arquivosDosEfeitos(sistema); } catch (error) { console.error('Mesa: sem os efeitos do combate', error.message); }
   for (const [rota, nome] of ROTAS) pagina.set(rota, { conteudo: fs.readFileSync(path.join(__dirname, nome)), tipo: TIPOS[path.extname(nome)] });
   const hash = crypto.createHash('sha1');
   const servidor = fs.readdirSync(__dirname).filter(nome => /^mesa-[\w-]+\.js$/.test(nome) && !nome.endsWith('.test.js'));
   for (const nome of [...new Set([...ARQUIVOS, ...servidor])].sort()) hash.update(fs.readFileSync(path.join(__dirname, nome)));
+  for (const [rota, { conteudo }] of pagina) if (rota.startsWith('/mesa-efeitos/')) hash.update(conteudo);
   hash.update(fs.readFileSync(path.join(__dirname, '..', 'personagem-jogo.js')));
   return { pagina, versao: hash.digest('hex').slice(0, 12) };
 }
