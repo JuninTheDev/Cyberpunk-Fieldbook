@@ -1660,6 +1660,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     Object.assign(copia, { lesoes: [], deathSave: 0, morto: false });
     for (const campo of ['agarrao', 'suprimido', 'condicoes', 'caido', 'saqueado', 'netConexao', 'anda', 'vx', 'vy']) delete copia[campo];
     if (copia.veiculo) copia.veiculo.ocupantes = [];
+    if (copia.banca) copia.banca.propostas = [];
     if (copia.npc && npcs.has(copia.npc)) copia.npc = npcs.get(copia.npc);
     return copia;
   }

@@ -120,8 +120,11 @@
     const ids = new Set(meusTokens().map(token => token.id));
     const perto = doAndar().filter(monte => !monte.escondido && monte.perto.some(id => ids.has(id)));
     caixa.innerHTML = perto.slice(0, 4).map(monte => `<button type="button" data-monte="${esc(monte.id)}"><small>${monte.tipo === 'recipiente' ? (monte.trancado ? 'Trancado' : 'Ao alcance') : 'No chão'}</small> ${esc(nomeDe(monte))}${monte.itens && monte.itens.length > 1 ? ` · ${monte.itens.length} itens` : ''}</button>`).join('');
-    caixa.hidden = !perto.length;
+    const bancas = M.extras.bancasPerto ? M.extras.bancasPerto() : [];
+    if (bancas.length) caixa.innerHTML += bancas.slice(0, 4).join('');
+    caixa.hidden = !perto.length && !bancas.length;
   }
+  M.ao('itens.perto', () => desenharPerto());
   $('#itens-perto').addEventListener('click', event => { const botao = event.target.closest('[data-monte]'); if (botao) abrir(botao.dataset.monte); });
 
   // ---------------- A janela do monte ----------------
@@ -199,6 +202,8 @@
     };
     document.head.append(script);
   }
+  // Para a janela do NPC vendedor (mesa-banca-tela.js).
+  M.itens = { figura, eb, carregarCatalogo, doCatalogo: texto => doCatalogo(texto), catalogo: () => catalogo || [] };
   const semAcento = texto => String(texto).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
   function doCatalogo(texto) {
     const alvo = semAcento(texto);

@@ -155,6 +155,10 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - As compras viram pedidos na Loja da wiki. Você aprova lá (Personagens → Loja), e a wiki entrega na hora: confere o dinheiro, desconta, registra no extrato e põe os itens na ficha e no token (em até 4 segundos), com a arma carregada.
   - Sem dinheiro, o pedido fica aprovado com o motivo, e você tenta de novo depois.
   - O personagem ligado ao Foundry continua recebendo pelo Foundry.
+- **O NPC vendedor** (o cartão do token do NPC → **Abrir banca**): o jogador compra e vende na cena, e o dinheiro e os itens vão direto para a ficha.
+  - **Montar:** a fala, o que ele compra (nada, de tudo, ou só o do ramo; paga metade do preço), o dinheiro dele e a prateleira. Os itens entram pelo nome ou por categoria até um preço; cada um tem a quantidade (vazia: não acaba) e o preço.
+  - **O jogador:** com o personagem a 4 m, sem parede no meio, o clique no **€$** do token (ou o aviso **Banca** embaixo do mapa) abre a janela: quantos levar, o que vender e a diferença numa frase.
+  - **Com o mestre** (o padrão): o negócio chega como proposta. Você fecha, propõe outro preço (a pechincha) ou recusa, com uma fala. **Balcão aberto:** fecha sozinho pela tabela.
 - **Instalar cyberware** (aba Fichas → **Ficha**, na aba Cyberware da janela): o que a loja entregou chega sem instalar.
   - Escolha onde: shopping, clínica ou hospital (a DV da cirurgia e o preço, a partir do mínimo da peça). O chipware encaixa no soquete, sem lugar.
   - **Cobrar** tira o preço do dinheiro. Desmarque quando o Medtech do grupo instala (ele rola Cirurgia contra a DV) ou já foi pago.
@@ -436,6 +440,7 @@ A mesa faz parte da wiki oficial desde a parte 1 da mesa nova (2026-12, o [FASE-
 | `mesa-net.js` | A NET, as regras puras: a arquitetura (os andares, os ramos, o pai, o Pathfinder), as tabelas do CORE e a geração, o Black ICE, os demônios e os programas (os números da wiki), o editor (mover, criar) e os exemplos. Vai para o servidor e para o navegador. |
 | `mesa-netrun.js` | A NET no servidor: as arquiteturas do mestre (salvar, apagar, gerar, importar) e o netrunner de cada token. |
 | `mesa-2077.js` | O perfil de 2077 de cada arma (do `system-2077.js`, como o build do Foundry) e o que a ficha diz dela e do cromo: o Rebuild, a munição carregada, a qualidade, a conexão Smart. |
+| `mesa-banca.js`, `mesa-banca-tela.js` | O NPC vendedor: a banca no token, a conta do negócio, as propostas ao mestre e a janela. |
 | `mesa-audio.js` | O áudio no servidor: as playlists, o que toca em cada canal e desde quando, a fila, a música da cena, o título do YouTube e a importação das playlists. |
 | `mesa-tocador.js` | O tocador no navegador: toca o arquivo num `<audio>` e o YouTube no player dele, acerta a posição pelo relógio do servidor e avisa quando o navegador segura o som. |
 | `mesa-painel.js` | O Painel Tático: o estado do retrato, a imagem de cada estado, o efeito de ferimento, os temas e o estilo, e o código de estilo (o mesmo PT1: do módulo do Foundry). Vai para o servidor e para o navegador. |

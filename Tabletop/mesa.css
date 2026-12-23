@@ -554,7 +554,7 @@ body.barra-recolhida .abas-recolher svg { transform: rotate(180deg); }
 .itens-mais[aria-expanded="true"], .itens-mais:hover { border-color: var(--c); color: var(--c); }
 .itens-completo { margin: 4px 0 8px; }
 /* Os itens no mapa: a janela do monte, o aviso do que está ao alcance e o inventário completo (a ficha da wiki). */
-.itens-lista .figura, .item-cartao .figura { flex: none; display: grid; place-items: center; width: 44px; height: 34px; background: rgba(2, 215, 242, .06); font: 700 13px var(--ui); color: var(--y); }
+.itens-lista .figura, .item-cartao .figura { flex: none; display: grid; grid-template-rows: 100%; overflow: hidden; place-items: center; width: 44px; height: 34px; background: rgba(2, 215, 242, .06); font: 700 13px var(--ui); color: var(--y); }
 .itens-lista .figura img, .item-cartao .figura img { max-width: 100%; max-height: 100%; margin: 0; object-fit: contain; }
 .itens-janela { width: min(460px, calc(100% - var(--barra) - 140px)); }
 .itens-janela .campo { display: grid; gap: 4px; flex: 1; min-width: 0; font: 11px var(--lbl); color: var(--mu); }
@@ -564,6 +564,17 @@ body.barra-recolhida .abas-recolher svg { transform: rotate(180deg); }
 .itens-mestre { border-top: 1px solid var(--l); padding-top: 10px; }
 .itens-mestre[open] { display: grid; gap: 10px; }
 .itens-mestre summary { cursor: pointer; font: 700 12px var(--ui); color: var(--mu); text-transform: uppercase; }
+.banca-fala { margin: 0; padding-left: 10px; border-left: 2px solid var(--y); font-style: italic; }
+.banca-lista { max-height: 38vh; overflow: auto; }
+.banca-lista .info small { white-space: normal; }
+.banca-vende summary { cursor: pointer; padding: 6px 0; font: 700 12px var(--ui); color: var(--mu); text-transform: uppercase; }
+.banca-conta { position: sticky; bottom: -14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 -14px -14px; padding: 10px 14px; background: #0b0b10; border-top: 1px solid var(--l); }
+.banca-conta p { margin: 0; }
+.banca-conta small { display: block; color: var(--mu); }
+.banca-proposta { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--y); }
+.banca-proposta p { margin: 0; }
+.banca-proposta > small { color: var(--y); font: 11px var(--lbl); text-transform: uppercase; }
+.banca-janela .itens-lista .campo { flex: none; }
 .inventario-janela { width: min(1180px, calc(100% - var(--barra) - 100px)); height: calc(100% - 100px); max-height: none; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
 .inventario-janela iframe { width: 100%; height: 100%; border: 0; background: var(--bg); }
 .itens-perto { position: absolute; z-index: 5; left: calc((100% - var(--barra)) / 2); bottom: calc(var(--painel-topo, 0px) + 12px); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: min(640px, calc(100% - var(--barra) - 160px)); pointer-events: none; }

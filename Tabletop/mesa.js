@@ -3298,7 +3298,8 @@
       if (extras.acoesDoToken) mais.push(extras.acoesDoToken(token));
       mais.push('<button class="botao vazado pequeno perigo" type="button" data-cartao="apagar">Tirar da cena</button>');
     }
-    if (acoes.length) partes.push(`<div class="cartao-acoes">${acoes.join('')}</div>`);
+    if (extras.bancaDoToken) acoes.push(extras.bancaDoToken(token));
+    if (acoes.some(Boolean)) partes.push(`<div class="cartao-acoes">${acoes.join('')}</div>`);
     if (S.protegendo === token.id && !token.cobertura) partes.push(htmlDaCobertura());
     const daLuta = htmlDaLuta(token);
     if (daLuta) partes.push(daLuta);
@@ -4999,7 +5000,7 @@
   window.addEventListener('resize', () => janelas.reencaixar());
   // As janelas que já existiam (a nota, os itens, o inventário, o NPC, o retrato, o estilo, a arquitetura) também se
   // arrastam pelo título; o título delas é redesenhado, então o arrasto escuta na janela e começa só no título.
-  for (const id of ['nota-janela', 'itens-janela', 'inventario-janela', 'npc-janela', 'retrato-janela', 'arte-janela', 'estilo-janela', 'arq-janela']) {
+  for (const id of ['nota-janela', 'itens-janela', 'banca-janela', 'inventario-janela', 'npc-janela', 'retrato-janela', 'arte-janela', 'estilo-janela', 'arq-janela']) {
     const el = document.getElementById(id);
     if (el) janelas.arrastavel(el, el, () => {}, '.nota-janela-topo');
   }
@@ -8280,7 +8281,7 @@
     sons: SONS, tocarSons, quemOuve, vistosAgora, trocarAndar, todasDa,
     somDaAba: () => ({ calado: Boolean(tocador && tocador.calado), tem: temSom(), dona: (donaDoSom() || {}).nome || null, outras: SOM.outras.size, ganho: tocador ? tocador.estado('musica').ganho : null }),
     janelas, abrirFichaJanela, abrirNpcFicha, abrirItemJanela, abrirHud, abrirCriarNpc, trazerOGrupo, menuNasLinhas, abrirCriarCena, abrirConfigCena, abrirConfigToken,
-    abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, noPainel: () => { const quem = S.eu ? quemNoPainel() : null; return quem ? dadosDoPainel(quem) : null; }, fazerDoPainel, favoritasDe, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, obstaculo, verComo
+    abrirAba, barraAberta, selecionar, renderCartao, centrarEm, enquadrar, escolherFerramenta, noPainel: () => { const quem = S.eu ? quemNoPainel() : null; return quem ? dadosDoPainel(quem) : null; }, fazerDoPainel, favoritasDe, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, obstaculo, verComo
   };
   window.mesaVerComo.ligar(window.Mesa);
   // Os módulos vêm depois deste arquivo: a mesa conecta quando todos carregaram.

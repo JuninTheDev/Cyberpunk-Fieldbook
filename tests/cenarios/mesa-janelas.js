@@ -1187,6 +1187,66 @@ module.exports = async ({ edge, r }) => {
       return [!falhas.length, falhas.length ? `falharam: ${falhas.join(', ')} · ${geral} · ${await nomes()}` : 'tudo'];
     });
 
+    await r.passo('o NPC vendedor: o mestre monta a banca pelo cartão, a jogadora propõe pelo €$, ele propõe outro preço, e ela aceita', async () => {
+      const cenaDaFeira = (await op('cena.criar', { nome: 'Feira noturna', largura: 2000, altura: 1200, grade: { tamanho: g, metros: 2 } })).resultado.cena;
+      const daVex = (await op('token.criar', { cena: cenaDaFeira, personagem: vex.id, ...no(4, 4) })).resultado.token;
+      const vendedor = (await op('token.criar', { cena: cenaDaFeira, npc: 'mooks:0', nome: 'Dona Marlene', ...no(6, 4) })).resultado.token;
+      await op('cena.ativar', { cena: cenaDaFeira });
+      await ate(edge, `Mesa.S.tokens.has(${js(vendedor)})`);
+      await ate(edgeAna, `Mesa.S.tokens.has(${js(vendedor)})`);
+      const janela = '#banca-janela';
+      const por = (pagina, seletor, valor) => pagina.evaluate(`(() => { const el = document.querySelector(${js(seletor)}); if (!el) return false; el.focus(); if (el.type === 'checkbox') el.checked = ${js(valor)}; else el.value = ${js(valor)}; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); el.blur(); return true; })()`);
+      // O mestre: o botão do cartão abre a banca já em "Montar".
+      await edge.evaluate(`Mesa.selecionar(${js(vendedor)})`);
+      await ate(edge, `!!document.querySelector('#cartao [data-banca]')`);
+      await clicar(edge, '#cartao [data-banca]');
+      const montando = await ate(edge, `!!document.querySelector('${janela} [data-por-tudo]') && Mesa.itens.catalogo().length > 100`);
+      await por(edge, `${janela} [data-editar="fala"]`, 'Olha a qualidade, meu bem.');
+      await por(edge, `${janela} [data-editar="compra"]`, 'fixer');
+      await por(edge, `${janela} [data-editar="eb"]`, '500');
+      await por(edge, `${janela} [data-por-nome]`, 'Pistola pesada');
+      await clicar(edge, `${janela} [data-por]`);
+      await ate(edge, `document.querySelectorAll('${janela} [data-tirar]').length === 1`);
+      await por(edge, `${janela} [data-por-cat]`, 'drogas');
+      await clicar(edge, `${janela} [data-por-tudo]`);
+      const montou = await ate(edge, `(() => { const { estoque } = [...document.querySelectorAll('${janela} .itens-lista small')].reduce((soma, el) => { soma.estoque.push(el.textContent); return soma; }, { estoque: [] }); return estoque.length > 2 && estoque.filter(cat => cat === 'Drogas').length === estoque.length - 1; })()`);
+      const botaoMudou = await edge.evaluate(`document.querySelector('#cartao [data-banca]').textContent === 'Banca'`);
+      await edge.shot('mesa-banca-montar');
+      await edgeAna.evaluate(`while (Mesa.janelas.fecharDaFrente());`);
+      // A jogadora: o clique no €$ do token abre a banca.
+      await ate(edgeAna, `document.querySelector('#itens-perto [data-banca]')`);
+      await esperar(500);
+      const ponto = await edgeAna.evaluate(`(() => { const t = Mesa.S.tokens.get(${js(vendedor)}); const v = Mesa.S.vista; const r = document.querySelector('#tela').getBoundingClientRect(); return { x: r.left + (t.vx + ${g * 0.34} - v.x) * v.escala, y: r.top + (t.vy + ${g * 0.34} - v.y) * v.escala }; })()`);
+      await clicarEm(edgeAna, ponto);
+      const abriu = await ate(edgeAna, `!document.querySelector('${janela}').hidden && /Olha a qualidade/.test(document.querySelector('${janela}').textContent) && !!document.querySelector('${janela} [data-leva]') && /Saldo: 100eb/.test(document.querySelector('${janela} [data-conta]').textContent)`);
+      const semDinheiroDele = await edgeAna.evaluate(`!/500eb/.test(document.querySelector('${janela}').textContent)`);
+      await edgeAna.evaluate(`document.querySelector('${janela} [data-leva]').value = 1; document.querySelector('${janela} [data-leva]').dispatchEvent(new Event('input', { bubbles: true }))`);
+      const frase = await edgeAna.evaluate(`document.querySelector('${janela} [data-conta]').textContent.replace(/\\s+/g, ' ').trim()`);
+      await edgeAna.shot('mesa-banca-jogadora');
+      await tela(edgeAna, 390, 844, true);
+      await esperar(300);
+      await edgeAna.shot('mesa-banca-celular');
+      const cabe = await edgeAna.evaluate(`(() => { const r = document.querySelector('${janela}').getBoundingClientRect(); const b = document.querySelector('${janela} [data-negociar]').getBoundingClientRect(); return r.left >= 0 && r.right <= 390 && b.bottom <= innerHeight && b.width > 60; })()`);
+      await tela(edgeAna, 1366, 768);
+      await clicar(edgeAna, `${janela} [data-negociar]`);
+      // O mestre vê a proposta e propõe 80.
+      const chegou = await ate(edge, `!!document.querySelector('${janela} [data-proposta]')`);
+      await por(edge, `${janela} [data-proposta-fala]`, 'Para você, 80.');
+      await por(edge, `${janela} [data-proposta-preco]`, '80');
+      await edge.shot('mesa-banca-proposta');
+      await clicar(edge, `${janela} [data-responder="contra"]`);
+      const contra = await ate(edgeAna, `!!document.querySelector('${janela} [data-aceitar]') && /Para você, 80/.test(document.querySelector('${janela}').textContent)`);
+      await edgeAna.shot('mesa-banca-contra');
+      await clicar(edgeAna, `${janela} [data-aceitar]`);
+      const fechou = await ate(edgeAna, `/Saldo: 20eb/.test(document.querySelector('${janela} [data-conta]')?.textContent || '')`);
+      const { personagem } = await api(`/api/personagens/${vex.id}`);
+      const ficou = [personagem.mesa.dinheiro, personagem.mesa.itens.filter(item => item.catalogo === 'core_weapons:heavy-pistol').length];
+      await teclar(edgeAna, 'Escape', 'Escape');
+      const esc = await ate(edgeAna, `document.querySelector('${janela}').hidden`, 2000);
+      return [montando && montou && botaoMudou && abriu && semDinheiroDele && /Você paga 100eb/.test(frase) && /Propor ao mestre/.test(frase) && cabe && chegou && contra && fechou && ficou.join() === '20,2' && esc,
+        `montar ${montando} ${montou} · o €$ abre ${abriu}, sem o dinheiro dele ${semDinheiroDele} · "${frase}" · celular ${cabe} · proposta ${chegou}, outro preço ${contra}, fechou ${fechou} (${ficou}) · Esc ${esc}`];
+    });
+
     await r.passo('a música passa para a próxima sem a página do mestre: o navegador da jogadora conta a duração, e o servidor troca', async () => {
       // Um WAV de verdade, de 2 segundos, em silêncio.
       const taxa = 8000;

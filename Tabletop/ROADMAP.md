@@ -217,7 +217,14 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     - **O vídeo do YouTube que não abre:** sem o mestre na mesa, passa para a próxima (se ninguém nunca o ouviu).
     - **Fica de fora:** a música que nenhum navegador abriu ainda (a duração só se sabe tocando).
     - **Testado:** 7 testes (`mesa-musica-sozinha.test.js`), 25 mutações, todas mortas; e um passo no cenário `mesa-janelas`: o mestre sai, e as duas músicas tocam até o fim.
-  - [ ] **Onda 2 · O NPC vendedor na sessão.**
+  - [x] **Onda 2 · O NPC vendedor na sessão** (`mesa-banca.js` e `mesa-banca-tela.js`, novos; as contas de alcance e de ficha são as do `mesa-itens.js`):
+    - **As regras** são as da banca do Foundry 14 (o C124 e as decisões 10 a 12 do usuário): a revenda paga metade do catálogo, o dinheiro do vendedor acaba e o padrão é "com o mestre".
+    - **A banca** fica no token do NPC (`token.banca`). O jogador vê a prateleira só a 4 m, sem parede no meio; o dinheiro do vendedor, só o mestre vê. Escondido, morto ou inconsciente, ele não vende.
+    - **O negócio:** a prateleira sai antes de esperar a ficha (dois não levam a última peça); o que falhar no meio devolve o dinheiro, os itens e a prateleira. O que ele compra vai para a prateleira.
+    - **A proposta:** uma por personagem. O mestre fecha, propõe outro preço ou recusa; o jogador aceita ou desiste.
+    - **Não se vende:** o cyberware instalado, o que está preso em outro item, o que tem coisas dentro e o que não tem preço no catálogo.
+    - **Fica de fora:** a rolagem da pechincha do Fixer com botão (o Fixer rola pela ficha, e o mestre põe o preço), e o acréscimo de qualidade do item usado (vale o preço do catálogo).
+    - **Testado:** 12 testes (`mesa-banca.test.js`), 45 mutações, todas mortas; e um passo no cenário `mesa-janelas`: montar, propor, outro preço e aceitar, no computador e no celular.
   - A virada para a mesa da wiki segue nos M20 a M22.
 - [x] **M10 · Chat:** texto para todos, só para o mestre ou sussurro a um jogador (os outros nem recebem), `/r 2d6` rola, e os cartões de rolagem e de ataque no mesmo fio.
 - [x] **M11 · Áudio** (`mesa-audio.js` no servidor, `mesa-tocador.js` no navegador), como as playlists do Foundry e o yt-jukebox que o mundo usa:

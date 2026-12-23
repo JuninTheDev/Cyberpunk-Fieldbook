@@ -12,6 +12,7 @@ const MAX_NO_MONTE = 60;
 const MAX_EB = 9_999_999;
 const MAX_COPIAS = 20;
 const AN = require('./mesa-andares');
+const criarBanca = require('./mesa-banca');
 
 module.exports = function criarItens({ fail, int, line, newId, isGm, canControl, tokenArg, sceneArg, sceneById, sceneIdOf, naCena, tokenFor, fogShows, olhosDe, ambienteDe, fichas, catalog,
   readCharacter, writeCharacter, characterArg, refreshTokensOf, gravando, addEntry, authorOf, connections, sendEvent, gravarJa, ajuda, V, ajusteDoDinheiro }) {
@@ -330,18 +331,23 @@ module.exports = function criarItens({ fail, int, line, newId, isGm, canControl,
     } }
   };
 
+  // O NPC vendedor (mesa-banca.js): as mesmas contas de alcance, ficha e aviso.
+  const banca = criarBanca({ fail, int, line, newId, isGm, tokenArg, sceneById, sceneIdOf, tokenFor, catalog, readCharacter, sendEvent, gravarJa },
+    { noAlcance, exigirAlcance, tokensDe, linhaDaFicha, quemAge, doCatalogo, tirarDaFicha, porNaFicha, mexerNoDinheiro, contar, rotulo, lista, eb, quantia, prontas });
+
   return {
-    operations,
+    operations: { ...operations, ...banca.operations },
     estado(connection, state) {
       const scene = sceneById(state, sceneIdOf(connection, state));
       const itens = paraQuem(connection.viewer, scene);
       connection.itensVistos = JSON.stringify([scene && scene.id, itens]);
-      return { itensNoChao: itens };
+      return { itensNoChao: itens, ...banca.estado(connection, state) };
     },
     depois(connection, state, effects) {
+      banca.depois(connection, state, effects);
       if (effects.itens || effects.tokens || effects.paredes || effects.nevoa || effects.cena || effects.ativa || effects.cenas) enviar(connection, state);
     },
     // A conexão que trocou de cena sozinha (o mestre olhando outra) também passa por aqui.
-    enviar
+    enviar(connection, state) { enviar(connection, state); banca.enviar(connection, state); }
   };
 };
