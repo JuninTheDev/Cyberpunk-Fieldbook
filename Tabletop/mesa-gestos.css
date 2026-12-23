@@ -59,7 +59,7 @@ body.minha-vez .tela-limpa-voltar { color: var(--m-vez); box-shadow: var(--m-som
 @media (pointer: coarse) { .tela-limpa-voltar { width: 44px; height: 44px; } }
 body:not(.tela-limpa) .tela-limpa-voltar { display: none; }
 body.tela-limpa { --barra: 0px; }
-body.tela-limpa :is(.pastilha, .ferramentas, .zoom, .dock, .rodape, .painel, .nevoa-opcoes, .hud, .menu, #painel-tatico, #barra-cenas) { display: none; }
+body.tela-limpa :is(.pastilha, .ferramentas, .zoom, .dock, .rodape, .painel, .nevoa-opcoes, .hud, .menu, #painel-tatico, #macros, #macro-editor, #barra-cenas) { display: none; }
 /* O que fura: as mensagens (sem a caixa de escrever), o Painel Tático na sua vez e as defesas que o mestre espera. */
 body.tela-limpa .chat-flutuante .chat-caixa { display: none; }
 body.tela-limpa.minha-vez #painel-tatico:not(.pt-vazio) { display: block; }

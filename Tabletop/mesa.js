@@ -4149,7 +4149,7 @@
     $('#menu-abrir').setAttribute('aria-expanded', String(aberto));
   }
   $('#menu-abrir').addEventListener('click', () => menuAberto($('#menu').hidden));
-  // ≡ › Tela: no máximo 4 chaves com palavras e o Restaurar. Lembradas por pessoa e aparelho (não por campanha). A vez, a
+  // ≡ › Tela: as chaves com palavras e o Restaurar (o mesa-macros-tela.js soma duas escolhas: os atalhos e o esmaecer). Lembradas por pessoa e aparelho (não por campanha). A vez, a
   // defesa, o ≡ e a âncora não entram: nunca se escondem.
   const barraDoPapel = () => celular() || gm();
   function aplicarTela() {
@@ -6063,6 +6063,7 @@
       document.body.style.setProperty('--painel-topo', '0px');
       if (S.painelAlto) { S.painelAlto = 0; if (S.enquadrada) enquadrar(); }
       if (antes) renderHud();
+      if (ganchos.macros) ganchos.macros();
       return;
     }
     const recolhido = painelRecolhido();
@@ -6117,6 +6118,7 @@
     if (mudou && S.enquadrada) { enquadrar(); redesenhar(); }
     // O topo dele, mesmo recolhido: o que fica por cima, no meio (os itens ao alcance).
     document.body.style.setProperty('--painel-topo', `${topo}px`);
+    if (ganchos.macros) ganchos.macros({ topo, meio: estilo.posicao === 'livre' ? null : parseFloat(el.style.left) });
   }
   window.addEventListener('resize', () => posicionarPainelTatico());
 
@@ -6377,9 +6379,6 @@
       renderPainelTatico();
       return;
     }
-    if (acao === 'atributo') { rolarPeloPainel(d, { modo: 'teste', stat: alvo.dataset.stat }); return; }
-    if (acao === 'pericia') { rolarPeloPainel(d, { modo: 'teste', pericia: alvo.dataset.pericia }); return; }
-    if (acao === 'facedown') { rolarPeloPainel(d, { modo: 'teste', stat: 'COOL', mod: d.reputacao }); return; }
     if (acao === 'favorita') {
       const chave = d.ficha ? d.ficha.id : d.token.npc;
       const lista = favoritasDe(chave);
@@ -6388,22 +6387,7 @@
       renderPainelTatico();
       return;
     }
-    const arma = d.armas.find(item => item.id === alvo.dataset.arma);
-    if (acao === 'dano' && arma) { rolarPeloPainel(d, { modo: 'dados', expressao: arma.dano }); return; }
-    if (acao === 'recarregar' && arma) {
-      op('arma.recarregar', { token: d.token.id, arma: arma.id }).then(resposta => { const feito = resposta.resultado; if (feito && feito.municao) aviso(`${feito.arma}: ${feito.entrou} de ${feito.municao} no pente (sobram ${feito.sobra}).`); }).catch(() => {});
-      return;
-    }
-    // Atacar: o formulário do ataque na barra, com esta arma (como o HUD).
-    if (acao === 'atacar' && arma) {
-      selecionar(d.token.id);
-      S.ataque = { token: d.token.id, arma: arma.id, modo: '', local: 'cabeca', alvo: S.ultimoAlvo.get(d.token.id) || '', mod: 0, sorte: sorteArmada(d) };
-      S.painel.sorte = null;
-      escolherAlvoNoMapa(false);
-      abrirCartaoNaBarra();
-      renderCartao();
-      return;
-    }
+    if (fazerDoPainel(d, acao, alvo.dataset)) return;
     if (acao === 'rolar') {
       if (!chatFlutua()) { abrirAba('rolagens'); abrirPainel(true); }
       $('#rolar-quem').value = `token:${d.token.id}`;
@@ -6414,6 +6398,30 @@
     if (acao === 'combate') { op('combate.adicionar', { token: d.token.id }).catch(() => {}); return; }
     if (acao === 'fimDoTurno') op('combate.proximo', { vez: d.token.id }).catch(() => {});
   });
+  // As ações que a barra de atalhos também faz (mesa-macros-tela.js). dados: { stat, pericia, expressao, arma }. Diz se fez.
+  function fazerDoPainel(d, acao, dados) {
+    if (acao === 'atributo') { rolarPeloPainel(d, { modo: 'teste', stat: dados.stat }); return true; }
+    if (acao === 'pericia') { rolarPeloPainel(d, { modo: 'teste', pericia: dados.pericia }); return true; }
+    if (acao === 'facedown') { rolarPeloPainel(d, { modo: 'teste', stat: 'COOL', mod: d.reputacao }); return true; }
+    if (acao === 'dados') { rolarPeloPainel(d, { modo: 'dados', expressao: dados.expressao }); return true; }
+    const arma = (d.armas || []).find(item => item.id === dados.arma);
+    if (acao === 'dano' && arma) { rolarPeloPainel(d, { modo: 'dados', expressao: arma.dano }); return true; }
+    if (acao === 'recarregar' && arma) {
+      op('arma.recarregar', { token: d.token.id, arma: arma.id }).then(resposta => { const feito = resposta.resultado; if (feito && feito.municao) aviso(`${feito.arma}: ${feito.entrou} de ${feito.municao} no pente (sobram ${feito.sobra}).`); }).catch(() => {});
+      return true;
+    }
+    // Atacar: o formulário do ataque na barra, com esta arma (como o HUD).
+    if (acao === 'atacar' && arma) {
+      selecionar(d.token.id);
+      S.ataque = { token: d.token.id, arma: arma.id, modo: '', local: 'cabeca', alvo: S.ultimoAlvo.get(d.token.id) || '', mod: 0, sorte: sorteArmada(d) };
+      S.painel.sorte = null;
+      escolherAlvoNoMapa(false);
+      abrirCartaoNaBarra();
+      renderCartao();
+      return true;
+    }
+    return false;
+  }
   $('#painel-tatico').addEventListener('contextmenu', event => {
     if (!event.target.closest('.pt-retrato-alvo, .pt-moldura-caixa, .pt-mini-retrato')) return;
     const quem = quemNoPainel();
@@ -8269,7 +8277,7 @@
     sons: SONS, tocarSons, quemOuve, vistosAgora, trocarAndar, todasDa,
     somDaAba: () => ({ calado: Boolean(tocador && tocador.calado), tem: temSom(), dona: (donaDoSom() || {}).nome || null, outras: SOM.outras.size, ganho: tocador ? tocador.estado('musica').ganho : null }),
     janelas, abrirFichaJanela, abrirNpcFicha, abrirItemJanela, abrirHud, abrirCriarNpc, trazerOGrupo, menuNasLinhas, abrirCriarCena, abrirConfigCena, abrirConfigToken,
-    abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, obstaculo, verComo
+    abrirAba, barraAberta, selecionar, centrarEm, enquadrar, escolherFerramenta, noPainel: () => { const quem = S.eu ? quemNoPainel() : null; return quem ? dadosDoPainel(quem) : null; }, fazerDoPainel, favoritasDe, encaixar, medir, tokenEm, posicaoDoToken, moverToken, enviarMidia, adicionarRegistro, renderTudo, imagem, areaLivre, obstaculo, verComo
   };
   window.mesaVerComo.ligar(window.Mesa);
   // Os módulos vêm depois deste arquivo: a mesa conecta quando todos carregaram.

@@ -166,7 +166,7 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     - **Do Foundry 14:** a cena com mais de um nível vira uma cena com andares (antes, uma cena por nível): o mapa e a frente de cada nível, o que aparece por baixo (`visibility.levels`), o nível inicial, cada coisa no nível dela, a troca de nível como escada (para o nível mais perto, o de cima primeiro) e o teleporte para a região de outro nível. O que vale em vários níveis vem uma vez em cada andar, com um aviso; o nível sem nada não vira andar. A cena copiada (Copiar para ▸) leva os andares e os mapas.
     - **Fica de fora:** os tokens e os tiles do andar de baixo por baixo do de cima (só o mapa aparece); a elevação em números; a janela do Foundry que pergunta a qual nível a escada vai (aqui, o mais perto); as cenas que já tinham sido importadas uma por nível continuam separadas.
     - **Testado:** 13 testes (`mesa-andares.test.js`) e 6 nos testes do combate, da luta, da NET e do Neuroport; o da importação refeito (uma cena com andares no lugar de uma por nível) e 1 novo; a expectativa das abas da configuração da cena (`tests/cenarios/mesa-janelas.js`, seis abas com Andares); 100 mutações (98 mortas depois de reforçar os testes; as 2 equivalentes, a carimbada a mais do `andar.criar` e o ambiente por andar na chave do explorado, saíram do código); o reforço achou um defeito (o item largado no telhado ia para o monte da rua, no mesmo ponto), corrigido; a prova no navegador (o mestre cria a Cobertura e põe o mapa dela por cima do térreo; a jogadora sobe a escada e passa a ver a Cobertura, com o raio de visão de lá; o mestre muda o andar da Nyx pela configuração do token e segue o token que subiu).
-- [ ] **M28 · A aparência e a sensação, como o Foundry 14** (sessão KouArt, 2026-12-23). O pedido do usuário: "Seguir para o bloco 4", da comparação da mesa com o Foundry. Em ondas:
+- [x] **M28 · A aparência e a sensação, como o Foundry 14** (sessão KouArt, 2026-12-23). O pedido do usuário: "Seguir para o bloco 4", da comparação da mesa com o Foundry. Em ondas:
   - [x] **Onda 1 · Os efeitos do ataque, com o som** (`mesa-efeitos.js` a ponte e o que cada um recebe; `mesa-efeitos-servidor.js` quem recebe; `mesa-efeitos-tela.js` o desenho e o som; `mesa-combate.js`; `pagina.js`; o comportamento e as decisões do sistema do Foundry 14: `foundry-sistema/scripts/regras-coreografia.mjs` e `regras-sons.mjs`):
     - **Uma fonte só:** o que aparece, quando e com que som é a coreografia do sistema do Foundry 14, e os sons são os que o usuário já tinha escolhido para ele. A mesa serve esses arquivos em `/mesa-efeitos/` (só eles) e desenha no canvas dela. Mudar um lá muda os dois.
     - **O que se vê:** o clarão do cano, o rastro da bala (a curva da Smart, a cor da Tech), a rajada, o cartucho, a flecha, a granada pelo ar, a explosão com a onda e o tremor (só com ela à vista), o golpe de cada arma branca; no alvo, o impacto, a armadura que segura, o escudo e a cobertura, o sangue estilizado, a esquiva, o crítico, o Flatline e o texto (−12 HP). A bala que erra para na parede.
@@ -200,7 +200,15 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     - **Cada um no seu aparelho** (aba Áudio): de todos, só os seus ou desligados. Com menos movimento, não rolam.
     - **Fica de fora:** a iniciativa (não passa pelo chat). O efeito do tiro no mapa não espera os dados.
     - **Testado:** 7 testes (`mesa-dados.test.js`), 38 mutações, todas mortas; os 7 cenários da mesa; e a prova no navegador (as formas em cinco instantes, um ataque de verdade).
-  - [ ] **Onda 5 · A barra de macros e a interface que esmaece.**
+  - [x] **Onda 5 · A barra de atalhos e a interface que esmaece** (`mesa-macros.js` o que cada lugar guarda, mostra e faz; `mesa-macros-tela.js` as teclas, o editor e o arrastar; `mesa.js` as ações do Painel Tático, que a barra também usa):
+    - **As teclas 1 a 9** (o 0 continua sendo a cena inteira): atacar com a arma (abre o ataque, com o último alvo), recarregar, perícia, atributo, Facedown, dados e uma frase no chat. Fora dos campos de texto e com a barra à vista.
+    - **De quem:** de quem está no Painel Tático (cada personagem, cada NPC e, sem ninguém, os dados soltos). Fica no aparelho, como as favoritas.
+    - **Quando aparece:** no combate ou com um token escolhido; em ≡ › Tela, sempre ou nunca. Explorando, a tela continua com até 20 controles para o mestre e 15 para a jogadora.
+    - **O começo:** as armas à mão (até 4) e as favoritas, até a pessoa mexer; **Barra padrão** volta.
+    - **O que não dá agora** (a arma guardada, o morto) fica apagado e diz por quê.
+    - **O esmaecer** (o "interface fade" do Foundry): só com mouse; o chat fora; o painel e os atalhos inteiros na sua vez.
+    - **Fica de fora:** os macros de código do Foundry e o celular (o dock faz esse papel).
+    - **Testado:** 8 testes (`mesa-macros.test.js`), 40 mutações (5 na página), todas mortas; um passo novo no cenário `mesa-janelas`; e os 7 cenários da mesa.
 - [x] **M10 · Chat:** texto para todos, só para o mestre ou sussurro a um jogador (os outros nem recebem), `/r 2d6` rola, e os cartões de rolagem e de ataque no mesmo fio.
 - [x] **M11 · Áudio** (`mesa-audio.js` no servidor, `mesa-tocador.js` no navegador), como as playlists do Foundry e o yt-jukebox que o mundo usa:
   - **Playlists do mestre:** música enviada (MP3, OGG, M4A, WAV, FLAC) e vídeo do YouTube (o link; a playlist ou o mix do YouTube traz todas; o título vem pelo oEmbed, sem chave).
@@ -229,7 +237,7 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     - **Contando só a barra:** passou (96,7% em 1366 e 97,7% em 1920).
     - **Contando tudo que flutua** (a pastilha, as ferramentas e o rodapé): 93,4% em 1366 e 96,1% em 1920.
   - **Testado:** a suíte da mesa e a da wiki passam. Conferido no Edge em 1920, 1366 e no celular (mestre e jogadora), com os scripts `ver-moldura`, `ver-chat`, `ver-hud`, `ver-ferramentas` e `ver-celular`.
-  - **Falta (opcional):** a interface esmaecida quando o mouse sai dela, como o `--ui-fade-opacity` do Foundry.
+  - **A interface esmaecida** quando o mouse sai dela veio no M28 (onda 5).
 - [x] **M12 · Notas no mapa** (como as notas do diário do Foundry), em `mesa-api.js` e `mesa.js`:
   - **O alfinete:** um ponto no mapa que abre um handout (o título, a imagem, o texto) e, se tiver, uma página da wiki (abre noutra aba).
   - **O mestre:** põe, edita, arrasta e apaga pela ferramenta Notas (J).

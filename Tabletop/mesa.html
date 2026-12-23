@@ -241,6 +241,9 @@
       <div id="hud" class="hud" role="toolbar" aria-label="Token escolhido" hidden></div>
       <!-- O Painel Tático (M14): o retrato e a ficha de combate na base da tela (H recolhe e abre). -->
       <div id="painel-tatico" class="pt-vazio" aria-label="Painel Tático"></div>
+      <!-- A barra de atalhos (as teclas 1 a 9), acima do Painel Tático (mesa-macros-tela.js). -->
+      <div id="macros" class="macros" role="toolbar" aria-label="Atalhos de 1 a 9" hidden></div>
+      <form id="macro-editor" class="macro-editor" autocomplete="off" aria-label="Trocar o atalho" hidden></form>
       <div id="vazio" class="vazio" hidden></div>
       <div id="dica" class="dica"></div>
       <!-- As janelas (a ficha, o NPC, o item): por cima do mapa, à esquerda da barra (mesa-janelas.js). -->
@@ -443,5 +446,7 @@
   <script src="/mesa-arte-tela.js"></script>
   <script src="/mesa-dados.js"></script>
   <script src="/mesa-dados-tela.js"></script>
+  <script src="/mesa-macros.js"></script>
+  <script src="/mesa-macros-tela.js"></script>
 </body>
 </html>

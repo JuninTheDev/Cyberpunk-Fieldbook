@@ -1100,6 +1100,92 @@ module.exports = async ({ edge, r }) => {
       const falhas = Object.keys(checagens).filter(nome => !checagens[nome]);
       return [!falhas.length, `${falhas.length ? `falharam: ${falhas.join(', ')} · ` : ''}lista ${JSON.stringify(naLista)} · busca ${JSON.stringify(buscando)} · menus ${JSON.stringify(menuDaCena)} ${JSON.stringify(subMenu)} ${JSON.stringify(subDentro)} ${JSON.stringify(menuDaPasta)} · criar ${JSON.stringify(criar)}`];
     });
+
+    await r.passo('a barra de atalhos: as teclas 1 a 9 usam o que está nela, o botão direito troca, arrastar muda de lugar, e a interface esmaece sem o mouse', async () => {
+      await tela(edge, 1366, 768);
+      await edge.evaluate('(() => { for (const chave of Mesa.janelas.chaves()) Mesa.janelas.fechar(chave); Mesa.S.painel.fixo = null; Mesa.selecionar(null); Mesa.abrirAba("rolagens"); return true; })()');
+      // Quando ajuda (o padrão): sem combate e sem token escolhido, escondida; com um dos dois, à vista. Aqui, sempre.
+      const escolher = quando => edge.evaluate(`(() => { const ver = document.querySelector('[data-macros-ver]'); ver.value = ${js(quando)}; ver.dispatchEvent(new Event('change', { bubbles: true })); return !document.querySelector('#macros').hidden; })()`);
+      const vista = await edge.evaluate(`(() => {
+        const ver = () => { dispatchEvent(new Event('resize')); return !document.querySelector('#macros').hidden; };
+        const combate = Mesa.S.combate;
+        Mesa.S.combate = null;
+        const nada = ver();
+        Mesa.selecionar(${js(tCapanga)});
+        const comToken = ver();
+        Mesa.selecionar(null);
+        Mesa.S.combate = { ordem: [], vez: null };
+        const comCombate = ver();
+        Mesa.S.combate = combate;
+        return { nada, comToken, comCombate };
+      })()`);
+      const sempre = await escolher('sempre');
+      const nomes = () => edge.evaluate(`[...document.querySelectorAll('#macros [data-lugar]')].map(el => el.querySelector('span') ? el.querySelector('span').textContent : '+').join('|')`);
+      const botao = lugar => `#macros [data-lugar="${lugar}"]`;
+      const editar = async (lugar, oque, campo, valor) => {
+        await edge.evaluate(`(() => {
+          document.querySelector(${js(botao(lugar))}).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+          const form = document.querySelector('#macro-editor');
+          form.elements.oque.value = ${js(oque)};
+          form.elements.oque.dispatchEvent(new Event('change', { bubbles: true }));
+          if (${js(campo)}) form.elements[${js(campo)}].value = ${js(valor)};
+          form.requestSubmit();
+          return true;
+        })()`);
+        return edge.evaluate(`document.querySelector('#macro-editor').hidden`);
+      };
+      const geral = await nomes();
+      const quantos = await edge.evaluate('Mesa.S.registro.length');
+      await teclar(edge, '3', 'Digit3');
+      const rolou = await ate(edge, `Mesa.S.registro.length > ${quantos} && Mesa.S.registro.at(-1).rolagem?.rotulo === '3d6'`);
+      const recusou = !(await editar(3, 'dados', 'expressao', '99d6'));
+      await edge.evaluate(`document.querySelector('#macro-editor').elements.expressao.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+      const guardou = await editar(3, 'frase', 'texto', 'Cobre a porta!') && (await nomes()).endsWith('Cobre a porta!|+');
+      await teclar(edge, '4', 'Digit4');
+      const disse = await ate(edge, `Mesa.S.registro.at(-1).texto === 'Cobre a porta!'`);
+      // No campo do chat, o número é texto.
+      const antes = await edge.evaluate('Mesa.S.registro.length');
+      await edge.evaluate(`(() => { document.querySelector('#chat-texto').focus(); return true; })()`);
+      await edge.send('Input.dispatchKeyEvent', { type: 'keyDown', key: '1', code: 'Digit1', text: '1' });
+      await edge.send('Input.dispatchKeyEvent', { type: 'keyUp', key: '1', code: 'Digit1' });
+      await esperar(400);
+      const noChat = await edge.evaluate(`(() => { const campo = document.querySelector('#chat-texto'); const ok = campo.value === '1' && Mesa.S.registro.length === ${antes}; campo.value = ''; campo.blur(); return ok; })()`);
+      await edge.evaluate(`(() => {
+        const [de, para] = [document.querySelector(${js(botao(0))}), document.querySelector(${js(botao(1))})];
+        const dataTransfer = new DataTransfer();
+        for (const [el, tipo] of [[de, 'dragstart'], [para, 'dragover'], [para, 'drop']]) el.dispatchEvent(new DragEvent(tipo, { bubbles: true, cancelable: true, dataTransfer }));
+        return true;
+      })()`);
+      const arrastou = (await nomes()).startsWith('1d6|1d10|3d6|');
+      // Com o token escolhido, a barra é a dele: a arma abre o ataque com ela, e o painel não fica debaixo da barra.
+      await edge.evaluate(`(() => { Mesa.selecionar(${js(tCapanga)}); return true; })()`);
+      const arma = await edge.evaluate(`Mesa.S.tokens.get(${js(tCapanga)}).armas[0]`);
+      const doToken = await ate(edge, `document.querySelector('#macros [data-lugar="0"] span')?.textContent === ${js(arma.nome)}`);
+      await teclar(edge, '1', 'Digit1');
+      const ataque = await ate(edge, `Mesa.S.ataque?.token === ${js(tCapanga)} && Mesa.S.ataque.arma === ${js(arma.id)}`);
+      await esperar(300);
+      const lugar = await edge.evaluate(`(() => { const a = document.querySelector('#macros').getBoundingClientRect(), b = document.querySelector('#painel-tatico .pt-barra').getBoundingClientRect(), z = document.querySelector('#zoom').getBoundingClientRect(); return { acima: a.bottom <= b.top, dentro: a.right <= z.left, sobe: parseFloat(document.body.style.getPropertyValue('--painel-topo')) >= Math.round(innerHeight - a.top) - 1 }; })()`);
+      // O esmaecer: o mouse no meio do mapa, as peças apagam; em cima delas, voltam; o chat, nunca.
+      const opaco = seletor => edge.evaluate(`Number(getComputedStyle(document.querySelector(${js(seletor)})).opacity)`);
+      await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 500, y: 200 });
+      const apagou = await ate(edge, `Math.abs(Number(getComputedStyle(document.querySelector('#ferramentas')).opacity) - 0.7) < 0.01`, 4000);
+      await edge.shot('macros');
+      const chatInteiro = await opaco('#painel') === 1;
+      await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 32, y: 84 });
+      const voltou = await ate(edge, `getComputedStyle(document.querySelector('#ferramentas')).opacity === '1'`, 2000);
+      await edge.evaluate(`(() => { const el = document.querySelector('[data-esmaece]'); el.value = 'nao'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+      await escolher('nunca');
+      const escondida = await edge.evaluate(`document.querySelector('#macros').hidden && document.body.classList.contains('esmaece-nao')`);
+      const depois = await edge.evaluate('(() => { Mesa.S.ataque = null; return Mesa.S.registro.length; })()');
+      await teclar(edge, '1', 'Digit1');
+      await esperar(300);
+      const calada = await edge.evaluate(`Mesa.S.registro.length === ${depois} && !Mesa.S.ataque`);
+      await edge.evaluate(`(() => { document.querySelector('#tela-padrao').click(); Mesa.store.tirar('macros:geral'); Mesa.selecionar(null); return true; })()`);
+      const padrao = await ate(edge, `document.querySelector('[data-macros-ver]').value === 'ajuda' && document.querySelector('[data-esmaece]').value === 'pouco'`);
+      const checagens = { quando: !vista.nada && vista.comToken && vista.comCombate && sempre, geral: geral === '1d10|1d6|3d6|+', rolou, recusou, guardou, disse, noChat, arrastou, doToken, ataque, acima: lugar.acima, dentro: lugar.dentro, sobe: lugar.sobe, apagou, chatInteiro, voltou, escondida, calada, padrao };
+      const falhas = Object.keys(checagens).filter(nome => !checagens[nome]);
+      return [!falhas.length, falhas.length ? `falharam: ${falhas.join(', ')} · ${geral} · ${await nomes()}` : 'tudo'];
+    });
   } finally {
     if (edgeAna) await edgeAna.fechar();
     await edge.send('Emulation.clearDeviceMetricsOverride');

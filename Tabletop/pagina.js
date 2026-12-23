@@ -13,7 +13,7 @@ const ARQUIVOS = [
   'mesa.html', 'mesa.css', 'mesa-gestos.css', 'mesa-diario.css',
   'mesa-condicoes.js', 'mesa-janelas.js', 'mesa-gestos.js', 'mesa-listas.js', 'mesa-diario-pagina.js',
   'mesa-visao.js', 'mesa-som.js', 'mesa-som-tela.js', 'mesa-andares.js', 'mesa-luz.js', 'mesa-explorado.js', 'mesa-luz-tela.js', 'mesa-caminho.js', 'mesa-token-tela.js', 'mesa-ver-como.js', 'mesa-tocador.js', 'mesa-painel.js', 'mesa-areas.js', 'mesa-regioes.js', 'mesa-net.js',
-  'mesa.js', 'mesa-itens-tela.js', 'mesa-entrada.js', 'mesa-efeitos.js', 'mesa-efeitos-tela.js', 'mesa-arte.js', 'mesa-arte-tela.js', 'mesa-dados.js', 'mesa-dados-tela.js'
+  'mesa.js', 'mesa-itens-tela.js', 'mesa-entrada.js', 'mesa-efeitos.js', 'mesa-efeitos-tela.js', 'mesa-arte.js', 'mesa-arte-tela.js', 'mesa-dados.js', 'mesa-dados-tela.js', 'mesa-macros.js', 'mesa-macros-tela.js'
 ];
 // Os efeitos do combate e os tokens dinâmicos usam as regras e os sons do sistema do Foundry 14: a mesma fonte, servida em /mesa-efeitos/ (só
 // estes arquivos do foundry-sistema/).
