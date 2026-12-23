@@ -4610,6 +4610,25 @@
     while (lista.children.length > 200) lista.firstElementChild.remove();
     if (noFim || entrada.autor.meu) lista.scrollTop = lista.scrollHeight;
     avisarDoChat(entrada);
+    comOsDados(entrada, undefined, () => avisarDaRolagem(entrada));
+  }
+  // Os dados 3D (mesa-dados-tela.js): o cartão fica embaçado, e o aviso espera, até eles pararem. Sem dados, na hora.
+  const rolando = new Map();
+  function comOsDados(entrada, antes, depois) {
+    const rolam = ganchos.dados ? ganchos.dados(entrada, antes) : 0;
+    const agora = performance.now();
+    const fim = Math.max(rolando.get(entrada.id) || 0, agora + rolam);
+    if (fim <= agora) { depois(); return; }
+    rolando.set(entrada.id, fim);
+    const cartoes = () => $$(`li[data-id="${CSS.escape(entrada.id)}"]`);
+    for (const li of cartoes()) li.classList.add('rolando');
+    setTimeout(() => {
+      // Outro lance do mesmo cartão ainda rola: quem desembaça é ele.
+      if (rolando.get(entrada.id) === fim) { rolando.delete(entrada.id); for (const li of cartoes()) li.classList.remove('rolando'); }
+      depois();
+    }, fim - agora);
+  }
+  function avisarDaRolagem(entrada) {
     // A sua rolagem vira aviso só com o chat fora de vista (no registro ou no chat do canto, ela já aparece).
     if (entrada.tipo === 'rolagem' && entrada.autor.meu && !chatFlutua() && !abaVisivel('rolagens')) {
       const r = entrada.rolagem;
@@ -4621,9 +4640,12 @@
   // O cartão que mudou (o ataque resolvido, o desfeito) troca no lugar; quem não tinha (o alvo), recebe agora.
   function trocarRegistro(entrada) {
     const indice = S.registro.findIndex(item => item.id === entrada.id);
+    const antes = S.registro[indice];
     if (indice >= 0) S.registro[indice] = entrada; else S.registro.push(entrada);
     const li = $(`#registro li[data-id="${CSS.escape(entrada.id)}"]`);
-    if (li) { li.outerHTML = htmlEntrada(entrada); if (chatFlutua()) mostrarNoChat(entrada); } else adicionarRegistro(entrada);
+    if (li) { li.outerHTML = htmlEntrada(entrada); if (chatFlutua()) mostrarNoChat(entrada); comOsDados(entrada, antes, () => avisarDoAtaque(entrada)); } else { adicionarRegistro(entrada); avisarDoAtaque(entrada); }
+  }
+  function avisarDoAtaque(entrada) {
     // Quem atacou ou quem foi atacado fica sabendo na hora (com o chat à vista, o cartão do ataque já mostra).
     const a = entrada.ataque;
     if (entrada.tipo === 'ataque' && !entrada.pendente && !entrada.desfeito && a && !chatFlutua() && !abaVisivel('rolagens')) {

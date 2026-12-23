@@ -14,6 +14,7 @@
   <main class="mesa">
     <div class="palco" id="palco">
       <canvas id="tela" aria-label="Mapa da cena"></canvas>
+      <canvas id="dados-3d" aria-hidden="true" hidden></canvas>
       <!-- A mesa limpa (M23): o mapa ocupa a tela toda, e o resto flutua por cima. No canto, o menu e a cena. -->
       <div class="pastilha" id="pastilha">
         <button id="menu-abrir" class="pastilha-menu" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu" title="Menu">
@@ -440,5 +441,7 @@
   <script src="/mesa-efeitos-tela.js"></script>
   <script src="/mesa-arte.js"></script>
   <script src="/mesa-arte-tela.js"></script>
+  <script src="/mesa-dados.js"></script>
+  <script src="/mesa-dados-tela.js"></script>
 </body>
 </html>

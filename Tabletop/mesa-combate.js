@@ -362,7 +362,8 @@ module.exports = function createCombat(ctx) {
     const fogo = Boolean(municao && municao.fogo && conta.passou > 0);
     if (fogo && !token.fogo) token.fogo = { dano: R.FOGO_POR_TURNO };
     const acordou = perda > 0 && acordar(token);
-    return { ...conta, local, sp: { antes: sp, depois: token.sp && token.sp[local] ? token.sp[local].atual : 0 }, hp: { antes: hpAntes, depois: token.hp ? token.hp.atual : null }, lesoes, perda,
+    // dados: os que a tela rola (mesa-dados.js).
+    return { ...conta, dados: opcoes.dados, local, sp: { antes: sp, depois: token.sp && token.sp[local] ? token.sp[local].atual : 0 }, hp: { antes: hpAntes, depois: token.hp ? token.hp.atual : null }, lesoes, perda,
       ...(fogo ? { fogo: true } : {}), ...(acordou ? { acordou: true } : {}), ...(municao && municao.naoMata ? { borracha: true } : {}) };
   }
 
@@ -563,6 +564,7 @@ module.exports = function createCombat(ctx) {
         const total = dados.reduce((soma, valor) => soma + valor, 0) + (registro.modo === 'autofogo' ? 0 : spec.bonus);
         const antesDoEscudo = token.agarrao.escudoHp || 0;
         token.agarrao = { ...token.agarrao, escudoHp: Math.max(0, antesDoEscudo - total) };
+        alvo.rolou = dados;
         alvo.escudo = { total, antes: antesDoEscudo, depois: token.agarrao.escudoHp, quebrou: token.agarrao.escudoHp <= 0 };
         if (alvo.escudo.quebrou) {
           const outro = scene.tokens.find(item => item.id === token.agarrao.outro);
@@ -593,6 +595,7 @@ module.exports = function createCombat(ctx) {
       if (R.coberturaProtege({ cobertura: token.cobertura, modo: registro.modo, corpo: R.ehCorpoACorpo(classe), atravessa: registro.atravessa })) {
         desfazer.push({ token: token.id, antes: retrato(token) });
         guardado = true;
+        alvo.rolou = dados;
         const conta = R.danoNaCobertura(token.cobertura.hp, total, registro.modo === 'explosivo');
         alvo.cobertura = { nome: token.cobertura.nome, total, antes: conta.antes, depois: conta.depois, destruida: conta.destruida, passa: conta.passa };
         if (conta.destruida) delete token.cobertura;
@@ -639,7 +642,9 @@ module.exports = function createCombat(ctx) {
         token: alvo.token, nome: alvo.nome, tipo: alvo.tipo, dono: alvo.dono, metros: alvo.metros, dv: alvo.dv, escolha: alvo.escolha, defesa: alvo.defesa || null, acertou: alvo.acertou,
         multiplicador: alvo.multiplicador || null, dano: alvo.dano || null, ...(alvo.segundaChance ? { segundaChance: alvo.segundaChance } : {}), ...(alvo.redirecionado ? { redirecionado: true } : {}),
         ...(alvo.escudoDe ? { escudoDe: alvo.escudoDe } : {}), ...(alvo.atrasDoCorpo ? { atrasDoCorpo: alvo.atrasDoCorpo, escudo: alvo.escudo || null } : {}), ...(alvo.derrubado ? { derrubado: alvo.derrubado } : {}),
-        ...(alvo.semEsquiva ? { semEsquiva: alvo.semEsquiva } : {}), ...(alvo.efeito ? { efeito: alvo.efeito } : {}), ...(alvo.cobertura ? { cobertura: alvo.cobertura } : {})
+        ...(alvo.semEsquiva ? { semEsquiva: alvo.semEsquiva } : {}), ...(alvo.efeito ? { efeito: alvo.efeito } : {}), ...(alvo.cobertura ? { cobertura: alvo.cobertura } : {}),
+        // Os dados do dano que ficou na cobertura ou no escudo humano, para a tela rolar (mesa-dados.js).
+        ...(alvo.rolou ? { rolou: alvo.rolou } : {})
       }))
     };
   }

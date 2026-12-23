@@ -242,6 +242,7 @@ test('escudo humano: o tiro vai no agarrado, que não esquiva; o mirado na cabe�
   assert.equal(cartao.ataque.alvos[0].token, r.kai);
   assert.equal(cartao.ataque.alvos[0].atrasDoCorpo, 'Guarda-costas');
   assert.deepEqual(cartao.ataque.alvos[0].escudo, { total: 8, antes: 6, depois: 0, quebrou: true });
+  assert.equal(cartao.ataque.alvos[0].rolou.reduce((soma, valor) => soma + valor, 0), 8, 'os dados, para a tela rolar');
   assert.equal((await r.token(r.kai, r.ana.cookie)).hp.atual, kaiHp, 'o que sobra se perde');
   assert.equal((await r.token(r.kai)).agarrao, undefined, 'o escudo quebrou: o agarrão acaba');
 });

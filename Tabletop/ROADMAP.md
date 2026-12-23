@@ -191,7 +191,15 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     - **Armado:** o personagem, com arma equipada e na mão; o NPC não diz o que segura, e mira enquanto está no combate. Os outros veem a pose, não as armas.
     - **Fica de fora:** importar do Foundry as folhas que já existem lá; o Recarregando e as poses extras.
     - **Testado:** 8 testes (`mesa-arte.test.js`), 51 mutações, todas mortas depois de reforçar um teste; os 7 cenários da mesa; e a prova no navegador com uma folha desenhada para isso (o corte, as poses, a caminhada em oito instantes).
-  - [ ] **Onda 4 · Os dados 3D.**
+  - [x] **Onda 4 · Os dados 3D** (`mesa-dados.js` os dados de cada cartão, as formas e o movimento; `mesa-dados-tela.js` o desenho e o som; `mesa.js` o cartão que espera; `mesa-combate.js` manda os dados do dano no cartão):
+    - **O servidor rola, a tela mostra:** o dado para na face que já saiu; nada se sorteia no navegador. O mesmo cartão rola igual para todos.
+    - **O que rola:** o teste (com o segundo d10 do 10 e do 1), os dados livres, o ataque, a defesa, o dano, a lesão crítica, a luta, a NET, o Death Save, os perigos e o tratamento. O dano da área rola uma vez; o ataque resolvido só rola o que é novo; o desfeito, nada.
+    - **Quem vê:** quem recebe o cartão no chat; a rolagem secreta continua secreta.
+    - **As cores:** a de quem rolou, o vermelho do dano (o "Blood over Chrome" do CORE) e o escuro da defesa. O crítico brilha.
+    - **Sem biblioteca:** d4, d6, d8, d10, d12 e d20 desenhados numa tela própria, que só gasta quadro com dado vivo. O d100 usa a forma do d20.
+    - **Cada um no seu aparelho** (aba Áudio): de todos, só os seus ou desligados. Com menos movimento, não rolam.
+    - **Fica de fora:** a iniciativa (não passa pelo chat). O efeito do tiro no mapa não espera os dados.
+    - **Testado:** 7 testes (`mesa-dados.test.js`), 38 mutações, todas mortas; os 7 cenários da mesa; e a prova no navegador (as formas em cinco instantes, um ataque de verdade).
   - [ ] **Onda 5 · A barra de macros e a interface que esmaece.**
 - [x] **M10 · Chat:** texto para todos, só para o mestre ou sussurro a um jogador (os outros nem recebem), `/r 2d6` rola, e os cartões de rolagem e de ataque no mesmo fio.
 - [x] **M11 · Áudio** (`mesa-audio.js` no servidor, `mesa-tocador.js` no navegador), como as playlists do Foundry e o yt-jukebox que o mundo usa:
