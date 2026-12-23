@@ -203,6 +203,7 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - **Tocar:** **▶** na música toca para todos; **▶** na playlist toca a playlist inteira. O que toca fica com **■**, que para.
     - **Ordem** (Configurar a playlist): em ordem ou aleatória, e **No fim, começar de novo**.
     - **Controle:** em **Tocando agora** (só o canal que toca), pausar, continuar, ir para um ponto (arrastando a barra), próxima e parar. **Parar tudo** (no alto) para a música e o ambiente.
+  - **Sem o mestre:** a música passa para a próxima mesmo com a página do mestre fechada, enquanto houver alguém na mesa. Com a mesa vazia, ela espera alguém entrar.
   - **Cada música** (o botão direito ou o ⋯):
     - **Repetir esta música** (o ambiente, um tema);
     - para cima, para baixo e **Mover para** outra playlist;

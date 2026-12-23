@@ -836,6 +836,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     for (const velha of dela.slice(0, Math.max(0, dela.length - MAX_ABAS + 1))) { sendEvent(velha, 'trocada', {}); velha.response.end(); }
     connections.set(connection.id, connection);
     try { sendEvent(connection, 'estado', stateFor(connection)); } catch (error) { connections.delete(connection.id); throw error; }
+    // A música que acabou com a mesa vazia (ou antes de o servidor reiniciar) passa agora.
+    audioFlow.agendar(campaignId);
     broadcastPresence(campaignId);
     // O pulso mantém a conexão aberta no Caddy e no túnel, e confere de novo quem é quem: o jogador desconectado pela
     // wiki (ou tirado da campanha) sai da mesa em até 20 segundos.
@@ -909,6 +911,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   // Depois de cada operação: para cada conexão da campanha, só o que mudou para ela.
   function broadcast(campaignId, effects) {
     const state = tableOf(campaignId).state;
+    if (effects.audio) audioFlow.agendar(campaignId);
     for (const connection of connections.values()) {
       if (connection.campanha !== campaignId) continue;
       const { viewer } = connection;
@@ -1583,7 +1586,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
   });
   const audioFlow = createAudio({
     newId, fail, int, line, real, isGm, random, tableOf, save, broadcast, buscarTitulo: tituloDoYoutube,
-    mediaUrl, mediaExists: (campaignId, name) => fs.existsSync(path.join(tableDir(campaignId), 'midia', name))
+    conectados: campaignId => [...connections.values()].filter(connection => connection.campanha === campaignId).map(connection => connection.viewer), mediaUrl, mediaExists: (campaignId, name) => fs.existsSync(path.join(tableDir(campaignId), 'midia', name))
   });
 
   // Os módulos: o contexto é o mesmo para todos.
@@ -2915,7 +2918,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const todas = new Map([...connections.values()].map(({ viewer }) => [isGm(viewer) ? 'mestre' : viewer.conta, viewer.papel]));
     return { pessoas: todas.size, jogadores: [...todas.values()].filter(papel => papel !== 'mestre').length };
   };
-  handle.close = () => { fechada = true; clearInterval(syncTimer); for (const connection of connections.values()) connection.response.end(); };
+  handle.close = () => { fechada = true; clearInterval(syncTimer); audioFlow.pararRelogios(); for (const connection of connections.values()) connection.response.end(); };
   // Confere as fichas na hora (o characterApi.aoMudar do server.js), sem esperar os 4 segundos.
   handle.syncCharacters = conferirPersonagens;
   return handle;

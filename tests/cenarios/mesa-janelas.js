@@ -1186,6 +1186,27 @@ module.exports = async ({ edge, r }) => {
       const falhas = Object.keys(checagens).filter(nome => !checagens[nome]);
       return [!falhas.length, falhas.length ? `falharam: ${falhas.join(', ')} · ${geral} · ${await nomes()}` : 'tudo'];
     });
+
+    await r.passo('a música passa para a próxima sem a página do mestre: o navegador da jogadora conta a duração, e o servidor troca', async () => {
+      // Um WAV de verdade, de 2 segundos, em silêncio.
+      const taxa = 8000;
+      const wav = Buffer.alloc(44 + taxa * 2, 128);
+      wav.write('RIFF', 0); wav.writeUInt32LE(36 + taxa * 2, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+      wav.writeUInt32LE(taxa, 24); wav.writeUInt32LE(taxa, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(taxa * 2, 40);
+      const { midia } = await (await fetch(`${doMestre}/api/mesa/midia?campanha=morana`, { method: 'POST', headers: { 'Content-Type': 'audio/wav', cookie }, body: wav })).json();
+      const { resultado: { playlist } } = await op('audio.playlist.criar', { nome: 'Sem o mestre' });
+      const { resultado: { faixas } } = await op('audio.faixa.criar', { playlist, faixas: [{ midia, nome: 'Primeira' }, { midia, nome: 'Segunda' }] });
+      await edge.send('Page.navigate', { url: 'about:blank' });
+      const semMestre = await ate(edgeAna, `!Mesa.S.presenca.some(pessoa => pessoa.papel === 'mestre')`);
+      await op('audio.tocar', { faixa: faixas[0] });
+      const toca = nome => ate(edgeAna, `Mesa.S.audio.canais.musica?.faixa.nome === '${nome}'`, 8000);
+      const primeira = await toca('Primeira');
+      const segunda = await toca('Segunda');
+      const acabou = await ate(edgeAna, 'Mesa.S.audio.canais.musica === null', 8000);
+      const { audio } = await api('/api/mesa/estado?campanha=morana');
+      const duracoes = audio.playlists.find(item => item.id === playlist).faixas.map(faixa => faixa.duracao);
+      return [semMestre && primeira && segunda && acabou && duracoes.join() === '2,2', `sem o mestre ${semMestre} · ${primeira} ${segunda} · no fim da playlist, para ${acabou} · durações ${duracoes}`];
+    });
   } finally {
     if (edgeAna) await edgeAna.fechar();
     await edge.send('Emulation.clearDeviceMetricsOverride');

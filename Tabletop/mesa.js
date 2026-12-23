@@ -7340,7 +7340,8 @@
 
   // ---------------- Áudio ----------------
   // O tocador (mesa-tocador.js) toca o que o servidor manda; aqui ficam o que cada um vê na aba Áudio e o botão de som
-  // do topo. O mestre monta as playlists e toca; o navegador do mestre avisa quando a música acaba (audio.fim).
+  // do topo. O mestre monta as playlists e toca; o navegador do mestre avisa quando a música acaba (audio.fim), e o de
+  // cada um conta quanto ela dura, para o servidor passar sozinho sem o mestre (audio.duracao).
   const CANAIS = ['musica', 'ambiente'];
   const NOME_DO_CANAL = { musica: 'Música', ambiente: 'Ambiente' };
   const tempo = segundos => { const s = Math.max(0, Math.floor(segundos || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -7348,6 +7349,8 @@
   const tocador = window.MesaTocador ? window.MesaTocador.criar({
     caixa: $('#tocador'),
     aoTerminar: (canal, alvo) => { if (gm()) op('audio.fim', { canal, faixa: alvo.faixa.id, inicio: alvo.inicio }).catch(() => {}); },
+    // A duração (0: o vídeo não abre): com ela, o servidor passa para a próxima mesmo sem a página do mestre.
+    aoSaber: (canal, alvo, duracao) => { op('audio.duracao', { canal, faixa: alvo.faixa.id, inicio: alvo.inicio, duracao }, { quieto: true }).catch(() => {}); },
     // Um aviso por música (o erro se repete a cada conferência).
     aoErro: (canal, alvo, texto) => { const marca = `${alvo.faixa.id}@${alvo.inicio}`; if (!avisosDeSom.has(marca)) { avisosDeSom.add(marca); aviso(texto, 'erro'); } },
     aoMudar: () => { renderSom(); atualizarProgresso(); }

@@ -5,6 +5,8 @@
 //   · o volume da faixa é do mestre; o de cada canal, de cada pessoa (fica no navegador dela);
 //   · a música acabou: o navegador do mestre avisa (audio.fim) e o servidor passa para a próxima da fila. O aviso
 //     repetido (duas abas do mestre) não pula duas, porque leva a faixa e o início que acabaram;
+//   · sem a página do mestre, o servidor passa sozinho: qualquer navegador que abre a música diz a duração dela
+//     (audio.duracao), que fica guardada, e um relógio aqui espera o fim. Sem ninguém na mesa, a troca espera alguém entrar;
 //   · o jogador só recebe o que toca agora: a biblioteca fica com o mestre.
 //
 // Uma cena pode ter música (no Foundry, a playlist da cena): abrir a cena toca.
@@ -17,6 +19,8 @@ const AUDIO_FILE = /^[a-f0-9]{40}\.(mp3|ogg|m4a|wav|flac|webm)$/;
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 // Volume que a faixa nova recebe: o meio do controle (o do yt-jukebox, 40 de 100, com o volume de cada um em 80%).
 const VOLUME_PADRAO = 0.5;
+// Quanto o servidor espera depois do fim: quem ouve com atraso escuta até o fim, e o aviso da página do mestre vem antes.
+const DEPOIS_DO_FIM = 1500;
 
 // O vídeo de um link do YouTube (watch?v=, youtu.be/, /embed/, /shorts/, /live/, music.youtube.com) ou o id puro.
 function youtubeId(texto) {
@@ -42,7 +46,7 @@ async function tituloDoYoutube(id) {
 }
 
 module.exports = function createAudio(ctx) {
-  const { newId, fail, int, line, real, isGm, mediaUrl, mediaExists, random, tableOf, save, broadcast } = ctx;
+  const { newId, fail, int, line, real, isGm, mediaUrl, mediaExists, random, tableOf, save, broadcast, conectados } = ctx;
   const buscarTitulo = ctx.buscarTitulo || tituloDoYoutube;
 
   const audioDe = state => {
@@ -137,10 +141,41 @@ module.exports = function createAudio(ctx) {
     }
   }
 
+  // ---------------- O fim, sem a página do mestre ----------------
+  // Um relógio por campanha e canal, até o fim da música que toca. O broadcast do áudio e quem entra na mesa acertam.
+  const relogios = new Map();
+  const faixaAtual = (audio, canal) => {
+    const atual = audio.canais[canal];
+    const playlist = atual && playlistDe(audio, atual.playlist);
+    return (playlist && playlist.faixas.find(item => item.id === atual.faixa)) || null;
+  };
+  function agendar(campaignId) {
+    const audio = audioDe(tableOf(campaignId).state);
+    for (const canal of CANAIS) {
+      const chave = `${campaignId}/${canal}`;
+      clearTimeout(relogios.get(chave));
+      relogios.delete(chave);
+      const atual = audio.canais[canal];
+      const faixa = faixaAtual(audio, canal);
+      if (!faixa || !faixa.duracao || faixa.repetir || atual.pausa !== null) continue;
+      const espera = atual.inicio + faixa.duracao * 1000 + DEPOIS_DO_FIM - Date.now();
+      relogios.set(chave, setTimeout(() => { try { passar(campaignId, canal); } catch (error) { console.error('Mesa: a próxima música', error); } }, Math.max(0, espera)));
+      relogios.get(chave).unref();
+    }
+  }
+  function passar(campaignId, canal) {
+    if (!conectados(campaignId).length) return;
+    const table = tableOf(campaignId);
+    proxima(audioDe(table.state), canal);
+    save(table);
+    broadcast(campaignId, { audio: true });
+  }
+  const pararRelogios = () => { for (const relogio of relogios.values()) clearTimeout(relogio); relogios.clear(); };
+
   // ---------------- O que cada um recebe ----------------
   // A origem (o id no Foundry ou no YouTube) só para o mestre: o importador acha por ela o que já importou.
   const faixaView = (viewer, campaignId, faixa) => ({
-    id: faixa.id, nome: faixa.nome, volume: faixa.volume, repetir: faixa.repetir,
+    id: faixa.id, nome: faixa.nome, volume: faixa.volume, repetir: faixa.repetir, ...(faixa.duracao ? { duracao: faixa.duracao } : {}),
     ...(faixa.youtube ? { youtube: faixa.youtube } : { url: mediaUrl(viewer, campaignId, faixa.midia) }),
     ...(isGm(viewer) && faixa.origem ? { origem: faixa.origem } : {})
   });
@@ -339,6 +374,27 @@ module.exports = function createAudio(ctx) {
       return { audio: true };
     } },
 
+    // O navegador de qualquer um abriu a música que toca e sabe quanto ela dura (em segundos). A do mestre manda; a do
+    // jogador só entra se ninguém disse ainda. 0: o vídeo do YouTube não abre (saiu do ar); sem o mestre na mesa e sem
+    // ninguém nunca ter ouvido, passa para a próxima.
+    'audio.duracao': { run({ state, viewer, body, campaignId }) {
+      const audio = audioDe(state);
+      const canal = canalArg(body.canal);
+      const atual = audio.canais[canal];
+      const faixa = faixaAtual(audio, canal);
+      const duracao = typeof body.duracao === 'number' ? Math.round(body.duracao * 10) / 10 : NaN;
+      if (!faixa || faixa.id !== String(body.faixa || '') || atual.inicio !== Number(body.inicio)) return {};
+      if (duracao === 0) {
+        if (!faixa.youtube || faixa.duracao || atual.pausa !== null || conectados(campaignId).some(isGm)) return {};
+        proxima(audio, canal);
+        return { audio: true };
+      }
+      if (!(duracao >= 1 && duracao <= 86400) || faixa.duracao === duracao || (faixa.duracao && !isGm(viewer))) return {};
+      faixa.duracao = duracao;
+      agendar(campaignId);
+      return {};
+    } },
+
     // Uma playlist inteira de uma vez (o importador do Foundry: as playlists e a biblioteca do yt-jukebox). A mesma do
     // mesmo mundo duas vezes só com substituir; as faixas que já vieram antes mantêm o id (a música da cena aponta
     // para elas). resultado.faixas: o id de cada faixa pela origem dela.
@@ -367,7 +423,7 @@ module.exports = function createAudio(ctx) {
     } }
   };
 
-  return { operations, audioFor, musicaArg, aoAbrirCena, audioDe };
+  return { operations, audioFor, musicaArg, aoAbrirCena, audioDe, agendar, pararRelogios };
 };
 module.exports.youtubeId = youtubeId;
 module.exports.AUDIO_FILE = AUDIO_FILE;

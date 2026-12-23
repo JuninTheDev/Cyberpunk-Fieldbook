@@ -209,6 +209,16 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     - **O esmaecer** (o "interface fade" do Foundry): só com mouse; o chat fora; o painel e os atalhos inteiros na sua vez.
     - **Fica de fora:** os macros de código do Foundry e o celular (o dock faz esse papel).
     - **Testado:** 8 testes (`mesa-macros.test.js`), 40 mutações (5 na página), todas mortas; um passo novo no cenário `mesa-janelas`; e os 7 cenários da mesa.
+- [ ] **M29 · O dia a dia da mesa** (sessão KouArt, 2026-12-23). O pedido do usuário: "Seguir para o bloco 5", da comparação da mesa com o Foundry. Em ondas:
+  - [x] **Onda 1 · A música sem a página do mestre** (`mesa-audio.js` o relógio e a operação `audio.duracao`; `mesa-tocador.js` quem conta a duração):
+    - **Quem sabe a duração:** o navegador de qualquer pessoa que abre a música conta ao servidor, que guarda na faixa. A do mestre manda; a do jogador só vale se ninguém disse ainda.
+    - **O fim:** o servidor espera a duração e mais 1,5 s, e passa para a próxima. Com a página do mestre aberta, o aviso dela (`audio.fim`) chega antes, como era. Pausada ou repetindo, não passa.
+    - **A mesa vazia:** a música para na que está; passa quando alguém entra, e a nova começa do começo.
+    - **O vídeo do YouTube que não abre:** sem o mestre na mesa, passa para a próxima (se ninguém nunca o ouviu).
+    - **Fica de fora:** a música que nenhum navegador abriu ainda (a duração só se sabe tocando).
+    - **Testado:** 7 testes (`mesa-musica-sozinha.test.js`), 25 mutações, todas mortas; e um passo no cenário `mesa-janelas`: o mestre sai, e as duas músicas tocam até o fim.
+  - [ ] **Onda 2 · O NPC vendedor na sessão.**
+  - A virada para a mesa da wiki segue nos M20 a M22.
 - [x] **M10 · Chat:** texto para todos, só para o mestre ou sussurro a um jogador (os outros nem recebem), `/r 2d6` rola, e os cartões de rolagem e de ataque no mesmo fio.
 - [x] **M11 · Áudio** (`mesa-audio.js` no servidor, `mesa-tocador.js` no navegador), como as playlists do Foundry e o yt-jukebox que o mundo usa:
   - **Playlists do mestre:** música enviada (MP3, OGG, M4A, WAV, FLAC) e vídeo do YouTube (o link; a playlist ou o mix do YouTube traz todas; o título vem pelo oEmbed, sem chave).
@@ -219,7 +229,7 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
   - **Música da cena:** abrir a cena toca (a que já toca continua).
   - **Importação:** as 3 playlists do Foundry (o volume convertido como o Foundry 12), os 2 grupos do yt-jukebox (51 vídeos) e a música da cena Intro.
   - **Testado:** 5 testes (e 1 no importador), 48 mutações que caem, e no Edge sem janela: o mestre e o jogador no mesmo ponto (2,5 s e 2,5 s), o fim passando para a próxima, o ambiente junto, o YouTube tocando e o celular.
-  - **Falta:** os sons de efeito (a granada do mmutons, a porta, o dado), a música avançar sem a página do mestre aberta e o "tocar todas juntas" do Foundry (vira em ordem).
+  - **Falta:** os sons de efeito (a granada do mmutons, a porta, o dado) e o "tocar todas juntas" do Foundry (vira em ordem).
 - [x] **M23 · A mesa limpa, como o Foundry 14:**
   - **Por quê:** o mapa ocupava 67% da tela num notebook (1366 × 768).
   - **As escolhas do usuário:**

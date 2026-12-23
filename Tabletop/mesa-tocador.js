@@ -7,7 +7,8 @@
 //     (a página combina qual), e a outra volta a soar no ponto em que os outros estão;
 //   · o navegador só deixa tocar som depois que a pessoa clica na página: até lá, o tocador fica "bloqueado" e a página
 //     mostra o botão de ligar o som.
-// Nada aqui decide o que toca: a música acabou, o tocador avisa (aoTerminar), e a página do mestre pede a próxima.
+// Nada aqui decide o que toca: a música acabou, o tocador avisa (aoTerminar), e a página do mestre pede a próxima. Sem ela,
+// o servidor passa pela duração que o tocador contou (aoSaber).
 (() => {
   'use strict';
   const CANAIS = ['musica', 'ambiente'];
@@ -41,7 +42,7 @@
 
   // caixa: o quadro do YouTube (com um [data-canal] para cada canal). aoTerminar(canal, alvo) e aoErro(canal, alvo,
   // texto): a página decide o que fazer. aoMudar(): algo que a página mostra mudou (bloqueado, duração).
-  function criar({ caixa, aoTerminar = () => {}, aoErro = () => {}, aoMudar = () => {} }) {
+  function criar({ caixa, aoTerminar = () => {}, aoErro = () => {}, aoMudar = () => {}, aoSaber = () => {} }) {
     let desvio = 0;
     let bloqueado = false;
     let calado = false;
@@ -76,6 +77,14 @@
       c.avisado = marca;
       aoTerminar(c.nome, c.alvo);
     }
+    // A duração da música que toca, uma vez por início. O YouTube, logo depois de trocar, ainda diz a do vídeo anterior: só
+    // vale tocando, e do vídeo certo.
+    function saber(c, duracao) {
+      const marca = `${c.alvo.faixa.id}@${c.alvo.inicio}`;
+      if (c.soube === marca || Math.abs((c.alvo.faixa.duracao || 0) - duracao) < 1) return;
+      c.soube = marca;
+      aoSaber(c.nome, c.alvo, duracao);
+    }
     const volumeDe = c => (calado ? 0 : Math.min(1, (c.alvo ? c.alvo.faixa.volume : 0) * c.nivel));
 
     // ---------------- Arquivo ----------------
@@ -106,6 +115,7 @@
       const posicao = posicaoAlvo(c);
       const duracao = duracaoDe(c);
       const parado = pausado(alvo);
+      if (duracao >= 1) saber(c, duracao);
       // Quem entra depois do fim (ou o tocador que ficou para trás) não toca o fim de novo.
       if (!parado && duracao > 0 && !alvo.faixa.repetir && posicao >= duracao - 0.25) { el.pause(); terminou(c); return; }
       // Parado (pausado, ou para começar a tocar agora), acerta de perto; tocando, só se escorregou muito (pular a cada
@@ -173,6 +183,7 @@
       const posicao = posicaoAlvo(c);
       const duracao = duracaoDe(c);
       const parado = pausado(alvo);
+      if (estado === YT_TOCANDO && duracao >= 1 && yt.getVideoData && (yt.getVideoData() || {}).video_id === alvo.faixa.youtube) saber(c, duracao);
       if (!parado && duracao > 0 && !alvo.faixa.repetir && posicao >= duracao - 0.5) { yt.pauseVideo(); terminou(c); return; }
       if (estado !== YT_CARREGANDO && Math.abs((yt.getCurrentTime() || 0) - posicao) > (parado ? 0.5 : FOLGA.youtube)) yt.seekTo(posicao, true);
       if (parado) { if (estado === YT_TOCANDO || estado === YT_CARREGANDO) yt.pauseVideo(); return; }
@@ -187,7 +198,7 @@
     function erroYoutube(c, codigo) {
       if (!c.alvo || c.fonte !== 'youtube') return;
       aoErro(c.nome, c.alvo, ERROS_DO_VIDEO[codigo] || 'O YouTube não tocou esse vídeo.');
-      if (ERROS_DO_VIDEO[codigo]) terminou(c);
+      if (ERROS_DO_VIDEO[codigo]) { terminou(c); aoSaber(c.nome, c.alvo, 0); }
     }
     function pararYoutube(c) {
       clearTimeout(c.conferir);
