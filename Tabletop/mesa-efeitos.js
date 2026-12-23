@@ -76,6 +76,69 @@
     };
   }
 
+  // ---------------- Os outros efeitos (a onda 2) ----------------
+  // O que não é ataque anda junto do cartão do chat: quem cria o cartão marca nele o efeito, e só quem recebe o cartão o vê
+  // (o quickhack que o alvo não percebeu não o avisa). A marca fica só na memória: { tipo, acao, cena, origem, alvos: [{
+  // token, resultado, derrubado, texto: [texto, estilo] }], arma }.
+  const marcas = new WeakMap();
+  const marcar = (cartao, efeito) => { if (cartao && efeito) marcas.set(cartao, efeito); return cartao; };
+  const marcaDe = cartao => marcas.get(cartao) || null;
+  // Os cartões da luta (mesa-luta.js): a ação e o resultado dizem o efeito. Soltar e levantar não têm.
+  const NA_LUTA = {
+    agarrar: { agarrou: { certo: true, texto: ['Agarrado!', 'acerto'] }, resistiu: { texto: ['Resistiu', 'defesa'] } },
+    escapar: { escapou: { texto: ['Escapou!', 'defesa'], quem: true }, segurou: { texto: ['Seguro', 'erro'], quem: true } },
+    estrangular: { estrangulou: { certo: true }, desmaiou: { certo: true, texto: ['Desmaiou', 'acerto'] } },
+    derrubar: { derrubou: { certo: true, derrubado: true }, desmaiou: { certo: true, derrubado: true, texto: ['Desmaiou', 'acerto'] } },
+    contraQueda: { passou: { certo: true, derrubado: true, texto: ['Derrubado!', 'acerto'] } },
+    apertoDeFerro: { passou: { certo: true, texto: ['Aperto de ferro', 'acerto'] } },
+    escapeDeAgarrao: { passou: { texto: ['Escapou!', 'defesa'], quem: true } }
+  };
+  function daLuta({ cena, acao, resultado, quem, alvo }) {
+    const como = (NA_LUTA[acao] || {})[resultado];
+    const em = como && (como.quem ? quem : alvo);
+    if (!em) return null;
+    return { tipo: 'agarrao', acao, cena, origem: como.quem ? null : quem.id, alvos: [{ token: em.id, resultado: como.certo ? 'acertou' : 'errou', ...(como.derrubado ? { derrubado: true } : {}), ...(como.texto ? { texto: como.texto } : {}) }] };
+  }
+  // O que esta pessoa recebe: os tokens que vê, com o lugar. null: nada para ela.
+  function dadosDoOutro(efeito, { id, lugarDe }) {
+    const lugar = token => { const p = token && lugarDe(token); return p ? { token, x: Math.round(p.x), y: Math.round(p.y), tamanho: p.tamanho || 1 } : null; };
+    const origem = lugar(efeito.origem);
+    const alvos = (efeito.alvos || []).map(alvo => { const onde = lugar(alvo.token); return onde ? { ...alvo, ...onde } : null; }).filter(Boolean);
+    if (efeito.alvos && efeito.alvos.length ? !alvos.length : !origem) return null;
+    return { id, cena: efeito.cena, tipo: efeito.tipo, acao: efeito.acao || null, fase: 'desfecho', origem, alvos, area: null, ...(efeito.arma ? { arma: efeito.arma } : {}) };
+  }
+  function eventoDoOutro(dados, C) {
+    const perfil = dados.arma ? C.perfilDaArma({ tipo: TIPO[dados.arma] || dados.arma }) : null;
+    return {
+      v: C.VERSAO_DO_EVENTO, id: dados.id, tipo: dados.tipo, fase: 'desfecho', cena: 'mesa', origem: dados.origem ? { ...dados.origem, rotacao: 0 } : null,
+      arma: { perfil: perfil ? perfil.chave : C.PERFIL_PADRAO, tipo: dados.arma || null, classe2077: null, municao: null, doisCanos: false }, modo: null, balas: null, area: null, queda: null,
+      alvos: dados.alvos.map(alvo => ({ token: alvo.token, x: alvo.x, y: alvo.y, tamanho: alvo.tamanho, resultado: alvo.resultado, dano: null, estados: { derrubado: Boolean(alvo.derrubado) }, municao: null })),
+      texto: dados.alvos.filter(alvo => alvo.texto).map(alvo => ({ token: alvo.token, texto: alvo.texto[0], estilo: alvo.texto[1] }))
+    };
+  }
+  // O que a coreografia do sistema ainda não tem (os perigos do ambiente, o som do quickhack, do agarrão e da queda), nos
+  // mesmos passos e com os mesmos sons dela. parte: quanto do volume.
+  const DO_PERIGO = {
+    fogo: [['chamas', 'chamas.token', 900], ['som', 'tiro.lanca-chamas', 400, 0.5]],
+    eletrocucao: [['faisca', 'faisca.emp', 300], ['glitch', 'glitch.padrao', 450], ['som', 'explosao.emp', 400, 0.5]],
+    queda: [['tomba', '', 400], ['tremor', '', 200], ['som', 'impacto.contundente', 300]],
+    semAr: [['anel', 'anel.sem-ar', 700], ['som', 'corpo.batimento', 600]],
+    veneno: [['anel', 'anel.veneno', 700]],
+    droga: [['anel', 'anel.veneno', 700]],
+    radiacao: [['anel', 'anel.radiacao', 700]]
+  };
+  function extrasDo(dados) {
+    const passos = [];
+    for (const alvo of dados.alvos) {
+      const novo = (t, passo, chave, duracao, parte) => passos.push({ t, passo, duracao, token: alvo.token, para: { x: alvo.x, y: alvo.y }, ...(chave ? { chave } : {}), ...(parte ? { parte } : {}) });
+      if (dados.tipo === 'perigo') for (const [passo, chave, duracao, parte] of DO_PERIGO[dados.acao] || []) novo(0, passo, chave, duracao, parte);
+      if (dados.tipo === 'quickhack' && alvo.resultado === 'acertou') novo(0, 'som', 'glitch.padrao', 400);
+      if (dados.tipo === 'net' && alvo.resultado === 'acertou') novo(0, 'som', 'glitch.padrao', 400, 0.7);
+      if (dados.tipo === 'agarrao' && alvo.resultado === 'acertou') novo(alvo.derrubado ? 260 : 200, 'som', alvo.derrubado ? 'impacto.contundente' : 'golpe.soco', 200, alvo.derrubado ? 0 : 0.6);
+    }
+    return passos;
+  }
+
   // O texto que sobe do alvo.
   function textoDo(alvo, C) {
     if (alvo.soMira) return null;
@@ -125,5 +188,5 @@
     return melhor === null ? null : { x: de.x + rx * melhor, y: de.y + ry * melhor };
   }
 
-  return { dadosPara, eventoDe, colidir, perfilPeloNome };
+  return { dadosPara, eventoDe, colidir, perfilPeloNome, marcar, marcaDe, daLuta, dadosDoOutro, eventoDoOutro, extrasDo, DO_PERIGO };
 });

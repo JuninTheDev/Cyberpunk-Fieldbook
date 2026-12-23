@@ -1648,7 +1648,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     copia.sons = novos(original.sons);
     fora.diario = (original.notas || []).filter(nota => nota.diario).length;
     copia.notas = novos(original.notas).map(nota => ({ ...nota, diario: null }));
-    copia.desenhos = novos((original.desenhos || []).filter(desenho => !desenho.autor));
+    copia.desenhos = novos((original.desenhos || []).filter(desenho => !desenho.autor && !desenho.nuvem));
     copia.regioes = regioesNovas(original.regioes);
     copia.itens = (Array.isArray(original.itens) ? original.itens : [])
       .map(monte => ({ ...monte, id: newId(), itens: (monte.itens || []).filter(item => !item.de).map(item => ({ ...item, id: newId() })) }))

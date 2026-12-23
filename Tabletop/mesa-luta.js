@@ -10,6 +10,7 @@
 // token.caido e token.inconsciente. Ficam só no token (a ficha do personagem não guarda), e o desfazer volta.
 'use strict';
 const R = require('./mesa-regras');
+const E = require('./mesa-efeitos');
 const AN = require('./mesa-andares');
 
 module.exports = function createLuta(ctx) {
@@ -49,11 +50,12 @@ module.exports = function createLuta(ctx) {
   // A entrada da luta no registro, para todos. O HP de quem sofreu vai à parte (hp: { antes, depois }), e o servidor
   // tira o de NPC para os jogadores (como no cartão do ataque). desfazer: o retrato de antes de cada token mexido.
   function entrada(state, viewer, color, { acao, titulo, quem, alvo = null, rolagens = [], frase, notas = [], resultado = '', hp = null, desfazer }) {
-    return addEntry(state, {
+    const scene = state.cenas.find(item => item.tokens.includes(quem));
+    return E.marcar(addEntry(state, {
       tipo: 'luta', autor: authorOf(viewer, color), quem: quem.nome, ...(alvo ? { alvoTipo: alvo.tipo, alvoDono: alvo.dono || null } : {}),
       luta: { acao, titulo, quem: quem.nome, alvo: alvo ? alvo.nome : null, rolagens, frase, notas, resultado, ...(hp ? { hp } : {}) },
       ...(desfazer ? { desfazer } : {})
-    });
+    }), scene ? E.daLuta({ cena: scene.id, acao, resultado, quem, alvo }) : null);
   }
   const retratos = tokens => tokens.filter(Boolean).map(token => ({ token: token.id, antes: retrato(token) }));
   // A ficha do personagem guarda o que mudou nele (o HP, o SP, as lesões); a do NPC fica no token.

@@ -60,6 +60,7 @@
       ctx.stroke();
     }
   } });
+  const DO_ANEL = { agarrao: '#f8ef02', veneno: '#6fbf4a', radiacao: '#c6ff3d', 'sem-ar': '#6ab7ff', teia: '#d0d8e0' };
   const juntas = (...pecas) => { const lista = pecas.filter(Boolean); return { dura: Math.max(...lista.map(peca => peca.dura)), desenhar(ctx, _p, ms, px) { for (const peca of lista) if (ms < peca.dura) { ctx.save(); peca.desenhar(ctx, ms / peca.dura, ms, px); ctx.restore(); } } }; };
   const doTipo = passo => String(passo.chave || '').split('.')[1];
 
@@ -303,6 +304,15 @@
         escrever(ctx, passo.texto, onde.x, onde.y - tamanhoDe(passo.token) * g * 0.5 - Math.max(12 * px, g * 0.15) - p * Math.max(22 * px, g * 0.3), cor, Math.max(15 * px, g * 0.24), px);
       } };
     },
+    // O anel no token: o agarrão fecha nele; o veneno, a radiação e o sem ar abrem.
+    anel(passo, g, _sorte, { tamanhoDe }) {
+      const meio = tamanhoDe(passo.token) * g / 2;
+      const fecha = doTipo(passo) === 'agarrao';
+      return anel({ ...passo.para, de: meio * (fecha ? 1.7 : 0.7), ate: meio * (fecha ? 1 : 1.5), cor: DO_ANEL[doTipo(passo)] || COR.branco, largura: g * 0.08, dura: 600 });
+    },
+    // A queda: a poeira que sai de baixo dele.
+    tomba: (passo, g, sorte) => (passo.particulas === false ? anel({ ...passo.para, de: g * 0.4, ate: g * 0.8, cor: COR.poeira, largura: g * 0.06, dura: 300 })
+      : jorro({ ...passo.para, n: 14, cor: COR.poeira, velocidade: [80, 200], vida: 600, risco: false, raio: 9, alpha: 0.5 }, g, sorte)),
     marca(passo, g, sorte) {
       if (passo.particulas === false) return null;
       const angulos = [0, 90, 180, 270].map(a => rad(a + sorte() * 60));
@@ -322,6 +332,96 @@
     Object.assign(ctx, { font: `800 ${tamanho}px Oxanium, 'Segoe UI', sans-serif`, textAlign: 'center', textBaseline: 'middle', lineJoin: 'round', strokeStyle: 'rgba(7, 9, 10, .92)', lineWidth: Math.max(4 * px, tamanho * 0.22), fillStyle: cor });
     ctx.strokeText(texto, x, y);
     ctx.fillText(texto, x, y);
+  }
+
+  // ---------------- O que fica ----------------
+  // O token em chamas e o que está sendo eletrocutado, enquanto durar (o estado vem no token). parado: sem animação.
+  function fogoNoToken(ctx, { x, y, r }, agora, parado) {
+    // As labaredas saem da borda do token e sobem: o rosto continua à vista. De trás para a frente.
+    const tempo = parado ? 0 : agora / 1000;
+    const lingua = (cx, cy, largo, alto, vento, cor) => {
+      ctx.fillStyle = cor;
+      ctx.beginPath();
+      ctx.moveTo(cx - largo, cy);
+      ctx.quadraticCurveTo(cx - largo * 1.1, cy - alto * 0.45, cx + vento, cy - alto);
+      ctx.quadraticCurveTo(cx + largo * 1.1, cy - alto * 0.45, cx + largo, cy);
+      ctx.quadraticCurveTo(cx, cy + largo * 1.2, cx - largo, cy);
+      ctx.fill();
+    };
+    ctx.save();
+    // A do alto fica de fora: ali está o ícone das condições.
+    for (let k = 1; k < 14; k += 1) {
+      const a = -Math.PI / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (VOLTA / 14);
+      const vivo = 0.75 + 0.25 * Math.sin(tempo * 9 + k * 2.3);
+      const vento = Math.sin(tempo * 6 + k * 1.7) * r * 0.1;
+      const cx = x + Math.cos(a) * r * 0.98;
+      const cy = y + Math.sin(a) * r * 0.98 + r * 0.08;
+      const alto = r * (0.5 + 0.16 * Math.sin(k * 4.1)) * vivo;
+      ctx.globalAlpha = 0.9;
+      lingua(cx, cy, r * 0.17, alto, vento, '#e8431a');
+      lingua(cx, cy, r * 0.12, alto * 0.72, vento * 0.7, '#ff9a1f');
+      lingua(cx, cy, r * 0.06, alto * 0.42, vento * 0.4, '#ffe27a');
+    }
+    ctx.restore();
+  }
+  function raiosNoToken(ctx, { x, y, r }, agora, parado) {
+    const quadro = parado ? 0 : Math.floor(agora / 90);
+    ctx.save();
+    Object.assign(ctx, { lineJoin: 'round', globalAlpha: 0.95 });
+    for (let k = 0; k < 3; k += 1) {
+      const a = quadro * 1.7 + k * 2.1;
+      ctx.beginPath();
+      for (let i = 0; i <= 4; i += 1) { const longe = r * (0.8 + 0.3 * Math.sin(quadro * 5.3 + i * 2.9 + k)); ctx.lineTo(x + Math.cos(a + i * 0.22) * longe, y + Math.sin(a + i * 0.22) * longe); }
+      // O contorno escuro por baixo: aparece no chão claro e no escuro.
+      Object.assign(ctx, { strokeStyle: '#0b3a5c', lineWidth: r * 0.12 });
+      ctx.stroke();
+      Object.assign(ctx, { strokeStyle: '#8fe6ff', lineWidth: r * 0.06 });
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // Desenha o que fica nos tokens. Devolve true se algo se mexe (pede outro quadro).
+  function nosTokens(ctx, tokens, { agora, g, nivel }) {
+    if (nivel !== 'completo' && nivel !== 'reduzido') return false;
+    const parado = nivel === 'reduzido';
+    let algum = false;
+    for (const token of tokens) {
+      if (token.morto && !token.fogo) continue;
+      const lugar = { x: token.vx ?? token.x, y: token.vy ?? token.y, r: (token.tamanho || 1) * g * 0.44 };
+      if (token.fogo) { fogoNoToken(ctx, lugar, agora, parado); algum = true; }
+      if (token.eletrocucao) { raiosNoToken(ctx, lugar, agora, parado); algum = true; }
+    }
+    return algum && !parado;
+  }
+  // A fumaça no chão: parada (fica 20 rodadas, e um mapa que se redesenha sozinho esse tempo todo gastaria a bateria), com
+  // os tufos no lugar certo pelo id. Por baixo dos tokens: a mesa continua legível.
+  function nuvemNoChao(ctx, desenho) {
+    let semente = [...String(desenho.id)].reduce((soma, letra) => (soma * 31 + letra.charCodeAt(0)) >>> 0, 7);
+    const sorte = () => { semente = (semente * 1103515245 + 12345) >>> 0; return semente / 4294967296; };
+    const cor = DA_NUVEM[desenho.nuvem] || DA_NUVEM.fumaca;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(desenho.x, desenho.y, desenho.w, desenho.h); ctx.clip();
+    ctx.fillStyle = cor;
+    ctx.globalAlpha = 0.18;
+    ctx.fillRect(desenho.x, desenho.y, desenho.w, desenho.h);
+    ctx.globalAlpha = 0.5;
+    for (let k = 0; k < 34; k += 1) {
+      const raio = desenho.w * (0.14 + sorte() * 0.14);
+      const x = desenho.x + desenho.w * (0.08 + sorte() * 0.84);
+      const y = desenho.y + desenho.h * (0.08 + sorte() * 0.84);
+      const tom = [cor, '#7d8386', '#b9bfc1'][k % 3];
+      const tufo = ctx.createRadialGradient(x, y, 0, x, y, raio);
+      tufo.addColorStop(0, tom);
+      tufo.addColorStop(0.45, tom + 'a0');
+      tufo.addColorStop(1, tom + '00');
+      ctx.fillStyle = tufo;
+      ctx.beginPath(); ctx.arc(x, y, raio, 0, VOLTA); ctx.fill();
+    }
+    // Até onde vai a área da regra.
+    ctx.globalAlpha = 0.35;
+    Object.assign(ctx, { strokeStyle: '#e6eaeb', lineWidth: desenho.w * 0.006 });
+    ctx.strokeRect(desenho.x, desenho.y, desenho.w, desenho.h);
+    ctx.restore();
   }
 
   // ---------------- O palco ----------------
@@ -408,7 +508,7 @@
       if (motivo) return { motivo };
       const indice = R.escolherVariacao(arquivos.length, sortear(), ultimas.get(passo.chave) ?? -1);
       ultimas.set(passo.chave, indice);
-      return { src: arquivos[indice], volume, pan, taxa: R.pitchDoSom(R.categoriaDoSom(passo.chave), sortear()), abafado: posicional && !ouvintes.some(ouvinte => enxerga(paredes, ouvinte, passo.para)) };
+      return { src: arquivos[indice], volume: volume * (passo.parte || 1), pan, taxa: R.pitchDoSom(R.categoriaDoSom(passo.chave), sortear()), abafado: posicional && !ouvintes.some(ouvinte => enxerga(paredes, ouvinte, passo.para)) };
     }
     async function tocar(evento, passo) {
       const feito = conta(evento, passo);
@@ -461,6 +561,7 @@
   }
   // Os passos que valem aqui. O som não depende do nível (tem o volume dele); o som do disparo que já soou não repete.
   function passosDe(dados, C, { nivel, g, metros, fotossensivel = false, paredes = [] }) {
+    if (dados.tipo) return passosDoOutro(dados, C, { nivel, g, metros, fotossensivel });
     const evento = window.mesaEfeitos.eventoDe(dados, C);
     // A coreografia conta em casas de 2 m: o quadrado de 1 m vira meia casa. O desenho usa o quadrado da cena.
     const casa = g * C.METROS_DA_CASA / (metros || 2);
@@ -473,7 +574,17 @@
     return { evento, desenho: vistos.filter(passo => passo.passo !== 'som' && passo.passo !== 'luz'), sons };
   }
 
-  window.MesaEfeitosTela = { PECAS, palco, som, soOVisto, passosDe };
+  // O que não é ataque: a coreografia do sistema e os passos que faltam nela.
+  function passosDoOutro(dados, C, { nivel, g, metros, fotossensivel }) {
+    const evento = window.mesaEfeitos.eventoDoOutro(dados, C);
+    const casa = g * C.METROS_DA_CASA / (metros || 2);
+    const extras = window.mesaEfeitos.extrasDo(dados);
+    const sons = [...C.roteiro(evento, { nivel: 'completo', casa }), ...extras].filter(passo => passo.passo === 'som');
+    const desenho = [...C.roteiro(evento, { nivel, fotossensivel, casa }), ...C.filtrarPeloNivel(extras, { nivel, fotossensivel })].filter(passo => passo.passo !== 'som');
+    return { evento, desenho, sons };
+  }
+
+  window.MesaEfeitosTela = { PECAS, palco, som, soOVisto, passosDe, nosTokens, nuvemNoChao };
 
   // ---------------- Na mesa ----------------
   const M = window.Mesa;
@@ -525,7 +636,7 @@
     if (!daqui) return;
     const { evento, desenho, sons } = passosDe(daqui, C, { nivel: nivel(), g: grade().tamanho, metros: grade().metros, fotossensivel: calmo(), paredes: paredesDaBala() });
     for (const passo of sons) SOM.tocar(evento, passo);
-    P.comecar(evento, desenho, { g: grade().tamanho, agora: performance.now(), sorte: R.sorteador(`${evento.id}:${evento.fase}`), tech: daqui.arma.classe2077 === 'tech' });
+    P.comecar(evento, desenho, { g: grade().tamanho, agora: performance.now(), sorte: R.sorteador(`${evento.id}:${evento.fase}`), tech: Boolean(daqui.arma) && daqui.arma.classe2077 === 'tech' });
     M.redesenhar();
   }
   M.ao('efeito', async dados => {
@@ -542,8 +653,21 @@
     if (S.combate && !carregando && !marcado) { marcado = true; setTimeout(() => ocioso(carregar), 1500); }
   };
   for (const evento of ['estado', 'cena', 'combate']) M.ao(evento, conferirCena);
-  M.camada('chao', ({ ctx, agora, px }) => P.desenhar(ctx, agora, px, true));
+  M.camada('chao', ({ ctx, agora, px }) => {
+    for (const desenho of (S.cena && S.cena.desenhos) || []) if (desenho.nuvem) nuvemNoChao(ctx, desenho);
+    P.desenhar(ctx, agora, px, true);
+  });
+  // O fogo se mexe devagar (uns 12 quadros por segundo): o mapa inteiro a 60, só por ele, pesaria.
+  let proximoDoFogo = null;
   M.camada('tokens', ({ ctx, agora, px }) => {
+    if ([...S.tokens.values()].some(token => token.fogo || token.eletrocucao)) {
+      if (!C) carregar().then(() => { if (C) M.redesenhar(); });
+      else {
+        const vistos = M.vistosAgora();
+        const tokens = [...S.tokens.values()].filter(token => !vistos || vistos.has(token.id));
+        if (nosTokens(ctx, tokens, { agora, g: grade().tamanho, nivel: nivel() }) && !proximoDoFogo) proximoDoFogo = setTimeout(() => { proximoDoFogo = null; M.redesenhar(); }, 80);
+      }
+    }
     S.tremor = null;
     if (!P.vivos) return;
     P.desenhar(ctx, agora, px);

@@ -31,6 +31,7 @@
 // registro do turno (quem acertou o quê, para os requisitos dos movimentos).
 'use strict';
 const R = require('./mesa-regras');
+const E = require('./mesa-efeitos');
 const AN = require('./mesa-andares');
 const V = require('./mesa-visao');
 const N = require('./mesa-net');
@@ -501,6 +502,18 @@ module.exports = function createCombat(ctx) {
     return true;
   }
 
+  // A fumaça fica no mapa: uma área (como as da ferramenta A) no lugar da explosão, por 1 minuto (20 rodadas) no combate da
+  // cena; fora dele, até o mestre apagar.
+  function porFumaca(scene, registro, municao, rodada) {
+    if (!municao || !municao.fumaca || registro.modo !== 'explosivo' || registro.errou || !scene) return null;
+    const mira = registro.efeito && scene.tokens.find(item => item.id === registro.efeito.mira);
+    if (!mira) return null;
+    const lado = Math.round((R.AREA_EXPLOSIVO / scene.grade.metros) * scene.grade.tamanho);
+    const nuvem = { id: ctx.newId(), tipo: 'retangulo', x: Math.round(mira.x - lado / 2), y: Math.round(mira.y - lado / 2), w: lado, h: lado, cor: '#9aa0a3', escondido: false, autor: null, nuvem: 'fumaca', ate: R.fimDoEfeito(rodada), ...(AN.varios(scene) ? { andar: AN.andarDe(scene, mira) } : {}) };
+    scene.desenhos = [...(scene.desenhos || []), nuvem];
+    return nuvem;
+  }
+
   // Resolve o ataque: o dano em quem foi atingido, na ficha. false: ainda espera a defesa do segundo alvo.
   async function concluir(campaignId, registro) {
     if (redirecionar(campaignId, registro)) return false;
@@ -607,10 +620,12 @@ module.exports = function createCombat(ctx) {
     }
     for (const [token, mudancas] of escritas) await writeSheet(campaignId, token, mudancas);
     // O registro: o cartão pendente vira o resultado, para todos.
+    const nuvem = porFumaca(scene, registro, municao, rodada);
+    if (nuvem) desfazer.push({ nuvem: nuvem.id, cena: scene.id });
     const entrada = state.registro.find(item => item.id === registro.entrada);
     if (entrada) Object.assign(entrada, { pendente: false, ataque: resumoDoAtaque(registro), desfazer });
     save(table);
-    broadcast(campaignId, { tokens: true, combate: Boolean(state.combate), registroTroca: entrada, efeito: { fase: 'desfecho', registro, entrada } });
+    broadcast(campaignId, { tokens: true, combate: Boolean(state.combate), registroTroca: entrada, ...(nuvem ? { desenhos: scene.id } : {}), efeito: { fase: 'desfecho', registro, entrada } });
     return true;
   }
   function resumoDoAtaque(registro) {
@@ -764,6 +779,14 @@ module.exports = function createCombat(ctx) {
     if (!scene.visao && !(scene.nevoa && scene.nevoa.ativa) && !token.escondido) return {};
     const contas = new Set([...[...connections.values()].filter(outra => outra.campanha === campaignId).map(outra => outra.viewer.conta), ...scene.tokens.map(item => item.dono)].filter(Boolean));
     return { para: [...contas].filter(conta => tokenFor({ papel: 'jogador', conta }, scene, token, campaignId)) };
+  }
+
+  // O som da recarga, de quem recarrega (mesa-efeitos-servidor.js).
+  const recargaDe = (scene, token, arma) => ({ id: ctx.newId(), tipo: 'recarga', cena: scene.id, origem: token.id, arma: arma.classe || 'heavyPistol' });
+  // O efeito de um perigo que feriu ou pegou no token. O que não fez nada (resistiu, abaixo de 10 m, prendeu o fôlego) não
+  // tem efeito.
+  function marcarPerigo(cartao, scene, token, tipo, perda) {
+    return E.marcar(cartao, { tipo: 'perigo', acao: tipo, cena: scene.id, alvos: [{ token: token.id, resultado: 'acertou', ...(perda > 0 ? { texto: [`−${perda} HP`, 'acerto'] } : {}) }] });
   }
 
   const operations = {
@@ -958,7 +981,13 @@ module.exports = function createCombat(ctx) {
       const entrada = state.registro.find(item => item.id === String(body.entrada || ''));
       if (!entrada || !Array.isArray(entrada.desfazer) || entrada.pendente) throw fail(404, 'Nada a desfazer aqui.');
       if (entrada.desfeito) throw fail(409, 'Já foi desfeito.');
-      for (const { token: id, antes, municao } of entrada.desfazer) {
+      let desenhos = null;
+      for (const { token: id, antes, municao, nuvem, cena } of entrada.desfazer) {
+        if (nuvem) {
+          const scene = sceneById(state, cena);
+          if (scene) { scene.desenhos = (scene.desenhos || []).filter(item => item.id !== nuvem); desenhos = cena; }
+          continue;
+        }
         let token = null;
         for (const scene of state.cenas) token = token || scene.tokens.find(item => item.id === id);
         if (!token) continue;
@@ -979,7 +1008,7 @@ module.exports = function createCombat(ctx) {
         await writeSheet(campaignId, token, mudancas);
       }
       entrada.desfeito = true;
-      return { tokens: true, combate: Boolean(state.combate), registroTroca: entrada };
+      return { ...(desenhos ? { desenhos } : {}), tokens: true, combate: Boolean(state.combate), registroTroca: entrada };
     } },
 
     // Dano sem ataque (queda, fogo, um tiro resolvido à mão): { token, expressao ou valor, local, metade, semArmadura }.
@@ -1023,6 +1052,7 @@ module.exports = function createCombat(ctx) {
       if (state.combate && state.combate.deathSave === token.id) state.combate.deathSave = null;
       await writeSheet(campaignId, token, mudancasDoRetrato(token));
       const entrada = addEntry(state, { tipo: 'deathsave', autor: ctx.authorOf(viewer, color), quem: token.nome, deathSave: { dado, penalidade, body: body_, vive }, desfazer: [{ token: token.id, antes }], ...soQuemVe(campaignId, scene, token) });
+      E.marcar(entrada, { tipo: 'corpo', acao: 'deathsave', cena: scene.id, alvos: [{ token: token.id, resultado: vive ? 'errou' : 'acertou', texto: vive ? ['Resiste', 'defesa'] : ['FLATLINE', 'acerto'] }] });
       return { tokens: true, combate: true, registro: entrada };
     } },
     // Estabilizado (o teste de Primeiros Socorros ou Medicina passou): volta a 1 HP e o Death Save zera.
@@ -1118,6 +1148,9 @@ module.exports = function createCombat(ctx) {
       perigo.hp = token.hp ? { antes: antes.hp ? antes.hp.atual : null, depois: token.hp.atual } : null;
       const entrada = addEntry(state, { tipo: 'dano', autor: ctx.authorOf(viewer, color), quem: token.nome, alvoTipo: token.tipo, alvoDono: token.dono || null, ...(dano ? { dano } : {}), perigo,
         desfazer: [{ token: token.id, antes }], ...soQuemVe(campaignId, scene, token) });
+      const perda = perigo.hp && perigo.hp.antes !== null ? perigo.hp.antes - perigo.hp.depois : 0;
+      const pegou = { fogo: true, eletrocucao: true, radiacao: Boolean(token.radiacao), afogamento: intensidade === 'semAr', queda: perda > 0 }[tipo] ?? Boolean(perigo.teste && !perigo.teste.passou);
+      if (pegou) marcarPerigo(entrada, scene, token, tipo === 'afogamento' ? 'semAr' : tipo, perda);
       return { tokens: true, registro: entrada };
     } },
     // Correr (uma Ação): só na vez dele no combate, uma vez por turno; caído, agarrado ou dentro de um veículo não corre.
@@ -1194,7 +1227,7 @@ module.exports = function createCombat(ctx) {
       registrarAcao(state, scene.id, token, { nome: 'Recarregar' });
       if (token.tipo === 'pj' && ctx.recarregar) {
         const feito = await ctx.recarregar(campaignId, token.personagem, arma.id, String(body.municao || ''));
-        return { tokens: true, fichas: true, resultado: feito };
+        return { tokens: true, fichas: true, resultado: feito, recarga: recargaDe(scene, token, arma) };
       }
       arma.pente = { ...arma.pente, atual: arma.pente.max };
       await writeSheet(campaignId, token, { armas: { [arma.id]: { pente: arma.pente.atual } } });
@@ -1259,17 +1292,17 @@ module.exports = function createCombat(ctx) {
       saiu.hp = { ...saiu.hp, atual: antes - (saiu.fogo.dano || R.FOGO_POR_TURNO) };
       const acordou = acordar(saiu);
       feito.escritas.push([saiu, mudancasDoRetrato(saiu)]);
-      feito.textos.push([saiu, `${saiu.nome} queima: ${antes - saiu.hp.atual} direto no HP. Apagar o fogo é uma Ação.${acordou ? ' Acordou.' : ''}`, { antes, depois: saiu.hp.atual }]);
+      feito.textos.push([saiu, `${saiu.nome} queima: ${antes - saiu.hp.atual} direto no HP. Apagar o fogo é uma Ação.${acordou ? ' Acordou.' : ''}`, { antes, depois: saiu.hp.atual }, 'fogo']);
     }
     if (saiu && saiu.radiacao && !saiu.morto && saiu.hp) {
       const hp = direto(saiu, saiu.radiacao.dano || 0);
       feito.escritas.push([saiu, mudancasDoRetrato(saiu)]);
-      feito.textos.push([saiu, `Radiação: ${saiu.nome} perde ${hp.antes - hp.depois} direto no HP, enquanto estiver na zona.${hp.acordou ? ' Acordou.' : ''}`, hp]);
+      feito.textos.push([saiu, `Radiação: ${saiu.nome} perde ${hp.antes - hp.depois} direto no HP, enquanto estiver na zona.${hp.acordou ? ' Acordou.' : ''}`, hp, 'radiacao']);
     }
     if (saiu && saiu.eletrocucao && !saiu.morto && saiu.hp) {
       const dano = danoDoAmbiente(saiu, 6);
       feito.escritas.push([saiu, mudancasDoRetrato(saiu)]);
-      feito.textos.push([saiu, `Eletrocução: ${saiu.nome} leva ${dano.total} − SP ${dano.spEfetivo} → −${dano.perda} HP, até se afastar da fonte.${dano.acordou ? ' Acordou.' : ''}`, dano.hp]);
+      feito.textos.push([saiu, `Eletrocução: ${saiu.nome} leva ${dano.total} − SP ${dano.spEfetivo} → −${dano.perda} HP, até se afastar da fonte.${dano.acordou ? ' Acordou.' : ''}`, dano.hp, 'eletrocucao']);
     }
     // O MOVE a menos dos quickhacks do Neuroport (token.penalidadesNet com a rodada em que acaba).
     for (const token of (scene && scene.tokens) || []) {
@@ -1286,6 +1319,11 @@ module.exports = function createCombat(ctx) {
       feito.escritas.push([token, mudancasDoRetrato(token)]);
       feito.textos.push([token, `${token.nome}: ${acabaram.map(efeito => R.EFEITOS[efeito.id].nome).join(' e ')} ${acabaram.length > 1 ? 'acabaram' : 'acabou'} (1 minuto).`]);
     }
+    // A fumaça que chegou ao fim.
+    if (scene && (scene.desenhos || []).some(item => item.nuvem && R.efeitoAcabou(item, combat.rodada))) {
+      scene.desenhos = scene.desenhos.filter(item => !(item.nuvem && R.efeitoAcabou(item, combat.rodada)));
+      feito.desenhos = scene.id;
+    }
     combat.turnos = (combat.turnos || 0) + 1;
     combat.inicioDaVez = combat.turnos;
     const atual = combat.ordem[combat.vez] && achar(combat.ordem[combat.vez].token);
@@ -1293,7 +1331,7 @@ module.exports = function createCombat(ctx) {
     if (atual && atual.semAr && !atual.morto && atual.hp) {
       const hp = direto(atual, atual.semAr.dano || 0);
       feito.escritas.push([atual, mudancasDoRetrato(atual)]);
-      feito.textos.push([atual, `Sem ar: ${atual.nome} perde ${hp.antes - hp.depois} direto no HP, até respirar.`, hp]);
+      feito.textos.push([atual, `Sem ar: ${atual.nome} perde ${hp.antes - hp.depois} direto no HP, até respirar.`, hp, 'semAr']);
     }
     combat.deathSave = atual && atual.hp && atual.hp.atual < 1 && !atual.morto ? atual.id : null;
     // A vez de cada um (o "desde o seu último turno" da Contra-queda): o turno em que a de agora e a anterior começaram.
@@ -1325,11 +1363,14 @@ module.exports = function createCombat(ctx) {
   async function depoisDaVez(state, campaignId, feito) {
     if (!feito) return;
     const scene = state.combate && sceneById(state, state.combate.cena);
+    if (feito.desenhos) broadcast(campaignId, { desenhos: feito.desenhos });
     for (const [token, mudancas] of feito.escritas) await writeSheet(campaignId, token, mudancas);
     // O HP vai à parte (hp: { antes, depois }): o servidor só o manda a quem vê o HP do token (o do NPC, só o mestre).
-    for (const [token, texto, hp] of feito.textos) {
+    for (const [token, texto, hp, perigo] of feito.textos) {
       const doHp = hp && hp.antes !== null && hp.antes !== undefined ? { hp: { antes: hp.antes, depois: hp.depois }, alvoTipo: token.tipo, alvoDono: token.dono || null } : {};
-      broadcast(campaignId, { tokens: true, registro: Object.assign(ctx.systemEntry(state, texto), doHp, scene ? soQuemVe(campaignId, scene, token) : {}) });
+      const cartao = Object.assign(ctx.systemEntry(state, texto), doHp, scene ? soQuemVe(campaignId, scene, token) : {});
+      if (perigo && scene) marcarPerigo(cartao, scene, token, perigo, hp.antes - hp.depois);
+      broadcast(campaignId, { tokens: true, registro: cartao });
     }
   }
 

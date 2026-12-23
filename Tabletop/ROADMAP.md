@@ -176,7 +176,13 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     - **Cada um no seu aparelho** (aba Áudio, Efeitos do combate): o volume (soltar toca uma prova) e o quanto aparece: Automático (reduz no celular e para quem pediu menos movimento), Completos, Reduzidos, Só o texto ou Desligados.
     - **Fica de fora:** o que fica na cena (a nuvem de fumaça ou de gás a rodada toda, o fogo no token), o quickhack, a NET, o Death Save, a recarga, o agarrão e os perigos (a onda 2). As armas de cyberware se reconhecem pelo nome.
     - **Testado:** 14 testes (`mesa-efeitos.test.js`), 41 mutações, todas mortas depois de reforçar 2 testes; os 7 cenários da mesa no navegador; e a prova no navegador (a folha com oito ataques em cinco instantes; um ataque de verdade com a defesa pendente; o crítico e a granada sobre o mapa).
-  - [ ] **Onda 2 · Os outros efeitos:** a nuvem e o fogo que ficam, o glitch do quickhack e da NET, o Death Save, a recarga, o agarrão e os perigos.
+  - [x] **Onda 2 · Os outros efeitos** (`mesa-efeitos.js` o que cada cartão vira; `mesa-efeitos-servidor.js` quem recebe; `mesa-efeitos-tela.js` o desenho; `mesa-combate.js`, `mesa-luta.js` e `mesa-netrun.js` marcam o cartão):
+    - **Na hora:** o agarrão (o anel que fecha no alvo), a derrubada, o Death Save (o batimento, ou o FLATLINE), a recarga (só o som), o quickhack que passou, o Breach, o Jack In e o golpe da NET no netrunner (o glitch), e os perigos: fogo, choque, queda, sem ar, veneno, droga e radiação, também no fim da vez de quem queima.
+    - **O que fica:** as labaredas no token em chamas e os raios no eletrocutado, enquanto durar; no nível Reduzido, parados.
+    - **A fumaça:** a granada de fumaça que acerta deixa no mapa a área de 10 × 10 m por 1 minuto (20 rodadas). O desfazer do ataque a tira. O mestre a move ou apaga pela ferramenta das áreas (A); fora do combate, ela fica até ele apagar. O −4 de agir dentro dela continua na nota do cartão: o mestre aplica.
+    - **Quem recebe:** o efeito anda junto do cartão do chat. O alvo que não percebeu o Jack In ou o quickhack não vê nada, e quem percebeu não descobre pelo efeito de onde veio.
+    - **Fica de fora:** a granada de fumaça que erra (o lugar é do mestre); a nuvem dos outros gases, que pela regra age na hora e não fica; o som da recarga do NPC, que não conta bala.
+    - **Testado:** 11 testes (`mesa-efeitos-outros.test.js`), 43 mutações, todas mortas depois de reforçar um teste; os 7 cenários da mesa no navegador; e a prova no navegador (seis efeitos em cinco instantes, o fogo, os raios e a fumaça sobre o mapa).
   - [ ] **Onda 3 · Os tokens dinâmicos:** a imagem pela direção, pela arma, pelo ferimento e andando (como o C45 do sistema do Foundry 14).
   - [ ] **Onda 4 · Os dados 3D.**
   - [ ] **Onda 5 · A barra de macros e a interface que esmaece.**

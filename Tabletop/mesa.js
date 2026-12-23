@@ -1336,7 +1336,7 @@
     redesenhar();
   });
   function desenharAreas(px) {
-    for (const desenho of desenhosDaCena()) if (verTudo() || !desenho.escondido) desenharUmaArea(areaVista(desenho), px, desenho.id === S.areaSel);
+    for (const desenho of desenhosDaCena()) if ((verTudo() || !desenho.escondido) && (!desenho.nuvem || S.ferramenta === 'areas')) desenharUmaArea(areaVista(desenho), px, desenho.id === S.areaSel);
     if (S.areaPrevia) desenharUmaArea(S.areaPrevia, px, true);
   }
   // Depois dos tokens: o anel em quem está na área escolhida (ou na que está sendo desenhada).

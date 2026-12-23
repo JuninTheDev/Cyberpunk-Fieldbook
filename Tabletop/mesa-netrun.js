@@ -22,6 +22,7 @@ const AN = require('./mesa-andares');
 // As paredes do andar do token (M27, onda 5).
 const paredesDoAndar = (scene, token) => AN.doAndar(scene, AN.andarDe(scene, token)).paredes || [];
 const R = require('./mesa-regras');
+const E = require('./mesa-efeitos');
 
 const MAX_ARQUITETURAS = 100;
 const MAX_PONTOS = 50;
@@ -432,7 +433,9 @@ module.exports = function createNet(ctx) {
       else if (linha.acertou) notas.push(danoNoCerebro(run.sujos, token, dadosDe('1d6'), `o Zap de ${nome}`));
     }
     armarSeguinte(run, corredor);
-    return entradaDaNet(state, viewer, color, { acao: reacao.tipo, titulo: reacao.tipo === 'velocidade' ? 'Velocidade na NET' : 'Ataque na NET', quem: nome, alvo: corredor.nome, rolagens, frase, notas, resultado });
+    const cartao = entradaDaNet(state, viewer, color, { acao: reacao.tipo, titulo: reacao.tipo === 'velocidade' ? 'Velocidade na NET' : 'Ataque na NET', quem: nome, alvo: corredor.nome, rolagens, frase, notas, resultado });
+    // O golpe da NET treme no corpo do netrunner, na mesa.
+    return resultado === 'falhou' ? E.marcar(cartao, { tipo: 'net', acao: reacao.tipo, cena: scene.id, alvos: [{ token: token.id, resultado: 'acertou' }] }) : cartao;
   }
   // A próxima reação da fila ganha o prazo (o NPC rola na hora).
   function armarSeguinte(run, corredor) {
@@ -960,10 +963,21 @@ module.exports = function createNet(ctx) {
     return { ...dados, ligacao };
   }
   // O cartão do Neuroport: só o mestre, o dono do netrunner e, se o alvo percebeu, o dono dele.
-  const cartaoDoNeuroport = (state, viewer, color, { token, alvo, percebido, acao, titulo, rolagens, frase, notas = [], resultado }) => ctx.addEntry(state, {
+  const cartaoDoNeuroport = (state, viewer, color, { token, alvo, percebido, acao, titulo, rolagens, frase, notas = [], resultado }) => E.marcar(ctx.addEntry(state, {
     tipo: 'net', autor: ctx.authorOf(viewer, color), quem: token.nome, para: [...new Set([token.dono, percebido ? alvo.dono : null].filter(Boolean))],
     net: { acao, titulo, quem: token.nome, alvo: alvo.nome, rolagens, frase, notas, resultado }
-  });
+  }), efeitoDoNeuroport(state, alvo, acao, titulo, resultado));
+  // O que aparece no alvo, para quem recebe o cartão: o quickhack que passou, e o Breach e o Jack In, mais discretos. De quem
+  // veio, não diz.
+  function efeitoDoNeuroport(state, alvo, acao, titulo, resultado) {
+    const scene = state.cenas.find(item => item.tokens.includes(alvo));
+    if (!scene || !['quickhack', 'breach', 'jackin'].includes(acao)) return null;
+    // O Jack In percebido entrou do mesmo jeito.
+    const entrou = resultado === 'passou' || acao === 'jackin';
+    const texto = acao === 'quickhack' ? [entrou ? titulo : 'Falhou', entrou ? 'acerto' : 'erro'] : null;
+    if (!entrou && !texto) return null;
+    return { tipo: acao === 'quickhack' ? 'quickhack' : 'net', acao, cena: scene.id, alvos: [{ token: alvo.id, resultado: entrou ? 'acertou' : 'errou', ...(texto ? { texto } : {}) }] };
+  }
   // O que o quickhack que deu certo faz (mesa-net.js QUICKHACKS, efeito): o dano direto no HP, o fogo, o MOVE a menos por
   // 20 rodadas (token.penalidadesNet, com a rodada em que acaba) e o System Reset (inconsciente e caído, até o dano; o
   // efeito 'reset' de mesa-regras.js). Os outros, o mestre aplica pelo cartão. Devolve a nota.

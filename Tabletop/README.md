@@ -185,7 +185,8 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - A defesa que um jogador ainda não decidiu aparece na aba Chat, com o total, e você pode decidir por ele.
   - **Dano à mão**, **Estabilizar**, **Marcar morto** e **Tirar Suprimido** ficam no cartão.
   - **Desfazer** no cartão do ataque volta o HP, o SP, as lesões, a bala, a carga Tech e o ferrolho.
-- **Efeitos do combate:** o tiro, a explosão e o golpe aparecem no mapa, com o som, para quem os vê. Na aba Áudio, **Efeitos do combate** tem o volume (soltar toca uma prova) e o quanto aparece (**No mapa**: Automático, Completos, Reduzidos, Só o texto ou Desligados), só no aparelho de cada um.
+- **Efeitos do combate:** o tiro, a explosão e o golpe aparecem no mapa, com o som, para quem os vê. Na aba Áudio, **Efeitos do combate** tem o volume (soltar toca uma prova) e o quanto aparece (**No mapa**: Automático, Completos, Reduzidos, Só o texto ou Desligados), só no aparelho de cada um. O agarrão, o Death Save, a recarga, os perigos, o quickhack e o golpe da NET também aparecem, para quem recebe o cartão no chat (a recarga, para quem vê o token). O fogo e o choque ficam no token enquanto durarem.
+- **A fumaça:** a granada de fumaça que acerta deixa a nuvem no mapa (10 × 10 m) por 20 rodadas. O mestre a move ou apaga com a ferramenta **Áreas e desenhos** (A); o desfazer do ataque também a tira.
 - **Áudio** (aba Áudio), como as playlists do Foundry e o yt-jukebox:
   - **Playlists:** **Criar playlist** (no alto da aba) pede o nome e o canal; aberta, a playlist tem o campo do link e o botão de enviar. A busca acha a música ou a playlist.
     - **Enviar música:** MP3, OGG, M4A, WAV ou FLAC.
