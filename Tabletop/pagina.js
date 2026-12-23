@@ -13,11 +13,11 @@ const ARQUIVOS = [
   'mesa.html', 'mesa.css', 'mesa-gestos.css', 'mesa-diario.css',
   'mesa-condicoes.js', 'mesa-janelas.js', 'mesa-gestos.js', 'mesa-listas.js', 'mesa-diario-pagina.js',
   'mesa-visao.js', 'mesa-som.js', 'mesa-som-tela.js', 'mesa-andares.js', 'mesa-luz.js', 'mesa-explorado.js', 'mesa-luz-tela.js', 'mesa-caminho.js', 'mesa-token-tela.js', 'mesa-ver-como.js', 'mesa-tocador.js', 'mesa-painel.js', 'mesa-areas.js', 'mesa-regioes.js', 'mesa-net.js',
-  'mesa.js', 'mesa-itens-tela.js', 'mesa-entrada.js', 'mesa-efeitos.js', 'mesa-efeitos-tela.js'
+  'mesa.js', 'mesa-itens-tela.js', 'mesa-entrada.js', 'mesa-efeitos.js', 'mesa-efeitos-tela.js', 'mesa-arte.js', 'mesa-arte-tela.js'
 ];
-// Os efeitos do combate usam a coreografia e os sons do sistema do Foundry 14: a mesma fonte, servida em /mesa-efeitos/ (só
+// Os efeitos do combate e os tokens dinâmicos usam as regras e os sons do sistema do Foundry 14: a mesma fonte, servida em /mesa-efeitos/ (só
 // estes arquivos do foundry-sistema/).
-const REGRAS_DOS_EFEITOS = ['regras-coreografia.mjs', 'catalogo-efeitos.mjs', 'regras-sons.mjs', 'regras.mjs', 'regras-black-chrome.mjs'];
+const REGRAS_DOS_EFEITOS = ['regras-coreografia.mjs', 'catalogo-efeitos.mjs', 'regras-sons.mjs', 'regras.mjs', 'regras-black-chrome.mjs', 'regras-token-dinamico.mjs', 'regras-cortador.mjs'];
 const SONS_NO_FOUNDRY = 'systems/cpr-fieldbook/efeitos/sons/';
 const ROTAS = new Map([['/mesa', 'mesa.html'], ...ARQUIVOS.map(nome => [`/${nome}`, nome])]);
 

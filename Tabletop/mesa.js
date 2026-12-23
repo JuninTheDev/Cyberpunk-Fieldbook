@@ -318,14 +318,16 @@
       // Apareceu no meio do caminho (saiu de trás de uma parede): surge ali.
       if (!emenda) token.surgiu = performance.now();
     }
-    CAM.comecar(token, pontos, performance.now(), grade().tamanho);
+    CAM.comecar(token, pontos, performance.now(), grade().tamanho, ritmoDe(token));
   }
+  // O token dinâmico anda mais devagar, para o passo aparecer (mesa-arte.js).
+  const ritmoDe = token => (token.arte ? window.mesaArte.ANDAR : undefined);
   // O token que saiu da vista anda até a borda do que se vê e some devagar.
   function tirarToken({ id, caminho }) {
     const token = S.tokens.get(id);
     S.tokens.delete(id);
     if (!token || window.mesaLuzTela.calmo()) return;
-    if (caminho && caminho.length > 1) CAM.comecar(token, [...CAM.resto(token).slice(0, 1), ...caminho.slice(1)], performance.now(), grade().tamanho);
+    if (caminho && caminho.length > 1) CAM.comecar(token, [...CAM.resto(token).slice(0, 1), ...caminho.slice(1)], performance.now(), grade().tamanho, ritmoDe(token));
     S.saindo.push({ token, fim: performance.now() + (token.anda ? token.anda.duracao : 0) });
     redesenhar();
   }
@@ -2205,7 +2207,7 @@
     const r = raioDe(token);
     const escuridao = luzDaCena().escuridao || 0;
     desenhista.desenhar(token, x, y, {
-      agora, px, g: grade().tamanho, r, e: S.vista.escala * S.dpr, foto: imagem(token.imagem), letras: initials(token.nome), nome: nomeCurto(token.nome), fantasma,
+      agora, px, g: grade().tamanho, r, e: S.vista.escala * S.dpr, foto: imagem(token.imagem), arte: ganchos.arte ? ganchos.arte(token, agora) : null, letras: initials(token.nome), nome: nomeCurto(token.nome), fantasma,
       vez: Boolean(S.combate && S.combate.vez === token.id), escolhido: S.selecionado === token.id, estados: estadosDoToken(token), condicoes: ganchos.condicoes ? ganchos.condicoes(token) : null,
       nivel: escuridao ? motorDaLuz.claridade({ x, y }, escuridao, gm()) : 1, sobre: Boolean(S.mouse) && Math.hypot(S.mouse.x - x, S.mouse.y - y) <= r
     });
@@ -2910,6 +2912,8 @@
   canvas.addEventListener('pointerleave', () => { if (!gesto && S.cena && compartilho()) atividade({ cursor: null }); });
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
+    // Shift e a roda viram o token dinâmico escolhido (o navegador manda o Shift como rolagem de lado).
+    if (event.shiftKey && ganchos.girar && ganchos.girar((event.deltaY || event.deltaX) > 0 ? 1 : -1)) return;
     const tela = posicao(event);
     zoomEm(tela.x, tela.y, Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.0015)));
   }, { passive: false });
@@ -3414,6 +3418,7 @@
   const ICONE = {
     mira: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg>',
     dado: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01M12 12h.01" stroke-width="3"/></svg>',
+    girar: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.1-5M17 3v4h-4"/></svg>',
     lanterna: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v4l-2 3v11H9V10L7 7z"/><path d="M12 13v2"/></svg>',
     radar: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 12l5.5-5.5"/></svg>',
     caveira: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a7 7 0 0 0-4 12.7V19h8v-3.3A7 7 0 0 0 12 3z"/><path d="M9.5 11h.01M14.5 11h.01M10 19v2M14 19v2" stroke-width="2.5"/></svg>',
@@ -3480,6 +3485,7 @@
       const noCombate = Boolean(S.combate && S.combate.ordem.some(item => item.token === token.id));
       direita.push(noCombate ? botao('sair-combate', 'Tirar do combate', 'espadas', 'ativo') : botao('combate', S.combate ? 'Pôr no combate' : 'Começar um combate', 'espadas'));
     }
+    if (meu && token.arte) direita.push(botao('virar', 'Virar 45° (Shift e a roda do mouse)', 'girar'));
     if (meu) direita.push(botao('lanterna', acesa ? 'Apagar a luz' : 'Acender a lanterna', 'lanterna', acesa ? 'ativo' : ''));
     const doModulo = ganchos.hud ? ganchos.hud(token) : { acoes: '', linha: '' };
     hud.innerHTML = `<div class="hud-col hud-esquerda">${esquerda.join('')}</div>
@@ -3888,6 +3894,7 @@
       bandejaAberta(true);
       $('#rolar-pericia').focus();
     }
+    if (tipo === 'virar' && ganchos.girar) ganchos.girar(1);
     if (tipo === 'deathsave') op('deathsave', { token: token.id }).catch(() => {});
     if (tipo === 'esconder') op('token.editar', { token: token.id, escondido: !token.escondido }).catch(() => {});
     if (tipo === 'ficha') op('token.ficha', { token: token.id }).then(() => aviso('Token atualizado com a ficha de agora.')).catch(() => {});
@@ -4970,7 +4977,7 @@
   window.addEventListener('resize', () => janelas.reencaixar());
   // As janelas que já existiam (a nota, os itens, o inventário, o NPC, o retrato, o estilo, a arquitetura) também se
   // arrastam pelo título; o título delas é redesenhado, então o arrasto escuta na janela e começa só no título.
-  for (const id of ['nota-janela', 'itens-janela', 'inventario-janela', 'npc-janela', 'retrato-janela', 'estilo-janela', 'arq-janela']) {
+  for (const id of ['nota-janela', 'itens-janela', 'inventario-janela', 'npc-janela', 'retrato-janela', 'arte-janela', 'estilo-janela', 'arq-janela']) {
     const el = document.getElementById(id);
     if (el) janelas.arrastavel(el, el, () => {}, '.nota-janela-topo');
   }
@@ -5105,7 +5112,7 @@
             ${indicador(Math.round(Number(jogo.dinheiro) || 0).toLocaleString('pt-BR'), null, 'Eurodólares', '', paraRegistro('O dinheiro'))}
             ${indicador(jogo.ip ?? 0, null, 'IP', '', paraRegistro('Os Pontos de Melhoria'))}
             ${indicador(jogo.reputacao ?? 0, null, 'Reputação', '', paraRegistro('A reputação'))}
-            ${dono ? `<button class="ff-acao" type="button" data-retrato="${esc(ficha.id)}" title="As imagens do retrato no painel tático">Retrato do painel</button>` : ''}
+            ${dono ? `<button class="ff-acao" type="button" data-retrato="${esc(ficha.id)}" title="As imagens do retrato no painel tático">Retrato do painel</button><button class="ff-acao" type="button" data-arte="pj:${esc(ficha.id)}" title="A imagem do token pela direção, a arma e o ferimento">Token dinâmico</button>` : ''}
           </div>
           ${jogo.penalidade ? `<p class="ff-penalidade">Armadura pesada vestida: −${jogo.penalidade} em REF, DEX e MOVE (já nos números).</p>` : ''}
         </div></header>
@@ -5265,6 +5272,7 @@
           <p class="ff-linha-id"><span>NPC://</span>${esc(npc.grupo || 'sem grupo')}${livro ? ` <span>// ${esc(livro)}</span>` : ''}${tipo ? ` <span>// ${esc(tipo)}</span>` : ''}
             <span class="ff-onde">${token ? '· na cena' : ''}</span>
             ${npc.proprio ? `<button class="ff-acao" type="button" data-npc-editar="${esc(npc.id)}">Editar</button>` : ''}
+            <button class="ff-acao" type="button" data-arte="npc:${esc(npc.id)}" title="A imagem do token pela direção, a arma e o ferimento">Token dinâmico</button>
             ${buscaDaFicha(estado.busca, 'Buscar perícias')}</p>
           <div class="ff-nome-linha"><h3 class="ff-nome">${esc(nome)}</h3></div>
           <div class="ff-indicadores">

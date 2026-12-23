@@ -39,7 +39,7 @@
     return { x: fim.x, y: fim.y, trecho: Math.max(0, pontos.length - 2) };
   }
   // O tempo de andar o caminho, com velocidade constante (o caminho comprido demais anda mais depressa, inteiro).
-  const duracao = (pontos, quadrado) => Math.min(DURACAO.max, Math.max(DURACAO.min, comprimento(pontos) / (quadrado * VELOCIDADE) * 1000));
+  const duracao = (pontos, quadrado, { velocidade = VELOCIDADE, max = DURACAO.max } = {}) => Math.min(max, Math.max(DURACAO.min, comprimento(pontos) / (quadrado * velocidade) * 1000));
   // Pontos do caminho de passo em passo, com todas as paradas e as pontas. max: quantos no total (o passo cresce).
   function amostras(pontos, passo, max = 60) {
     if (pontos.length < 2) return pontos.map(p => ({ x: p.x, y: p.y }));
@@ -73,12 +73,12 @@
   }
   // ---------------- O token que anda na tela ----------------
   // O token (vx, vy: onde ele aparece) começa a andar pelos pontos, e cada quadro o leva um pouco adiante.
-  function comecar(token, pontos, agora, quadrado) {
+  function comecar(token, pontos, agora, quadrado, ritmo) {
     const lista = montar(pontos[0], pontos.slice(1, -1), pontos[pontos.length - 1]);
     token.vx = lista[0].x;
     token.vy = lista[0].y;
     if (lista.length < 2) { token.anda = null; return; }
-    token.anda = { pontos: lista, inicio: agora, duracao: duracao(lista, quadrado), total: comprimento(lista) };
+    token.anda = { pontos: lista, inicio: agora, duracao: duracao(lista, quadrado, ritmo), total: comprimento(lista) };
   }
   // Leva o token até onde ele está agora (ms). Devolve se ele ainda anda.
   function passo(token, agora) {

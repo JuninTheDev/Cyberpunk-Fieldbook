@@ -734,6 +734,40 @@ input.cresce { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .pt-retrato *, .retrato-janela * { animation: none !important; } }
 
+/* ---------- O token dinâmico ---------- */
+.arte-janela { width: min(860px, calc(100% - var(--barra) - 120px)); z-index: 8; }
+.ar-form { display: grid; gap: 10px; }
+.ar-form .nota { margin: 0; }
+.ar-erro { color: #ff8a9c; }
+.ar-origem { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ar-origem small { flex-basis: 100%; color: var(--mu); }
+.ar-meio { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; }
+.ar-previa, .ar-lado { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.ar-previa canvas, .ar-folha { border: 1px solid var(--l); background: repeating-conic-gradient(#182326 0 25%, #10181a 0 50%) 0 0 / 20px 20px; }
+.ar-previa canvas { width: 100%; }
+.ar-giros { display: flex; gap: 6px; }
+.ar-giros .botao { flex: 1; }
+.ar-quadros { display: grid; gap: 4px; }
+.ar-fila { display: grid; grid-template-columns: 78px repeat(8, minmax(0, 1fr)); gap: 3px; align-items: center; }
+.ar-fila b { color: var(--mu); font: 11px var(--lbl); text-transform: uppercase; }
+.ar-quadro { aspect-ratio: 1; border: 1px solid var(--l); background: #10181a; }
+.ar-quadro.falta { border-style: dashed; opacity: .45; }
+.ar-quadro canvas { display: block; width: 100%; height: 100%; }
+.ar-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 14px; align-items: end; padding: 8px; border: 1px solid var(--l); background: var(--w); }
+.ar-corte { display: grid; gap: 10px; }
+.ar-folha { position: relative; justify-self: center; line-height: 0; }
+.ar-folha img { max-width: 100%; max-height: 42vh; }
+.ar-grade { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--colunas), 1fr); grid-template-rows: repeat(var(--linhas), 1fr); }
+.ar-grade i { border: 1px solid rgba(0, 255, 210, .55); background: linear-gradient(to top, rgba(255, 49, 88, .4) var(--rotulo), transparent var(--rotulo)); }
+.ar-linhas { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ar-poses select { min-width: 0; padding-inline: 6px 20px; font: 11px var(--lbl); }
+.ar-poses { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 3px; margin-top: 4px; }
+@media (max-width: 820px) {
+  .arte-janela { width: auto; }
+  .ar-meio { grid-template-columns: minmax(0, 1fr); }
+  .ar-previa canvas { max-width: 200px; justify-self: center; }
+}
+
 /* ---------- A janela do retrato ---------- */
 .retrato-janela { width: min(820px, calc(100% - var(--barra) - 120px)); z-index: 8; }
 .rc-form { display: grid; gap: 10px; }

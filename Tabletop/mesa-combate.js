@@ -32,6 +32,7 @@
 'use strict';
 const R = require('./mesa-regras');
 const E = require('./mesa-efeitos');
+const AR = require('./mesa-arte');
 const AN = require('./mesa-andares');
 const V = require('./mesa-visao');
 const N = require('./mesa-net');
@@ -914,6 +915,8 @@ module.exports = function createCombat(ctx) {
         ...(especial ? { municao: arma.tipoMunicao } : {}), ...(especial && especial.inteligente ? { inteligente: true, missil: classe === 'rocketLauncher' } : {}),
         ...(usaCarga ? { atravessa: kit.cargaGrossa ? 'grossa' : 'fina' } : {})
       };
+      const giro = alvoPrincipal ? AR.giroEntre(atacante, alvoPrincipal) : null;
+      if (giro !== null) atacante.giro = giro;
       registrarAcao(state, scene.id, atacante, { nome: 'Atacar', arma: arma.id, cdt: Number(arma.cdt) || 1 });
       if (modo === 'explosivo') {
         registro.metros = metros;

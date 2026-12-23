@@ -71,6 +71,48 @@
       return tela;
     }
 
+    // O token dinâmico (mesa-arte-tela.js): a base no chão, com o anel da cor do dono, e a figura em pé por cima. arte: {
+    // imagem, x, y, l, a (o quadro na folha), chave, escala, deitado (a pose de morto), falha (o glitch da troca, de 1 a 0) }.
+    function chaoDe(token, ladoNaTela) {
+      const lado = TAMANHOS.find(t => t >= ladoNaTela) || TAMANHOS[TAMANHOS.length - 1];
+      return guardar(`base|${token.cor}|${token.escondido ? 1 : 0}|${lado}`, lado, lado, c => {
+        const m = lado / 2;
+        const r = m / FOLGA;
+        const chao = c.createRadialGradient(m, m, r * 0.2, m, m, r);
+        chao.addColorStop(0, 'rgba(7, 9, 10, .55)');
+        chao.addColorStop(1, 'rgba(7, 9, 10, .28)');
+        c.fillStyle = chao;
+        c.beginPath(); c.arc(m, m, r, 0, VOLTA); c.fill();
+        const anel = Math.max(2, r * 0.07);
+        const roda = (cor, largura) => { c.beginPath(); c.arc(m, m, r - anel, 0, VOLTA); c.strokeStyle = cor; c.lineWidth = largura; c.stroke(); };
+        roda('#07090a', anel * 1.9);
+        if (token.escondido) c.setLineDash([r * 0.24, r * 0.17]);
+        roda(token.cor, anel);
+      });
+    }
+    // negra: só o contorno, para escurecer a figura no escuro.
+    function figura(token, arte, altoNaTela, negra = false) {
+      const alto = TAMANHOS.find(t => t >= altoNaTela) || TAMANHOS[TAMANHOS.length - 1];
+      const largo = Math.max(1, Math.round(alto * arte.l / arte.a));
+      const filtro = negra ? 'brightness(0)' : token.morto && !arte.deitado ? 'grayscale(1) brightness(.55)' : 'none';
+      return guardar(`fig|${arte.chave}|${filtro}|${alto}`, largo, alto, c => {
+        c.imageSmoothingQuality = 'high';
+        c.filter = filtro;
+        c.drawImage(arte.imagem, arte.x, arte.y, arte.l, arte.a, 0, 0, largo, alto);
+      });
+    }
+    function guardar(chave, largura, altura, pintar) {
+      let tela = corpos.get(chave);
+      if (tela) return tela;
+      tela = document.createElement('canvas');
+      tela.width = largura;
+      tela.height = altura;
+      pintar(tela.getContext('2d'));
+      if (corpos.size > 240) corpos.delete(corpos.keys().next().value);
+      corpos.set(chave, tela);
+      return tela;
+    }
+
     // As condições (mesa-condicoes.js): ícones em arco por cima da borda, do alto para os lados; o meio do token (a foto, as
     // letras) e a barra de HP continuam à vista. Pequeno demais na tela, não desenha (o HUD e o cartão mostram).
     const tracados = new Map();
@@ -113,10 +155,27 @@
       if (token.escondido || fantasma) ctx.globalAlpha = antes * (fantasma ? 0.35 : 0.55);
       const base = ctx.globalAlpha;
       const lado = r * 2 * FOLGA;
-      ctx.drawImage(corpo(token, p.foto, p.letras, lado * p.e), x - lado / 2, y - lado / 2, lado, lado);
+      if (p.arte) ctx.drawImage(chaoDe(token, lado * p.e), x - lado / 2, y - lado / 2, lado, lado);
+      else ctx.drawImage(corpo(token, p.foto, p.letras, lado * p.e), x - lado / 2, y - lado / 2, lado, lado);
       // No escuro o token escurece um pouco com o chão (o próprio e o escolhido, menos: nunca se perdem).
       const sombra = (1 - Math.min(1, p.nivel ?? 1)) * (token.meu || p.escolhido ? 0.25 : 0.5);
       if (sombra > 0.02) { ctx.globalAlpha = base * sombra; ctx.beginPath(); ctx.arc(x, y, r, 0, VOLTA); ctx.fillStyle = '#05080f'; ctx.fill(); ctx.globalAlpha = base; }
+      // A figura cobre o token inteiro (a maior medida do quadro, vezes o tamanho escolhido), por cima do escuro do chão dela.
+      if (p.arte) {
+        const { l, a, escala, sobe } = p.arte;
+        const cabe = r * 2 * escala / Math.max(l, a);
+        // A pose que mudou (o ferimento, a queda, a arma): um glitch curto, com a figura em faixas fora do lugar.
+        if (p.arte.falha > 0 && !parado) {
+          const pe = figura(token, p.arte, a * cabe * p.e);
+          for (let i = 0; i < 6; i += 1) {
+            const lado_ = Math.sin(i * 2.4 + p.arte.falha * 18) * r * 0.35 * p.arte.falha;
+            ctx.drawImage(pe, 0, pe.height * i / 6, pe.width, pe.height / 6, x - l * cabe / 2 + lado_, y - a * cabe / 2 + a * cabe * i / 6, l * cabe, a * cabe / 6);
+          }
+        }
+        const por = negra => ctx.drawImage(figura(token, p.arte, a * cabe * p.e, negra), x - l * cabe / 2, y - a * cabe / 2 - (parado ? 0 : sobe), l * cabe, a * cabe);
+        if (!(p.arte.falha > 0) || parado) por(false);
+        if (sombra > 0.02) { ctx.globalAlpha = base * sombra; por(true); ctx.globalAlpha = base; }
+      }
       if (!fantasma) {
         const fora = r + Math.max(g * 0.045, 2.5 * px);
         // O ferimento: um arco que fecha conforme piora (um terço, dois terços, a volta toda, que pulsa).
@@ -143,7 +202,7 @@
           ctx.lineCap = 'butt';
         }
         if (p.escolhido) { roda(r + g * 0.015, 'rgba(7, 9, 10, .7)', Math.max(g * 0.05, 4 * px)); roda(r + g * 0.015, '#00ffd2', Math.max(g * 0.028, 2 * px)); }
-        if (token.morto) {
+        if (token.morto && !(p.arte && p.arte.deitado)) {
           const braco = r * 0.5;
           for (const [cor, largura] of [['rgba(7, 9, 10, .8)', Math.max(g * 0.11, 5 * px)], ['#ff3158', Math.max(g * 0.065, 3 * px)]]) {
             ctx.beginPath();

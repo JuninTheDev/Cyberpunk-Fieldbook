@@ -186,6 +186,11 @@ Teste automático (não abre navegador): `node --test Tabletop/` (79 testes).
   - **Dano à mão**, **Estabilizar**, **Marcar morto** e **Tirar Suprimido** ficam no cartão.
   - **Desfazer** no cartão do ataque volta o HP, o SP, as lesões, a bala, a carga Tech e o ferrolho.
 - **Efeitos do combate:** o tiro, a explosão e o golpe aparecem no mapa, com o som, para quem os vê. Na aba Áudio, **Efeitos do combate** tem o volume (soltar toca uma prova) e o quanto aparece (**No mapa**: Automático, Completos, Reduzidos, Só o texto ou Desligados), só no aparelho de cada um. O agarrão, o Death Save, a recarga, os perigos, o quickhack e o golpe da NET também aparecem, para quem recebe o cartão no chat (a recarga, para quem vê o token). O fogo e o choque ficam no token enquanto durarem.
+- **Token dinâmico:** a imagem do token muda com a direção em que ele anda, a arma na mão, o ferimento, a queda e a morte, com o passo quando caminha. Na ficha (a do personagem, pelo dono ou pelo mestre; a do NPC, pelo mestre), **Token dinâmico** abre a janela:
+  - **Cortar uma folha** (PNG ou WebP com o fundo transparente): diga a grade e o que é cada linha. Ou **Imagens já cortadas**, com o nome padronizado (`nome_parado_045.webp`, `nome_mirando_270.png`, `nome_ferido-leve.webp`, `nome_morto.png`).
+  - O tamanho, a calibração dos ângulos e a prévia ficam ao lado. O que falta usa a imagem mais parecida. Desligado, o token volta à imagem de sempre.
+  - Quem anda ou ataca vira sozinho. Para virar à mão, com o token escolhido: Shift e a roda do mouse, ou o botão do HUD.
+  - O personagem mira com uma arma equipada na ficha; o NPC, enquanto está no combate. A arte do NPC vale para todos os tokens dele.
 - **A fumaça:** a granada de fumaça que acerta deixa a nuvem no mapa (10 × 10 m) por 20 rodadas. O mestre a move ou apaga com a ferramenta **Áreas e desenhos** (A); o desfazer do ataque também a tira.
 - **Áudio** (aba Áudio), como as playlists do Foundry e o yt-jukebox:
   - **Playlists:** **Criar playlist** (no alto da aba) pede o nome e o canal; aberta, a playlist tem o campo do link e o botão de enviar. A busca acha a música ou a playlist.
@@ -440,6 +445,7 @@ A mesa faz parte da wiki oficial desde a parte 1 da mesa nova (2026-12, o [FASE-
 | `mesa-gestos.js`, `mesa-gestos.css`, `mesa-listas.js`, `mesa-diario-pagina.js`, `mesa-diario.css` | Na página: a escolha de vários, o menu do token, os atalhos, a pausa, a tela limpa; as listas com arrastar e busca; e a aba Diário. |
 | `mesa-token-tela.js`, `mesa-ver-como.js` | O desenho do token (o corpo pronto, os anéis, o HP, o nome) e o "ver como" do mestre. |
 | `mesa-efeitos.js`, `mesa-efeitos-servidor.js`, `mesa-efeitos-tela.js` | Os efeitos do combate: o que cada pessoa recebe, e o desenho e o som no navegador. A coreografia e os sons são os do sistema do Foundry 14 (`foundry-sistema/`), servidos em `/mesa-efeitos/`. |
+| `mesa-arte.js`, `mesa-arte-tela.js` | Os tokens dinâmicos: a folha guardada, o giro e o armado; e, na página, o quadro que aparece, a janela e o cortador. As regras são as do sistema do Foundry 14, também em `/mesa-efeitos/`. |
 | `mesa.html`, `mesa.js`, `mesa.css` | A página da mesa: canvas (mapa ou vídeo, tiles, grade, névoa, visão, portas, tokens), ferramentas, painel (Rolagens com o chat, Combate, Fichas/Personagem, Áudio, Cena) e celular. Vão para os jogadores: nada de segredo aqui. |
 | `importar-foundry.js` | Traz um mundo do Foundry (12 ou 14) pela API da mesa, de um backup ou da pasta Data. |
 | `importar-foundry-14.js`, `importar-foundry-arquivos.js`, `importar-foundry-comum.js` | Os conversores do mundo do 14; a leitura do backup e o envio dos arquivos; e o que o do 12 e o do 14 dividem. |

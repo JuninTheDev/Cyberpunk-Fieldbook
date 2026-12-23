@@ -183,7 +183,14 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
     - **Quem recebe:** o efeito anda junto do cartão do chat. O alvo que não percebeu o Jack In ou o quickhack não vê nada, e quem percebeu não descobre pelo efeito de onde veio.
     - **Fica de fora:** a granada de fumaça que erra (o lugar é do mestre); a nuvem dos outros gases, que pela regra age na hora e não fica; o som da recarga do NPC, que não conta bala.
     - **Testado:** 11 testes (`mesa-efeitos-outros.test.js`), 43 mutações, todas mortas depois de reforçar um teste; os 7 cenários da mesa no navegador; e a prova no navegador (seis efeitos em cinco instantes, o fogo, os raios e a fumaça sobre o mapa).
-  - [ ] **Onda 3 · Os tokens dinâmicos:** a imagem pela direção, pela arma, pelo ferimento e andando (como o C45 do sistema do Foundry 14).
+  - [x] **Onda 3 · Os tokens dinâmicos** (`mesa-arte.js` a folha, o giro e o armado; `mesa-arte-tela.js` o quadro, a janela e o cortador; `mesa-token-tela.js` o desenho; `mesa-api.js`, `mesa-combate.js`, `mesa-caminho.js`; as regras do sistema do Foundry 14: `regras-token-dinamico.mjs` e `regras-cortador.mjs`):
+    - **O que muda a imagem:** a direção (8), a arma (mirando), o ferimento, inconsciente, caído e morto, com as regras que o usuário decidiu para o sistema. A arte não gira.
+    - **O passo:** o token com folha anda a 3 quadrados por segundo, alterna Caminhando e Parado a cada meio quadrado e sobe até 4%. Armado, desliza mirando. A troca de pose dá um glitch curto; com menos movimento no aparelho, nem um nem outro.
+    - **Uma folha só:** o navegador corta e junta os quadros numa imagem; sobe um arquivo por personagem, guardado na ficha dele ou na do NPC (todos os tokens dela). A cópia para outra campanha leva a do NPC.
+    - **O giro:** quem anda olha para onde foi, e quem ataca, para o alvo; à mão, Shift e a roda ou o HUD.
+    - **Armado:** o personagem, com arma equipada e na mão; o NPC não diz o que segura, e mira enquanto está no combate. Os outros veem a pose, não as armas.
+    - **Fica de fora:** importar do Foundry as folhas que já existem lá; o Recarregando e as poses extras.
+    - **Testado:** 8 testes (`mesa-arte.test.js`), 51 mutações, todas mortas depois de reforçar um teste; os 7 cenários da mesa; e a prova no navegador com uma folha desenhada para isso (o corte, as poses, a caminhada em oito instantes).
   - [ ] **Onda 4 · Os dados 3D.**
   - [ ] **Onda 5 · A barra de macros e a interface que esmaece.**
 - [x] **M10 · Chat:** texto para todos, só para o mestre ou sussurro a um jogador (os outros nem recebem), `/r 2d6` rola, e os cartões de rolagem e de ataque no mesmo fio.

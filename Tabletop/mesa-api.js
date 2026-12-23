@@ -37,6 +37,7 @@ const RG = require('./mesa-regioes');
 const SM = require('./mesa-som');
 const AN = require('./mesa-andares');
 const P = require('./mesa-painel');
+const AR = require('./mesa-arte');
 // As partes novas do servidor (a fase 1 da mesa nova, 2026-12): cada uma é uma função que recebe o contexto da mesa (as
 // ajudas abaixo) e devolve { operations, estado, depois }. Veja "Os módulos" no FASE-1.md.
 const createGestos = require('./mesa-gestos-servidor');
@@ -406,6 +407,7 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     if (!Array.isArray(state.registro)) state.registro = [];
     if (!Array.isArray(state.npcs)) state.npcs = [];
     if (!state.retratos || typeof state.retratos !== 'object' || Array.isArray(state.retratos)) state.retratos = {};
+    if (!state.artes || typeof state.artes !== 'object' || Array.isArray(state.artes)) state.artes = {};
     // Paredes de antes da visão vêm sem id: ganham um (a porta é aberta pelo id).
     for (const scene of state.cenas) for (const item of [...(scene.paredes || []), ...(scene.luzes || [])]) if (!item.id) item.id = newId();
     combatFlow.cancelarPendentes(state);
@@ -533,6 +535,8 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const visto = C.enxugar(C.trechoVisto(C.amostras(pontos, scene.grade.tamanho, 24), ponto => apareceEm(scene, token, ponto, vista), sentido));
     return visto.map(({ x, y }) => ({ x: Math.round(x), y: Math.round(y) }));
   }
+  // A arte é da ficha: vale para todos os tokens do personagem, e para todos os do mesmo NPC.
+  const chaveDaArte = token => (token.tipo === 'pj' ? `pj:${token.personagem}` : token.npc ? `npc:${token.npc}` : '');
   function tokenFor(viewer, scene, token, campaignId, vista = vistaDe(viewer, scene)) {
     const gm = isGm(viewer);
     const mine = Boolean(token.dono) && token.dono === viewer.conta;
@@ -545,6 +549,14 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     // As condições ligadas à mão (mesa-condicoes.js): quem vê o token vê todas. A trava, só quem mexeria nele.
     if (token.condicoes && token.condicoes.length) view.condicoes = MC.limpar(token.condicoes);
     if (token.virado) view.virado = true;
+    // O token dinâmico (mesa-arte.js): a folha, para onde ele olha e se está armado, que todos veem.
+    const { state } = tableOf(campaignId);
+    const arte = token.veiculo ? null : state.artes[chaveDaArte(token)];
+    if (arte && arte.ativo) {
+      const noCombate = Boolean(state.combate && state.combate.ordem.some(item => item.token === token.id));
+      const { ativo, folha, ...resto } = arte;
+      Object.assign(view, { arte: { ...resto, folha: mediaUrl(viewer, campaignId, folha) }, giro: token.giro || 0, ...(AR.armado(token, noCombate) ? { armado: true } : {}) });
+    }
     if (token.travado && (gm || mine)) view.travado = true;
     // A luta (M9b), que todos veem: caído, inconsciente e o agarrão (o papel, o outro, o escudo humano, o Aperto de ferro).
     if (token.netConexao) view.naNet = true;
@@ -1378,6 +1390,14 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     if (!isGm(viewer) && !(doc.dono && doc.dono === viewer.conta)) throw fail(403, 'Esse personagem é de outro jogador.');
     return doc;
   }
+  // De quem é a arte do pedido: a chave dela (chaveDaArte).
+  function arteArg(state, viewer, body, campaignId) {
+    if (body.personagem) return `pj:${characterArg(campaignId, viewer, body.personagem).id}`;
+    if (!isGm(viewer)) throw fail(403, 'Só o mestre.');
+    const npc = npcPorId(state, String(body.npc || ''));
+    if (!npc) throw fail(404, 'Ficha de NPC não encontrada.');
+    return `npc:${npc.id}`;
+  }
   function addEntry(state, entry) {
     const full = { id: newId(), quando: new Date().toISOString(), secreta: false, ...entry };
     state.registro.push(full);
@@ -1620,6 +1640,14 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     lista.push(copia);
     return copia;
   }
+  const folhasDosNpcs = (state, ids) => ids.map(id => (state.artes[`npc:${id}`] || {}).folha);
+  function copiarArtes(state, destino, ids, npcs) {
+    for (const id of ids) {
+      const arte = state.artes[`npc:${id}`];
+      const chave = `npc:${npcs.get(id) || id}`;
+      if (arte && !destino.artes[chave]) destino.artes[chave] = JSON.parse(JSON.stringify(arte));
+    }
+  }
   // O token como no começo: o HP e a armadura cheios, vivo, de pé, sem lesão, condição, agarrão, supressão nem conexão.
   function tokenZerado(token, npcs) {
     const copia = JSON.parse(JSON.stringify(token));
@@ -1808,13 +1836,15 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       if (alvo.state.cenas.length >= MAX_SCENES) throw fail(400, `A outra campanha já tem ${MAX_SCENES} cenas: apague uma lá antes.`);
       const fichas = [...new Set(scene.tokens.filter(token => token.tipo !== 'pj' && token.npc).map(token => token.npc))]
         .map(id => npcsOf(state).find(npc => npc.id === id)).filter(Boolean);
-      await copiarMidias(campaignId, destino, [...midiasDaCena(scene), ...fichas.map(npc => npc.midia)]);
+      const deNpc = [...new Set(scene.tokens.filter(token => token.tipo !== 'pj' && token.npc).map(token => token.npc))];
+      await copiarMidias(campaignId, destino, [...midiasDaCena(scene), ...fichas.map(npc => npc.midia), ...folhasDosNpcs(state, deNpc)]);
       // Depois de copiar os arquivos (o await), a cena pode ter mudado ou sumido: vale a de agora.
       const agora = sceneArg(state, body.cena);
       const npcs = new Map(fichas.map(npc => [npc.id, npcNoDestino(npc, campaignId, destino).id]));
       const { copia, fora } = copiaDaCena(agora, campaignId, npcs);
       if (alvo.state.cenas.length >= MAX_SCENES) throw fail(400, `A outra campanha já tem ${MAX_SCENES} cenas: apague uma lá antes.`);
       alvo.state.cenas.push(copia);
+      copiarArtes(state, alvo.state, deNpc, npcs);
       if (!alvo.state.cenaAtiva) alvo.state.cenaAtiva = copia.id;
       alvo.seq += 1;
       save(alvo);
@@ -2505,6 +2535,29 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       state.retratos[doc.id] = P.normalizarRetrato(pedido);
       return { fichas: true };
     } },
+    // O token dinâmico (M28, onda 3) do personagem ({ personagem }, o dono e o mestre) ou do NPC ({ npc }, só o mestre): a folha
+    // guardada, para a janela, e a gravação ({ arte }; null tira).
+    'arte.ver': { local: true, run({ state, viewer, body, campaignId }) {
+      const arte = state.artes[arteArg(state, viewer, body, campaignId)] || null;
+      return { resultado: { arte, url: arte ? mediaUrl(viewer, campaignId, arte.folha) : '' } };
+    } },
+    'arte.salvar': { run({ state, viewer, body, campaignId }) {
+      const chave = arteArg(state, viewer, body, campaignId);
+      if (!body.arte) { delete state.artes[chave]; return { tokens: true }; }
+      const arte = AR.limpar(body.arte);
+      if (!arte) throw fail(400, 'Escolha a folha do token e corte os quadros.');
+      if (!/\.(png|webp)$/.test(arte.folha)) throw fail(400, 'A folha do token é PNG ou WebP, com o fundo transparente.');
+      mediaArg(campaignId, arte.folha);
+      state.artes[chave] = arte;
+      return { tokens: true };
+    } },
+    // Virar sem andar: { token, giro } (em graus, como o do Foundry: 0 para baixo, 90 para a esquerda).
+    'token.virar': { run({ state, viewer, body }) {
+      const { token } = tokenArg(state, viewer, body.token);
+      if (!canControl(viewer, token)) throw fail(403, 'Esse token não é seu.');
+      token.giro = AR.limparGiro(body.giro);
+      return { tokens: true };
+    } },
     // O estilo do Painel Tático padrão da mesa: { estilo } (null volta ao da wiki). Sem a posição: cada tela é uma.
     'painel.estiloDaMesa': { mestre: true, run({ state, body }) {
       if (body.estilo && typeof body.estilo === 'object') {
@@ -2559,9 +2612,10 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
       const destino = destinoDaCopia(identity, campaignId, body.para);
       const npc = npcsOf(state).find(item => item.id === String(body.id || ''));
       if (!npc) throw fail(404, 'NPC não encontrado.');
-      await copiarMidias(campaignId, destino, [npc.midia]);
+      await copiarMidias(campaignId, destino, [npc.midia, ...folhasDosNpcs(state, [npc.id])]);
       const copia = npcNoDestino(npc, campaignId, destino);
       const alvo = tableOf(destino);
+      copiarArtes(state, alvo.state, [npc.id], new Map([[npc.id, copia.id]]));
       alvo.seq += 1;
       save(alvo);
       broadcast(destino, { npcs: true });
@@ -2620,6 +2674,11 @@ module.exports = function createTableApi({ dataDir, charactersDir, wikiDir, who,
     const olhares = modulos.map(modulo => modulo.antes && modulo.antes({ state: table.state, viewer, body, campaignId })).filter(Boolean);
     const effects = await operation.run({ table, state: table.state, viewer, identity, body, campaignId, connection, color: connection ? connection.cor : colorOf(viewer, campaignId) });
     if (!operation.local) carimbarAndares(table.state, body);
+    // Quem andou fica virado para onde foi.
+    if (effects && effects.movimentos) for (const scene of table.state.cenas) for (const token of scene.tokens) {
+      const giro = AR.giroDoCaminho(effects.movimentos[token.id]);
+      if (giro !== null) token.giro = giro;
+    }
     if (operation.local) return json(response, 200, { ok: true, ...(effects && effects.resultado !== undefined ? { resultado: effects.resultado } : {}) });
     for (const olhar of olhares) olhar(effects);
     // O agarrão que não vale mais (quem agarra morreu ou desmaiou, o outro saiu da cena) acaba aqui, depois de cada mudança.
