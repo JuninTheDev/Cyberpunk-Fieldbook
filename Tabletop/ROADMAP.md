@@ -534,11 +534,15 @@ Para desligar o Foundry, da Fase 2 só são obrigatórios o M15, o M16 e o M18 (
 
 ## Fase 3: a virada
 
-- [ ] **M20 · A mesa da campanha é a wiki:** uma chave por campanha.
-  - Com ela, a API recusa a ficha do Foundry (409, como a trava do "ator antigo").
-  - O importador do Foundry para.
-  - O `doc.mesa` vira histórico.
-- [ ] **M21 · Ensaio:** uma sessão inteira com os jogadores de teste e pelo menos um jogador de verdade, no celular e no computador.
+- [x] **M20 · A mesa da campanha é a wiki:** uma chave por campanha (feita na fase 1, `campanha.mesa`; conferida em 2026-12-26).
+  - Com ela, a API recusa a ficha do Foundry (409), em todas as rotas dele que gravam: o importador também para.
+  - O `doc.mesa` não vira histórico, como se pensava aqui: a wiki passa a ser a dona dele (`dona: 'wiki'`), com uma cópia de antes.
+  - **A volta para o Foundry:** a ficha fica como está, e o próximo envio do Foundry a cobre. O que se comprou na wiki não vai para o ator.
+- [~] **M21 · Ensaio** (sessão KouArt, 2026-12-26): uma sessão inteira com os jogadores de teste e pelo menos um jogador de verdade, no celular e no computador.
+  - [x] **A sessão simulada:** `tests/cenarios/mesa-ensaio.js`, numa campanha só para isso, com o Bruno no celular, só com o dedo: a cena copiada, a música, a escada, o combate, a luta, a NET, a banca, a loja, a queda do servidor e a troca de cena. A ficha da Morana termina igual, byte a byte.
+  - [x] **O que ela achou no celular (consertado):** o Atacar abria o formulário abaixo da folha; conectar à NET pelo mapa, o Neuroport do HUD e as defesas na barra do combate trocavam a aba sem subir a folha. 4 mutações, todas mortas.
+  - [x] **O roteiro:** `ENSAIO.md`.
+  - [ ] **Com gente:** o usuário e pelo menos um jogador.
 - [ ] **M22 · Desligar o Foundry no servidor:**
   - backup completo antes;
   - o `foundry14.service` desabilitado (libera memória: o servidor tem 1 GB);

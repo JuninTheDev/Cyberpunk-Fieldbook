@@ -3818,6 +3818,12 @@
     renderCartao();
   }
 
+  // No celular, o cartão é mais alto que a folha: o formulário do ataque sobe até o botão Atacar aparecer.
+  function mostrarOAtaque() {
+    const formulario = celular() && S.ataque && $('#cartao .atacar');
+    if (formulario) formulario.scrollIntoView({ block: 'end' });
+  }
+
   // Os cliques do cartão (na aba Token) e do HUD (no mapa) fazem o mesmo.
   function cliqueNoToken(event) {
     const token = S.selecionado && S.tokens.get(S.selecionado);
@@ -3875,7 +3881,7 @@
     const tipo = acao.dataset.cartao;
     if (tipo === 'fechar') { S.ataque = null; selecionar(null); }
     if (tipo === 'abrir') abrirCartaoNaBarra();
-    if (tipo === 'neuroport') { S.neuroportToken = token.id; renderNetruns(); abrirAba('net'); return; }
+    if (tipo === 'neuroport') { S.neuroportToken = token.id; renderNetruns(); abrirAba('net'); if (celular()) abrirPainel(true); return; }
     if (tipo === 'scanner') {
       op('net.scanner', { token: token.id }).then(({ resultado }) => aviso(resultado.achados.length ? `Scanner (${resultado.total}): ${resultado.achados.join(', ')}.` : `Scanner (${resultado.total}): nenhum ponto de acesso por perto.`)).catch(() => {});
       return;
@@ -3886,6 +3892,7 @@
       if (!doHud || !aberto) S.ataque = aberto ? null : { token: token.id, arma: '', modo: '', local: 'cabeca', alvo: S.ultimoAlvo.get(token.id) || '', mod: 0, sorte: 0 };
       escolherAlvoNoMapa(false);
       if (doHud) abrirCartaoNaBarra();
+      mostrarOAtaque();
     }
     // Rolar pelo token: a bandeja de rolagem, com ele em "Quem rola" (no chat do canto, se a barra estiver recolhida).
     if (tipo === 'rolar') {
@@ -4892,7 +4899,7 @@
     if (event.target.closest('[data-deathsave]') && S.combate && S.combate.deathSave) op('deathsave', { token: S.combate.deathSave }).catch(() => {});
     if (event.target.closest('[data-vez="passar"]')) passarVez();
     if (event.target.closest('[data-vez="anterior"]')) op('combate.anterior').catch(() => {});
-    if (event.target.closest('[data-vez="defesas"]')) abrirAba('rolagens');
+    if (event.target.closest('[data-vez="defesas"]')) { abrirAba('rolagens'); if (celular()) abrirPainel(true); }
     if (event.target.closest('[data-vez="lista"]')) { S.vezLista = !S.vezLista; renderVez(); }
   });
   // Passar a vez (o botão da faixa, o Próximo da aba Combate e a tecla .): o mestre passa para o próximo; o jogador só
@@ -6920,6 +6927,7 @@
     S.netAbrir = null;
     renderNetruns();
     abrirAba('net');
+    if (celular()) abrirPainel(true);
   }
   // A aba NET: o mestre sempre; o jogador, enquanto tem um token na NET.
   function renderAbaDaNet() {
